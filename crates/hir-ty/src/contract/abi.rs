@@ -9,7 +9,9 @@ use parser::parse_file_to_hir;
 use rustc_hash::FxHashSet;
 
 use crate::{
-    BuiltinTyCtor, Db, Ty, TyCtor, TyKind, UserTyCtor,
+    BuiltinTyCtor, ClassId, Db, Pred, Solution, TraitEnvId, Ty, TyCtor, TyKind, UserTyCtor,
+    canonical_goal_with_allowed,
+    solver::collect_ty_vars,
     support::{is_canonical_std_def_named, is_canonical_std_module_def_named},
 };
 
@@ -23,17 +25,64 @@ type AbiAdtStack<'db> = Vec<Ty<'db>>;
 pub(super) struct AbiAdtEvidence<'db> {
     manual_generic_adts: FxHashSet<DefId<'db>>,
     derived_abi_adts: FxHashSet<DefId<'db>>,
+    repr: Option<AbiReprEvidence<'db>>,
+}
+
+/// The visible `ABIRepr` impls: the ADTs they are for, and the environment
+/// that finds a representation for a concrete type.
+pub(super) struct AbiReprEvidence<'db> {
+    pub(super) class: DefId<'db>,
+    pub(super) adts: FxHashSet<DefId<'db>>,
+    /// The ADTs with a `Typedef<_, word>` impl.
+    pub(super) word_adts: FxHashSet<DefId<'db>>,
+    pub(super) trait_env: TraitEnvId<'db>,
 }
 
 impl<'db> AbiAdtEvidence<'db> {
     pub(super) fn new(
         manual_generic_adts: FxHashSet<DefId<'db>>,
         derived_abi_adts: FxHashSet<DefId<'db>>,
+        repr: Option<AbiReprEvidence<'db>>,
     ) -> Self {
         Self {
             manual_generic_adts,
             derived_abi_adts,
+            repr,
         }
+    }
+
+    /// The type `r` of the visible impl `ABIRepr<ty, r>`, which the external
+    /// ABI uses in place of `ty`.
+    fn repr_of(&self, db: &'db dyn Db, ty: Ty<'db>) -> Option<Ty<'db>> {
+        let repr = self.repr.as_ref()?;
+        let TyKind::Named {
+            ctor: TyCtor::User(user),
+            ..
+        } = ty.kind(db)
+        else {
+            return None;
+        };
+        if !repr.adts.contains(&user.def) {
+            return None;
+        }
+        let mut vars = FxHashSet::default();
+        collect_ty_vars(db, ty, &mut vars);
+        let var = vars.iter().max().map_or(0, |max| max + 1);
+        let goal = Pred::in_class(db, ClassId::User(repr.class), ty, vec![Ty::bound(db, var)]);
+        let goal = canonical_goal_with_allowed(db, goal, vec![var]);
+        let Solution::Unique { subst, .. } = crate::solve(db, repr.trait_env, goal) else {
+            return None;
+        };
+        subst
+            .values
+            .iter()
+            .find_map(|(index, ty)| (*index == var).then_some(*ty))
+    }
+
+    fn is_word_typedef(&self, adt: DefId<'db>) -> bool {
+        self.repr
+            .as_ref()
+            .is_some_and(|repr| repr.word_adts.contains(&adt))
     }
 
     fn has_manual_generic(&self, adt: DefId<'db>) -> bool {
@@ -181,8 +230,10 @@ fn signature_type_string<'db>(
             {
                 return Ok(name);
             }
-            if is_external_handle(db, user) {
-                return Ok("address".to_owned());
+            if let Some(repr) = abi_evidence.repr_of(db, ty) {
+                return abi_repr(db, ty, user.def, adt_stack, abi_evidence, |adt_stack| {
+                    signature_type_string(db, repr, adt_stack, abi_evidence)
+                });
             }
             if let Some(element) = canonical_array_element(db, user, args)? {
                 return Ok(format!(
@@ -409,6 +460,11 @@ fn abi_value_type_of<'db>(
                 && let Some(name) = canonical_user_abi_name(db, user)
             {
                 return Ok((AbiType::Named(name), Vec::new()));
+            }
+            if let Some(repr) = abi_evidence.repr_of(db, ty) {
+                return abi_repr(db, ty, user.def, adt_stack, abi_evidence, |adt_stack| {
+                    abi_value_type_of(db, repr, adt_stack, abi_evidence, context)
+                });
             }
             if let Some(element) = canonical_array_element(db, user, args)? {
                 let (element_ty, components) = abi_value_type_of(
@@ -823,10 +879,48 @@ fn abi_item_type_resolutions<'db>(
     hir_nameres::resolve_item_type_facts_with_imports(db, module, scope, &env)
 }
 
-/// Whether `user` is `std.external`'s `Handle`, the type of an interface's
-/// handles. A handle is spelled `address` in an ABI signature.
-fn is_external_handle(db: &dyn Db, user: &UserTyCtor<'_>) -> bool {
-    is_canonical_std_module_def_named(db, user.def, "external", "Handle")
+fn is_std_def(db: &dyn Db, def: DefId<'_>) -> bool {
+    module_id_for_source_file(db, def.file(db))
+        .is_some_and(|module| module.library(db) == &LibraryId::Std)
+}
+
+/// Spells `ty` as its representation, rejecting a representation that
+/// leads back to `ty`.
+fn abi_repr<'db, T>(
+    db: &'db dyn Db,
+    ty: Ty<'db>,
+    adt: DefId<'db>,
+    adt_stack: &mut AbiAdtStack<'db>,
+    abi_evidence: &AbiAdtEvidence<'db>,
+    spell: impl FnOnce(&mut AbiAdtStack<'db>) -> Result<T, String>,
+) -> Result<T, String> {
+    // Derived ABI evidence would take precedence over the ABIRepr codec, so
+    // the wire format would no longer be the representation's.
+    if abi_evidence.has_derived_abi(adt) {
+        let name = adt.name(db).unwrap_or_default();
+        return Err(format!(
+            "{} (it has both an ABIRepr representation and a derived Generic ABI layout; add `pragma no-generic-instance-for {name};`)",
+            crate::display::display_ty_source(db, ty, &[])
+        ));
+    }
+    // So would std's single-word ABIAttribs fallback for word typedefs. std's
+    // own such types, like handles, write their layout out instead.
+    if abi_evidence.is_word_typedef(adt) && !is_std_def(db, adt) {
+        return Err(format!(
+            "{} (it has both an ABIRepr representation and a `Typedef<word>` impl, whose single-word ABI layout would compete with it)",
+            crate::display::display_ty_source(db, ty, &[])
+        ));
+    }
+    if adt_stack.contains(&ty) {
+        return Err(format!(
+            "{} (its ABIRepr representation contains the type itself)",
+            crate::display::display_ty_source(db, ty, &[])
+        ));
+    }
+    adt_stack.push(ty);
+    let spelled = spell(adt_stack);
+    adt_stack.pop();
+    spelled
 }
 
 /// The ABI spelling of a function: its selector preimage, such as

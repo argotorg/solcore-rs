@@ -132,12 +132,29 @@ Errors use Solidity's panic codes:
 Regressions:
 `tests/e2e/{array-syntax,mem-array,array-slice,calldata-slice,memory-array-abi,user-collection-index,allocator-bounds,memory-allocation-bounds}`.
 
+## ABI representations
+
+`ABIRepr<t, r>` lets a user type appear in public signatures and constructors
+as another type `r`. The ABI JSON and the selector spell `t` as `r`. Default
+impls of `SigString`, `ABIAttribs`, `ABIEncode`, and `ABIDecode` encode
+`toABI(x)` and decode an `r`, with `r`'s own checks, before calling `fromABI`.
+The impl is ordinary code, so `fromABI` may revert. A type has at most one
+representation. The compiler rejects (SC0231) a type whose ABI layout would
+compete with its representation's: one that also derives a Generic ABI layout
+(exclude it with `pragma no-generic-instance-for`), and one that is also
+`Typedef<word>`, which std's single-word `ABIAttribs` fallback covers. std's own
+handles are `Typedef<word>` and write their layout out instead.
+
+Regressions: `tests/e2e/abi-repr`, `tests/e2e/abi-repr-constructor-bounds`, and
+the uitest fixture `typeck/abi_repr_conflicts`.
+
 ## External calls
 
 `external.sol` (`std.external`) provides typed handles to other contracts.
 `Handle<tag>` holds a contract address; the phantom `tag` distinguishes the
-handles of different interfaces. A handle is represented, stored, and
-ABI-encoded as an `address`, and `toAddress` converts a handle or an address
+handles of different interfaces. A handle is represented and stored as an
+`address`, and its `ABIRepr` impl makes the external ABI see it as one, so
+handles may appear in public signatures. `toAddress` converts a handle or an address
 back to an address. `thisAddress()` is the executing contract's address and
 `hasCode(a)` reports whether `a` has code.
 
@@ -161,8 +178,10 @@ name, parameter ABI types, and result ABI types. Parameter names do not matter,
 and a handle is the ABI type `address`.
 
 Regressions: `tests/e2e/external-calls`, which calls the contract's own
-functions through a handle to its address, and `tests/e2e/interfaces`, which
-does the same through an interface declared in another module.
+functions through a handle to its address; `tests/e2e/interfaces`, which
+does the same through an interface declared in another module; and
+`tests/e2e/interface-handles`, which passes handles through a constructor,
+calldata, and return data.
 
 ## Verification
 

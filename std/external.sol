@@ -5,7 +5,7 @@ pragma solcore;
 // some interface; the phantom `tag` tells handles of different interfaces apart.
 import * from std;
 import { SigString, sigStr } from std.dispatch;
-import { address as address_, extcodesize, revert_, shl, shr, mstore, sstore, sload } from std.opcodes;
+import { address as address_, extcodesize, revert_, shl, shr, sstore, sload } from std.opcodes;
 
 export {
     Handle(*),
@@ -76,12 +76,20 @@ impl<tag> Eq<Handle<tag>> {
     }
 }
 
-impl<tag> SigString<Handle<tag>> {
-    function sigStr(x: Proxy<Handle<tag>>) returns (string) {
-        return "address";
+// The external ABI sees a handle as its address: it is spelled `address`,
+// and decoding rejects the dirty higher bits that `address` rejects.
+impl<tag> ABIRepr<Handle<tag>, address> {
+    function toABI(x: Handle<tag>) returns (address) {
+        return x.target;
+    }
+
+    function fromABI(x: address) returns (Handle<tag>) {
+        return Handle(x);
     }
 }
 
+// A handle is also `Typedef<word>`, whose single-word ABIAttribs fallback
+// would compete with the one ABIRepr gives, so its layout is written out.
 impl<tag> ABIAttribs<Handle<tag>> {
     function headSize(ty: Proxy<Handle<tag>>) returns (word) {
         return 32;
@@ -89,21 +97,6 @@ impl<tag> ABIAttribs<Handle<tag>> {
 
     function isStatic(ty: Proxy<Handle<tag>>) returns (bool) {
         return true;
-    }
-}
-
-impl<tag> ABIEncode<Handle<tag>> {
-    function encodeInto(x: Handle<tag>, basePtr: word, offset: word, tail: word) returns (word) {
-        mstore(basePtr + offset, Typedef.rep(x));
-        return tail;
-    }
-}
-
-impl<tag, reader> ABIDecode<ABIDecoder<Handle<tag>, reader>, Handle<tag>> where reader: WordReader {
-    function decode(ptr: ABIDecoder<Handle<tag>, reader>, currentHeadOffset: word) returns (Handle<tag>) {
-        let raw = WordReader.read(WordReader.advance(ptr, currentHeadOffset));
-        require(shr(160, raw) == 0, Error(0x7cc04fa7)); // DirtyHigherBitsForAddress()
-        return Typedef.abs(raw);
     }
 }
 

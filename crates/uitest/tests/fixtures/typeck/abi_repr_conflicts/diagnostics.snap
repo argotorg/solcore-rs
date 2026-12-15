@@ -1,0 +1,55 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/abi_repr_conflicts/main.sol
+---
+error[SC0208]: ambiguous trait constraint: Contract<pair<Method<DispatchNameTy_Thermo_warm, NonPayable, Celsius, uint256, function(Celsius) returns (uint256)>, pair<Method<DispatchNameTy_Thermo_cool, NonPayable, Kelvin, Kelvin, function(Kelvin) returns (Kelvin)>, Method<DispatchNameTy_Thermo_double, NonPayable, Wei, uint256, function(Wei) returns (uint256)>>>, Fallback<NonPayable, (), (), function() returns (())>>: RunContract
+  --> /main/main.sol:69:10
+   |
+68 |
+69 | contract Thermo {
+   |          ^^^^^^ ambiguous constraint here
+70 |     function warm(c: Celsius) public returns (uint256) {
+   |
+   = note: 4 matching candidates
+   = help: make the type more specific or remove overlapping impls
+---
+
+error[SC0231]: ABI parameter cannot be represented in the ABI: Celsius (it has both an ABIRepr representation and a derived Generic ABI layout; add `pragma no-generic-instance-for Celsius;`)
+  --> /main/main.sol:70:5
+   |
+69 | contract Thermo {
+70 |     function warm(c: Celsius) public returns (uint256) {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsupported ABI type
+71 |         return c.degrees;
+   |
+---
+
+error[SC0231]: warm cannot be represented in the ABI: Celsius (it has both an ABIRepr representation and a derived Generic ABI layout; add `pragma no-generic-instance-for Celsius;`)
+  --> /main/main.sol:70:5
+   |
+69 | contract Thermo {
+70 |     function warm(c: Celsius) public returns (uint256) {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsupported ABI type
+71 |         return c.degrees;
+   |
+---
+
+error[SC0231]: ABI parameter cannot be represented in the ABI: Wei (it has both an ABIRepr representation and a `Typedef<word>` impl, whose single-word ABI layout would compete with it)
+  --> /main/main.sol:78:5
+   |
+77 |
+78 |     function double(w: Wei) public returns (uint256) {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsupported ABI type
+79 |         return w.amount + w.amount;
+   |
+---
+
+error[SC0231]: double cannot be represented in the ABI: Wei (it has both an ABIRepr representation and a `Typedef<word>` impl, whose single-word ABI layout would compete with it)
+  --> /main/main.sol:78:5
+   |
+77 |
+78 |     function double(w: Wei) public returns (uint256) {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsupported ABI type
+79 |         return w.amount + w.amount;
+   |

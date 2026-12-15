@@ -175,6 +175,13 @@ default impl<a, rep> SigString<a> where a: Generic<rep>, rep: SigString {
     }
 }
 
+// A type with an ABI representation `r` is spelled as `r` (see ABIRepr).
+default impl<t, r> SigString<t> where t: ABIRepr<r>, r: SigString {
+    function sigStr(x: Proxy<t>) returns (string) {
+        return SigString.sigStr(@r);
+    }
+}
+
 impl<name, f, args, rets, payability> SigString<Method<name, payability, args, rets, f>> where f: invokable<args, rets>, name: SigString, args: SigString, rets: SigString {
     function sigStr(x: Proxy<Method<name, payability, args, rets, f>>) returns (string) {
         return sigStr(@name) + "(" + sigStr(@args) + ")";
