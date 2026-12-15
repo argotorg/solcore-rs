@@ -6,7 +6,7 @@ import Sol.Main
 not fit (`AddFits`, `SubFits`, `MulFits`, `U8Fits`) and with `Panic(0x12)` on a zero divisor. Each
 theorem is one `solcore_run` over the method's body, whose operator calls run on the registered
 laws of `Add`, `Sub`, `Mul`, `Div` and `Mod` at the width. The `int256` and `int8` methods are not
-here: their operators' impls in `std.signed` have no laws yet. -/
+proved here. -/
 
 namespace Solcore.Prove.E2ETest.CheckedArith
 open StdLaws SourceSemantics Dynamic Eval

@@ -14,7 +14,8 @@ with the same impls at each width. Two commands prove them, run below at each wi
   and storage.
 
 `solcore_from_integer_laws intN` (`Widths`) proves the width's `Int.fromInteger`, which a literal
-at the width runs: `INFromInteger.law` in range, `INFromInteger.overflow` outside it. At `int8`
+at a type parameter runs when the parameter is the width (a literal written at the width is
+already the constant it gives): `INFromInteger.law` in range, `INFromInteger.overflow` outside it. At `int8`
 these are `Conversion`'s `int8_fromInteger_law` and `int8_fromInteger_overflow`.
 
 The laws are over words: a value holds its two's-complement word, and a result below 256 bits is

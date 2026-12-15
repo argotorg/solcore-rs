@@ -2,12 +2,12 @@ import StdProofs.Arithmetic
 import StdProofs.Derive
 import StdProofs.Base.AtEntry
 
-/-! Conversions and checks: `and`, `checkedIntegerWord`, the literals at `int8` and `uint256`
-(`Int.fromInteger`), and the checking constructors `address(w)` and `bytes4(w)` with `address`'s
+/-! Conversions and checks: `and`, `checkedIntegerWord`, `Int.fromInteger` at `int8` and
+`uint256`, and the checking constructors `address(w)` and `bytes4(w)` with `address`'s
 `Typedef.abs`: a clean word gives the value, a dirty one reverts with the four bytes of the custom
 error (`require`, `revertWithError`), as `guardedResult` gives it. Each checking constructor
 shares its name with its type, and loads under `….function`. The integer widths' constructors
-and their other literals are `Unsigned`'s and `Signed`'s. -/
+and their other `Int.fromInteger`s are `Unsigned`'s and `Signed`'s. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
@@ -112,7 +112,8 @@ include ext
       (.error (.fault (.halted (.revert (panicBytes arithmeticCode))))) (panicState arithmeticCode h.evm) := by
   solcore_run Int8FromInteger [out]
 
-/-- `uint256`'s `fromInteger`, which a literal at `uint256` runs: in range, the value holding the
+/-- `uint256`'s `fromInteger`, which a literal at a type parameter runs when the parameter is
+`uint256`: in range, the value holding the
 integer's word. -/
 @[solcore_law] theorem UintFromInteger.law (n : Int) (h : Heap) (lower : 0 ≤ n)
     (upper : n ≤ 115792089237316195423570985008687907853269984665640564039457584007913129639935) :

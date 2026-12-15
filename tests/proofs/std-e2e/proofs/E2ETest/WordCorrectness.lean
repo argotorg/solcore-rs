@@ -3,8 +3,8 @@ import Sol.Main
 
 /-! `tests/e2e/std-word-correctness`, the module `std_word_correctness` of `Sol.Main`, proved with
 std's laws: `minOf` and `maxOf` return the smaller and the larger word through `minWord` and
-`maxWord`. `recoverInvalidAfterDirtyScratch` is not here (`ecrecover`'s outside call; not tried in
-this round). -/
+`maxWord`. `recoverInvalidAfterDirtyScratch` (`ecrecover`'s outside call) is not
+proved here. -/
 
 namespace Solcore.Prove.E2ETest.WordCorrectness
 open StdLaws SourceSemantics Dynamic Eval

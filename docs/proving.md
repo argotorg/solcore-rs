@@ -266,7 +266,8 @@ StdTypes` gives `wordTy`, `bytes32Ty`, `stringTy`, `bytesTy` and `storageTy(t)`.
 
 [`scripts/std-coverage.txt`](../scripts/std-coverage.txt) lists the bodies of std without a law
 in std's proofs: those a command proves at your types (`command`), those the compiler folds
-away (`compile-time`), and those not proved yet (`open`).
+away (`compile-time`), those no program can call (`unreachable`), and those not proved yet
+(`open`).
 
 ## 8. An invariant
 

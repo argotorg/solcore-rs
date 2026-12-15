@@ -4,8 +4,8 @@ import Sol.Main
 /-! `tests/e2e/basic`, the module `basic` of `Sol.Main` (its contract `C`), proved with std's laws:
 the checked arithmetic, the bit operations and the compound assignments over `uint256` (returns
 and reverts), the identity methods and the constant ones. `callSelf` and `callSelfInvalid`
-(`to_bytes`, `truncate`, `raw_call`), `addmod3` (`addmod`) and `mulmod3` (`mulmod`) are not here:
-those std bodies have no laws yet. -/
+(`to_bytes`, `truncate`, `raw_call`), `addmod3` (`addmod`) and `mulmod3` (`mulmod`) are not proved
+here. -/
 namespace Solcore.Prove.E2ETest.Basic
 open StdLaws SourceSemantics Dynamic Eval
 open Core (Word)

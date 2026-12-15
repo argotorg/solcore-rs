@@ -5,8 +5,8 @@ import Sol.Main
 `AbiInputBounds`): `value` (a clean `bytes4` constant), `decodeFixed` (a `bytes4`'s word as
 `uint256`), `length` (`MemorySize.len` of a `memory<bytes>`) and `arrayCount` (a calldata array's
 length word, and its revert when the word is past calldata). `memoryWord`, `memoryArray` and
-`memoryBytes` decode with the memory reader through std's word, `DynArray` and `bytes` decoders,
-which have no laws yet. -/
+`memoryBytes`, which decode with the memory reader through std's word, `DynArray` and `bytes`
+decoders, are not proved here. -/
 namespace Solcore.Prove.E2ETest.AbiInputBounds
 open StdLaws SourceSemantics Dynamic Eval UnitABI
 open Core (Word wordModulus)

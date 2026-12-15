@@ -16,8 +16,9 @@ from another width's only in names, a mask or a sign-extension index.
 - `solcore_word_struct_laws` proves the laws that a one-word struct has the same way at every
   width: its signature spelling, its ABI attributes, `encodeInto`, the calldata `decode`, and its
   storage impls.
-- `solcore_from_integer_laws` proves a width's `Int.fromInteger`, which a literal at the width
-  runs. -/
+- `solcore_from_integer_laws` proves a width's `Int.fromInteger`, which a literal at a type
+  parameter runs when the parameter is the width; a literal written at the width is already the
+  constant it gives. -/
 
 namespace Solcore.Prove.StdLaws.Widths
 open Lean Elab Command

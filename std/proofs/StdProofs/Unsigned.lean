@@ -20,7 +20,8 @@ width:
   `ShiftAmount` impl.
 
 `solcore_from_integer_laws uintN` (`Widths`) proves the width's `Int.fromInteger`, which a literal
-at the width runs: `UNFromInteger.law` in range, `UNFromInteger.overflow` outside it.
+at a type parameter runs when the parameter is the width (a literal written at the width is
+already the constant it gives): `UNFromInteger.law` in range, `UNFromInteger.overflow` outside it.
 
 The laws are over words: a value of `uintN` holding a word with a bit above the low `N` still
 runs, and each law says what it gives. Checked `+ - * / %` revert with `Panic(0x11)` or
