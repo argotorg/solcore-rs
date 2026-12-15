@@ -1,7 +1,8 @@
 # Comparing source programs
 
-Set `SOLCORE` to the local compiler. The commands run from the repository root. Use
-`--std-root` if the compiler's std is outside its checkout.
+Set `SOLCORE` to the local compiler, and `SOLCORE_RS` to the solcore-rs checkout when the
+compiler is not built inside one. The commands run from the repository root. The default std is
+that checkout's; `--std-root` gives both producers another one.
 
 ```sh
 python3 scripts/producer-comparison/run.py --structure-std

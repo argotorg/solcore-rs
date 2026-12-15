@@ -131,7 +131,11 @@ structure Surface where
   abi : Lean.Json
 
 private def abiEntries (c : ContractDecl) (methods : List Method) (constructorInputs : List ABIValue) : Lean.Json := Id.run do
-  let value := fun (p : ABIValue) => Lean.Json.mkObj [("internalType", p.abiName), ("type", p.abiName), ("name", p.parameterName)]
+  let value := ABIValue.toJson
+  -- A sole unit result publishes no output.
+  let results := fun (outputs : List ABIValue) => match outputs with
+    | [one] => if one.type == Ty.constructor (.builtin .unit) then [] else outputs
+    | _ => outputs
   let payment := fun (p : Bool) => if p then "payable" else "nonpayable"
   let mut entries := #[]
   for member in c.value.members, index in [:c.value.members.length] do
@@ -141,7 +145,7 @@ private def abiEntries (c : ContractDecl) (methods : List Method) (constructorIn
       | .fallback f => pure (json% {type:"fallback", stateMutability:$(payment f.value.payableMarker.isSome)})
       | .function _ =>
         let some m := methods.find? (·.anchor.member == some index) | continue
-        pure (json% {type:"function", name:$(m.row.name), inputs:$(m.inputs.map value), outputs:$(m.outputs.map value),
+        pure (json% {type:"function", name:$(m.row.name), inputs:$(m.inputs.map value), outputs:$((results m.outputs).map value),
           stateMutability:$(payment m.row.payable)})
       | _ => continue
     entries := entries.push entry

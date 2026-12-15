@@ -1,4 +1,8 @@
-"""Compare independent native member bodies and whole-state runs with the pinned writer."""
+"""Compare independent native member bodies and whole-state runs with the pinned writer.
+
+Set SOLCORE to the compiler. SOLCORE_RS names the solcore-rs checkout; without it, the checkout is
+the directory two levels above SOLCORE's directory.
+"""
 
 import argparse
 from collections import Counter
@@ -335,7 +339,7 @@ def results(tmp, native, strict=False):
 
 
 def main():
-    p = argparse.ArgumentParser()
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--native", type=Path)
     p.add_argument("--sail", type=Path)
     p.add_argument("--require-agreement", action="store_true", help="also fail on the reported upstream differences and execution refusals")

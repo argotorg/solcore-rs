@@ -367,11 +367,11 @@ def testRoundTrip (p : Generic.Plan) : IO Unit := do
   check ((p.apply? .toAdt sampleOps (inl (v 0))).isNone) "malformed representation"
   check ((p.apply? .fromAdt sampleOps (.node (.nominal one.id) [v 1, v 2])).isNone) "wrong arity"
 
-def testGeneric (rs : System.FilePath) : IO Unit := do
-  let generic ← parsed (← IO.FS.readFile (rs / "std/Generic.sol")) .standard "Generic.sol"
+def testGeneric (stdRoot : System.FilePath) : IO Unit := do
+  let generic ← parsed (← IO.FS.readFile (stdRoot / "Generic.sol")) .standard "Generic.sol"
   let sum ← parsed builtinSumSource .standard "builtinsum.sol"
-  let std ← parsed (← IO.FS.readFile (rs / "std/std.sol")) .standard "std.sol"
-  let dispatch ← parsed (← IO.FS.readFile (rs / "std/dispatch.sol")) .standard "dispatch.sol"
+  let std ← parsed (← IO.FS.readFile (stdRoot / "std.sol")) .standard "std.sol"
+  let dispatch ← parsed (← IO.FS.readFile (stdRoot / "dispatch.sol")) .standard "dispatch.sol"
   -- Resolve the original declaration heads in a cut. The rest of std needs the
   -- full-source type and evidence lanes, independent of declaration preparation.
   let proxyExport ← parsed "export { Proxy(*) };" .standard "std.sol"
@@ -426,12 +426,12 @@ def testGeneric (rs : System.FilePath) : IO Unit := do
 end PreparedTest
 
 def main (args : List String) : IO Unit := do
-  let [rs] := args | throw (IO.userError "expected a solcore-rs checkout path")
+  let [rs, stdRoot] := args | throw (IO.userError "expected a solcore-rs checkout path and a std root")
   let rs := System.FilePath.mk rs
   PreparedTest.testMembers
   PreparedTest.testInitializers
   PreparedTest.testRuntimeMain
-  PreparedTest.testGeneric rs
+  PreparedTest.testGeneric stdRoot
   for (name, path) in [("ownable", rs / "tests/e2e/ownable/main.sol"),
       -- Copies of examples that solcore-rs keeps (`Tests/Fixtures/MiniERC20/README.md`).
       ("erc20", "Tests/Fixtures/MiniERC20/erc20/main.sol"),

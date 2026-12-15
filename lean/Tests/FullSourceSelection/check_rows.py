@@ -62,14 +62,13 @@ def check(case, doc):
     elif case == "default":
         assert call(main + "wordBox")["evidence"] == instance(main + "impl#T<Box($0)>", ["word"], [instance(main + "impl#Q<word>")])
         assert call(main + "plain")["evidence"] == instance(main + "impl#T<$0>", ["bool"])
-    elif case == "unused":
-        assert impls[main + "impl#Q<$0>"]["typeParams"] == ["a", "b"]
     else:
         raise ValueError(f"no row assertions for {case}")
 
 
 def main():
-    refusals = {"no-pragma": "SC0214", "ambiguous": "SC0208", "unconstrained": "SC0208", "default-fail": "SC0207", "open-default": "SC0207"}
+    refusals = {"no-pragma": "SC0214", "ambiguous": "SC0208", "unconstrained": "SC0208", "default-fail": "SC0207", "open-default": "SC0207",
+                "unused": "SC0126"}
     for source in sorted((HERE / "fixtures").iterdir()):
         with tempfile.TemporaryDirectory() as docs:
             writer = subprocess.run([COMPILER, "--std-root", ROOT / "SolcoreSource/std", "--emit-sail",
