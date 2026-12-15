@@ -15,10 +15,11 @@ and after inference, and last the goals that two declared givens reach. Contract
 functions of the signature catalog and are not checked here.
 
 std can be checked once on its own (`checkEnvironment`) and a project after it (`checkProject`):
-the project's modules follow std's, and only the project's bodies are checked.
+the project's modules follow std's, and only the project's headers are formed and only its bodies
+checked.
 
 Main declarations: `checkProgram`, `checkEnvironment`, `checkProject`, `CheckedPart`, `checkBody`,
-`headers`, `Error`.
+`headers`, `appendedHeaders`, `Error`.
 -/
 
 namespace Solcore.Frontend.FullSourceChecking
@@ -46,8 +47,6 @@ inductive Error where
   /-- A superclass not provided where its implementation is declared, or a goal that two
   declared givens reach. -/
   | program (errors : List ProgramCheckError)
-  /-- A project's headers do not begin with those of the std it is checked after. -/
-  | stdHeaders
   | function (name : String) (id : Resolved.DeclarationId) (failure : BodyFailure)
   | method (name : String) (id : ProgramImplMethodId) (failure : BodyFailure)
   deriving Repr
@@ -57,21 +56,40 @@ def environment (loaded : LoadedProgram) : Except Error ProgramEnvironment :=
   (SourcePrelude.prepareEnvironment (loaded.withSourceProfile .fullSource).environment).mapError
     .prelude
 
-/-- The checked headers of a full-source environment whose entry module is `entry`. `prepare`
-adds what a published prefix already holds (its implementations) before superclasses and bodies
-are checked; the headers formed here are the program's own. -/
-def headers (environment : ProgramEnvironment) (entry : Workspace.ModuleId)
+/-- The header stages over `declarations`, whose signatures `form` gives with the rest of the
+catalog: the program's imports, those declarations' written parameter lists, the catalog's
+formation, `prepare`, and each implementation's superclasses where it is declared. -/
+private def headersOf (environment : ProgramEnvironment) (entry : Workspace.ModuleId)
+    (declarations : List ProgramDeclaration)
+    (form : Unit → Except (List ProgramSignatureError) ProgramSignatures)
     (prepare : ProgramSignatures → ProgramSignatures := id) : Except Error ProgramSignatures := do
   let imports := programImportErrors environment entry
   unless imports.isEmpty do throw (.imports imports)
-  let parameters := environment.declarations.flatMap fun d => checkDeclarationParameters d.source
+  let parameters := declarations.flatMap fun d => checkDeclarationParameters d.source
   unless parameters.isEmpty do throw (.parameters parameters)
-  let own ← (buildSourceProfileSignatures environment).mapError .signatures
+  let own ← (form ()).mapError .signatures
   (validateProgramSignatureFormation own).mapError .formation
   let signatures := prepare own
   let superclasses := FullSourceEvidence.superclassErrors environment signatures
   unless superclasses.isEmpty do throw (.program superclasses)
   return signatures
+
+/-- The checked headers of a full-source environment whose entry module is `entry`. `prepare`
+adds what a published prefix already holds (its implementations) before superclasses and bodies
+are checked; the headers formed here are the program's own. -/
+def headers (environment : ProgramEnvironment) (entry : Workspace.ModuleId)
+    (prepare : ProgramSignatures → ProgramSignatures := id) : Except Error ProgramSignatures :=
+  headersOf environment entry environment.declarations
+    (fun _ => buildSourceProfileSignatures environment) prepare
+
+/-- The checked headers of a full-source environment whose catalog begins with `catalog`, the
+strict headers of the declarations before `declarations`: only `declarations`' signatures are
+formed (`appendSourceProfileSignatures`), and only their parameter lists are checked. -/
+def appendedHeaders (environment : ProgramEnvironment) (entry : Workspace.ModuleId)
+    (catalog : ProgramSignatures) (declarations : List ProgramDeclaration) :
+    Except Error ProgramSignatures :=
+  headersOf environment entry declarations
+    (fun _ => appendSourceProfileSignatures environment catalog declarations)
 
 /-- The signature an implementation method's body is checked at: its trait's method, or the
 builtin `Int` head's, which has no trait declaration. -/
@@ -186,20 +204,9 @@ def CheckedPart.extend (std : CheckedProgram) (part : CheckedPart) : CheckedProg
   ⟨part.environment std.environment, appendSignatures std.signatures part.signatures,
     std.functions ++ part.functions, std.methods ++ part.methods⟩
 
-/-- Whether `program`'s headers begin with `std`'s: the same rules in the same order, and in each
-declaration list the same declarations, by identity, before the program's own. -/
-def extendsSignatures (std program : ProgramSignatures) : Bool :=
-  std.resolutionRules.isPrefixOf program.resolutionRules &&
-    (program.functions.take std.functions.length).map (·.id) == std.functions.map (·.id) &&
-    (program.traits.take std.traits.length).map (·.id) == std.traits.map (·.id) &&
-    (program.implementations.take std.implementations.length).map (·.id) ==
-      std.implementations.map (·.id) &&
-    (program.dataTypes.take std.dataTypes.length).map (·.id) == std.dataTypes.map (·.id) &&
-    (program.contracts.take std.contracts.length).map (·.id) == std.contracts.map (·.id)
-
 /-- Check a project after a std checked alone (`checkEnvironment`). `project` holds only the
-project's modules and declarations; std's come from `std`, first. Headers are formed over the
-whole program and must begin with std's. Only the project's bodies are checked, and only they
+project's modules and declarations; std's come from `std`, first. Only the project's headers are
+formed, after std's (`appendedHeaders`). Only the project's bodies are checked, and only they
 are checked for goals that two declared givens reach: std's bodies keep the meaning they were
 checked with, against std's catalog. -/
 def checkProject (std : CheckedProgram) (project : ProgramEnvironment)
@@ -212,9 +219,8 @@ def checkProject (std : CheckedProgram) (project : ProgramEnvironment)
     functions := []
     methods := [] }
   let environment := part.environment std.environment
-  let signatures ← (headers environment entry).mapError ([·])
   let before := std.signatures
-  unless extendsSignatures before signatures do throw [.stdHeaders]
+  let signatures ← (appendedHeaders environment entry before project.declarations).mapError ([·])
   let own : ProgramSignatures := {
     functions := signatures.functions.drop before.functions.length
     implRules := signatures.implRules.drop before.implRules.length

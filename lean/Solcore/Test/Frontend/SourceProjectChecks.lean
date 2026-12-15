@@ -1,0 +1,112 @@
+import Solcore.Frontend.FullSourceChecking
+import Solcore.Frontend.StandardWorkspace
+import Lean.Elab.Command
+
+/-!
+# A project checked after std
+
+std is checked alone and a project after it (`FullSourceChecking.checkProject`). The project's
+headers formed after std's catalog (`appendedHeaders`) are those formed over the whole program at
+once, in the same order, with a project trait under std's and a project implementation of std's
+traits; a project implementation that overlaps one of std's is refused with the same errors.
+The prelude's hooks: statements checked before a body's come first among its roots, the body
+sees its parameters after them, and a guide runs before the body is finished.
+-/
+
+open Solcore Solcore.Frontend Solcore.TypeSystem Solcore.Frontend.SourceInference
+
+namespace Solcore.Test.SourceProjectChecks
+
+private def standard := "pragma solcore;
+ export { string, Eq, Ord, Box, same };
+ enum string {}
+ trait Eq<a> { function eq(x: a, y: a) returns (word); }
+ trait Ord<a> where a: Eq { function gt(x: a, y: a) returns (word); }
+ enum Box<t> { Box(t) }
+ impl Eq<word> { function eq(x: word, y: word) returns (word) { return 1; } }
+ impl<t> Eq<Box<t>> where t: Eq { function eq(x: Box<t>, y: Box<t>) returns (word) { return 1; } }
+ function same<a>(x: a, y: a) returns (word) where a: Ord { return Ord.gt(x, y); }"
+
+private def project := "pragma solcore;
+ import * from std;
+ enum Pair { Pair(word, word) }
+ trait Shape<a> where a: Ord { function area(x: a) returns (word); }
+ impl Eq<Pair> { function eq(x: Pair, y: Pair) returns (word) { return 0; } }
+ impl Ord<Pair> { function gt(x: Pair, y: Pair) returns (word) { return 0; } }
+ impl Shape<Pair> { function area(x: Pair) returns (word) { return 0; } }
+ function viaSame(x: Pair) returns (word) { return same(x, x); }
+ function ordered<a>(x: a) returns (word) where a: Shape { return Shape.area(x); }
+ function keep(x: word) returns (word) { return x; }
+ function lead() { let k: word = 5; }"
+
+/-- The same project with an implementation that std's `Eq<word>` overlaps. -/
+private def overlapping := project ++ "
+ impl Eq<word> { function eq(x: word, y: word) returns (word) { return 0; } }"
+
+/-- std checked alone, the project's own environment, its entry, and the whole environment. -/
+private def setup (source : String) :
+    Except String (CheckedProgram × ProgramEnvironment × Workspace.ModuleId × ProgramEnvironment) := do
+  let lib ← (StandardWorkspace.prepareStandard [⟨"std.sol", standard⟩]).mapError reprStr
+  let (env, root) ← lib.environment
+  let std ← (FullSourceChecking.checkEnvironment env root).mapError reprStr
+  let (workspace, own) ← (StandardWorkspace.loadOwn ⟨"main.sol", [⟨"main.sol", source⟩], []⟩).mapError
+    reprStr
+  let entry := workspace.entry.toModuleId
+  let environment := { std.environment with
+    modules := std.environment.modules ++ own.modules
+    declarations := std.environment.declarations ++ own.declarations
+    sourceEntry? := some entry }
+  return (std, own, entry, environment)
+
+private def check : Except String Unit := do
+  let (std, own, entry, environment) ← setup project
+  let whole ← (FullSourceChecking.headers environment entry).mapError reprStr
+  let appended ← (FullSourceChecking.appendedHeaders environment entry std.signatures
+    own.declarations).mapError reprStr
+  unless reprStr appended == reprStr whole do throw "the appended headers differ from the whole's"
+  let part ← (FullSourceChecking.checkProject std own entry).mapError reprStr
+  unless part.functions.length == 4 && part.methods.length == 3 do
+    throw s!"checked {part.functions.length} functions and {part.methods.length} methods"
+  let program := part.extend std
+  unless program.functions.length == std.functions.length + 4 do throw "the program lost a body"
+  -- An overlap with std's implementation is refused as the whole program refuses it.
+  let (std, own, entry, environment) ← setup overlapping
+  let whole := FullSourceChecking.headers environment entry
+  let appended := FullSourceChecking.appendedHeaders environment entry std.signatures own.declarations
+  match whole, appended with
+  | .error (.signatures w), .error (.signatures a) =>
+    unless reprStr w == reprStr a do throw s!"overlap: {reprStr a} against {reprStr w}"
+    unless w.any (fun | .overlappingImplementation .. => true | _ => false) do
+      throw s!"overlap not reported: {reprStr w}"
+  | _, _ => throw "overlap: not refused at the signatures"
+  -- The hooks.
+  let (_, _, _, environment) ← setup project
+  let sigs ← (FullSourceChecking.headers environment entry).mapError reprStr
+  let f := fun (name : String) => match sigs.functions.find? (·.name == name) with
+    | some sig => Except.ok sig
+    | none => .error s!"missing {name}"
+  let keep ← f "keep"
+  let lead ← f "lead"
+  let statements := lead.source.value.body.value
+  let some letStatement := statements.head? | throw "lead has no statement"
+  let leading : SourcePrelude.Leading := fun context state => do
+    let block ← @Detail.inferStatementsFuel ⟨true⟩ 64 context statements (Ty.productMany [])
+      (state.restoreLexicalScope ⟨[], []⟩)
+    return (block.statements, block.state)
+  let checked ← (SourcePrelude.checkFunctionBody environment sigs keep (leading? := some leading)
+    (guide? := some fun _ state => pure state)).mapError reprStr
+  let roots := checked.typedBody.roots
+  unless roots.length == 2 do throw s!"{roots.length} roots"
+  match roots.head?.bind fun root => checked.typedBody.nodes.find? (·.id == root) with
+  | some (.statement first) =>
+    unless first.span == letStatement.span do throw "the leading statement is not the first root"
+  | _ => throw "the first root is not a statement"
+  match SourcePrelude.checkFunctionBody environment sigs keep
+      (guide? := some fun _ _ => throw (.unsupportedStatement "guided")) with
+  | .error (.unsupportedStatement "guided") => pure ()
+  | .ok _ => throw "the guide did not run: accepted"
+  | .error e => throw s!"the guide did not run: {reprStr e}"
+
+run_cmd if let .error e := check then throwError "{e}"
+
+end Solcore.Test.SourceProjectChecks
