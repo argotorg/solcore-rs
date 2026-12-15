@@ -83,7 +83,7 @@ private def eval (facts : Facts) (assembly : List YulStmt → Step) (a : Action)
     let _ ← eval facts assembly p inner ⟨post, false⟩
     return (s, first)
   | .lambda span params b => fun s f => do
-    let scope := bindNames (captureScope s f span) params
+    let scope := bindNames (captureScope s f span) (params.filterMap lambdaParameterName)
     let _ ← eval facts assembly b scope ⟨f.next.map (fun _ => []), false⟩
     return (s, f)
   | .assembly ss => assembly ss

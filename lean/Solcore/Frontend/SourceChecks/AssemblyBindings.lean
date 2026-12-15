@@ -96,7 +96,8 @@ private def source (ctx : SourceInference.Context) (a : Action) : Visit :=
     let _ ← source ctx b inner
     let _ ← source ctx p inner
     return scope
-  | .lambda _ ps b => fun scope => do
+  | .lambda _ written b => fun scope => do
+    let ps := written.filterMap lambdaParameterName
     modify (· ++ checkNameList "parameter list" ps)
     let _ ← source ctx b (ps ++ scope)
     return scope

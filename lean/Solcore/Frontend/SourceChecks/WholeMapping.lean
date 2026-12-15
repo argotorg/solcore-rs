@@ -84,7 +84,8 @@ private def writes (ctx : Context) (typeAt : SourceSpan → Option Ty) (a : Acti
     return s
   | .block b => fun s => do let _ ← writes ctx typeAt b s; return s
   | .lambda _ ps b => fun s => do
-    let _ ← writes ctx typeAt b (ps.map (fun n => (n.value, typeAt n.span)) ++ s)
+    let names := ps.filterMap lambdaParameterName
+    let _ ← writes ctx typeAt b (names.map (fun n => (n.value, typeAt n.span)) ++ s)
     return s
   | .loop i c b p => fun s => do
     let inner ← writes ctx typeAt i s

@@ -23,13 +23,13 @@ inductive Action where
   | pattern (names : List Identifier)
   | choice (arms : List Action)
   | loop (init cond body post : Action)
-  | lambda (span : SourceSpan) (params : List Identifier) (body : Action)
+  | lambda (span : SourceSpan) (params : List LambdaParameter) (body : Action)
   | assembly (body : List YulStmt)
   | exitPath
   | continuePath
   deriving Inhabited
 
-private def parameterName (param : LambdaParameter) : Option Identifier :=
+def lambdaParameterName (param : LambdaParameter) : Option Identifier :=
   match param.value with
   | .inferred name | .typed _ name _ => some name
   | .error => none
@@ -108,7 +108,7 @@ mutual
     | .dotConstructor _ _ none => empty
     | .dotConstructor _ _ (some args) => .seq (args.elements.map (fun it => expression it.span it.value))
     | .lambda _ params _ body =>
-      .lambda span (params.elements.filterMap parameterName)
+      .lambda span params.elements
         (.seq (body.value.map fun it => statement it.span it.value))
     | .unary _ inner | .group inner | .field inner .. | .newArray _ _ inner => expression inner.span inner.value
     | .binary l _ r | .index l _ r => .seq [expression l.span l.value, expression r.span r.value]

@@ -170,4 +170,178 @@ private def unusedImplParameters : Except String Unit := do
 
 run_cmd if let .error e := unusedImplParameters then throwError "{e}"
 
+/-- `typeck/comptime_assignment`: every binding it assigns is written `comptime`, at `comptime<T>`
+or at an alias of one, so each assignment is found before inference. -/
+private def comptimeAssignment := "pragma solcore;
+
+// An assignment whose root is a binding of `comptime` type is refused at
+// checking (SC0257), once, at the assignment: a `let` annotated `comptime<T>`
+// (also through an alias) or a `comptime` parameter, in every spelling.
+import * from std;
+
+type Static = comptime<word>;
+struct P {
+    x: word;
+    y: word;
+}
+struct Q {
+    inner: P;
+    z: word;
+}
+type StaticP = comptime<P>;
+
+function takeStatic(comptime s: word) returns (word) {
+    return s;
+}
+
+function lets(input: word) returns (word) {
+    let p: comptime<word> = 1;
+    p = 3;
+    let a: Static = 1;
+    a = 3;
+    p += 3;
+    p -= 1;
+    p *= 2;
+    p ~=;
+    assembly {
+        p := 3
+        if 1 {
+            a := 4
+        }
+    }
+    if (input == 5) {
+        p = 4;
+    }
+    if (false) {
+        p = input;
+    }
+    return takeStatic(p) + takeStatic(a);
+}
+
+function fields() returns (word) {
+    let s: comptime<P> = P(1, 2);
+    s.x = 3;
+    let t: StaticP = P(1, 2);
+    t.y += 3;
+    let q: comptime<Q> = Q(P(1, 2), 3);
+    q.inner.x = 5;
+    q.inner.y ~=;
+    return takeStatic(s.x) + takeStatic(t.y) + takeStatic(q.inner.x);
+}
+
+function params(comptime p: word, a: Static, comptime s: P) returns (word) {
+    p = 3;
+    a += 1;
+    s.x = 4;
+    assembly {
+        p := 5
+    }
+    return takeStatic(p) + takeStatic(a) + takeStatic(s.x);
+}
+
+function lambdas() returns (word) {
+    let p: comptime<word> = 1;
+    let f: function () returns (word) = lam () -> word {
+        p = 3;
+        return 0;
+    };
+    let g: function (word) returns (word) = lam (comptime x: word) -> word {
+        x = 3;
+        return x;
+    };
+    let h: function (word) returns (word) = lam (x: Static) -> word {
+        x = 4;
+        return x;
+    };
+    return takeStatic(p) + f() + g(1) + h(1);
+}
+
+function lambdaFields() returns (word) {
+    let s: comptime<P> = P(1, 2);
+    let f: function () returns (word) = lam () -> word {
+        s.x = 3;
+        return 0;
+    };
+    let g: function (P) returns (word) = lam (comptime t: P) -> word {
+        t.y = 3;
+        return 0;
+    };
+    let h: function (P) returns (word) = lam (t: StaticP) -> word {
+        t.y += 3;
+        return 0;
+    };
+    return f() + g(P(1, 2)) + h(P(1, 2));
+}
+
+function staticResult() returns (comptime<word>) {
+    let p: comptime<word> = 1;
+    p = 3;
+    return p;
+}
+"
+
+/-- Bindings of a type known only while compiling: an `integer` parameter, `let` and lambda
+parameter. `accepted` writes a runtime copy of a `comptime` value, a runtime pattern's name, a
+lambda parameter that shadows a `comptime` local, and a copy of a runtime local. The positions
+are the pinned compiler's on this program. -/
+private def comptimeOnly := "pragma solcore;
+
+enum Pair {
+    Pair(word, word)
+}
+
+function takeStatic(comptime s: word) returns (word) {
+    return s;
+}
+
+function integers(n: integer) returns (word) {
+    n = 2;
+    let i: integer = 3;
+    i = 4;
+    let g: function (integer) returns (word) = lam (k: integer) -> word {
+        k = 5;
+        return 0;
+    };
+    return 0;
+}
+
+function accepted(input: word) returns (word) {
+    let p: comptime<word> = 1;
+    let r: word = p;
+    r = input;
+    let runtime: Pair = Pair(input, 2);
+    match (runtime) {
+        case (Pair(n, m)) {
+            n = 3;
+        }
+    }
+    let f: function (word) returns (word) = lam (p: word) -> word {
+        p = 2;
+        return p;
+    };
+    let w: word = input;
+    let copy = w;
+    copy = 2;
+    let t: word = takeStatic(p);
+    return r;
+}
+"
+
+/-- Rule: an assignment rooted, through fields, at a binding of `comptime` type (`SC0257`). -/
+private def comptimeAssignments : Except String Unit := do
+  expect "comptime_assignment" noStd [("main.sol", comptimeAssignment)]
+    ["SC0257 main.sol:25:5", "SC0257 main.sol:27:5", "SC0257 main.sol:28:5",
+     "SC0257 main.sol:29:5", "SC0257 main.sol:30:5", "SC0257 main.sol:31:5",
+     "SC0257 main.sol:33:9", "SC0257 main.sol:35:13", "SC0257 main.sol:39:9",
+     "SC0257 main.sol:42:9", "SC0257 main.sol:49:5", "SC0257 main.sol:51:5",
+     "SC0257 main.sol:53:5", "SC0257 main.sol:54:5", "SC0257 main.sol:59:5",
+     "SC0257 main.sol:60:5", "SC0257 main.sol:61:5", "SC0257 main.sol:63:9",
+     "SC0257 main.sol:71:9", "SC0257 main.sol:75:9", "SC0257 main.sol:79:9",
+     "SC0257 main.sol:88:9", "SC0257 main.sol:92:9", "SC0257 main.sol:96:9",
+     "SC0257 main.sol:104:5"]
+  expect "comptime_only" noStd [("main.sol", comptimeOnly)]
+    ["SC0257 main.sol:12:5", "SC0257 main.sol:14:5", "SC0257 main.sol:16:9"]
+
+run_cmd if let .error e := comptimeAssignments then throwError "{e}"
+
 end Solcore.Test.SourceRules
