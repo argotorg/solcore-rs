@@ -806,7 +806,7 @@ def generated_plan(tool, seed, fuel):
 
 
 def selection(tool, fuel, last):
-    """The roadmap's construction: from seed 1 upwards, every accepted seed
+    """The construction: from seed 1 upwards, every accepted seed
     whose plan covers a missing required value and has no bytes write in a
     loop, until nothing is missing."""
     missing = {dimension: set(values) for dimension, values in REQUIRED.items()}

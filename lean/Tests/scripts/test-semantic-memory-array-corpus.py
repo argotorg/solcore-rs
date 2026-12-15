@@ -1506,7 +1506,7 @@ def generated_plan(tool, seed, fuel, profile):
 
 
 def selection(tool, fuel, last, profile):
-    """The roadmap's construction: from seed 1 upwards, every accepted seed
+    """The construction: from seed 1 upwards, every accepted seed
     whose plan covers a missing value, until nothing is missing. One request
     generates a run of seeds, the attempts in order."""
     missing = {dimension: set(values) for dimension, values in required(profile).items()}

@@ -567,7 +567,7 @@ structure ClosureFrame (program : Program) (function : Closure) : Prop where
   evidence_covers : function.evidence.Covers function.context
 
 /-- `new T[](n)` panics with `0x41` from this length on, where std's
-allocation check does (decision 2): `2^251 − 1`. -/
+allocation check does: `2^251 − 1`. -/
 def newArrayLengthLimit : Nat := 2 ^ 251 - 1
 
 /-- The element a new memory array of `element` holds at every index, and the

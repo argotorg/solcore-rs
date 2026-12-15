@@ -494,7 +494,7 @@ section
 /-! Named helper emission for checked acyclic Word-function graphs. Helpers
 keep their Core declaration order and can call only earlier declarations.
 `ScalarMeaning.Function.emit_source_meaning` relates the emitted text to the original Core result under an independent
-source semantics; see `docs/design/scalar-emitter-meaning.md`. -/
+source semantics. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Source.Function
@@ -1344,7 +1344,7 @@ section
 /-! Source mutation uses only private Word locals. The same original Core DAG
 drives the independent runtime result. `ScalarMeaning.Mutation.emit_source_meaning`
 relates the emitted text to the original Core result under an independent
-source semantics; see `docs/design/scalar-emitter-meaning.md`. -/
+source semantics. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Source.Mutation

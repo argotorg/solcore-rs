@@ -2,11 +2,7 @@
 
 The [workflow](../.github/workflows/semantic.yml) runs the existing differential campaigns of
 [SEMANTIC_DIFFERENTIAL.md](SEMANTIC_DIFFERENTIAL.md). It does not replace their Core reference,
-runtime adapters, reduction or replay rules. The
-[implementation roadmap](../docs/design/next-implementation-roadmap.md) records the status and the
-next priorities.
-
-Run records up to 2026-11-17 are in git history at `049f8ce1f`.
+runtime adapters, reduction or replay rules.
 
 ## Tools
 

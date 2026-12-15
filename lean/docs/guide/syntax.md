@@ -225,8 +225,7 @@ The shifts `<<`, `>>`, `<<=` and `>>=` were added this way.
 - No grammar, parser or proof changed: the parser theorems describe the blanked file. In exchange,
   the grammar says nothing about `unchecked`, and `Syntax/Unchecked` has no theorems.
 - A statement form was not used, because inference's proofs name the numbered cases of its
-  traversal ([design
-  note](../design/integer-types-unchecked-shifts.md#unchecked-blocks-as-implemented)).
+  traversal.
 - Tests: `Tests.SourceCoreUncheckedExecution`, beside the shift tests, includes programs that the
   pass rejects while loading.
 

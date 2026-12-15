@@ -1674,7 +1674,7 @@ mutual
           (.newArray element length) requirements coercions
           (.typeMismatch (.fixed .uint256) actual) after
     /-- `new T[](n)` from the length limit on panics with `0x41`, as std's
-    allocation check does (decision 2). -/
+    allocation check does. -/
     | newArrayTooLong
         {context evidence source environment before after element length
           requirements coercions count}

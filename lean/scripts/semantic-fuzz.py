@@ -128,7 +128,7 @@ def canonical_id(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:12]
 
 
-# Upstream findings recorded in questions.md: they count, but never as new. Each
+# Upstream findings: they count, but never as new. Each
 # key is a stable symptom taken from a real occurrence through the driver, a crash
 # by its panic and call site, a rejection by its first error line and a path
 # failure by its path and Core value; mismatches, whose keys are reduced programs,
@@ -142,28 +142,26 @@ NOT_CONCRETE = "error[SC0401]: cannot specialize expression: type is not concret
 KNOWN_FINDINGS = (
     ({"backend": FIXTURES, "category": "compiler-crash", "stage": "rust-code-images-O2", "paths": ["sonatina-o2"],
       "symptom": {"panic": "crates/ir/src/dfg.rs:354:9", "message": "assertion failed: self.has_inst(inst_id)"}},
-     "Sonatina O2 has_inst assertion on ignored-builtin-effects (questions.md, 2026-10-29)"),
+     "Sonatina O2 has_inst assertion on ignored-builtin-effects"),
     ({"backend": FIXTURES, "category": "path-failure", "stage": "execution", "path": "hull", "status": "language-failure",
       "symptom": {"value": "Solcore.Core.Value.word 6"}},
-     "Hull memory's range on a source mutant's store at 2^256 - 1 that solc's Yul removes (questions.md, 2026-10-31)"),
+     "Hull memory's range on a source mutant's store at 2^256 - 1 that solc's Yul removes"),
     *(({"backend": backend, "category": "compiler-crash", "stage": "rust-code-images",
         "symptom": {"panic": PRIMITIVE_TYPES, "message": "Integer overflow when casting to usize", "site": DEMANDED_BITS}}, label)
       for backend, label in (
-          ("sonatina-o2", "Sonatina O2 demanded-bits overflow on a constant shift count, Q013 (questions.md, 2026-10-26 to "
-                          "2026-10-28)"),
-          ("sonatina-o0", "Sonatina O0 demanded-bits overflow on a constant shift count in inline Yul (questions.md, "
-                          "2026-10-28)"),
-          ("yul", "Sonatina O0 demanded-bits overflow in the Yul runs' code images (questions.md, 2026-10-28)"))),
+          ("sonatina-o2", "Sonatina O2 demanded-bits overflow on a constant shift count"),
+          ("sonatina-o0", "Sonatina O0 demanded-bits overflow on a constant shift count in inline Yul"),
+          ("yul", "Sonatina O0 demanded-bits overflow in the Yul runs' code images"))),
     ({"backend": "sonatina-o2", "category": "compiler-crash", "stage": "rust-code-images",
       "symptom": {"panic": PRIMITIVE_TYPES, "message": "arithmetic operation overflow", "site": SIGNEXTEND_FOLD}},
-     "Sonatina O2 signextend folding overflow (questions.md, 2026-10-27)"),
+     "Sonatina O2 signextend folding overflow"),
     *(({"backend": backend, "category": "source-rejected", "stage": "rust-checked-source",
         "symptom": {"message": NOT_CONCRETE}},
-       "checked frontend SC0406 for a base method through two superclass bounds (questions.md, 2026-10-29)")
+       "checked frontend SC0406 for a base method through two superclass bounds")
       for backend in BACKENDS),
     ({"backend": "yul", "category": "compilation-rejected", "stage": "rust-yul-evm",
       "symptom": {"message": "Dynamic exception type: boost::wrapexcept<solidity::yul::StackTooDeepError>"}},
-     "solc StackTooDeepError on specialized trait methods (questions.md, 2026-10-29)"),
+     "solc StackTooDeepError on specialized trait methods"),
 )
 
 
@@ -186,7 +184,7 @@ def loop_observes_then_slices_or_writes(case):
     return False
 
 
-# Recorded semantic defects of questions.md whose occurrences differ only in their
+# Upstream semantic defects whose occurrences differ only in their
 # programs: a mismatch counts under a class, never as new, when its profile, its
 # fingerprint's backend, category, stage, disagreeing paths and path shapes, and its
 # final case (the reduced one, else the original) have the class's properties, each
@@ -197,10 +195,10 @@ MISMATCH_CLASSES = (
       "class": "loop-observes-then-slices-or-writes"},
      {"disagreeingPairs": ["directCore/rustEvm", "importedHull/rustEvm"], "pathShapes": RETURNED_WORDS, "synthetic": False},
      loop_observes_then_slices_or_writes,
-     "Sonatina O0 returns other Words for loops that write std memory values (questions.md, 2026-10-29)"),
+     "Sonatina O0 returns other Words for loops that write std memory values"),
 )
 
-# Each fixture path's first allocation at the pin (questions.md, 2026-10-31; Sonatina O2's since e2eef194). A
+# Each fixture path's first allocation at the pin. A
 # differing word may carry at most ALLOCATION_MULTIPLE of them, as `result - 2 / before` carries two.
 FIRST_ALLOCATION = {"hull": 0x80, "yul": 0x80, "sonatina-o0": 0x200, "sonatina-o2": 0x140}
 ALLOCATION_MULTIPLE = 4
@@ -248,7 +246,7 @@ FIXTURE_MISMATCH_CLASSES = (
       "class": "offset-by-first-allocations"},
      offset_by_first_allocations,
      "the paths' first allocations differ, Hull and solc at 0x80, Sonatina O2 at 0x140 and O0 at 0x200, in source "
-     "mutants that return addresses (questions.md, 2026-10-31)"),
+     "mutants that return addresses"),
 )
 # Lean's known differences from upstream, by the labels semantic-native.py gives them (its KNOWN): a native rejection
 # or mismatch with one of these labels counts under its label's class, never as new. Every other native finding,
@@ -256,14 +254,12 @@ FIXTURE_MISMATCH_CLASSES = (
 NATIVE_CLASSES = tuple(({"backend": NATIVE, "category": category, "stage": stage, "class": name}, label)
                        for category, stage, name, label in (
     ("native-rejection", "inference", "open-typedef-call",
-     "Lean rejects a `Typedef` call whose type is still open at the call (integer note, differences from upstream), "
-     "and so an unannotated `let m = [];` (memory-array note, difference 8)"),
+     "Lean rejects a `Typedef` call whose type is still open at the call, "
+     "and so an unannotated `let m = [];`"),
     ("native-rejection", "inference", "open-array-base",
-     "Lean rejects a length, a slice, `toArray`, `lidx` or `CanStore` whose base's type is still open there "
-     "(memory-array note, differences 14, 18, 19 and 22 to 24)"),
+     "Lean rejects a length, a slice, `toArray`, `lidx` or `CanStore` whose base's type is still open there"),
     ("native-rejection", "inference", "generalized-lambda-parameter",
-     "Lean generalizes a local lambda, so an operator on a parameter that nothing types is rejected (integer note, "
-     "differences from upstream)"),
+     "Lean generalizes a local lambda, so an operator on a parameter that nothing types is rejected"),
     ("native-rejection", "inference", "bool-equality", "Lean has no `==` on `bool` (semantic-native.py)"),
     ("native-rejection", "inference", "not-equal",
      "Lean has no `!=` at a type without a builtin one, which upstream takes from std's `ne` (semantic-native.py)"),
@@ -272,7 +268,7 @@ NATIVE_CLASSES = tuple(({"backend": NATIVE, "category": category, "stage": stage
      "locals)"),
     ("native-mismatch", "execution", "dirty-conversion",
      "Lean's conversion to one of the twelve fixed-width types reverts with `DirtyHigherBitsForInteger()` on a word "
-     "that is not canonical for the type, where upstream keeps the raw word (integer note, accepted difference 1)")))
+     "that is not canonical for the type, where upstream keeps the raw word")))
 KNOWN = {canonical_id(key): label for key, label in KNOWN_FINDINGS} | \
     {canonical_id(key): label for key, _, _, label in MISMATCH_CLASSES} | \
     {canonical_id(key): label for key, _, label in FIXTURE_MISMATCH_CLASSES} | \

@@ -220,13 +220,13 @@ with the pipeline, but their matches on the syntax operators need a case for eac
 | `SourceCoreIndexedSession.Recipe.prepare_compiled`, `SourceCoreCompiler.Compiled.artifact_fields`, `Session.start_indexed` | Recipes, artifacts and sessions come from the actual compilation | Core lowering, tests; the source semantics uses `artifact_fields` |
 | `SourceSemantics.CaptureBinders.copiedBinder?` | Which binders a closure copies | One decision for the source semantics and `SourceCore/Lowering` |
 | `Contract.prepare_resumes_safe`, `LinkedContract.prepare_resumes_safe`, `ScalarExecution.prepare_resumes_never_faults` | After successful preparation, no chain of resumptions hits a Core machine fault; language failures, reverts and exhausted fuel remain | README's Proof status |
-| `Correspondence.prepare_recursive_program_resumes`, with `prepare_ranked_program_resumes` and `prepare_pure_program_resumes` | A finite independent evaluation of an eligible program relates its result and heap to every chain of public resumptions, which completes exactly when the fuel reaches the transition count | [Hull meaning preservation](../design/hull-meaning-preservation.md), tests |
-| The `prepare_resumes_exact` and `compileObject_resumes_exact` theorems of `ContractMemoryCorrespondence`, `ContractCallModeCorrespondence` and the other layers | The same for contracts, one effect layer at a time, from actual compilation to public receipts | The Hull note, tests |
+| `Correspondence.prepare_recursive_program_resumes`, with `prepare_ranked_program_resumes` and `prepare_pure_program_resumes` | A finite independent evaluation of an eligible program relates its result and heap to every chain of public resumptions, which completes exactly when the fuel reaches the transition count | README's Proof status, tests |
+| The `prepare_resumes_exact` and `compileObject_resumes_exact` theorems of `ContractMemoryCorrespondence`, `ContractCallModeCorrespondence` and the other layers | The same for contracts, one effect layer at a time, from actual compilation to public receipts | README's Proof status, tests |
 
 The source semantics and core lowering use none of the other results, such as
-`checkProgram_success_unique_fuel` or `Bootstrap.ready_indexed`. The Hull note says what each
-meaning theorem assumes and what remains: the elliptic-curve precompiles, creation with init frames,
-more of inline Yul, and object linking.
+`checkProgram_success_unique_fuel` or `Bootstrap.ready_indexed`. The Hull meaning theorems do not
+yet cover the elliptic-curve precompiles, creation with init frames, more of inline Yul, and object
+linking.
 
 ## Making changes
 
@@ -248,10 +248,9 @@ compiler's steps:
    it in `SourceInference/Program` (`compoundTargetFits`, `validateUncheckedOperand`,
    `validateShiftOperands`, `validateShiftAmount`).
 4. **Its arm.** A new form needs its arm in `inferExprFuel` (`SourceInference/Expression`). A form
-   that inference only rejects shares the last arm until a later step gives it a meaning; the last
-   arm now keeps only the parser's recovery nodes. `new T[](n)` and the slices each took their arm
-   in a commit of its own, which only renumbered the proofs' cases, before the commit that typed
-   them.
+   that inference only rejects shares the last arm, which keeps only the parser's recovery nodes.
+   Give a new form its arm in a commit of its own, which only renumbers the proofs' cases, before
+   the commit that types it.
 5. **Inference proofs**: the new branch's lemmas next to it, as `inferBinaryOperator_shift_result`
    is, then every case analysis in `SourceInference/Internal/ExpressionProperties`.
 6. **Elaboration and lowering**: the Core operator in `SourceCoreElaboration` (`directBinary`), and
@@ -303,8 +302,8 @@ Define it in `SourceCoreExecution` and add it to the `export` lists of `SourceCo
    `CallTransport` for a precompile.
 3. The public theorem of the layer, and a consumer of it in the tests, such as those in
    `Solcore/Test/Frontend/RustHull/Effects`.
-4. The status tables of the Hull note. Its completion rule: a feature is connected only when its
-   independent derivation reaches the actual compiler and the public run and resume API.
+4. A feature is connected only when its independent derivation reaches the actual compiler and
+   the public run and resume API.
 
 ### Rust Hull: an exporter change or a new pin
 

@@ -151,7 +151,7 @@ structure Root (compiled : SourceCoreUnifiedCompilation.Compiled) where private 
   typed : Core.HasType (types.reverse ++ (SourceCoreCallableIndexedTemplates.globalEnvironment compiled.indexed).map Core.Value.type)
     body (Core.LanguageResult.resultType type) compiled.indexed.layouts.definitions
   /-- Its result and parameter types have public values: none holds a memory array, a slice or a
-  memref (the memory arrays note, decision 5). -/
+  memref. -/
   publicTypes : ∀ sourceType ∈ result :: inputs,
     SourceCoreRootTypes.ViewFree compiled.sourceProgram.signatures sourceType
 
@@ -727,7 +727,7 @@ private structure CallableSelection (artifact : Artifact) (world : Core.StoreTyp
     (Core.CallableContract.functionType nativeParameter request.type) artifact.program.layouts.definitions
 
 /-- A called handle's parameter and result have public values: its type holds
-no memory array, slice or memref (the memory arrays note, decision 5). -/
+no memory array, slice or memref. -/
 private def checkPublicHandle (signatures : ProgramSignatures) (type : Ty) : Except Error Unit :=
   if SourceCoreRootTypes.holdsView signatures type then throw ⟨[], .handleWithoutPublicValue type⟩
   else pure ()
@@ -4621,7 +4621,7 @@ private theorem function_parts_viewFree {signatures : ProgramSignatures} {type p
   | _ => cases parts
 
 /-- A selected handle's parameter and result hold no memory array, slice or memref: the
-session calls no other handle (the memory arrays note, decision 5). -/
+session calls no other handle. -/
 theorem Session.HandleSelectionAt.viewFree {artifact : Artifact} {session : Session artifact}
     {handle : Handle} {parameter result : Ty} {nativeParameter nativeResult : Core.Ty}
     {callable : Core.Value}

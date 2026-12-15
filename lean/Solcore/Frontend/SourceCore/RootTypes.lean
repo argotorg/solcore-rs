@@ -4,8 +4,7 @@ import Solcore.Frontend.ProgramSignatures
 # Root types
 
 The types a root's signature may hold: those with a public value. A memory array, a slice and a memref
-have none, so a root whose parameter or result type holds one anywhere is rejected, as the memory
-arrays note's decision 5 states. Main declarations: `SourceCoreRootTypes.holdsView` and its laws for
+have none, so a root whose parameter or result type holds one anywhere is rejected. Main declarations: `SourceCoreRootTypes.holdsView` and its laws for
 the proofs, `ViewFree`.
 -/
 

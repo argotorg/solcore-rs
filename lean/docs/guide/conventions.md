@@ -4,7 +4,7 @@ This page covers:
 - how the code is laid out;
 - where a new declaration goes;
 - which proof rules hold everywhere;
-- how to find code that older notes name by a module path that no longer exists.
+- how to find code by an older module path.
 
 ## Layout of an area
 
@@ -31,8 +31,7 @@ A large part of an area has its own subdirectory, laid out the same way. Example
 - **A definition that theorems are stated over, or that the public API exposes.** Put it in the
   front file of its topic, and its laws in `Internal/`. ContractRuntime follows this split most
   closely; [its page](contract-runtime.md) lists the front files that keep laws, and why.
-- **A main result.** This is a theorem that README's Proof status would name, or that a design note
-  cites. Put it in the front next to the theorems of its kind, and its helper lemmas in `Internal/`.
+- **A main result.** This is a theorem that README's Proof status would name. Put it in the front next to the theorems of its kind, and its helper lemmas in `Internal/`.
 - **Anything else.** Put it in the `Internal/` file of its topic; each area's page lists the topics.
   - Add it to the section whose namespace fits.
   - For a new topic, start a new section at the end of the file with its own namespace.
@@ -106,23 +105,17 @@ pure move.
   - Each front file opens with a module doc that names its main declarations.
   - Each umbrella's module doc says what to read first.
   - Keep them current when you add or move a main declaration.
-- **Guide and design notes.**
-  - This guide describes the code as it is.
-  - A design note describes work before and while it is done; see
-    [Adding a language feature](adding-a-feature.md).
-  - When the work is done, move what stays true into the guide or a module doc, and delete the
-    note.
-- **Links.** When you rename or move a file, update the links to it in README, this guide, the
-  design notes and the scripts' guides (`scripts/*.md`).
+- **Guide.** This guide describes the code as it is.
+- **Links.** When you rename or move a file, update the links to it in README, this guide and the
+  scripts' guides (`scripts/*.md`).
 
 ## Following older notes
 
-Commit messages, integration records and notes written before the layout refactor (commit
-f820cc25f) name modules that no longer exist.
+Older commit messages name module paths that the current layout does not have.
 
 - **Moves.** Each merged section starts with the marker `-- leanmerge: from <old module>`. Search
   for it, as in `git grep -n "leanmerge: from Solcore.Core.Store"`, to find the file and section
-  that hold an old module now.
+  that hold an old module.
 - **Splits.** Many old modules were split before they were merged, nearly all into definitions for
   the area's front and laws for `Internal/`. The marker that names the old module finds one part;
   search for the name of a declaration in the other part to find it.

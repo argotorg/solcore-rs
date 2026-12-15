@@ -454,7 +454,7 @@ private def callNamed {artifact : SourceCoreExecution.Artifact} (session : Sourc
   | .function handle => issued.session.invokePacked handle argument {executionFuel := 300000}
   | _ => throw (IO.userError "named issuance gave no handle")
 
-/-- A root's signature takes no array, slice or memref anywhere (the memory arrays note, decision 5):
+/-- A root's signature takes no array, slice or memref anywhere, since they have no public value:
 the compiler rejects each such root, and compiles word roots over arrays and enums of words. -/
 private def testViewRoots : IO Unit := do
   let program ← get "view root checking" (checkProgram viewRootWorkspace)
@@ -1422,8 +1422,7 @@ section
 `>>=` on a local and on a mapping element, amounts at and past 256, and the two
 adjacent tokens that spell them, so that nested type arguments still close with
 two `>` tokens. Every expected value follows what the pinned Rust paths give
-for Word shifts (lane D's probe and the `shift-operators` fixture, in
-`docs/design/integer-types-unchecked-shifts.md`). -/
+for Word shifts (a probe of them and the `shift-operators` fixture). -/
 set_option autoImplicit false
 namespace Tests.SourceCoreShiftExecution
 open Solcore Solcore.Frontend SourceCoreExecution
@@ -3868,8 +3867,7 @@ Words, which wrap in a block as outside it, `unchecked` as an ordinary name,
 blocks in loops, lambdas written in a block, helpers called from one, and the
 rejected programs. Unchecked `/` and `%` and their compound forms panic with
 `Panic(0x12)` on a zero divisor, also at a mapping element, while checked `/`
-and `%` still give 0. Every expected value is what the pinned Rust paths give
-(lane D's probe, in `docs/design/integer-types-unchecked-shifts.md`). -/
+and `%` still give 0. Every expected value is what the pinned Rust paths give. -/
 set_option autoImplicit false
 namespace Tests.SourceCoreUncheckedExecution
 open Solcore Solcore.Frontend SourceCoreExecution

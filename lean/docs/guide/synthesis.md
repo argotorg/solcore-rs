@@ -162,8 +162,7 @@ generates and compares, and which backends it runs on.
   Pure ones conclude `CoreReturns` or `CoreReturnsWithStore` over Core's `Program.runStateful`;
   stateful ones cover one top-level transaction and conclude `CoreCommits`, `CoreSettles` or
   `CoreLogs` over ContractRuntime's `TopLevelExecution.run`, so a change to either machine can
-  break them. Each `emit_preserves_meaning` is the same result with the parsed file exposed. The
-  [design note](../design/scalar-emitter-meaning.md) states each theorem and its assumptions.
+  break them. Each `emit_preserves_meaning` is the same result with the parsed file exposed.
   - `PureTheorems`: `closed-g0` (`emit_source_meaning` about `emit`), `Input` (`runtime-word`),
     `Function`, `Primitive`, `Mutation`, `CallGraph`, `Aggregate`, `AggregateCallGraph`;
   - `LoopTheorems`: `Loop` (`runtime-loops`), `CallGraphLoop`, `Generic`;
@@ -219,7 +218,7 @@ generates and compares, and which backends it runs on.
 8. **Docs.** The profile's section and its row in the
    [profile table](../../scripts/SEMANTIC_DIFFERENTIAL.md#profiles) of
    `scripts/SEMANTIC_DIFFERENTIAL.md`, then the shared counts in README's Differential testing,
-   `scripts/SEMANTIC_CI.md` and the roadmap. Add the profile's row to this page.
+   and `scripts/SEMANTIC_CI.md`. Add the profile's row to this page.
 
 ### Change what an emitter prints
 
@@ -245,7 +244,7 @@ The event-log and keyed-storage emitters were proved this way.
    kind, with lemmas in `Source/ScalarMeaning/Internal/`.
 3. Add an executable check to `Solcore/Test/Synthesis/SourceMeaning.lean`: it runs actual emitter
    output through the source semantics and compares it with Core. Register it in `Tests/Main.lean`.
-4. Update the design note's table, README's Differential testing paragraph and the list above.
+4. Update README's Differential testing paragraph and the list above.
 
 ## Pitfalls
 

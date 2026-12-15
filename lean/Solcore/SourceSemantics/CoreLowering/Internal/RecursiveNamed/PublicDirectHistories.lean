@@ -405,7 +405,7 @@ theorem actual_start_compatible {artifact : Artifact} {session : Session artifac
   exact ⟨actualParameter, actualResult, nativeParameter, nativeResult, callable, packed, encodedValues, actual, same⟩
 
 /-- A started call's selected result holds no memory array, slice or memref: the session calls no
-handle whose type holds one (the memory arrays note, decision 5). -/
+handle whose type holds one. -/
 theorem StartAt.result_viewFree {artifact : Artifact} {session : Session artifact} {recipe : Recipe}
     {handle : SourceCorePublicValues.Handle} {argument : SourceCorePublicValues.Value}
     {checkpoint : Checkpoint artifact} {fuel : Nat} {world : StoreTyping} {store : Store}

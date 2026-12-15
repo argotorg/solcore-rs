@@ -555,8 +555,7 @@ inputs return that Word through the ABI. Memory at zero is touched only before
 the terminal revert. The arbitrary checked aggregate entry is preserved.
 `ScalarMeaning.KeyedStorage.emit_source_meaning` relates the emitted text to the
 original Core contract's top-level transaction, returned or reverted, for every
-key under an independent keyed source semantics; see
-`docs/design/scalar-emitter-meaning.md`. -/
+key under an independent keyed source semantics. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Source.KeyedStorage
@@ -621,8 +620,7 @@ section
 entry. ABI validation belongs to the case boundary; this profile claims no
 correspondence for malformed calldata. `ScalarMeaning.Storage.emit_source_meaning`
 relates the emitted text to the original Core contract's top-level transaction
-under an independent storage source semantics; see
-`docs/design/scalar-emitter-meaning.md`. -/
+under an independent storage source semantics. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Source.Storage
@@ -3040,8 +3038,7 @@ return that same Word through the ABI. Memory at zero is touched only immediatel
 before the terminal revert. The arbitrary checked aggregate entry is preserved.
 `ScalarMeaning.StorageRollback.emit_source_meaning` relates the emitted text to
 the original Core contract's top-level transaction, returned or reverted, under
-an independent rollback source semantics; see
-`docs/design/scalar-emitter-meaning.md`. -/
+an independent rollback source semantics. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Source.StorageRollback

@@ -258,7 +258,7 @@ def generated_plan(tool, seed, fuel):
 
 
 def selection(tool, fuel, last):
-    """The roadmap's construction: from seed 1 upwards, every accepted seed
+    """The construction: from seed 1 upwards, every accepted seed
     whose plan passes the shift rule and covers a missing required value,
     until nothing is missing."""
     missing = {key: set(values) for key, values in REQUIRED.items()}

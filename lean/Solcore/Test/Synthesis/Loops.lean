@@ -155,7 +155,7 @@ private def agrees (assembly primitive : Json) : IO Bool := do
 private def exclusion (entry : Json) : List (Option Json) :=
   ["seed", "reason", "code", "category"].map fun key => (entry.getObjVal? key).toOption
 
-/-- The roadmap's requirement: the same function as `runtime-primitives`. -/
+/-- The requirement: the same function as `runtime-primitives`. -/
 private def agreementChecks : IO Unit := do
   for (revision, nodes, inputs, acceptance) in [
       (GeneratorRevision.v1, 96, InputSelection.boundary, Acceptance.profile),
@@ -751,7 +751,7 @@ private def agrees (assembly loop : Json) : IO Bool := do
 private def exclusion (entry : Json) : List (Option Json) :=
   ["seed", "reason", "code", "category"].map fun key => (entry.getObjVal? key).toOption
 
-/-- The roadmap's requirement: the same plan as `runtime-call-graph-loops`. -/
+/-- The requirement: the same plan as `runtime-call-graph-loops`. -/
 private def agreementChecks : IO Unit := do
   for (nodes, inputs) in [(256, InputSelection.boundary), (256, .seeded), (128, .boundary), (384, .seeded)] do
     let assembly := AssemblyLoop.generateCases (Seed.ofNat 1) nodes 1024 60 fuel inputs

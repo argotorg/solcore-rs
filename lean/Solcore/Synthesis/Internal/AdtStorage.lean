@@ -1727,8 +1727,7 @@ return it through the ABI. Only the log arities a plan uses are imported. The
 arbitrary checked aggregate entry is preserved.
 `ScalarMeaning.EventLog.emit_source_meaning` relates the emitted text to the
 original Core contract's top-level transaction, returned with its storage and
-logs or reverted with no log, under an independent event-log source semantics;
-see `docs/design/scalar-emitter-meaning.md`. -/
+logs or reverted with no log, under an independent event-log source semantics. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Source.EventLog

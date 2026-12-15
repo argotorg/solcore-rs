@@ -160,9 +160,8 @@ Build the umbrella and work up from the lowest failing file: its importers fail 
     target. A new Word-only compound operator goes into `Syntax.ValueAssignOp.wordOnly`;
     `DataPlaceModifier.word_success` gains its case and `integer_success` refutes it.
   - Fixed-width compound targets are compiled with the modified leaf wrapped to the type's width
-    (`placeWrap`) and the operator's checks in `guard`
-    ([design note](../design/integer-types-unchecked-shifts.md#row-1s-compound-assignments-checked-at-the-guard),
-    [why the wrap belongs to the leaf](../design/integer-types-unchecked-shifts.md#row-1s-unchecked-compound-assignments-the-wrap-belongs-to-the-leaf)).
+    (`placeWrap`) and the operator's checks in `guard`: the leaf is wrapped before the setter
+    writes it, and the guard, after the setter, decides a panic.
     The meaning proofs take them through `FixedCompoundAssignment`, whose operators include
     `<<=` and `>>=` (`ShiftCompoundAssignmentOperator`). A shift's amount keeps its own type at a
     `word` target and at a fixed-width one (`AssignedRhsView`), and the place pipelines read it
@@ -195,7 +194,7 @@ Build the umbrella and work up from the lowest failing file: its importers fail 
   On the accepted-body route the conversions are nested sites
   (`CellAwareInvocationAcceptedConversionSites.of_accepted`); the older families' builtin calls
   still take `function.conversion? = none` (`BuiltinCalls.call_of_accepted`).
-- **A form only the compatible profile lowers**, such as row 4's arrays, slices and memrefs. The
+- **A form only the compatible profile lowers**, such as memory arrays, slices and memrefs. The
   public compiler lowers through the compatible profile (`SourceCoreUnifiedCompilation`); the strict
   catalog (`SourceCoreDataCatalog`) still rejects these types, so their forms stay outside the
   proved subset.
@@ -227,8 +226,7 @@ Build the umbrella and work up from the lowest failing file: its importers fail 
 2. Close it from the compiler's own receipts and the existing family heads of `Internal/`. No
    expression or body execution law may be an input.
 3. Carry it to a consumer of the real public API (`AcceptedPublicRoots`, the sessions), and update
-   "Established proof connections" and "Remaining work" in the
-   [design note](../design/core-runtime-unification.md), with the umbrella's module doc.
+   the umbrella's module doc.
 
 ## Closures by value
 
@@ -260,8 +258,7 @@ recursive call faults.
 
 ## What remains
 
-The [Core runtime unification design](../design/core-runtime-unification.md) records the remaining
-work, under "Remaining work for the second goal". In short:
+What remains:
 
 - `StaticProfile` recognizes a strict subset on purpose. The general proof comes from the actual
   named and contextual compiler receipts, not from widening a recognizer or from a body-execution
@@ -273,9 +270,8 @@ work, under "Remaining work for the second goal". In short:
   constructors, generalized reads, closures and coercions remain.
 - The proof target is a successful selected compilation, not the whole workspace and not checker
   acceptance alone. Each extension ends in a consumer of the real public API.
-- Row 4's memory arrays, slices and memrefs compile through the compatible profile and stay
-  outside `StaticProfile` and the meaning proofs
-  ([decision 6](../design/memory-arrays-slices.md#6-meaning-proofs)). Relating array objects to
+- Memory arrays, slices and memrefs compile through the compatible profile and stay
+  outside `StaticProfile` and the meaning proofs. Relating array objects to
   their Core cells, and slices and memrefs to their Core products, is under way: the staged
   traces, the heap and payload relations, the compiler receipts, the heads and the accepted
   rows have the array expressions, and the writes to an element are closed at named rows, in

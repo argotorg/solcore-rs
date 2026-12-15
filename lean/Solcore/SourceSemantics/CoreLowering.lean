@@ -445,8 +445,7 @@ boundary is separate from the specification's umbrella so that the specification
 not depend on executable frontend passes.
 
 The proofs cover parts of the language: the theorem for the complete compiler is
-unfinished, and `docs/design/core-runtime-unification.md` records what remains. The
-developer guide's page is `docs/guide/core-lowering.md`.
+unfinished. The developer guide's page is `docs/guide/core-lowering.md`.
 
 ## Reading order
 

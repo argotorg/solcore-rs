@@ -177,8 +177,7 @@ is larger: the native compiler emits it, and Core lowering proves over its exact
   `Wire/Syntax`, or the equation lemmas of `HostRunResult.HasType` or `Wire.Expr.toCore` would
   change their binder names.
 - **Older markers.** Some sections carry a `## Consolidated module: …` heading from an earlier merge
-  ([Conventions](conventions.md#following-older-notes)). For example,
-  `Solcore.Core.HostMachineProperties` is now in `HostMachine` and `Internal/HostLaws`.
+  ([Conventions](conventions.md#following-older-notes)).
 
 ## Testing
 

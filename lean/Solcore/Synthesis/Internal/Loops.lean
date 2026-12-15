@@ -860,8 +860,7 @@ section
 and the arbitrary entry use the call-graph renderer and raw primitive aliases;
 the entry is always `sc_step`. The older aggregate loop emitter is unchanged.
 `ScalarMeaning.CallGraphLoop.emit_source_meaning` relates the emitted text to
-the original Core result under an independent fuel-indexed loop semantics; see
-`docs/design/scalar-emitter-meaning.md`. -/
+the original Core result under an independent fuel-indexed loop semantics. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Source.CallGraphLoop
@@ -920,7 +919,7 @@ from the finite ordinal guards in the checked Core reference. Every arbitrary
 aggregate-DAG entry is emitted as `sc_step`; the last helper is not assumed to
 be the entry. `ScalarMeaning.Loop.emit_source_meaning` relates the emitted
 text to the original Core result under an independent fuel-indexed loop
-semantics; see `docs/design/scalar-emitter-meaning.md`. -/
+semantics. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Source.Loop

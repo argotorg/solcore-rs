@@ -47,16 +47,12 @@ function main() returns (word) {
 
 Source files are passed as a `Workspace.RawWorkspace`. The
 [execution tests](Solcore/Test/SourceSemantics/CoreLowering/Foundations/Execution.lean) show how to
-compile a workspace, open a session, call an entry point, and resume when the fuel runs out. The
-[runtime API overview](docs/design/core-runtime-unification.md#public-runtime-api) describes values,
-handles, snapshots and execution options.
+compile a workspace, open a session, call an entry point, and resume when the fuel runs out.
 
 The language follows the pinned solcore-rs for its checked integer types, `unchecked` blocks,
 shifts, memory arrays and slices, closures that capture by value, and the `pragma solcore;` that
 begins every source file. The
-[source semantics guide](docs/guide/source-semantics.md) describes the semantics. The
-[roadmap](docs/design/next-implementation-roadmap.md) says what is still missing and links the
-design notes that record the differences from upstream.
+[source semantics guide](docs/guide/source-semantics.md) describes the semantics.
 
 ## Running solcore-rs output
 
@@ -95,8 +91,7 @@ Core has proofs of type preservation and finite execution safety. The
 independent source semantics also has a type preservation proof. Correspondence
 between native source execution and generated Core code has been proved for
 parts of the language; the theorem covering the complete compiler remains
-unfinished. The [Core runtime unification design](docs/design/core-runtime-unification.md)
-records that work.
+unfinished.
 
 `import Solcore.Frontend.RustHull.Safety` provides safety proofs for imported
 Hull. Successful preparation supplies the typing conditions for input parsing,
@@ -104,7 +99,7 @@ contract initialization, execution and checkpoint resumption. These proofs
 exclude Core machine faults while allowing language failures, reverts and
 exhausted fuel budgets.
 
-The separate [Hull meaning-preservation proofs](docs/design/hull-meaning-preservation.md)
+The separate Hull meaning-preservation proofs
 connect independent finite Hull evaluations to actual lowering and public
 execution, including repeated resumptions. Connected features include recursive
 functions, loops, language faults, memory, storage, logs, return data, all four
@@ -129,7 +124,7 @@ Generated programs run on three paths, and the results are compared:
 3. **The Rust compiler's Hull**, imported and run on Lean's Core.
 
 Agreement in a corpus is evidence, not proof. Generated programs pass the Core checker, and a
-separate [source emitter theorem](docs/design/scalar-emitter-meaning.md) connects the text of
+separate source emitter theorem connects the text of
 fifteen source emitters to Core, under an independent source semantics and a stated Rust-pipeline
 boundary. Closed programs may be constant-folded, so source coverage is not runtime opcode
 coverage.

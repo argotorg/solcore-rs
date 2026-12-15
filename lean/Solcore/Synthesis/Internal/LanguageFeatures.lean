@@ -1322,7 +1322,7 @@ section
 arguments at Word, product or sum. The Core reference is independently built
 with a monomorphic closure. `ScalarMeaning.Generic.emit_source_meaning`
 relates the emitted text to the original Core result under an independent
-generic source semantics; see `docs/design/scalar-emitter-meaning.md`. -/
+generic source semantics. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Source.Generic

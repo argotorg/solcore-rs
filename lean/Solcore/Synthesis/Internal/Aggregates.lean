@@ -760,7 +760,7 @@ projections and case payload scopes with helper calls. Helpers keep their Core
 declaration order and can call only earlier declarations; their arguments and
 results remain Words. `ScalarMeaning.AggregateCallGraph.emit_source_meaning`
 relates the emitted text to the original Core result under an independent
-source semantics; see `docs/design/scalar-emitter-meaning.md`. -/
+source semantics. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Source.AggregateCallGraph
@@ -1122,8 +1122,7 @@ section
 /-! Source pairs and sums remain internal to Word helper functions. The
 original checked Core DAG supplies an independent runtime oracle.
 `ScalarMeaning.Aggregate.emit_source_meaning` relates the emitted text to the
-original Core result under an independent source semantics; see
-`docs/design/scalar-emitter-meaning.md`. -/
+original Core result under an independent source semantics. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Source.Aggregate

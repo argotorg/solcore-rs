@@ -256,8 +256,7 @@ Add the typing rule to `Static` (`ExpressionFormHasRawType` or `StatementHasType
 then the cases of `WholeLanguagePreservation`, `Dynamic/Control` if the form transfers control,
 `Staging/Classification`, the staged profile, the sized copies and the substitution laws. Inference
 reads `Syntax.Statement` itself, so a statement form reaches its proofs even if no typed program
-keeps it; the [integer note](../design/integer-types-unchecked-shifts.md) explains why `unchecked`
-blocks have none.
+keeps it, which is why `unchecked` blocks have no statement form.
 
 ### Work in the two large files
 

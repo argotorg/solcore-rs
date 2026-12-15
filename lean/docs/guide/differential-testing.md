@@ -4,10 +4,8 @@ The differential tests compare Lean's meaning of generated programs with what th
 compiler, `argotorg/solcore-rs`, produces for them. They cover a bounded, gas-independent part of
 the language.
 
-- README's [Differential testing](../../README.md#differential-testing) section lists what is
-  covered.
-- The [roadmap](../design/next-implementation-roadmap.md) records the status and the order of
-  further work.
+README's [Differential testing](../../README.md#differential-testing) section lists what is
+covered.
 
 ## The three observations
 
@@ -29,7 +27,7 @@ These are triage hints, not proofs of which component is wrong.
 
 **What else to know about the comparison:**
 - **The emitter is trusted.** It is part of the test setup until its correspondence is proved.
-  [Source emitter meaning](../design/scalar-emitter-meaning.md) covers the emitters proved so far.
+  [Synthesis](synthesis.md) lists the emitters proved so far.
 - **Stateful profiles observe more than a return value.** They compare committed storage and,
   depending on the profile, balances, logs and return data.
 - **The pinned end-to-end fixtures** compare the compiled paths with each other, without a Core
@@ -62,7 +60,7 @@ Two guides in `scripts/` go into detail:
   `scripts/SEMANTIC_DIFFERENTIAL.md`, and so are the backend, the standard library, solc and the
   EVM. Moving the pin is a separate, explicit change.
 - **Lean follows upstream's semantics at the pin.** When a change touches a construct whose
-  behaviour could differ, its design note records a probe of the pinned Rust paths. Where Lean
+  behaviour could differ, it is probed on the pinned Rust paths. Where Lean
   decides to stay different, the affected programs are not comparison cases. For example, Lean
   faults on a read of an uninitialized local, where solcore-rs reads zero (see
   [Source semantics](source-semantics.md#closures-capture-by-value)).

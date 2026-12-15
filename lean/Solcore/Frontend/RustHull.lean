@@ -28,6 +28,5 @@ machine, and the proofs about both. Read in this order. `docs/guide/frontend.md`
 
 `RustHull/Internal/` holds the proofs behind those theorems.
 
-Imported Hull is a separate path from the native source compiler. See
-`docs/design/hull-meaning-preservation.md` for what is connected and what is not.
+Imported Hull is a separate path from the native source compiler.
 -/

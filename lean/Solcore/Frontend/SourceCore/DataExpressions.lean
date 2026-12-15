@@ -65,7 +65,7 @@ def index (layout : Core.OrderedMapping.Layout) (comparison default base key : C
             (Core.LanguageResult.success (.var 0)))
           (Core.LanguageResult.success (.var 0)))))
 
-/-- The first length that `new T[](n)` rejects with `Panic(0x41)` (decision 2), as the source
+/-- The first length that `new T[](n)` rejects with `Panic(0x41)`, as std's allocation check does and as the source
 semantics' `newArrayLengthLimit` is. -/
 def arrayLengthLimit : Nat := 2 ^ 251 - 1
 

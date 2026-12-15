@@ -219,7 +219,7 @@ def generated_plan(tool, seed, fuel):
 
 
 def selection(tool, fuel, last):
-    """The roadmap's construction: from seed 1 upwards, the first seed of each
+    """The construction: from seed 1 upwards, the first seed of each
     shape whose step shifts by no count that may fold to a constant of at
     least 2^64."""
     chosen = {}

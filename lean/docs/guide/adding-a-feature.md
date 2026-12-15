@@ -1,6 +1,6 @@
 # Adding a language feature
 
-This page walks through adding a feature to Lean's source language, from the design note to the
+This page walks through adding a feature to Lean's source language, from the probe to the
 docs. It is for anyone who adds a construct or changes what one means. A feature crosses several
 areas, and each area's page has the recipe for its part: [Syntax](syntax.md),
 [Foundations](foundations.md), [Source semantics](source-semantics.md), [Frontend](frontend.md),
@@ -14,11 +14,10 @@ areas, and each area's page has the recipe for its part: [Syntax](syntax.md),
 
 **Follow upstream at the pin.** Lean follows the semantics of `argotorg/solcore-rs` at the revision
 given in README and in [`scripts/SEMANTIC_DIFFERENTIAL.md`](../../scripts/SEMANTIC_DIFFERENTIAL.md).
-Where Lean decides to differ, the design note says so, and the affected programs are not comparison
+Where Lean decides to differ, the affected programs are not comparison
 cases (see the [rules](differential-testing.md#rules)).
 
-**Probe the pinned Rust paths.** For shifts and `unchecked` blocks (the integer note's
-[probe](../design/integer-types-unchecked-shifts.md#probe-of-the-pinned-rust-paths)):
+**Probe the pinned Rust paths.** For shifts and `unchecked` blocks:
 - hand-written contracts were compiled through checked Hull export
   ([`export-rust-hull.py`](../../scripts/export-rust-hull.py)), Sonatina O0 and O2, and Yul
   ([`export-rust-yul.py`](../../scripts/export-rust-yul.py) with solc), and run on Anvil and in the
@@ -28,19 +27,6 @@ cases (see the [rules](differential-testing.md#rules)).
 When every path agrees with the model, the results are the specification and the tests' expected
 values. The pinned checkouts live under `.upstream/`, which Git ignores; [Workflow](workflow.md)
 says how to prepare them.
-
-**Write the design note.** Commit the design before any code, with a roadmap entry, as the
-[integer note](../design/integer-types-unchecked-shifts.md) was. A new note's main sections:
-
-| Section | Contents |
-| --- | --- |
-| Lean today | How the frontend handles the construct before the change |
-| Upstream's semantics | What std, the compiler and the fixtures define at the pin |
-| Probe | The calls compared on each path, and the accepted and rejected sources |
-| Design | One part per layer: Syntax, Typing, Source semantics, Lowering, Public API |
-| Alternatives | Each rejected design, with the reason |
-| Order and commits | One commit per feature, each with public-API tests whose expectations come from the probe and the fixtures |
-| As implemented | Added with each feature: what was done, and where it departs from the design |
 
 ## The layers, with shifts
 
@@ -62,7 +48,7 @@ A new constructor reaches every match on its type, including the paths that must
 
 - **Core conventions.** Core's compound assignment, `Core.LocalAssignment.compound`, has no shift
   operator. Rather than extend it and its laws, `wordOnlyCompound` copies its shape in the
-  frontend. The integer unit needed no Core change: checks, panics and wrapping are ordinary Core
+  frontend. The integer types needed no Core change: checks, panics and wrapping are ordinary Core
   over words.
 - **The public API** changes when callers see new values, errors or behaviour: `unchecked` blocks
   added the load error `ProgramLoadError.uncheckedBlock`, panics the diagnostic
@@ -86,13 +72,9 @@ did: `runtime-checked-arithmetic` and `runtime-shifts`, in
 [Synthesis](synthesis.md#add-a-profile) gives the steps, and
 [Differential testing](differential-testing.md) the comparison model.
 
-**Docs.** With the feature, update the design note's "as implemented" section (as in
-[shifts as implemented](../design/integer-types-unchecked-shifts.md#shifts-as-implemented)), and in
-the roadmap the row's status in the table "Following upstream's semantics: the next units", in a
-sentence or two. Update README when public behaviour changes: the closure work rewrote
-README's account of closures, and shifts needed no README change. Update the guide pages and module
-docs of what you touched ([Conventions](conventions.md#documentation)). When the unit is done, move
-what stays true into this guide or the module docs, and delete the note.
+**Docs.** Update README when public behaviour changes: closures by value changed README's account
+of closures, and shifts needed no README change. Update the guide pages and module docs of what you
+touched ([Conventions](conventions.md#documentation)).
 
 ## Two contrasts
 
@@ -124,8 +106,6 @@ semantics](source-semantics.md#closures-capture-by-value) states the rule, and
 ## Checklist
 
 - [ ] Probe the pinned Rust paths; record upstream's semantics and any deliberate difference.
-- [ ] Before any code, commit a design note under `docs/design/` (a part per layer, the
-  alternatives) and the roadmap entry.
 - [ ] Syntax: operators or AST, parser and grammar, with soundness, totality and outcome proofs.
 - [ ] Typing: inference and dispatch, their invariants, and soundness against the declarative rule.
 - [ ] Source semantics: typing, evaluation and fault rules, and the preservation cases.
@@ -135,5 +115,4 @@ semantics](source-semantics.md#closures-capture-by-value) states the rule, and
 - [ ] Public-API tests with the probe's expected values, registered in `Tests/Main.lean`, and the
   checks in [Workflow](workflow.md#before-you-commit).
 - [ ] A differential-testing profile, if none covers the construct.
-- [ ] The note's "as implemented" section, the roadmap row, README if public behaviour changed, and
-  the guide pages; when the unit is done, the guide takes what stays true and the note goes.
+- [ ] README if public behaviour changed, and the guide pages.

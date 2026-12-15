@@ -60,8 +60,7 @@ private-mutation, aggregate, aggregate call-graph, call-graph loop, aggregate lo
 two-slot storage, storage rollback, keyed storage and event-log emitters, a kernel-checked
 theorem relates the emitted text to the original Core result under an independent source
 semantics; for the storage and event-log emitters, to its top-level transaction. It assumes Rust
-parsing, typing, compilation and execution; see
-[scalar emitter meaning](../docs/design/scalar-emitter-meaning.md). The checker soundness theorem
+parsing, typing, compilation and execution. The checker soundness theorem
 gives the Core typing of admitted programs. Outside these theorems, agreement is test evidence,
 not a preservation proof.
 
@@ -921,8 +920,7 @@ block, reaching the Yul front end's own byte placement for `mload`, `mstore`, `m
 selecting, odd input selecting left, and every selected value contributes to the result. The Core
 reference contains a monomorphic curried selector closure and the applied step graph; it does not
 import Rust's specialized program. The full program passes the Core checker, and the theorem
-`Generic.emit_source_meaning` relates the emitted text to this reference
-([scalar emitter meaning](../docs/design/scalar-emitter-meaning.md)).
+`Generic.emit_source_meaning` relates the emitted text to this reference.
 
 - A plan (`solcore-lean.generic-plan.v1`) has the step and a `variant`: `word`, `pair` or `sum`.
   The 512-node limit includes the selector and the ABI input.
