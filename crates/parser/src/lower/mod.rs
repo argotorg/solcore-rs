@@ -219,15 +219,19 @@ pub(crate) fn parse_file_to_hir_impl<'db>(
                     leading_comments,
                     name,
                     ty_params,
+                    implements,
                     fields,
                     items: contract_items,
                 } => {
                     let contract = lower_contract(
                         &mut ctx,
-                        span,
-                        leading_comments,
+                        ParsedItemMeta {
+                            span,
+                            leading_comments,
+                        },
                         name,
                         ty_params,
+                        implements,
                         fields,
                         contract_items,
                     );

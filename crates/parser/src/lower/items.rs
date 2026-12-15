@@ -810,13 +810,17 @@ fn lower_field<'db>(
 
 pub(super) fn lower_contract<'db>(
     ctx: &mut LoweringCtx<'db, '_>,
-    span: LexSpan,
-    leading_comments: Vec<ParsedSourceComment<'_>>,
+    meta: ParsedItemMeta<'_>,
     name: SpannedStr<'_>,
     ty_params: Vec<SpannedStr<'_>>,
+    implements: Vec<SpannedStr<'_>>,
     fields: Vec<ParsedFieldDef<'_>>,
     items: Vec<ParsedContractItem<'_>>,
 ) -> item::ContractDef<'db> {
+    let ParsedItemMeta {
+        span,
+        leading_comments,
+    } = meta;
     let contract_def = ctx.alloc_def_with_location(DefKind::Contract, Some(name.0), span.start);
 
     let anchor = AnchorId::def(ctx.db, contract_def);
@@ -824,6 +828,10 @@ pub(super) fn lower_contract<'db>(
     let ty_params = ty_params
         .into_iter()
         .map(|param| lower_spanned_ident(ctx.db, anchor, span.start, param))
+        .collect::<Vec<_>>();
+    let implements = implements
+        .into_iter()
+        .map(|interface| lower_spanned_ident(ctx.db, anchor, span.start, interface))
         .collect::<Vec<_>>();
     let (fields, field_comments, items) = ctx.with_owner(contract_def, |ctx| {
         let (fields, field_comments) = fields
@@ -852,5 +860,6 @@ pub(super) fn lower_contract<'db>(
         fields,
         field_comments,
         items,
+        implements,
     )
 }

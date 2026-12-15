@@ -1178,11 +1178,23 @@ where
         .boxed();
     let body = members.delimited_by(just(Token::LBrace), just(Token::RBrace));
 
+    let implements = implements_kw_parser()
+        .ignore_then(
+            ident_parser()
+                .separated_by(just(Token::Comma))
+                .at_least(1)
+                .collect::<Vec<_>>(),
+        )
+        .or_not()
+        .map(Option::unwrap_or_default)
+        .boxed();
+
     just(Token::Contract)
         .ignore_then(ident_parser())
         .then(optional_generic_params_parser())
+        .then(implements)
         .then(body)
-        .map_with(|((name, (ty_params, _)), members), e| {
+        .map_with(|(((name, (ty_params, _)), implements), members), e| {
             let mut fields = Vec::new();
             let mut items = Vec::new();
             for member in members {
@@ -1196,6 +1208,7 @@ where
                 leading_comments: Vec::new(),
                 name,
                 ty_params,
+                implements,
                 fields,
                 items,
             }

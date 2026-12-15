@@ -43,6 +43,16 @@ fn formats_interfaces_like_traits() {
 }
 
 #[test]
+fn formats_implements_clauses() {
+    let source = "pragma solcore;\ncontract C implements IToken,IOther{function f()public returns(word){return 0;}}";
+    assert_eq!(
+        format(source),
+        "pragma solcore;\ncontract C implements IToken, IOther {\n    function f() public returns (word) {\n        return 0;\n    }\n}\n"
+    );
+    assert_stable(source);
+}
+
+#[test]
 fn formats_declarations_types_and_control_flow() {
     let source = "pragma solcore;\nimport{A,B}from lib;export{A};enum E<a>{A(a),B}\nfunction f<a>(x:Pair<a,word>)returns(word){for(let i=0;i<3;i+=1){if(x>0){continue;}else{break;}}return x?1:2;}";
     assert_eq!(

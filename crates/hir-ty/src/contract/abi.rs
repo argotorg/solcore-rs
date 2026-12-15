@@ -181,6 +181,9 @@ fn signature_type_string<'db>(
             {
                 return Ok(name);
             }
+            if is_external_handle(db, user) {
+                return Ok("address".to_owned());
+            }
             if let Some(element) = canonical_array_element(db, user, args)? {
                 return Ok(format!(
                     "{}[]",
@@ -818,6 +821,41 @@ fn abi_item_type_resolutions<'db>(
         return hir_nameres::resolve_item_type_facts(db, module);
     };
     hir_nameres::resolve_item_type_facts_with_imports(db, module, scope, &env)
+}
+
+/// Whether `user` is `std.external`'s `Handle`, the type of an interface's
+/// handles. A handle is spelled `address` in an ABI signature.
+fn is_external_handle(db: &dyn Db, user: &UserTyCtor<'_>) -> bool {
+    is_canonical_std_module_def_named(db, user.def, "external", "Handle")
+}
+
+/// The ABI spelling of a function: its selector preimage, such as
+/// `transfer(address,uint256)`, and the ABI types of its results.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct AbiShape {
+    pub(super) signature: String,
+    pub(super) results: Vec<String>,
+}
+
+/// Spells a function the way a caller sees it on the wire, so that two
+/// functions with the same shape are interchangeable for callers.
+pub(super) fn abi_shape<'db>(
+    db: &'db dyn Db,
+    name: &str,
+    params: &[Ty<'db>],
+    ret: Ty<'db>,
+    abi_evidence: &AbiAdtEvidence<'db>,
+) -> Result<AbiShape, String> {
+    let signature = method_signature_string(db, name, params, abi_evidence)?;
+    let results = if is_unit_ty(db, ret) {
+        Vec::new()
+    } else {
+        flatten_output_ty(db, ret)
+            .into_iter()
+            .map(|ty| signature_type_string(db, ty, &mut Vec::new(), abi_evidence))
+            .collect::<Result<_, _>>()?
+    };
+    Ok(AbiShape { signature, results })
 }
 
 fn canonical_user_abi_name(db: &dyn Db, user: &UserTyCtor<'_>) -> Option<String> {

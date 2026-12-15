@@ -107,6 +107,7 @@ contextual_keyword_parser!(struct_kw_parser, "struct");
 contextual_keyword_parser!(trait_kw_parser, "trait");
 contextual_keyword_parser!(impl_kw_parser, "impl");
 contextual_keyword_parser!(interface_kw_parser, "interface");
+contextual_keyword_parser!(implements_kw_parser, "implements");
 contextual_keyword_parser!(mapping_kw_parser, "mapping");
 contextual_keyword_parser!(while_kw_parser, "while");
 contextual_keyword_parser!(unchecked_kw_parser, "unchecked");

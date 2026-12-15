@@ -155,6 +155,11 @@ their first argument, and a function `I(a: address)` that builds a handle. Its
 impl for the handle calls `externalCall` or `externalCallUnit`, so a module
 that declares an interface imports `std.external`.
 
+`contract C implements I` adds no code. The compiler checks that `C` has a
+public function for each function of `I` with the same ABI signature: the same
+name, parameter ABI types, and result ABI types. Parameter names do not matter,
+and a handle is the ABI type `address`.
+
 Regressions: `tests/e2e/external-calls`, which calls the contract's own
 functions through a handle to its address, and `tests/e2e/interfaces`, which
 does the same through an interface declared in another module.

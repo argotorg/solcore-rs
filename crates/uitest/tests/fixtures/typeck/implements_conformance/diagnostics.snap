@@ -1,0 +1,128 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/implements_conformance/main.sol
+---
+error[SC0234]: contract `Missing` does not implement `IToken.balanceOf`
+  --> /main/main.sol:18:29
+   |
+17 | // `balanceOf` is missing.
+18 | contract Missing implements IToken {
+   |                             ^^^^^^ required by this interface
+19 |     function transfer(to: address, amount: uint256) public returns (bool) {
+   |
+   = help: add a public function `balanceOf` with the ABI signature `balanceOf(address) returns (uint256)`
+---
+
+error[SC0234]: `balanceOf` must be public to implement `IToken.balanceOf`
+  --> /main/main.sol:34:5
+   |
+28 | // `balanceOf` exists but cannot be called from other contracts.
+29 | contract NotPublic implements IToken {
+   |                               ------ required by this interface
+30 |     function transfer(to: address, amount: uint256) public returns (bool) {
+...
+33 |
+34 |     function balanceOf(owner: address) returns (uint256) {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not callable from other contracts
+35 |         return 0;
+   |
+   = help: add `public` to the function
+---
+
+error[SC0237]: `transfer` does not match `IToken.transfer`
+  --> /main/main.sol:45:5
+   |
+43 | // A parameter and a result have different ABI types.
+44 | contract Mismatched implements IToken {
+   |                                ------ required by this interface
+45 |     function transfer(to: address, amount: bool) public returns (bool) {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ different ABI signature
+46 |         return amount;
+   |
+   = note: expected: transfer(address,uint256) returns (bool)
+   = note: found: transfer(address,bool) returns (bool)
+---
+
+error[SC0237]: `balanceOf` does not match `IToken.balanceOf`
+  --> /main/main.sol:49:5
+   |
+43 | // A parameter and a result have different ABI types.
+44 | contract Mismatched implements IToken {
+   |                                ------ required by this interface
+45 |     function transfer(to: address, amount: bool) public returns (bool) {
+...
+48 |
+49 |     function balanceOf(owner: address) public returns (bool) {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ different ABI signature
+50 |         return true;
+   |
+   = note: expected: balanceOf(address) returns (uint256)
+   = note: found: balanceOf(address) returns (bool)
+---
+
+error[SC0238]: `Named` is a trait, not an interface
+  --> /main/main.sol:59:36
+   |
+58 | // Only an interface can be implemented.
+59 | contract NotAnInterface implements Named {
+   |                                    ^^^^^ expected an interface
+60 |     function name() public returns (uint256) {
+   |
+   = help: a contract implements an interface; a trait is implemented with `impl`
+---
+
+error[SC0105]: undefined trait: IMissing
+  --> /main/main.sol:65:29
+   |
+64 |
+65 | contract Unknown implements IMissing {
+   |                             ^^^^^^^^ undefined trait
+66 |     function f() public returns (uint256) {
+   |
+---
+
+error[SC0207]: cannot satisfy trait constraint: Color: ABIAttribs
+  --> /main/main.sol:77:5
+   |
+76 | interface IPainter {
+77 |     function paint(color: Color) returns (bool);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ constraint originates here
+78 | }
+   |
+   = note: no visible impl matches `Color: ABIAttribs`
+   = help: add a matching impl or strengthen the surrounding type context
+---
+
+error[SC0207]: cannot satisfy trait constraint: Color: ABIEncode
+  --> /main/main.sol:77:5
+   |
+76 | interface IPainter {
+77 |     function paint(color: Color) returns (bool);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ constraint originates here
+78 | }
+   |
+   = note: no visible impl matches `Color: ABIEncode`
+   = help: add a matching impl or strengthen the surrounding type context
+---
+
+error[SC0207]: cannot satisfy trait constraint: Color: SigString
+  --> /main/main.sol:77:5
+   |
+76 | interface IPainter {
+77 |     function paint(color: Color) returns (bool);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ constraint originates here
+78 | }
+   |
+   = note: no visible impl matches `Color: SigString`
+   = help: add a matching impl or strengthen the surrounding type context
+---
+
+error[SC0231]: `IPainter.paint` cannot be represented in the ABI: Color (user-defined ADTs are not supported by the canonical external ABI)
+  --> /main/main.sol:81:29
+   |
+80 | // The interface itself has a function without an ABI spelling.
+81 | contract Painter implements IPainter {
+   |                             ^^^^^^^^ unsupported ABI type
+82 |     function paint(color: uint256) public returns (bool) {
+   |

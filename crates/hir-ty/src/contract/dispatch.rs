@@ -15,6 +15,7 @@ use super::{
         abi_selector, abi_type_contains_user_adt, contract_diag_unsupported_abi_type,
         method_signature_string,
     },
+    conformance::contract_conformance_diagnostics,
     dispatch_abi::{MethodParts, constructor_abi_roots, method_abi_roots},
     helpers::{
         find_contract_by_def, function_type_vars, ident_text, lower_normalized_function,
@@ -182,12 +183,23 @@ pub fn module_contract_diagnostics<'db>(db: &'db dyn Db, module: Module<'db>) ->
                 diagnostics
             };
             diagnostics.extend(contract_runtime_main_diagnostics(db, contract));
+            diagnostics.extend(contract_conformance_diagnostics(db, module, contract));
             diagnostics
         })
         .filter(|diagnostic| {
             matches!(
                 diagnostic.code.as_deref(),
-                Some("SC0230" | "SC0231" | "SC0232" | "SC0233" | "SC0235" | "SC0236")
+                Some(
+                    "SC0230"
+                        | "SC0231"
+                        | "SC0232"
+                        | "SC0233"
+                        | "SC0234"
+                        | "SC0235"
+                        | "SC0236"
+                        | "SC0237"
+                        | "SC0238"
+                )
             )
         })
         .collect()
@@ -507,7 +519,10 @@ impl<'db, 'a> ManualAbiEvidence<'db, 'a> {
     }
 }
 
-fn visible_abi_adt_evidence<'db>(db: &'db dyn Db, module: Module<'db>) -> AbiAdtEvidence<'db> {
+pub(super) fn visible_abi_adt_evidence<'db>(
+    db: &'db dyn Db,
+    module: Module<'db>,
+) -> AbiAdtEvidence<'db> {
     let trait_env =
         if let Some(module_id) = module_id_for_source_file(db, module.def_id_value(db).file(db)) {
             crate::trait_env_for_module(db, module_id)

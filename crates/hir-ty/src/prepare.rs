@@ -415,6 +415,7 @@ fn prepare_contract_constructor<'db>(
         contract.fields(db).clone(),
         contract.field_comments(db).clone(),
         contract_items,
+        contract.implements(db).clone(),
     );
     let mut origins = Vec::new();
     origins.append(&mut init_origins);
@@ -1090,6 +1091,7 @@ fn prepare_contract_dispatch<'db>(
         contract.fields(db).clone(),
         contract.field_comments(db).clone(),
         contract_items,
+        contract.implements(db).clone(),
     );
     Some(PreparedContractArtifacts {
         contract: prepared_contract,

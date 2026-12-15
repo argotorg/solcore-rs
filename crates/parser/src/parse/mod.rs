@@ -1462,6 +1462,33 @@ interface IToken {
     }
 
     #[test]
+    fn contracts_list_the_interfaces_they_implement() {
+        let source = "contract C<a> implements IToken, IOther { function implements() public returns (word) { return 0; } }";
+        let parsed = parse_supported_items(source);
+        assert!(parsed.errors.is_empty(), "errors: {:#?}", parsed.errors);
+        let [
+            ParsedTopItem::Contract {
+                implements,
+                ty_params,
+                ..
+            },
+        ] = parsed.output.as_slice()
+        else {
+            panic!("expected one contract: {:#?}", parsed.output);
+        };
+        assert_eq!(ty_params.len(), 1);
+        assert_eq!(
+            implements.iter().map(|name| name.0).collect::<Vec<_>>(),
+            ["IToken", "IOther"]
+        );
+        let parsed = parse_supported_items("contract C implements { }");
+        assert!(
+            !parsed.errors.is_empty(),
+            "an empty clause must be rejected"
+        );
+    }
+
+    #[test]
     fn interface_functions_reject_what_an_entry_point_cannot_have() {
         for (source, message) in [
             (
