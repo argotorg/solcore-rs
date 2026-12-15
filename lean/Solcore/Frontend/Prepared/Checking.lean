@@ -35,7 +35,8 @@ def Module.checkWritten (m : Module) (env : ProgramEnvironment) (caller : Key) :
     if let some {head := .contract .., ..} := m.find? owner then
       let scope ← (Contract.surface m env owner).mapError .contract
       let some member := scope.members.find? (·.key == caller) | throw (.absent caller)
-      let signatures ← (buildSourceProfileSignatures scope.environment).mapError .signatures
+      let program ← (buildSourceProfileSignatures env).mapError .signatures
+      let signatures ← (scope.catalog program).mapError .signatures
       return (← (scope.checkMember signatures member).mapError .contract).checked
   let some callerId := m.declarationId? caller | throw (.absent caller)
   if let some { head := .function _ (.initializer ⟨_ :: _, _⟩), .. } := m.find? caller then
