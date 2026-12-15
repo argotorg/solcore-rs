@@ -12,15 +12,16 @@ occurrences, each a function of the evaluator's own functions, which `Evaluator`
 fixed point. Main declarations: `Frame`, `expressionStep`, `formStep`, `expressionsStep`, and
 the steps without recursion with what their runs show.
 
-Covered: literals, string primitives, resolved integer literals at the builtin integer types and,
-at a program's type, its `fromInteger` on the literal's integer (`selectFromInteger?`),
+Covered: literals, string primitives, resolved integer literals at the builtin integer types, a
+literal at a closed program type as the constant its `fromInteger` gave at compile time and, for a
+literal with no constant, its `fromInteger` on the literal's integer (`selectFromInteger?`),
 references to locals, declarations and builtins, groups, tuples, unary and binary operators with
 their primitive and fixed-width meanings, conditionals, constructors, members, proxies, lambdas,
 calls of a builtin function, direct calls of a function, calls of a trait's method by its name
 and indirect calls of a function's value, a builtin's or a closure without argument coercions.
 Refused with `Refusal.notCovered`: coercions, operator methods, generalized locals, indexing,
-memory arrays, a method call whose selection `selectMethod?` does not find, and a literal at a
-program's type whose `fromInteger` `selectFromInteger?` does not find.
+memory arrays, a method call whose selection `selectMethod?` does not find, and a literal with no
+constant whose `fromInteger` `selectFromInteger?` does not find.
 
 A binary operator can panic, a builtin function can fault, and a string memory operation
 can halt with the EVM state it reached.

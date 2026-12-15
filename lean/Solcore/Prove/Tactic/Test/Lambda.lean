@@ -4,8 +4,9 @@ import Solcore.Prove.Tactic.Test.Fixture
 
 `fixtures/lambdas/lambda.sol` is the source, module `lambda` of the library `lambdas` (a second
 library `main` would not load beside the fixture's); `fixtures/lambdas.sol` only imports it, so that
-the compiler writes the library's document. The compiler refuses to call a local closure, so a closure is applied
-through a parameter of function type, which calls the prelude's `invoke` with the closure. The
+the compiler writes the library's document. A call of a local closure carries evidence of the
+compiler's derived `Closure` impl, whose body the loader leaves out ("evidence of a derived impl"),
+so a closure is applied through a parameter of function type, which calls the prelude's `invoke` with the closure. The
 laws below carry a closure's own outcome through `invoke` and through `apply1`, `run0` and
 `call0`; then a body that makes a lambda and passes it runs by one `solcore_run` on its prepared
 facts: `addTo`'s closure has a parameter and captures an argument, `storeLater`'s returns unit,

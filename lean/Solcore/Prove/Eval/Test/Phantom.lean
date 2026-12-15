@@ -12,8 +12,8 @@ impl<t, u> Pick<(t, word)> where t: Carrier<u> {
 }
 ```
 
-The frontend refuses the second implementation of `Pick`, and a loaded program has four of
-this shape. The goal `(word, word): Pick` gives `t := word` by the head; `u := bool` comes
+The frontend refuses the second implementation of `Pick`, and a loaded program can have
+implementations of this shape. The goal `(word, word): Pick` gives `t := word` by the head; `u := bool` comes
 from the goal of the evidence's premise, `word: Carrier<bool>`. The facts are by `rfl`: the
 evidence is valid, the substitution is found, the call selects the method's body at both
 replacements, and the body runs.
