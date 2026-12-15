@@ -4,7 +4,7 @@ import StdProofs
 premises discharged by the leaf laws: `Generic`'s `from` and `to`, and `uint256`'s, `bool`'s and
 `address`'s encoders and decoders. The commands also run at `TupleValue<address>`. -/
 
-namespace Solcore.Prove.StdProofsTest.TABIGeneric
+namespace Solcore.Prove.StdProofsTest.ABIGeneric
 open StdLaws Frontend SourceInference SourceSemantics Dynamic Eval UnitABI
 open Core (Word wordModulus)
 open Tactic (implEvidence evidenceDictionary)
@@ -173,4 +173,4 @@ example (ptr off : Word) (h : Heap)
 #print axioms UintMemoryStringSumDecode.inr
 #print axioms UintVariant.static
 
-end Solcore.Prove.StdProofsTest.TABIGeneric
+end Solcore.Prove.StdProofsTest.ABIGeneric

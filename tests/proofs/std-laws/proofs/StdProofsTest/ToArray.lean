@@ -4,7 +4,7 @@ import StdProofs
 elements, a length past `arrayLimit` or an array that would wrap memory's end panics before the
 loop, and the command runs in a project as in std's proofs. -/
 
-namespace Solcore.Prove.StdProofsTest.TToArray
+namespace Solcore.Prove.StdProofsTest.ToArray
 open StdLaws Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 open UnitABI (grow storeAt)
@@ -64,4 +64,4 @@ example (base : Value) (start n : Word) (h : Heap) (calldata : h.evm.call.callda
 #print axioms UintCalldataToArray.long
 #print axioms UintCalldataToArray.wraps
 #print axioms copyPrefix_newArray_holds
-end Solcore.Prove.StdProofsTest.TToArray
+end Solcore.Prove.StdProofsTest.ToArray

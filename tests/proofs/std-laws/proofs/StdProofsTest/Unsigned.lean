@@ -4,7 +4,7 @@ import StdProofs.Unsigned
 `maxVal` run on them, and a few laws read at literal words (an overflowing product, a shift past
 the width, a dirty word). -/
 
-namespace Solcore.Prove.StdProofsTest.TUnsigned
+namespace Solcore.Prove.StdProofsTest.Unsigned
 open StdLaws SourceSemantics Dynamic Eval
 open Core (Word)
 open Solcore.Prove.Tactic (implEvidence evidenceDictionary)
@@ -97,4 +97,4 @@ end
 #print axioms U64Decode.law
 #print axioms U32Store.law
 #print axioms U128ShrWord.law
-end Solcore.Prove.StdProofsTest.TUnsigned
+end Solcore.Prove.StdProofsTest.Unsigned

@@ -5,7 +5,7 @@ import StdProofs.StorageArrayLoops
 /-! Storage arrays at a type the project names, the laws std's proofs give at
 std's own element types, keys and values, and short storage strings. -/
 
-namespace Solcore.Prove.StdProofsTest.TStorage
+namespace Solcore.Prove.StdProofsTest.Storage
 open StdLaws SourceSemantics Dynamic Eval
 open Core (Word)
 
@@ -117,4 +117,4 @@ example {p : Program} (ext : Sol.Std.program.Extends p) (k src : Word) (h : Heap
 #print axioms ArrayString.Rvalue.law
 #print axioms ArrayBytes.Push.law
 #print axioms MemoryBytes.Read.law
-end Solcore.Prove.StdProofsTest.TStorage
+end Solcore.Prove.StdProofsTest.Storage

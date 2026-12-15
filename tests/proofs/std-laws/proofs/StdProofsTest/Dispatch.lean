@@ -7,7 +7,7 @@ of tuples, checked against the keccak of their signatures (`cast keccak`); the m
 `SigString`; and the `Generic` laws of dispatch's data types at the contract's types, from
 `solcore_generic` and from the laws at every type argument. -/
 
-namespace Solcore.Prove.StdProofsTest.TDispatch
+namespace Solcore.Prove.StdProofsTest.Dispatch
 open StdLaws StdLaws.Entry SourceSemantics Dynamic Eval
 open Core (Word)
 
@@ -130,4 +130,4 @@ example {p : Program} (ext : Sol.Main.program.Extends p) (n pay a r fn : Value) 
 #print axioms ContractGeneric.To.law
 #print axioms TupleGeneric.From.law
 
-end Solcore.Prove.StdProofsTest.TDispatch
+end Solcore.Prove.StdProofsTest.Dispatch

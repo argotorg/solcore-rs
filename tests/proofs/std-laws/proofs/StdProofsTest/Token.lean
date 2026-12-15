@@ -1,21 +1,21 @@
 import StdProofs
 import Sol.Main
 
-/-! A token in the playground's style, the module `p1` of `Sol.Main`, proved with std's laws
+/-! A token in the playground's style, the module `token` of `Sol.Main`, proved with std's laws
 alone. `transfer` takes the sender from `msgSender()`, checks the balance with `require` and a
 custom error, moves the amount with checked `-` and `+`, and logs `Transfer` with `log3`; `share`
 returns `a * b / c`. Each proof is `solcore_run` with definitions and arithmetic or slot facts:
 no std body is opened by hand. -/
 
-namespace Solcore.Prove.StdProofsTest.P1
+namespace Solcore.Prove.StdProofsTest.Token
 open StdLaws SourceSemantics Dynamic Eval
 open Core (Word)
 open Solcore.Prove.Tactic (nominalWord)
 
-solcore_field Sol.Main.p1.Token.contract["balances"] as Balances, balancesSlot
-solcore_prepare Sol.Main.p1.topic.definition as Topic
-solcore_prepare Sol.Main.p1.Token.contract["transfer"] as Transfer
-solcore_prepare Sol.Main.p1.Token.contract["share"] as Share
+solcore_field Sol.Main.token.Token.contract["balances"] as Balances, balancesSlot
+solcore_prepare Sol.Main.token.topic.definition as Topic
+solcore_prepare Sol.Main.token.Token.contract["transfer"] as Transfer
+solcore_prepare Sol.Main.token.Token.contract["share"] as Share
 
 def balanceSlot (account : Word) := mapSlot balancesSlot account
 def balanceOf (s : Evm.State) (account : Word) := s.storage (balanceSlot account)
@@ -106,4 +106,4 @@ end
 #print axioms share_overflow
 #print axioms share_zero
 
-end Solcore.Prove.StdProofsTest.P1
+end Solcore.Prove.StdProofsTest.Token

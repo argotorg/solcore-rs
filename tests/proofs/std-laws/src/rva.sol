@@ -1,7 +1,7 @@
 pragma solcore;
 
 // A data type with an `RVA` instance, written for this project: std has no `RVA` instance of its
-// own, so `rval`'s command (`solcore_rval`) runs here (StdProofsTest/TRval.lean).
+// own, so `rval`'s command (`solcore_rval`) runs here (StdProofsTest/Rval.lean).
 import * from std;
 
 export { Box(*) };

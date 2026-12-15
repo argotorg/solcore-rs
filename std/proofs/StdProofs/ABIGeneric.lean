@@ -571,7 +571,7 @@ solcore_abi_tuple_value_decode UintAttribs UintDecode as TupleValueUintDecode
 
 /-! Static sums at std's types, `sum<uint256, bool>` and `sum<uint256, address>`, and `encodeVariant`
 at `uint256`. A dynamic sum's branch is dynamic, and its law's premise names that branch's codec:
-`StdProofsTest/TABIGeneric.lean` runs the dynamic commands at `sum<uint256, memory<string>>`. -/
+`StdProofsTest/ABIGeneric.lean` runs the dynamic commands at `sum<uint256, memory<string>>`. -/
 
 solcore_abi_attribs_sum UintAttribs AddressAttribs as UintAddressSum
 

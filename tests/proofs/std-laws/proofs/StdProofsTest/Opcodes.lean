@@ -3,7 +3,7 @@ import StdProofs
 /-! A law of each group of `std.opcodes`' wrappers, of `std.eip712` and of std's
 hashes and of `raw_call`, at arguments a caller writes. -/
 
-namespace Solcore.Prove.StdProofsTest.TOpcodes
+namespace Solcore.Prove.StdProofsTest.Opcodes
 open StdLaws SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 open Solcore.Prove.Tactic (nominalWord storageRef)
@@ -96,4 +96,4 @@ example (target value ptr len : Word) (h : Heap) (fits : ptr.val + len.val ≤ w
   rawCall_ref_law ext target value ptr len h fits room
 end
 
-end Solcore.Prove.StdProofsTest.TOpcodes
+end Solcore.Prove.StdProofsTest.Opcodes

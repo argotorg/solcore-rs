@@ -7,7 +7,7 @@ import StdProofs.ABI.Decoding
 nested types, calldata arrays' head checks, decoders composed at `ABIElement`, and `memory<string>`
 decoded from calldata, also inside `memory<ABITuple<…>>`. -/
 
-namespace Solcore.Prove.StdProofsTest.TABI
+namespace Solcore.Prove.StdProofsTest.ABIComposed
 open StdLaws Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 open Tactic (implEvidence)
@@ -155,4 +155,4 @@ example (ptr off : Word) (h : Heap)
       (bytesLikeDecodeState (ptr.add (Evm.calldataload (ptr.add off) h.evm)) Word.zero h.evm) :=
   MemoryStringTupleDecode.law ext ptr off h head tail ok
 
-end Solcore.Prove.StdProofsTest.TABI
+end Solcore.Prove.StdProofsTest.ABIComposed

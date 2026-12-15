@@ -5,7 +5,7 @@ import Sol.Main
 `absurd` at a project's program; `Typedef`'s `abs` and `rep` at every type and at a project's;
 `Eq` and `Ord` on sums and pairs; `bytes32` in storage. -/
 
-namespace Solcore.Prove.StdProofsTest.TQ
+namespace Solcore.Prove.StdProofsTest.ProjectCommands
 open StdLaws SourceSemantics Dynamic Eval
 open Core (Word)
 
@@ -134,4 +134,4 @@ example (w : Word) (h : Heap) :
   ToWordBytes4.law ext w h
 end
 
-end Solcore.Prove.StdProofsTest.TQ
+end Solcore.Prove.StdProofsTest.ProjectCommands

@@ -7,7 +7,7 @@ the coverage list's `command` section, and a project runs the command at its own
 - `solcore_storage_type_laws`: `StorageType` (load, store) at the pair and the sum;
 - `solcore_size_sum`: `StorageSize` at a `sum`. -/
 
-namespace Solcore.Prove.StdProofsTest.TStorageGeneric
+namespace Solcore.Prove.StdProofsTest.StorageGeneric
 open StdLaws StdLaws.StdTypes SourceSemantics Dynamic Eval
 open Core (Word)
 
@@ -49,4 +49,4 @@ example {p : Program} (ext : Sol.Std.program.Extends p) (proxy : Value) (h : Hea
 
 #print axioms UnitOrWord.law
 
-end Solcore.Prove.StdProofsTest.TStorageGeneric
+end Solcore.Prove.StdProofsTest.StorageGeneric

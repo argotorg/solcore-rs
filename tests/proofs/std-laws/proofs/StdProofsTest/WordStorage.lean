@@ -7,7 +7,7 @@ a store, which reads the stored word. `assignRef` at `storage<word>` has no law 
 `solcore_project` has nothing to project: its `Returns` runs the body (`solcore_run`) through
 `Assign.assign`'s law. -/
 
-namespace Solcore.Prove.StdProofsTest.TWordStorage
+namespace Solcore.Prove.StdProofsTest.WordStorage
 open StdLaws Tactic Frontend SourceInference SourceSemantics Dynamic Eval StdTypes
 open Core (Word)
 open Sol.Std.std
@@ -89,4 +89,4 @@ theorem load_after_store_every (k v : Word) (s : Evm.State) :
   rwa [storage_same] at run
 end
 
-end Solcore.Prove.StdProofsTest.TWordStorage
+end Solcore.Prove.StdProofsTest.WordStorage

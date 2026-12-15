@@ -5,7 +5,7 @@ words in calldata decodes to an array at the free pointer that holds them (`Uint
 `decodeArrayState_holds`), and `encodeInto` of that array writes its length and both words and
 returns the tail after them (`UintArrayEnc.holds`). -/
 
-namespace Solcore.Prove.StdProofsTest.TABIArrays
+namespace Solcore.Prove.StdProofsTest.ABIArrays
 open StdLaws Frontend SourceInference SourceSemantics Dynamic Eval UnitABI
 open Core (Word wordModulus)
 
@@ -40,4 +40,4 @@ theorem roundTrip (ptr off : Word) (h : Heap) (a b : Word) (ok : DecodeArrayFits
   · exact ends
   · exact wrote
 
-end Solcore.Prove.StdProofsTest.TABIArrays
+end Solcore.Prove.StdProofsTest.ABIArrays

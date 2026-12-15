@@ -5,7 +5,7 @@ import DerivedTest.Token
 storage laws, `Switch` (two constructors, no fields) and `Ownable` (one address field), through
 `StorageType` at their `Generic` representations. -/
 
-namespace Solcore.Prove.DerivedTest.TStorageGeneric
+namespace Solcore.Prove.DerivedTest.StorageGeneric
 open StdLaws SourceSemantics Dynamic Eval
 open Core (Word)
 
@@ -23,4 +23,4 @@ example {p : Program} (ext : Sol.Main.program.Extends p) (k : Word) (h : Heap) :
 #print axioms SwitchGeneric.Rep.TypeLoad.law
 #print axioms OwnableGeneric.StoreGeneric.law
 #print axioms OwnableGeneric.LoadGeneric.law
-end Solcore.Prove.DerivedTest.TStorageGeneric
+end Solcore.Prove.DerivedTest.StorageGeneric

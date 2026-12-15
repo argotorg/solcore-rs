@@ -4,7 +4,7 @@ import Sol.Main
 /-! `rval` at this project's `RVA` instance (`src/rva.sol`): `Box(v)`'s `acc` returns `v`, so
 `rval(Box(v))` returns `v` through `solcore_rval`'s law. -/
 
-namespace Solcore.Prove.StdProofsTest.TRval
+namespace Solcore.Prove.StdProofsTest.Rval
 open StdLaws Tactic SourceSemantics Dynamic Eval
 open Core (Word)
 
@@ -31,4 +31,4 @@ theorem rval_box {p : Program} (ext : Sol.Main.program.Extends p) (v : Word) (h 
 
 #print axioms rval_box
 
-end Solcore.Prove.StdProofsTest.TRval
+end Solcore.Prove.StdProofsTest.Rval

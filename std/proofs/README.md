@@ -107,18 +107,18 @@ token, with a `bool` leaf in its stored `Pausable`, in `tests/proofs/playground-
 `tests/proofs/playground-mini-nft`.
 Shifts by an amount type (`solcore_shifts_by`), `Typedef.abs` at a reference type (`solcore_word_abs`),
 `ABITuple` (`solcore_abi_tuple`) and `Eq`/`Ord` on sums and pairs (`solcore_sum_order`, `solcore_pair_eq`)
-are commands a project runs at its own types, as `StdProofsTest/TQ.lean` does.
-`Unsigned` holds `std.unsigned`'s laws at `uint8` to `uint128`, proved by its commands `solcore_unsigned_base`, `solcore_unsigned` and `solcore_unsigned_shifts` and tested in `tests/proofs/std-laws` (`TUnsigned`).
+are commands a project runs at its own types, as `StdProofsTest/ProjectCommands.lean` does.
+`Unsigned` holds `std.unsigned`'s laws at `uint8` to `uint128`, proved by its commands `solcore_unsigned_base`, `solcore_unsigned` and `solcore_unsigned_shifts` and tested in `tests/proofs/std-laws` (`Unsigned`).
 `DispatchSignatures` gives dispatch's spellings at every shape and the `Generic` laws of its data
-types, tested in `tests/proofs/std-laws`' `StdProofsTest/TDispatch.lean`.
+types, tested in `tests/proofs/std-laws`' `StdProofsTest/Dispatch.lean`.
 `std.signed`'s `int8` to `int256` have their laws from `solcore_signed_base` and `solcore_signed`, one line per width, in `StdProofs/Signed.lean`.
 `Widths`' `solcore_from_integer_laws` gives each width's `Int.fromInteger`, which a literal at the width runs (`uint256`'s and `int8`'s are in `Conversion`).
 `ABI/MemoryReader`'s `solcore_abi_memory_reader` and `solcore_abi_memory_word_decode` decode at std's `MemoryWordReader`, used in `WidthsMemory` at `uint8` to `uint128` and `int8` to `int256`, and `solcore_signed_shifts` gives the signed shifts at the amounts `uint8` to `uint128`.
-`StorageArrays` and `StorageBytes` hold storage arrays of one-slot elements, mappings' reads, short storage strings and bytes and `memref` at `uint256`, tested in `StdProofsTest/TStorage.lean`, and `solcore_storage_generic_fns` gives `storeGeneric` and `loadGeneric` at a data type, tested on LightSwitch's `Switch` in `tests/proofs/playground-derived`.
+`StorageArrays` and `StorageBytes` hold storage arrays of one-slot elements, mappings' reads, short storage strings and bytes and `memref` at `uint256`, tested in `StdProofsTest/Storage.lean`, and `solcore_storage_generic_fns` gives `storeGeneric` and `loadGeneric` at a data type, tested on LightSwitch's `Switch` in `tests/proofs/playground-derived`.
 ABI encoding composes at pairs, `ABITuple` and `TupleValue` in `ABI/Encoding`, where a node's `run`
 gives the heads written in place, the offset word and the tail with its length word and zeroed
 padding; the calldata readers' copies and array heads are in `ABI/Readers`.
-`ABIGeneric` holds ABIGeneric's sum codecs, `encodeVariant`, `abiSumReader` and `Generic`'s ABI defaults, and `TupleValue`'s ABI impls, as commands whose laws take their callees' laws as premises, tested in `StdProofsTest/TABIGeneric.lean`.
+`ABIGeneric` holds ABIGeneric's sum codecs, `encodeVariant`, `abiSumReader` and `Generic`'s ABI defaults, and `TupleValue`'s ABI impls, as commands whose laws take their callees' laws as premises, tested in `StdProofsTest/ABIGeneric.lean`.
 Every decode node states its outcome in one form (`ABI/Decode`): `L.read s ptr off`, the value or the
 revert and the state after, and `L.reads`, its law under `L.fits`; a static node also keeps its
 `FlatArgs` shape and `model`. Decoding composes at pairs in `ABI/Pairs`, with a dynamic half too, and at
@@ -131,16 +131,16 @@ over `solcore_abi_element_pair`, `solcore_abi_decode_element_pair` and
 `solcore_abi_encode_element_pair`).
 `memory<ABITuple<string>>` and `memory<ABITuple<bytes>>` decode through the offset word at the head in
 `ABI/Decoding` too, and `TupleValue` over its `ABITuple` in `ABIGeneric`
-(`solcore_abi_decode_tuple_value`), tested in `StdProofsTest/TDecodeRead.lean`.
+(`solcore_abi_decode_tuple_value`), tested in `StdProofsTest/DecodeRead.lean`.
 `ABI/Canonical` states the canonical ABI encoding of words, bytes-like values, pairs and tuples
 (`Arg`, `canonicalCall`) and proves that each decode node reads it back (`Canon`): the values, in
 memory from the free pointer (`HoldsBytes`). A row with a bytes-like argument takes such calldata
 (`Entry/Codec`), and its entry theorem takes the bytes; its method takes a pointer and the premise
 that memory holds the bytes there.
-`ABI/Arrays` proves `memory<uint256[]>`'s `encodeInto` and `decode`, two `for` loops, by their loops' own laws (`solcore_loop`), tested in `StdProofsTest/TABIArrays.lean`.
+`ABI/Arrays` proves `memory<uint256[]>`'s `encodeInto` and `decode`, two `for` loops, by their loops' own laws (`solcore_loop`), tested in `StdProofsTest/ABIArrays.lean`.
 Calldata arrays' decode and reads by index (`solcore_calldata_array`, `solcore_calldata_dynarray`) and slices
-(`solcore_slices`) are commands a project runs at its own element and base types, as `StdProofsTest/TCalldataArrays.lean`
-and `StdProofsTest/TSlices.lean` do.
+(`solcore_slices`) are commands a project runs at its own element and base types, as `StdProofsTest/CalldataArrays.lean`
+and `StdProofsTest/Slices.lean` do.
 `StorageArrayLoops` proves a storage array's whole-array assignment (`write`, `store`, `copySlot`) and `storeArrayLit` by `solcore_loop` and `evalLoop_induction`, as commands run at word, `uint256`, `address` and `bytes32`.
 `toArray`, a loop copying a slice into a new memory array, is `solcore_to_array` in `ToArray`, run in a
-project in `StdProofsTest/TToArray.lean`.
+project in `StdProofsTest/ToArray.lean`.

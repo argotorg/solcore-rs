@@ -12,4 +12,4 @@ and `sum`, the derived storage impls of a data type, and `storeGeneric`/`loadGen
 
 std stores no pair or `sum` of its own, so its generic impls have laws only at the types a project
 runs these commands for; std's coverage list names them under `command`, and the std-laws tests run
-each command (`StdProofsTest/TStorageGeneric.lean`). -/
+each command (`StdProofsTest/StorageGeneric.lean`). -/

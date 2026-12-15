@@ -15,7 +15,7 @@ elaborate when its constant is missing, so the build checks that each exists.
 - `solcore_signed N`: the other impls, the shifts and the struct laws, and below `int256` the
   wrapping operations (`UAdd` to `UMod`). -/
 
-namespace Solcore.Prove.StdProofsTest.TWidths
+namespace Solcore.Prove.StdProofsTest.Widths
 open Lean Solcore.Prove.StdLaws
 
 /-! ### Each law at `uint16` -/
@@ -250,4 +250,4 @@ example : List Name := [
   ``I256Static.law, ``I256Into.law, ``I256Decode.law, ``I256Size.law, ``I256TypeLoad.law,
   ``I256TypeStore.law, ``I256Write.law, ``I256Store.law, ``I256Load.law, ``I256Copy.law]
 
-end Solcore.Prove.StdProofsTest.TWidths
+end Solcore.Prove.StdProofsTest.Widths

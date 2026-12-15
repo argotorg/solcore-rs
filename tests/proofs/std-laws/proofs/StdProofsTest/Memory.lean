@@ -6,7 +6,7 @@ allocation, an array's element and length read through the layout `HoldsWords`, 
 elements, a member access's base, a memory reader's read, a `slice_` past the end, and `HoldsWords`
 under a write. -/
 
-namespace Solcore.Prove.StdProofsTest.TMemory
+namespace Solcore.Prove.StdProofsTest.Memory
 open StdLaws SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 open UnitABI (grow storeAt)
@@ -104,4 +104,4 @@ theorem write_then_read (mem : Nat → Evm.Byte) (ptr : Word) (xs : List Word)
       HoldsWords (Evm.writeWord mem (ptr.val + 32 + 32 * i) v) ptr (xs.set i v) :=
   ⟨by simp, holds.write i lt v⟩
 
-end Solcore.Prove.StdProofsTest.TMemory
+end Solcore.Prove.StdProofsTest.Memory

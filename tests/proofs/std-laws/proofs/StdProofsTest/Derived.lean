@@ -7,7 +7,7 @@ uint256)>`'s, through ABIGeneric's `solcore_abi_attribs_derived`, `solcore_abi_e
 `solcore_abi_decode_derived`; their premises are discharged by `Generic`'s laws (`solcore_generic`)
 and the tuple's nodes. A static tuple is inline: two head words. -/
 
-namespace Solcore.Prove.StdProofsTest.TDerived
+namespace Solcore.Prove.StdProofsTest.Derived
 open StdLaws SourceSemantics Dynamic Eval UnitABI
 open Core (Word)
 
@@ -57,4 +57,4 @@ example (ptr off : Word) (h : Heap) (bound : ptr.val + off.val + 64 ≤ (Evm.cal
   exact PtDecode.law ext ptr off _ _ h h.evm tuple fun cells =>
     PtGeneric.To.law ext _ _ ⟨cells, h.evm⟩
 
-end Solcore.Prove.StdProofsTest.TDerived
+end Solcore.Prove.StdProofsTest.Derived

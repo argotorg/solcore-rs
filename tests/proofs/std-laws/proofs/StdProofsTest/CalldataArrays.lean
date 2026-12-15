@@ -3,7 +3,7 @@ import StdProofs
 /-! Calldata arrays at a project's element type, their decode from a head, and reads
 by index inside and past the length. -/
 
-namespace Solcore.Prove.StdProofsTest.TCalldataArrays
+namespace Solcore.Prove.StdProofsTest.CalldataArrays
 open StdLaws Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 open Tactic (evidenceDictionary)
@@ -99,4 +99,4 @@ example (ptr : Word) (h : Heap) (lenIn : ptr.val + 32 ≤ (Evm.calldatasize h.ev
       [calldataArray uintUnit ptr]) h (.ok (uintValue (Evm.calldataload ptr h.evm))) h.evm :=
   UintUnitCalldataArray.Length.law ext ptr h lenIn
 
-end Solcore.Prove.StdProofsTest.TCalldataArrays
+end Solcore.Prove.StdProofsTest.CalldataArrays

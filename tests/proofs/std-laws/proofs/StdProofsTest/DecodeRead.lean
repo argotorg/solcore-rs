@@ -7,7 +7,7 @@ the pair with a dynamic right half, its `ABITuple` behind an offset word, its `T
 array element of the pair, and `abi_decode` at byte four over the pair. `(uint256, ())` pairs a
 unit right half. -/
 
-namespace Solcore.Prove.StdProofsTest.TDecodeRead
+namespace Solcore.Prove.StdProofsTest.DecodeRead
 open StdLaws Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 
@@ -72,4 +72,4 @@ example (ptr off : Word) (h : Heap) (bound : ptr.val + off.val + UintUnitDecode.
 
 end
 
-end Solcore.Prove.StdProofsTest.TDecodeRead
+end Solcore.Prove.StdProofsTest.DecodeRead

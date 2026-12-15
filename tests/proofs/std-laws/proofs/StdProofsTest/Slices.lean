@@ -3,7 +3,7 @@ import StdProofs
 /-! Slices of a calldata array, at a project's base type too: `a[1:3]`'s length,
 a reversed or too long range, and an index past the slice. -/
 
-namespace Solcore.Prove.StdProofsTest.TSlices
+namespace Solcore.Prove.StdProofsTest.Slices
 open StdLaws Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word wordModulus)
 
@@ -56,4 +56,4 @@ example (base : Value) (start len : Word) (h : Heap) :
       (.error (.fault (.halted (.revert (panicBytes boundsCode))))) (panicState boundsCode h.evm) :=
   UintCalldataSlice.Lookup.outside ext base start len len h (Fin.le_refl len)
 
-end Solcore.Prove.StdProofsTest.TSlices
+end Solcore.Prove.StdProofsTest.Slices

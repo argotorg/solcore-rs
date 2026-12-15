@@ -4,7 +4,7 @@ import StdProofs.Frame
 a project runs at its own instance: `solcore_rval A at a, b as N in P` prepares `rval` at `[a, b]`
 in the project's program `P`, with the instance's evidence `A.member`, and proves `N.law`:
 `rval(x)` has the outcome that the instance's `acc(x)` (`A.body`, `A.evidence`) has, whether it
-returns or stops. tests/proofs/std-laws runs it at its type `Box` (`StdProofsTest/TRval.lean`). -/
+returns or stops. tests/proofs/std-laws runs it at its type `Box` (`StdProofsTest/Rval.lean`). -/
 
 namespace Solcore.Prove.StdLaws
 open Lean Elab Command

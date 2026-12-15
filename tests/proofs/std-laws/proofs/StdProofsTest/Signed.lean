@@ -6,7 +6,7 @@ import Sol.Main
 `int16`'s, and a few laws read at literal words (an overflowing sum, an arithmetic shift of a
 negative word, a dirty word in storage); a shift by a `uint8` amount, and decoding from memory. -/
 
-namespace Solcore.Prove.StdProofsTest.TSigned
+namespace Solcore.Prove.StdProofsTest.Signed
 open StdLaws SourceSemantics Dynamic Eval
 open Core (Word)
 open Solcore.Prove.Tactic (implEvidence evidenceDictionary)
@@ -148,4 +148,4 @@ example (ptr last off : Word) (h : Heap) (bound : ptr.val + off.val + 32 ≤ las
   simpa only [guardedResult, guardedState, dirty, Bool.false_eq_true, ↓reduceIte] using run
 end
 
-end Solcore.Prove.StdProofsTest.TSigned
+end Solcore.Prove.StdProofsTest.Signed

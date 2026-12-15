@@ -1,7 +1,7 @@
 pragma solcore;
 
 // A token in the style of the playground's playground/src/examples/workshop-solution/Token.sol
-// and events.sol, written for proofs/StdProofsTest/P1.lean: its methods are proved with std's
+// and events.sol, written for proofs/StdProofsTest/Token.lean: its methods are proved with std's
 // laws alone. Core Solidity has no events yet, so transfer writes its log with log3.
 import * from std;
 // std.dispatch routes each call to the matching public function.

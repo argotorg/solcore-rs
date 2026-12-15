@@ -2,7 +2,7 @@ pragma solcore;
 
 // A one-constructor type at a public method, written for this project: the compiler derives its
 // ABIAttribs, ABIEncode and ABIDecode over ABITuple<(uint256, uint256)>, the type's fields as an ABI
-// tuple (StdProofsTest/TDerived.lean).
+// tuple (StdProofsTest/Derived.lean).
 import * from std;
 import * from std.dispatch;
 import * from std.Generic;

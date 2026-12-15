@@ -5,7 +5,7 @@ import StdProofs.Frame
 (`Typedef.rep`), and the reference's write, store, assignment and load. A write is one
 `solcore_derive` each; `CanStore.store` and `Assign.assign` call `CanWrite.write`, so they run with
 the caller's evidence of `storage<word>: CanWrite<word>`. A read's result reads the slot, so its
-law is written out. The tests (`StdProofsTest/TWordStorage.lean`) state the same runs as `Returns`
+law is written out. The tests (`StdProofsTest/WordStorage.lean`) state the same runs as `Returns`
 and `EntryReturns`. -/
 
 namespace Solcore.Prove.StdLaws
