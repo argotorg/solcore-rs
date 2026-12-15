@@ -1,6 +1,6 @@
 # Solcore standard library
 
-The twelve `.sol` files in this directory (including `unchecked/`) are the standard library for the Rust
+The thirteen `.sol` files in this directory (including `unchecked/`) are the standard library for the Rust
 compiler. Format them with `solcore-fmt`. Parser, frontend, specialization, and
 backend tests read these same sources directly.
 
@@ -131,6 +131,26 @@ Errors use Solidity's panic codes:
 
 Regressions:
 `tests/e2e/{array-syntax,mem-array,array-slice,calldata-slice,memory-array-abi,user-collection-index,allocator-bounds,memory-allocation-bounds}`.
+
+## External calls
+
+`external.sol` (`std.external`) provides typed handles to other contracts.
+`Handle<tag>` holds a contract address; the phantom `tag` distinguishes the
+handles of different interfaces. A handle is represented, stored, and
+ABI-encoded as an `address`, and `toAddress` converts a handle or an address
+back to an address. `thisAddress()` is the executing contract's address and
+`hasCode(a)` reports whether `a` has code.
+
+`externalCall(target, "name", args, @ret)` calls `name(args)` with no value
+and all remaining gas, then decodes a result of type `ret`. A failed call
+reverts with the callee's revert data, and a call to an address without code
+reverts with `ABIInputTruncated()` because the empty result does not decode.
+`externalCallUnit(target, "name", args)` is for functions that return nothing:
+it first reverts with empty data when `target` has no code, as Solidity does.
+`selectorOf("name", @args)` folds the selector at compile time.
+
+Regressions: `tests/e2e/external-calls`, which calls the contract's own
+functions through a handle to its address.
 
 ## Verification
 

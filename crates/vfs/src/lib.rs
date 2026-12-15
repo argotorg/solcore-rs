@@ -83,6 +83,13 @@ pub const STD_FILES: &[(&str, &str)] = &[
         )),
     ),
     (
+        "external.sol",
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../std/external.sol"
+        )),
+    ),
+    (
         "signed.sol",
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../std/signed.sol")),
     ),
@@ -1495,6 +1502,7 @@ mod tests {
                 "dispatch.sol",
                 "eip712.sol",
                 "eip7951.sol",
+                "external.sol",
                 "opcodes.sol",
                 "signed.sol",
                 "std.sol",
