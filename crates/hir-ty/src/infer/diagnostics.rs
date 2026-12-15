@@ -1963,6 +1963,7 @@ fn user_type_expected_arity<'db>(
         hir_nameres::DefResolutionKind::Contract => find_contract_arity(db, module, def),
         hir_nameres::DefResolutionKind::Function
         | hir_nameres::DefResolutionKind::Class
+        | hir_nameres::DefResolutionKind::Interface
         | hir_nameres::DefResolutionKind::Instance => None,
     }
 }

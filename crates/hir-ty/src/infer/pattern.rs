@@ -334,7 +334,8 @@ impl<'db> InferCtx<'db> {
                 | hir_nameres::DefResolutionKind::Instance => {
                     self.namespace_as_value(body, expr, ValueNamespace::Type, position)
                 }
-                hir_nameres::DefResolutionKind::Class => {
+                hir_nameres::DefResolutionKind::Class
+                | hir_nameres::DefResolutionKind::Interface => {
                     self.namespace_as_value(body, expr, ValueNamespace::Class, position)
                 }
             },

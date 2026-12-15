@@ -410,7 +410,7 @@ impl<'db, 'a> BodyResolver<'db, 'a> {
                 let resolution = if let Some(qualifier) = qualifier {
                     let qualifier_text = ident_text_str(self.db, qualifier);
                     let qualified = qualify(qualifier_text, ident_text_str(self.db, name));
-                    self.lookup_type(&qualified).unwrap_or_else(|| {
+                    self.lookup_type_entry(&qualified).unwrap_or_else(|| {
                         if self
                             .imports
                             .has_incomplete_module_qualifier(self.db, qualifier_text)
@@ -424,13 +424,14 @@ impl<'db, 'a> BodyResolver<'db, 'a> {
                     })
                 } else {
                     let name_text = ident_text_str(self.db, name);
-                    self.lookup_type(name_text).unwrap_or_else(|| {
+                    self.lookup_type_entry(name_text).unwrap_or_else(|| {
                         self.map
                             .diagnostics
                             .push(self.undefined_type_ctor_diag(name_text, name.span(self.db)));
                         Resolution::Err
                     })
                 };
+                let resolution = in_type_position(self.db, resolution);
                 self.map.types.push(TypeResolution { ty, resolution });
             }
             TypeRefKind::Fn { params, ret } => {
@@ -709,6 +710,7 @@ impl<'db, 'a> BodyResolver<'db, 'a> {
                     kind: DefResolutionKind::Adt
                         | DefResolutionKind::Contract
                         | DefResolutionKind::Class
+                        | DefResolutionKind::Interface
                         | DefResolutionKind::TypeAlias,
                     ..
                 } | Resolution::Builtin(BuiltinKind::Type(_) | BuiltinKind::Class(_))
@@ -1014,7 +1016,23 @@ impl<'db, 'a> BodyResolver<'db, 'a> {
             .and_then(|contract| contract.field_resolution(name))
     }
 
+    /// Resolves a type-namespace name in an expression. An interface's name
+    /// there denotes its class, as in the qualified call `I.f(h)`.
     fn lookup_type(&self, name: &str) -> Option<Resolution<'db>> {
+        self.lookup_type_entry(name)
+            .map(|resolution| match resolution {
+                Resolution::Def {
+                    def,
+                    kind: DefResolutionKind::Interface,
+                } => Resolution::Def {
+                    def,
+                    kind: DefResolutionKind::Class,
+                },
+                resolution => resolution,
+            })
+    }
+
+    fn lookup_type_entry(&self, name: &str) -> Option<Resolution<'db>> {
         self.type_vars
             .iter()
             .rev()

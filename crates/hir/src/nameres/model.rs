@@ -88,6 +88,12 @@ pub enum DefResolutionKind {
     TypeAlias,
     /// Type class definition.
     Class,
+    /// Class of an interface declaration, named like the interface.
+    ///
+    /// Only scopes hold this kind: the interface's name resolves to the class
+    /// in a bound or a qualified call, and to the interface's handle type in a
+    /// type position.
+    Interface,
     /// Type class instance definition.
     Instance,
 }

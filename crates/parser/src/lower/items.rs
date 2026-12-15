@@ -464,7 +464,7 @@ pub(super) fn lower_adt<'db>(
     )
 }
 
-fn lower_func_sig<'db>(
+pub(super) fn lower_func_sig<'db>(
     db: &'db dyn Db,
     anchor: AnchorId<'db>,
     base_start: usize,
@@ -572,6 +572,7 @@ pub(super) fn lower_class<'db, 'src>(
         head,
         methods,
         method_comments,
+        None,
     )
 }
 

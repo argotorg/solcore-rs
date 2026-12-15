@@ -33,6 +33,16 @@ fn run_with_fixture_stack(assertion: impl FnOnce() + Send + 'static) {
 }
 
 #[test]
+fn formats_interfaces_like_traits() {
+    let source = "pragma solcore;\ninterface IToken{function transfer(to:address,amount:uint256)returns(bool);function touch(x:uint256);}";
+    assert_eq!(
+        format(source),
+        "pragma solcore;\ninterface IToken {\n    function transfer(to: address, amount: uint256) returns (bool);\n    function touch(x: uint256);\n}\n"
+    );
+    assert_stable(source);
+}
+
+#[test]
 fn formats_declarations_types_and_control_flow() {
     let source = "pragma solcore;\nimport{A,B}from lib;export{A};enum E<a>{A(a),B}\nfunction f<a>(x:Pair<a,word>)returns(word){for(let i=0;i<3;i+=1){if(x>0){continue;}else{break;}}return x?1:2;}";
     assert_eq!(

@@ -28,6 +28,7 @@ const KEYWORDS: &[&str] = &[
     "enum",
     "trait",
     "impl",
+    "interface",
     "where",
     "if",
     "else",
@@ -448,7 +449,7 @@ fn completion_kind_for_resolution(resolution: &Resolution<'_>) -> CompletionItem
             ..
         } => CompletionItemKind::STRUCT,
         Resolution::Def {
-            kind: DefResolutionKind::Class,
+            kind: DefResolutionKind::Class | DefResolutionKind::Interface,
             ..
         } => CompletionItemKind::INTERFACE,
         Resolution::Def {
@@ -492,6 +493,10 @@ fn detail_for_resolution(resolution: &Resolution<'_>) -> &'static str {
             kind: DefResolutionKind::Class,
             ..
         } => "trait",
+        Resolution::Def {
+            kind: DefResolutionKind::Interface,
+            ..
+        } => "interface",
         Resolution::Def {
             kind: DefResolutionKind::Instance,
             ..

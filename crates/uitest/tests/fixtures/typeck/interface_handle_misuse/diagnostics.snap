@@ -1,0 +1,39 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/interface_handle_misuse/main.sol
+---
+error[SC0207]: cannot satisfy trait constraint: address: IToken
+  --> /main/main.sol:20:12
+   |
+19 | function fromAddress(a: address) returns (uint256) {
+20 |     return IToken.balanceOf(a, a);
+   |            ^^^^^^^^^^^^^^^^^^^^^^ constraint originates here
+21 | }
+   |
+   = note: no visible impl matches `address: IToken`
+   = help: add a matching impl or strengthen the surrounding type context
+---
+
+error[SC0201]: type mismatch: expected IToken, found IOther$tag
+  --> /main/main.sol:25:12
+   |
+24 | function otherHandle(a: address) returns (IToken) {
+25 |     return IOther(a);
+   |            ^^^^^^^^^ expression has mismatched type
+26 | }
+   |
+   = note: expected type: IToken
+   = note: found type: IOther$tag
+---
+
+error[SC0207]: cannot satisfy trait constraint: uint256: IToken
+  --> /main/main.sol:30:12
+   |
+29 | function notAnImplementation(a: address) returns (uint256) {
+30 |     return balance(uint256(1), a);
+   |            ^^^^^^^^^^^^^^^^^^^^^^ constraint originates here
+31 | }
+   |
+   = note: no visible impl matches `uint256: IToken`
+   = help: add a matching impl or strengthen the surrounding type context

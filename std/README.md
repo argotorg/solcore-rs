@@ -149,8 +149,15 @@ reverts with `ABIInputTruncated()` because the empty result does not decode.
 it first reverts with empty data when `target` has no code, as Solidity does.
 `selectorOf("name", @args)` folds the selector at compile time.
 
+An `interface I { ... }` declaration lowers onto this module: `I` is the type
+`Handle<I$tag>` in a type position, a trait whose functions take the handle as
+their first argument, and a function `I(a: address)` that builds a handle. Its
+impl for the handle calls `externalCall` or `externalCallUnit`, so a module
+that declares an interface imports `std.external`.
+
 Regressions: `tests/e2e/external-calls`, which calls the contract's own
-functions through a handle to its address.
+functions through a handle to its address, and `tests/e2e/interfaces`, which
+does the same through an interface declared in another module.
 
 ## Verification
 

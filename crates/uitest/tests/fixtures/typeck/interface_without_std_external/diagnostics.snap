@@ -1,0 +1,64 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/interface_without_std_external/main.sol
+---
+error[SC0101]: undefined name: Handle
+ --> /main/main.sol:6:1
+  |
+5 |   // The handle type and the calls of an interface come from std.external.
+6 | / interface IToken {
+7 | |     function balanceOf(owner: address) returns (uint256);
+8 | | }
+  | |_^ unknown name
+---
+
+error[SC0103]: undefined type constructor: Handle
+ --> /main/main.sol:6:1
+  |
+5 |   // The handle type and the calls of an interface come from std.external.
+6 | / interface IToken {
+7 | |     function balanceOf(owner: address) returns (uint256);
+8 | | }
+  | |_^ undefined type constructor
+---
+
+error[SC0103]: undefined type constructor: Handle
+ --> /main/main.sol:6:1
+  |
+5 |   // The handle type and the calls of an interface come from std.external.
+6 | / interface IToken {
+7 | |     function balanceOf(owner: address) returns (uint256);
+8 | | }
+  | |_^ undefined type constructor
+---
+
+error[SC0101]: undefined name: externalCall
+ --> /main/main.sol:7:5
+  |
+6 | interface IToken {
+7 |     function balanceOf(owner: address) returns (uint256);
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unknown name
+8 | }
+  |
+---
+
+error[SC0101]: undefined name: toAddress
+ --> /main/main.sol:7:5
+  |
+6 | interface IToken {
+7 |     function balanceOf(owner: address) returns (uint256);
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unknown name
+8 | }
+  |
+  = help: did you mean `address`?
+---
+
+error[SC0103]: undefined type constructor: Handle
+ --> /main/main.sol:7:5
+  |
+6 | interface IToken {
+7 |     function balanceOf(owner: address) returns (uint256);
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ undefined type constructor
+8 | }
+  |

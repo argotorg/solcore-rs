@@ -293,11 +293,16 @@ impl<'db> ItemScopeBuilder<'db> {
         let head = def.head(self.db);
         let class_name = head.kind(self.db).class;
         let class_text = ident_text_str(self.db, &class_name).to_owned();
+        let kind = if def.interface_kw(self.db).is_some() {
+            DefResolutionKind::Interface
+        } else {
+            DefResolutionKind::Class
+        };
         self.add_type(
             class_name,
             Resolution::Def {
                 def: def.def_id_value(self.db),
-                kind: DefResolutionKind::Class,
+                kind,
             },
             None,
         );

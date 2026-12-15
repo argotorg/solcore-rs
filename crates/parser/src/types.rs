@@ -194,6 +194,19 @@ pub(crate) enum ParsedTopItem<'src> {
         /// Method signature declarations.
         methods: Vec<ParsedClassMethod<'src>>,
     },
+    /// Interface declaration: the public functions of another contract.
+    Interface {
+        /// Span covering the declaration.
+        span: LexSpan,
+        /// Consecutive comments directly preceding the declaration.
+        leading_comments: Vec<ParsedSourceComment<'src>>,
+        /// Span of the `interface` keyword.
+        kw: LexSpan,
+        /// Interface name, also the name of its trait and handle type.
+        name: SpannedStr<'src>,
+        /// Function signature declarations, without a receiver.
+        methods: Vec<ParsedClassMethod<'src>>,
+    },
     /// Impl declaration, lowered to the existing instance representation.
     Instance {
         /// Span covering the declaration.

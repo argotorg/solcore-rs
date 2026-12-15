@@ -231,6 +231,7 @@ impl<'db, 'a> TypeResolver<'db, 'a> {
                         Resolution::Err
                     })
                 };
+                let resolution = in_type_position(self.db, resolution);
                 self.map.types.push(TypeResolution { ty, resolution });
             }
             TypeRefKind::Fn { params, ret } => {
@@ -297,13 +298,14 @@ impl<'db, 'a> TypeResolver<'db, 'a> {
 
     fn lookup_class(&self, name: &str) -> Option<Resolution<'db>> {
         match self.lookup_type(name) {
-            Some(
-                res @ Resolution::Def {
-                    kind: DefResolutionKind::Class,
-                    ..
-                },
-            )
-            | Some(res @ Resolution::Builtin(BuiltinKind::Class(_)))
+            Some(Resolution::Def {
+                def,
+                kind: DefResolutionKind::Class | DefResolutionKind::Interface,
+            }) => Some(Resolution::Def {
+                def,
+                kind: DefResolutionKind::Class,
+            }),
+            Some(res @ Resolution::Builtin(BuiltinKind::Class(_)))
             | Some(res @ Resolution::Err) => Some(res),
             Some(_) | None => None,
         }

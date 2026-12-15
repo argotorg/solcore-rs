@@ -7,7 +7,7 @@
 
 use crate::{
     Db,
-    anchor::DefId,
+    anchor::{DefId, DefKind, Disambiguator},
     arena::{Arena, Id},
     ast::{
         Ident,
@@ -376,6 +376,36 @@ pub struct ClassDef<'db> {
     #[tracked]
     #[returns(ref)]
     pub method_comments: Vec<Vec<SourceComment>>,
+
+    /// Span of the `interface` keyword when this class is the trait of an
+    /// interface declaration.
+    ///
+    /// The interface's name denotes this class in a bound and in a qualified
+    /// call, and its handle type, [`interface_handle_alias`], in a type
+    /// position. Each method takes the receiver as its first parameter.
+    #[tracked]
+    #[returns(copy)]
+    pub interface_kw: Option<Span<'db>>,
+}
+
+/// Name of the type alias that an interface's class owns for its handle type.
+pub const INTERFACE_HANDLE_ALIAS: &str = "$handle";
+
+/// The type alias for the handle type of the interface whose class is `class`.
+///
+/// The lowerer allocates the alias as the class's only child of its kind and
+/// name, so its identity follows from the class's, and name resolution needs
+/// no lookup to replace the class by its handle in a type position.
+pub fn interface_handle_alias<'db>(db: &'db dyn Db, class: DefId<'db>) -> DefId<'db> {
+    DefId::new(
+        db,
+        class.file(db),
+        Some(class),
+        DefKind::TypeAlias,
+        Some(INTERFACE_HANDLE_ALIAS.to_owned()),
+        None,
+        Disambiguator::ZERO,
+    )
 }
 
 impl<'db> Spanned<'db> for ClassDef<'db> {

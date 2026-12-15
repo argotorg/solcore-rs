@@ -552,6 +552,7 @@ fn token_kind_for_resolution(resolution: &Resolution<'_>) -> Option<TokenKind> {
             | DefResolutionKind::Adt
             | DefResolutionKind::TypeAlias
             | DefResolutionKind::Class
+            | DefResolutionKind::Interface
             | DefResolutionKind::Instance => Some(TokenKind::Type),
         },
         Resolution::Local(LocalBinding::Let { .. } | LocalBinding::Pattern { .. }) => {

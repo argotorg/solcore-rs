@@ -83,7 +83,7 @@
         },
         {
           "name": "meta.declaration.type.solcore",
-          "match": "(?<![\\p{L}\\p{N}_-])(enum|trait|type)(\\s+)(\\p{L}[\\p{L}\\p{N}_]*(?:-\\p{L}[\\p{L}\\p{N}_]*)*)",
+          "match": "(?<![\\p{L}\\p{N}_-])(enum|trait|interface|type)(\\s+)(\\p{L}[\\p{L}\\p{N}_]*(?:-\\p{L}[\\p{L}\\p{N}_]*)*)",
           "captures": {
             "1": { "name": "keyword.declaration.type.solcore" },
             "3": { "name": "entity.name.type.declaration.solcore" }
@@ -127,7 +127,7 @@
         },
         {
           "name": "keyword.declaration.solcore",
-          "match": "(?<![\\p{L}\\p{N}_-])(?:contract|import|from|hiding|export|as|let|enum|trait|impl|where|type|function|returns|constructor|fallback|assembly|pragma|lam|comptime|derive)(?![\\p{L}\\p{N}_-])"
+          "match": "(?<![\\p{L}\\p{N}_-])(?:contract|import|from|hiding|export|as|let|enum|trait|interface|impl|where|type|function|returns|constructor|fallback|assembly|pragma|lam|comptime|derive)(?![\\p{L}\\p{N}_-])"
         },
         {
           "name": "storage.modifier.solcore",

@@ -8,6 +8,7 @@
 mod body;
 mod context;
 mod fingerprint;
+mod interface;
 mod items;
 mod pragma;
 mod span;
@@ -176,6 +177,20 @@ pub(crate) fn parse_file_to_hir_impl<'db>(
                     );
                     items.push(item::Item::ClassDef(class));
                 }
+                ParsedTopItem::Interface {
+                    span,
+                    leading_comments,
+                    kw,
+                    name,
+                    methods,
+                } => items.extend(interface::lower_interface(
+                    &mut ctx,
+                    span,
+                    leading_comments,
+                    kw,
+                    name,
+                    methods,
+                )),
                 ParsedTopItem::Instance {
                     span,
                     leading_comments,
