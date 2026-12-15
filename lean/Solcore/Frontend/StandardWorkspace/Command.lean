@@ -1,5 +1,5 @@
 import Lean
-import Solcore.Frontend.ProgramChecking
+import Solcore.Frontend.FullSourceChecking
 import Solcore.Frontend.StandardWorkspace
 
 /-! Elaboration boundary for projects with a native source tree. -/
@@ -48,9 +48,11 @@ def registerCheckedProject (name : Name) (checked : CheckedProgram) : CommandEla
     throwError "a checked source project named {name} is already loaded"
   modifyEnv fun env => checkedProjects.addEntry env (name, checked)
 
+/-- Check std and the project together in the full-source profile and keep the result. -/
 elab "solcore_load_project_source " name:ident " from " entry:str : command => do
   let loaded ← loadProject entry.getString
-  let checked ← IO.ofExcept ((checkLoadedProgram loaded).mapError reprStr)
-  registerCheckedProject name.getId checked
+  match FullSourceChecking.checkProgram loaded with
+  | .ok checked => registerCheckedProject name.getId checked
+  | .error errors => throwError (String.intercalate "\n" (errors.map reprStr))
 
 end Solcore.Frontend.StandardWorkspace

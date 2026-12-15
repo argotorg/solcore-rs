@@ -7,7 +7,8 @@ absolute or relative to the solcore-lean package root. The same manifest authent
 
 The source-project template runs `solcore_load_project_source` with the
 `sourceChecker` Lake plugin. Relative paths and raw file contents participate in
-Lake's dependency trace. The loader retains successful native checker results in
-`StandardWorkspace.checkedProjects`. Full std currently reaches the checker's
-signature diagnostics. Checking a project suffix against an already checked std
-and publishing proof constants remain integration work.
+Lake's dependency trace. The command checks std and the project together in the
+full-source profile (`FullSourceChecking.checkProgram`) and retains the checked
+program in `StandardWorkspace.checkedProjects`. Checking a project against an
+already checked std, contract members and publishing proof constants remain
+integration work.
