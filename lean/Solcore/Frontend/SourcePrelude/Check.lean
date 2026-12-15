@@ -14,12 +14,14 @@ def checkFunctionBody (environment : ProgramEnvironment) (signatures : ProgramSi
   let signature ← prepareFullSourceSignature environment signatures signature fuel
   if let some op := Strings.intrinsic? environment signature then
     return ← Strings.wrapper environment signature op
-  let (statements, sites) := Prepare.body fuel signatures signature
+  let aliases := Callable.aliases environment
+  let (statements, sites) := Prepare.body fuel signatures aliases signature
   let inferBody (context : Context) (_ : List Syntax.Statement) (expected : Ty) (state : State) := do
     let start := Prepare.start sites context state
     let block ← @Detail.inferStatementsFuel ⟨true⟩ fuel (Callable.candidateContext context) statements expected start
     let state ← Prepare.finish context sites block.state
-    Prepare.checkApplications signatures signature (state.toTypedSource (block.statements.map NodeId.statement)) sites
+    Prepare.checkApplications aliases signatures signature
+      (state.toTypedSource (block.statements.map NodeId.statement)) sites
     return {block with state}
   let finish (context : Context) (type : Ty) (state : State) (roots : List NodeId) := do
     let state ← Callable.constrain context state
@@ -27,7 +29,7 @@ def checkFunctionBody (environment : ProgramEnvironment) (signatures : ProgramSi
     let (state, selections) ← Callable.finish context signature state roots sites.lambdas
     finalizeFullSource context type state roots (Callable.solve selections)
   let body ← checkFullSourceFunctionBodyWith environment signatures signature fuel inferBody finish
-  Callable.validate signatures signature body.typedBody sites.lambdas
+  Callable.validate aliases signatures signature body.typedBody sites.lambdas
   return body
 
 end Solcore.Frontend.SourcePrelude
