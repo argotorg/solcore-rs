@@ -1,4 +1,5 @@
 import Solcore.Frontend.SourceChecks.AssemblyBindings
+import Solcore.Frontend.SourceChecks.Declarations
 import Solcore.Frontend.SourceChecks.Mark
 import Solcore.Frontend.SourceChecks.DefiniteAssignment
 import Solcore.Frontend.SourceChecks.WholeMapping

@@ -19,20 +19,6 @@ def parameterNames (params : DelimitedList FunctionParameter) : List Identifier 
 def checkParameterList (params : DelimitedList FunctionParameter) : List Diagnostic :=
   checkNameList "parameter list" (parameterNames params)
 
-/-- This entry covers bodyless trait headers as well as executable declarations. -/
-def checkDeclarationParameters (item : TopItem) : List Diagnostic :=
-  let check (f : FunctionDecl) := checkParameterList f.value.signature.parameters
-  match item.value with
-  | .function f => check f
-  | .trait t => t.value.methods.flatMap fun m => checkParameterList m.value.signature.parameters
-  | .impl i => i.value.methods.flatMap fun m => check m.value.declaration
-  | .contract c => c.value.members.flatMap fun m => match m.value with
-    | .function f => check f
-    | .constructor f => checkParameterList f.value.parameters
-    | .fallback f => checkParameterList f.value.parameters
-    | _ => []
-  | _ => []
-
 def patternBinders (ctx : Context) (names : List Identifier) : List Identifier :=
   names.filter fun n => n.value != "true" && n.value != "false" &&
     !Detail.constructorLeafVisible ctx n.value && !Detail.sameNameConstructorVisible ctx n.value
