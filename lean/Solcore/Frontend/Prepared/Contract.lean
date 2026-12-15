@@ -35,12 +35,33 @@ structure Member where
   /-- Site and provenance of each leading field assignment, in execution order. -/
   assignments : List InitialStore
   uses : List Identifier
+  /-- The enclosing contract's declaration. -/
+  contract : Resolved.DeclarationId
+  /-- The member as written, for the checks that read written syntax: a method's or the
+  fallback's declaration, or for the constructor's initializer the field initializers as
+  written assignments followed by the constructor's body. `none` for a generated recipe.
+  The head's body is the lowered one; its spans are the written ones. -/
+  written : Option FunctionDecl
   deriving Repr
 
+/-- A contract's scope is the program's environment with `hidden` removed (module functions
+that a member overload set shadows) and `added` appended (prepared name types, the contract's
+local types, then its member heads). `environment` is that result. -/
 structure Surface where
   environment : ProgramEnvironment
   members : List Member
+  hidden : List Resolved.DeclarationId
+  added : List ProgramDeclaration
+  fields : Fields
   deriving Repr
+
+/-- The contract's scope over `program`, which need not be the environment `surface` read. -/
+def Surface.over (c : Surface) (program : ProgramEnvironment) : ProgramEnvironment :=
+  {program with declarations := program.declarations.filter (!c.hidden.contains ·.id) ++ c.added}
+
+/-- Each field's name and resolved type, as the written-source checks take a contract's roots. -/
+def Surface.fieldRoots (c : Surface) : List (String × Ty) :=
+  c.fields.members.map fun f => (f.declaration.value.name.value, f.type)
 
 private def signatureOf (m : Prepared.Module) (key : Key) : Except Error FunctionSignature := do
   let some d := m.find? key | throw (.missingHead key)
@@ -74,6 +95,7 @@ private structure Lowered where
   assignments : List InitialStore := []
   uses : List Identifier := []
   comptimeLets : List SourceSpan := []
+  written : Option Block := none
 
 private def lowerBody (m : Prepared.Module) (fields : Fields) (d : Declaration)
     (sig : FunctionSignature) (recipe : Body) (fuel : Nat) : Except Error Lowered := do
@@ -85,31 +107,34 @@ private def lowerBody (m : Prepared.Module) (fields : Fields) (d : Declaration)
   match recipe with
   | .written b lets =>
     let (body, uses) ← lower params b
-    return ⟨body, [], uses, lets⟩
-  | .fieldRef place => return ⟨fieldRefBody place, [], [], []⟩
+    return ⟨body, [], uses, lets, some b⟩
+  | .fieldRef place => return ⟨fieldRefBody place, [], [], [], none⟩
   | .initializer plan =>
     let mut stores := #[]
     let mut origins := #[]
     let mut sites := #[]
+    let mut written := #[]
     for a in plan.assignments do
       let some f := fields.members.find? (·.declaration.value.name == a.name)
         | throw (.missingHead a.target)
       let generated ← (a.assignment f.type fields.mappingId).mapError Error.preparation
       let (stmt, uses) ← lower [] ⟨generated.statement.span, [generated.statement]⟩
       stores := stores ++ stmt.value.toArray
+      written := written.push generated.statement
       sites := sites ++ uses.toArray
       origins := origins.push ⟨generated, f.declaration.value.type⟩
     let tail := (plan.constructor.map (·.value.body)).getD ⟨s, [ret (unit s)]⟩
     let (body, uses) ← lower params tail
-    return ⟨{body with value := stores.toList ++ body.value}, origins.toList, sites.toList ++ uses, []⟩
+    return ⟨{body with value := stores.toList ++ body.value}, origins.toList, sites.toList ++ uses, [],
+      some {tail with value := written.toList ++ tail.value}⟩
   | .copyArguments ctor =>
     let arity := (ctor.map (·.value.parameters.elements.length)).getD 0
-    return ⟨copyArgumentsBody s contract (← argType sig) arity, [], [], []⟩
+    return ⟨copyArgumentsBody s contract (← argType sig) arity, [], [], [], none⟩
   | .deployment init copier payable =>
     let is ← signatureOf m init
     let cs ← signatureOf m copier
     return ⟨deploymentBody s contract is.name.value cs.name.value (← argType cs)
-      is.parameters.elements.length payable, [], [], []⟩
+      is.parameters.elements.length payable, [], [], [], none⟩
   | _ => throw (.missingHead d.origin.key)
 
 /-- Build the contract-local overlay before resolving any call. Written functions
@@ -125,9 +150,10 @@ def surface (m : Prepared.Module) (env : ProgramEnvironment) (contract : Key) : 
   let dataIds := data.map (·.id)
   let visible := (m.functionsInScope contract).filter (·.origin.key.anchor.member.isNone)
   let writtenIds := visible.filterMap fun f => m.declarationId? f.origin.key
-  let env := {env with declarations := env.declarations.filter (fun f =>
-    !dataIds.contains f.id && (f.id.moduleId != m.written.id || f.kind != .function ||
-      writtenIds.contains f.id)) ++ data}
+  let hidden := (env.declarations.filter fun f => dataIds.contains f.id ||
+    (f.id.moduleId == m.written.id && f.kind == .function && !writtenIds.contains f.id)).map (·.id)
+  let program := env
+  let env := {env with declarations := env.declarations.filter (!hidden.contains ·.id) ++ data}
   let fields ← formFields m env contract (.ofDeclaration owner)
   let mut members := #[]
   let mut heads := #[]
@@ -142,9 +168,11 @@ def surface (m : Prepared.Module) (env : ProgramEnvironment) (contract : Key) : 
       | .fieldRef p => {sig with name := ⟨sig.name.span, fieldName p.field.value.name⟩}
       | _ => sig
     let head := m.functionDecl f sig lowered.block lowered.comptimeLets fid
-    members := members.push ⟨f.origin.key, f.path, fid, lowered.assignments, lowered.uses⟩
+    let written := lowered.written.map fun b => ⟨f.origin.span, ⟨sig, b, lowered.comptimeLets⟩⟩
+    members := members.push ⟨f.origin.key, f.path, fid, lowered.assignments, lowered.uses, id, written⟩
     heads := heads.push head
-  return ⟨{env with declarations := env.declarations ++ heads.toList}, members.toList⟩
+  let c : Surface := ⟨program, members.toList, hidden, data ++ heads.toList, fields⟩
+  return {c with environment := c.over program}
 
 /-- The checker uses contract-local overload names. Published function signatures
 use the qualified contract paths that the common publisher puts on references. -/
@@ -163,7 +191,7 @@ structure CheckedMember where
 
 /-- Native instantiation accumulates bindings in solver order. Publish direct
 call operands in the callee's declaration order, including its reference node. -/
-private def orderCallParameters (n : Node) : Node := Id.run do
+def orderCallParameters (n : Node) : Node := Id.run do
   let .expression e := n | return n
   let order := fun (i : DeclarationInstantiation) => {i with
     parameterSubstitution := i.parameterSubstitution.mergeSort fun a b => a.1.index ≤ b.1.index}
@@ -171,6 +199,10 @@ private def orderCallParameters (n : Node) : Node := Id.run do
   | .reference name (.declaration i) => return .expression {e with form := .reference name (.declaration (order i))}
   | .call head args (.declaration i) => return .expression {e with form := .call head args (.declaration (order i))}
   | _ => return n
+
+/-- `orderCallParameters` on every node of a typed body. -/
+def orderedCalls (typed : TypedSource) : TypedSource :=
+  {typed with nodes := typed.nodes.map orderCallParameters}
 
 /-- The initializer itself is checked at the field's declared type. Its store
 uses the ordinary method resolver, including the ordered Assign evidence. -/
@@ -190,10 +222,25 @@ private def inferInitialStore (ctx : Context) (sig : ProgramFunctionSignature) (
   let (app, state) ← Detail.recordTraitMethodCall ctx e callId trait method [ref, value] (some .unit) state
   return (stmt, state.recordNode (.statement ⟨stmt, s.span, .unit, .expression app.id true⟩))
 
+/-- The initial stores, run before the body's statements in an empty lexical scope; the
+caller restores the parameters' scope after them. Each store is checked at its field's
+declared type. Returns the stores' statements in order. -/
+def storePrefix (sig : ProgramFunctionSignature) (stores : List Statement)
+    (assignments : List InitialStore) (fuel : Nat := 1024) (ctx : Context) (state : State) :
+    Except SourceInference.Error (List StatementId × State) := do
+  let mut state := state.restoreLexicalScope ⟨[], []⟩
+  let mut ids := #[]
+  for s in stores, a in assignments do
+    let (stmt, next) ← inferInitialStore ctx sig fuel s a state
+    ids := ids.push stmt
+    state := next
+  return (ids.toList, state)
+
 /-- A still-unconstrained integer literal on a direct field write can be
 resolved at the field's value type. Read that type from the checked reference
-in this instantiation. An ordinary successful Assign selection takes precedence. -/
-private def constrainFieldLiterals (c : Surface) (ctx : Context) (state : State) :
+in this instantiation. An ordinary successful Assign selection takes precedence.
+Run on the retry only, after the body's type is unified and before finishing. -/
+def constrainFieldLiterals (c : Surface) (ctx : Context) (state : State) :
     Except SourceInference.Error State := do
   let some (assign, _) := Detail.qualifiedTraitMethod? ctx ["Assign"] "assign" | return state
   let source : TypedSource := ⟨state.owner, state.inputs, [], state.nodes⟩
@@ -231,18 +278,13 @@ private def checkMemberBody (c : Surface) (sigs : ProgramSignatures)
     else pure sig.source
   let ss := source.value.body.value
   if let some span := nonFinalReturnInStatements fuel ss then throw (.nonFinalReturn span)
-  let mut state := initial.restoreLexicalScope ⟨[], []⟩
-  let mut stores := #[]
-  for s in ss, a in assignments do
-    let (stmt, next) ← inferInitialStore ctx sig fuel s a state
-    stores := stores.push stmt
-    state := next
+  let (stores, state) ← storePrefix sig (ss.take assignments.length) assignments fuel ctx initial
   let expected := Ty.productMany sig.returnTypes
   let body ← @Detail.inferStatementsFuel ⟨true⟩ fuel ctx (ss.drop assignments.length) expected
     (state.restoreLexicalScope initial.lexicalScope)
   let checkedState ← Detail.unify body.state body.type expected
   let checkedState ← if guideLiterals then constrainFieldLiterals c ctx checkedState else pure checkedState
-  let result ← finalizeFullSource ctx expected checkedState ((stores.toList ++ body.statements).map NodeId.statement)
+  let result ← finalizeFullSource ctx expected checkedState ((stores ++ body.statements).map NodeId.statement)
   return {
     declaration := sig.id
     type := sig.scheme.body
@@ -268,7 +310,7 @@ def Surface.checkMember (c : Surface) (sigs : ProgramSignatures) (m : Member)
         | _ => none
       let atSite := name.bind fun n => (m.uses.find? (·.value == n)).map (·.span)
       .inference (atSite.getD sig.source.span) e
-  let checked := {checked with typedBody := {checked.typedBody with nodes := checked.typedBody.nodes.map orderCallParameters}}
+  let checked := {checked with typedBody := orderedCalls checked.typedBody}
   return ⟨m, checked, checked.typedBody.roots.zip (m.assignments.map (·.source))⟩
 
 def Surface.checkMembers (c : Surface) (sigs : ProgramSignatures) : Except Error (List CheckedMember) :=
