@@ -59,6 +59,24 @@ inductive BooleanBinderPatternParses :
         value := .binder name
       } output
 
+/-- Exact grammar of a negative literal pattern: the `-` token, then one
+literal whose spelling gains a leading `-`; the pattern and its literal cover
+both tokens. -/
+inductive NegativeLiteralPatternParses :
+    Remainder → Syntax.Pattern → Remainder → Prop where
+  | parsed {input afterMinus output : Remainder}
+      {literal : Syntax.CoreLiteral} (minusSpan : SourceSpan)
+      (minusParsed : ExactTokenParses (.symbol .minus) input minusSpan
+        afterMinus)
+      (literalParsed : CoreLiteralParses afterMinus literal output) :
+      NegativeLiteralPatternParses input {
+        span := SourceSpan.cover minusSpan literal.span
+        value := .literal {
+          span := SourceSpan.cover minusSpan literal.span
+          value := literal.value.negated
+        }
+      } output
+
 /-- Pure forward-order counterpart of `closePatternTuple`. -/
 def closeParenthesizedPattern (openingSpan closingSpan : SourceSpan)
     (elements : List Syntax.Pattern) : Syntax.Pattern :=
@@ -638,6 +656,24 @@ def BooleanPatternStartsAt (input : Remainder) : Prop :=
     value := .keyword .falseKw
   }
 
+/-- A `-` token at the current pattern cursor, with a decimal or hexadecimal
+literal token right after it. -/
+def NegativeLiteralPatternStartsAt (input : Remainder) : Prop :=
+  (∃ span, TokenAt input.tokens input.endIndex input.cursor {
+    span
+    value := .symbol .minus
+  }) ∧
+  ((∃ span spelling,
+    TokenAt input.tokens input.endIndex (input.cursor + 1) {
+      span
+      value := .decimalLiteral spelling
+    }) ∨
+  ∃ span spelling,
+    TokenAt input.tokens input.endIndex (input.cursor + 1) {
+      span
+      value := .hexadecimalLiteral spelling
+    })
+
 /--
 Exact priority grammar of `patternCore`.  Every branch after the wildcard
 retains all failed executable guards that precede it.
@@ -710,6 +746,21 @@ inductive PatternCoreParses
         output) :
       PatternCoreParses nestedParses expressionParses fallback input value
         output
+  | negativeLiteral {input output : Remainder} {value : Syntax.Pattern}
+      (underscoreAbsent : TokenKindAbsentAt input.tokens input.endIndex
+        input.cursor (.symbol .underscore))
+      (literalAbsent : ¬ CoreLiteralStartsAt input)
+      (booleanAbsent : ¬ BooleanPatternStartsAt input)
+      (leftParenAbsent : TokenKindAbsentAt input.tokens input.endIndex
+        input.cursor (.symbol .leftParen))
+      (dotAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
+        (.symbol .dot))
+      (comptimeAbsent : TokenKindAbsentAt input.tokens input.endIndex
+        input.cursor (.identifier ContextualKeyword.comptime.spelling))
+      (identifierAbsent : IdentifierAbsentAt input)
+      (parsed : NegativeLiteralPatternParses input value output) :
+      PatternCoreParses nestedParses expressionParses fallback input value
+        output
 
 /-- Diagnostic-free public pattern parsing has the same independent grammar. -/
 abbrev PatternLayerParses := PatternCoreParses
@@ -732,6 +783,7 @@ namespace Solcore.Syntax.DeclarativeGrammar
 abbrev WildcardPatternOrdinaryParses := WildcardPatternParses
 abbrev LiteralPatternOrdinaryParses := LiteralPatternParses
 abbrev BooleanBinderPatternOrdinaryParses := BooleanBinderPatternParses
+abbrev NegativeLiteralPatternOrdinaryParses := NegativeLiteralPatternParses
 
 /-- Exact non-consuming wildcard-leaf rejection. -/
 inductive WildcardPatternRejects : Remainder → Remainder → Prop where
@@ -757,7 +809,7 @@ inductive BooleanBinderPatternRejects : Remainder → Remainder → Prop where
   | absent {input : Remainder} (booleanAbsent : BooleanPatternAbsentAt input) :
       BooleanBinderPatternRejects input input
 
-/-- The seven successful branches in executable priority order. -/
+/-- The eight successful branches in executable priority order. -/
 inductive PatternCoreBranch where
   | wildcard
   | literal
@@ -766,6 +818,7 @@ inductive PatternCoreBranch where
   | dotConstructor
   | comptime
   | qualified
+  | negativeLiteral
   deriving DecidableEq
 
 /-- Exact guard evidence selecting one ordered Core-pattern branch. -/
@@ -831,6 +884,21 @@ inductive PatternCoreBranchSelected : PatternCoreBranch → Remainder → Prop w
       (marker : TokenAt input.tokens input.endIndex input.cursor {
         span, value := .identifier text }) :
       PatternCoreBranchSelected .qualified input
+  | negativeLiteral {input : Remainder}
+      (underscoreAbsent : TokenKindAbsentAt input.tokens input.endIndex
+        input.cursor (.symbol .underscore))
+      (literalAbsent : ¬ CoreLiteralStartsAt input)
+      (booleanAbsent : ¬ BooleanPatternStartsAt input)
+      (leftParenAbsent : TokenKindAbsentAt input.tokens input.endIndex
+        input.cursor (.symbol .leftParen))
+      (dotAbsent : TokenKindAbsentAt input.tokens input.endIndex input.cursor
+        (.symbol .dot))
+      (comptimeAbsent : TokenKindAbsentAt input.tokens input.endIndex
+        input.cursor
+          (.identifier ContextualKeyword.comptime.spelling))
+      (identifierAbsent : IdentifierAbsentAt input)
+      (starts : NegativeLiteralPatternStartsAt input) :
+      PatternCoreBranchSelected .negativeLiteral input
 
 /-- Successful payload of the selected branch. -/
 inductive PatternCoreBranchOrdinaryParses
@@ -872,6 +940,11 @@ inductive PatternCoreBranchOrdinaryParses
       PatternCoreBranchOrdinaryParses parenthesizedOrdinary
         dotConstructorOrdinary comptimeOrdinary qualifiedOrdinary .qualified
           input pattern output
+  | negativeLiteral {input output : Remainder} {pattern : Syntax.Pattern}
+      (parsed : NegativeLiteralPatternOrdinaryParses input pattern output) :
+      PatternCoreBranchOrdinaryParses parenthesizedOrdinary
+        dotConstructorOrdinary comptimeOrdinary qualifiedOrdinary
+          .negativeLiteral input pattern output
 
 /-- Exact selected ordinary success of the ordered dispatcher. -/
 inductive PatternCoreOrdinaryParses
@@ -922,7 +995,8 @@ inductive PatternCoreFinalRejects : Remainder → Remainder → Prop where
         (.symbol .dot))
       (comptimeAbsent : TokenKindAbsentAt input.tokens input.endIndex
         input.cursor (.identifier ContextualKeyword.comptime.spelling))
-      (identifierAbsent : IdentifierAbsentAt input) :
+      (identifierAbsent : IdentifierAbsentAt input)
+      (negativeLiteralAbsent : ¬ NegativeLiteralPatternStartsAt input) :
       PatternCoreFinalRejects input input
 
 /-- Exact selected or final rejection of the ordered dispatcher. -/

@@ -263,6 +263,18 @@ theorem booleanBinderPattern_reflectsDiagnosticFreeOnSuccess :
   intro name
   exact Parser.pure_reflectsDiagnosticFreeOnSuccess _
 
+/-- Negative-literal success never removes an earlier diagnostic. -/
+theorem negativeLiteralPattern_reflectsDiagnosticFreeOnSuccess :
+    Parser.ReflectsDiagnosticFreeOnSuccess negativeLiteralPattern := by
+  unfold negativeLiteralPattern
+  apply Parser.bind_reflectsDiagnosticFreeOnSuccess
+    (symbol_reflectsDiagnosticFreeOnSuccess .minus .pattern)
+  intro minus
+  apply Parser.bind_reflectsDiagnosticFreeOnSuccess
+    coreLiteral_reflectsDiagnosticFreeOnSuccess
+  intro literal
+  exact Parser.pure_reflectsDiagnosticFreeOnSuccess _
+
 /-- Closing a pattern tuple never removes an earlier diagnostic. -/
 theorem closePatternTuple_reflectsDiagnosticFreeOnSuccess
     (opening : Token) (elementsRev : List Pattern) :
@@ -443,6 +455,23 @@ theorem booleanBinderPattern_success_sound {input next : State}
     ⟨name, afterName, nameResult, finished⟩
   cases finished
   exact .parsed (booleanIdentifier_success_sound nameResult)
+
+/-- Every successful negative literal pattern follows the exact grammar of
+its `-` and literal tokens. -/
+theorem negativeLiteralPattern_success_sound {input next : State}
+    {pattern : Pattern}
+    (result : negativeLiteralPattern input = .ok pattern next) :
+    DeclarativeGrammar.NegativeLiteralPatternParses input.declarativeRemainder
+      pattern next.declarativeRemainder := by
+  unfold negativeLiteralPattern at result
+  rcases bind_success_components result with
+    ⟨minus, afterMinus, minusResult, rest⟩
+  rcases bind_success_components rest with
+    ⟨literal, afterLiteral, literalResult, finished⟩
+  cases finished
+  exact .parsed minus.span
+    (symbol_success_exactTokenParses .minus .pattern minusResult)
+    (coreLiteral_success_sound literalResult)
 
 private theorem closeParenthesizedPattern_eq_tuple_of_length_ne_one
     (openingSpan closingSpan : SourceSpan) (elements : List Pattern)
@@ -665,7 +694,11 @@ end
 
 section
 -- leanmerge: from Solcore.Syntax.Parser.CorePatternCoreOutcomeLeafSoundnessProperties
-/-! Exact executable ordinary outcomes of the three `patternCore` leaves. -/
+/-!
+Exact executable ordinary outcomes of the wildcard, literal and Boolean
+`patternCore` leaves, and success of the negative literal leaf once its guard
+holds.
+-/
 
 set_option autoImplicit false
 
@@ -834,6 +867,31 @@ theorem booleanBinderPattern_ne_reject_of_isBooleanValue_eq_true
         cases keyword <;> simp only at present nameResult
         all_goals try { contradiction }
 
+/-- A positive negative-literal guard cannot reject. -/
+theorem negativeLiteralPattern_ne_reject_of_isNegativeLiteral_eq_true
+    {input rejected : State} {failure : Failure}
+    (present : isNegativeLiteral input = true)
+    (result : negativeLiteralPattern input = .reject failure rejected) :
+    False := by
+  rcases negativeLiteralPatternStartsAt_of_isNegativeLiteral_eq_true present
+    with ⟨_, literalAt⟩
+  have minusPresent : isSymbol input .minus = true := by
+    unfold isNegativeLiteral at present
+    exact (Bool.and_eq_true_iff.mp present).1
+  rcases symbol_eq_ok_of_isSymbol_eq_true .minus .pattern minusPresent with
+    ⟨minus, minusResult⟩
+  unfold negativeLiteralPattern at result
+  simp only [bind, minusResult] at result
+  cases literalResult :
+      coreLiteral { input with cursor := input.cursor + 1 } with
+  | ok literal afterLiteral => simp [literalResult, pure] at result
+  | invariant error => simp [literalResult] at result
+  | reject literalFailure literalRejected =>
+      have absent := coreLiteral_reject_coreLiteralAbsentAt literalResult
+      rcases literalAt with ⟨span, spelling, token⟩ | ⟨span, spelling, token⟩
+      · exact absent.1 ⟨span, spelling, token⟩
+      · exact absent.2.1 ⟨span, spelling, token⟩
+
 /-- Package executable wildcard success and exact rejection. -/
 theorem wildcardPattern_ordinaryOutcome_sound :
     (∀ {input output : State} {pattern : Pattern},
@@ -1000,7 +1058,20 @@ theorem patternCore_success_ordinary_sound
                     noDot noComptime marker)
                   (.qualified (qualifiedSuccessSound result))
               next identifierAbsent =>
-                simp [rejectAt] at result
+                have noIdentifier := identifierAbsentAt_of_isIdentifier_eq_false
+                  (Bool.eq_false_iff.mpr identifierAbsent)
+                split at result
+                next negativeLiteralPresent =>
+                  have starts :=
+                    negativeLiteralPatternStartsAt_of_isNegativeLiteral_eq_true
+                      negativeLiteralPresent
+                  exact .selected
+                    (.negativeLiteral noUnderscore noLiteral noBoolean
+                      noLeftParen noDot noComptime noIdentifier starts)
+                    (.negativeLiteral
+                      (negativeLiteralPattern_success_sound result))
+                next negativeLiteralAbsent =>
+                  simp [rejectAt] at result
 
 end Solcore.Syntax.Parser.PatternInternals
 end
@@ -1115,10 +1186,19 @@ theorem patternCore_reject_ordinary_sound
               next identifierAbsent =>
                 have noIdentifier := identifierAbsentAt_of_isIdentifier_eq_false
                   (Bool.eq_false_iff.mpr identifierAbsent)
-                unfold rejectAt at result
-                cases result
-                exact .final (.final noUnderscore noLiteral noBoolean
-                  noLeftParen noDot noComptime noIdentifier)
+                split at result
+                next negativeLiteralPresent =>
+                  exact False.elim
+                    (negativeLiteralPattern_ne_reject_of_isNegativeLiteral_eq_true
+                      negativeLiteralPresent result)
+                next negativeLiteralAbsent =>
+                  have noNegativeLiteral :=
+                    not_negativeLiteralPatternStartsAt_of_isNegativeLiteral_eq_false
+                      (Bool.eq_false_iff.mpr negativeLiteralAbsent)
+                  unfold rejectAt at result
+                  cases result
+                  exact .final (.final noUnderscore noLiteral noBoolean
+                    noLeftParen noDot noComptime noIdentifier noNegativeLiteral)
 
 end Solcore.Syntax.Parser.PatternInternals
 end

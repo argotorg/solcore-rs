@@ -3984,6 +3984,28 @@ private def testPatternForms : IO Unit := do
   assertEqual (Parser.startsPattern comptimeStart) true
     "comptime begins a pattern"
 
+  for (source, expected, range) in [
+      ("-1", PatternShape.literal (.decimal "-1"), ((0, 2) : Nat × Nat)),
+      ("-0x1", .literal (.hexadecimal "-0x1"), (0, 4)),
+      ("- 1", .literal (.decimal "-1"), (0, 3))
+    ] do
+    let run ← runPattern s!"negative literal pattern {source}" source
+    assertEqual (patternShape run.value) expected
+      s!"negative literal pattern shape {source}"
+    assertEqual (byteRange run.value.span) range
+      s!"negative literal pattern span {source}"
+    match run.value.value with
+    | .literal literal =>
+        assertEqual (byteRange literal.span) range
+          s!"negative literal span {source}"
+    | _ => throw (IO.userError s!"negative literal pattern {source} changed")
+  let negativeStart ← initialState "negative literal start" "-1"
+  assertEqual (Parser.startsPattern negativeStart) true
+    "a negative literal begins a pattern"
+  let minusBeforeName ← initialState "minus before a name" "- x"
+  assertEqual (Parser.startsPattern minusBeforeName) false
+    "a minus before a name does not begin a pattern"
+
 private def testPatternRecovery : IO Unit := do
   let run ← runPattern "pattern recovery" "+ - =>" false
   assertEqual (patternShape run.value) .error "pattern recovery node"
