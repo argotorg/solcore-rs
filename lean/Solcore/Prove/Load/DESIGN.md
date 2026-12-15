@@ -57,6 +57,8 @@ native typed prefix. Source producers prepare the environment with
 `Frontend.SourcePrelude.prepareEnvironment` and pin the inherited rule order with
 `Load.SourcePrelude.prepareSignatures`. They check bodies with
 `Frontend.SourcePrelude.checkFunctionBody` and publish with `Load.SourcePrelude.publishChecked`.
+A std checked by `SolcoreSource.Checked` publishes with `publishCheckedStandard`, and a
+project checked by `solcore_load_project_source` with `publishCheckedProject` over it.
 The catalog closes written predicates under superclasses and expands their evidence at uses. Types erase
 the comptime marker and retain the parameter, result and binder flags. The body
 reader follows the `means` of source sugar, packs multiple scrutinees into a
