@@ -19,12 +19,24 @@ def publishChecked (id : Ident) (info : FragmentInfo) (checked : CheckedProgram)
   Load.publishChecked id info checked (some base) directory fun fragment inherited =>
     extendFragment fragment (inherited.toList.flatMap (·.ids.toList))
 
+/-- Scope a fragment by its declarations' modules, in the order of their paths, when none of
+them holds an identity of the libraries under it; otherwise keep its declarations' scope. -/
+def withOwnModules (fragment : Fragment) (inherited : List Workspace.ModuleId) : Fragment :=
+  let ids := fragment.names.declarations.toList.map (·.2.2)
+  let modules := ids.foldl (fun ms (id : Resolved.DeclarationId) =>
+    if ms.contains id.moduleId then ms else ms ++ [id.moduleId]) []
+  if modules.any inherited.contains then fragment else
+  let modules := modules.mergeSort fun a b => a.path.render ≤ b.path.render
+  let stride := ids.foldl (fun n (id : Resolved.DeclarationId) => max n (id.declarationIndex + 1)) 1
+  { fragment with scope := .modules modules stride }
+
 /-- Publish a checked source library under `id`, on `base`. The library is every declaration of
 `checked` that `base` and the libraries under it do not hold. Names are the compiler's
 (`NativeNames.publicNames`, with `generated` for impls the checked program does not name by a
 head). A body's origin is its declaration's file among `files`. `leftOut` lists the bodies the
 producer did not check; their declarations keep their identities and signatures. The
-invocation dictionaries the bodies select are supplied, and the fault catalog is certified. -/
+invocation dictionaries the bodies select are supplied, the library is scoped by its own
+modules where it can be (`withOwnModules`), and the fault catalog is certified. -/
 def publishSource (id : Ident) (checked : CheckedProgram) (base : Loaded)
     (identity : LibraryIdentity) (module : Workspace.ModuleId) (files : List Workspace.RawSourceFile)
     (generated : List NativeNames.Generated := []) (leftOut : Array LeftOut := #[])
@@ -36,11 +48,13 @@ def publishSource (id : Ident) (checked : CheckedProgram) (base : Loaded)
   -- A generated impl is named here once the checked program holds its signature.
   let generated := generated.filter fun g => checked.signatures.implementations.any (·.id == g.id)
   let names ← ofExcept (NativeNames.publicNames checked.signatures own generated)
-  let digest := fun (text : String) => StandardSources.hex (StandardSources.sha256 text.toUTF8)
+  -- Each file is hashed once.
+  let hashed := files.map fun file =>
+    (file.path, StandardSources.hex (StandardSources.sha256 file.content.toUTF8))
   let origin := fun (declaration : Resolved.DeclarationId) (span : Syntax.SourceSpan) (name : String) =>
-    files.find? (·.path == span.source.path) |>.map fun file =>
+    hashed.find? (·.1 == span.source.path) |>.map fun (path, hash) =>
       let modulePath := ".".intercalate (declaration.moduleId.path.segments.map (·.text))
-      ({ path := file.path, hash := digest file.content, item := itemName [modulePath] name
+      ({ path, hash, item := itemName [modulePath] name
          generated := none, statementEnds := #[] } : BodyOrigin)
   let mut origins := {}
   for (name, kind, declaration) in names.declarations do
@@ -53,6 +67,8 @@ def publishSource (id : Ident) (checked : CheckedProgram) (base : Loaded)
       if let some o := origin impl.id m.source.span name then origins := origins.insert name o
   let info : FragmentInfo := { identity, dependency := some base.library.identity, module, names,
                                origins, leftOut }
-  publishChecked id info checked base directory
+  Load.publishChecked id info checked (some base) directory fun fragment inherited =>
+    withOwnModules (extendFragment fragment (inherited.toList.flatMap (·.ids.toList)))
+      (inherited.toList.flatMap fun lib => lib.ids.toList.map (·.2.2.moduleId))
 
 end Solcore.Prove.Load.SourcePrelude

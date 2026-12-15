@@ -11,9 +11,7 @@ declarations and lists those the checker refuses; the second publishes the check
 leaving the refused bodies out.
 
 The module is not in the default build: checking std's bodies takes minutes even with the
-checker compiled, and publishing does not complete yet, because the kernel's checks of the
-published facts outgrow a Lean slot's memory. Run it from the repository root with the
-checker's plugin:
+checker compiled. Run it from the repository root with the checker's plugin:
 
 ```
 lake build sourceChecker Solcore.Prove.Load.SourcePrelude.Native Solcore.Frontend.StandardWorkspace.Command

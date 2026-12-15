@@ -172,11 +172,25 @@ private theorem nodup_of_map {α β : Type} {xs : List α} {f : α → β}
     (h : (xs.map f).Nodup) : xs.Nodup :=
   List.Pairwise.of_map f (fun _ _ differ same => differ (congrArg f same)) h
 
+/-- Whether a module is in the list, by decided equality. -/
+def hasModule (ms : List Workspace.ModuleId) (m : Workspace.ModuleId) : Bool :=
+  ms.any fun n => decide (n = m)
+
+theorem hasModule_iff {ms : List Workspace.ModuleId} {m : Workspace.ModuleId} :
+    hasModule ms m = true ↔ m ∈ ms := by
+  unfold hasModule
+  rw [List.any_eq_true]
+  exact ⟨fun ⟨n, member, same⟩ => of_decide_eq_true same ▸ member,
+    fun member => ⟨m, member, decide_eq_true rfl⟩⟩
+
 /-- SAIL assigns one fresh module to a library. A source fragment specifies its exact
-declaration identities, so it can share local indices, or even a module, with its prefix. -/
+declaration identities, so it can share local indices, or even a module, with its prefix. A
+source library whose modules are its own is scoped by its modules: an identity's key is its
+module's position in the list times `stride`, plus its declaration index. -/
 inductive IdScope where
   | module (id : Workspace.ModuleId)
   | declarations (ids : List Resolved.DeclarationId)
+  | modules (ids : List Workspace.ModuleId) (stride : Nat)
 
 instance : Coe Workspace.ModuleId IdScope := ⟨.module⟩
 
@@ -185,12 +199,14 @@ namespace IdScope
 def Owns : IdScope → Resolved.DeclarationId → Prop
   | .module m, id => id.moduleId = m
   | .declarations ids, id => id ∈ ids
+  | .modules ms _, id => id.moduleId ∈ ms
 
 /-- The single-module equation shares the module constant across large catalogs. -/
 def Covers (scope : IdScope) (entries : List Resolved.DeclarationId) : Prop :=
   match scope with
   | .module m => entries.map (·.moduleId) = List.replicate entries.length m
   | .declarations ids => entries.all ids.contains = true
+  | .modules ms _ => entries.all (fun id => hasModule ms id.moduleId) = true
 
 theorem owns_of_covers {scope : IdScope} {entries : List Resolved.DeclarationId}
     (covers : scope.Covers entries) {id : Resolved.DeclarationId} (h : id ∈ entries) :
@@ -198,28 +214,37 @@ theorem owns_of_covers {scope : IdScope} {entries : List Resolved.DeclarationId}
   cases scope with
   | module m => exact (List.mem_replicate.mp (covers ▸ List.mem_map_of_mem h)).2
   | declarations ids => exact List.contains_iff_mem.mp (List.all_eq_true.mp covers id h)
+  | modules ms _ => exact hasModule_iff.mp (List.all_eq_true.mp covers id h)
 
 /-- Only uniqueness of the image is needed. Catalog and resolver order stay independent. -/
 def key : IdScope → Resolved.DeclarationId → Nat
   | .module _, id => id.declarationIndex
   | .declarations ids, id => ids.idxOf id
+  | .modules ms stride, id => ms.idxOf id.moduleId * stride + id.declarationIndex
 
-/-- SAIL's increasing indices and a native fragment's distinct positions in its name table. -/
+/-- SAIL's increasing indices, and a native fragment's distinct positions in its name table or
+in its modules. -/
 def ordered : IdScope → List Nat → Bool
   | .module _, keys => increasing keys
   | .declarations _, keys => distinctKeys keys
+  | .modules _ _, keys => distinctKeys keys
 
 theorem nodup_of_ordered {scope : IdScope} {keys : List Nat} (h : scope.ordered keys = true) :
     keys.Nodup := by
   cases scope with
   | module _ => exact (pairwise_of_increasing h).imp (fun less => Nat.ne_of_lt less)
   | declarations _ => exact nodup_of_distinctKeys h
+  | modules _ _ => exact nodup_of_distinctKeys h
 
 def disjoint : IdScope → IdScope → Bool
   | .module m, .module n => decide (m ≠ n)
   | .declarations ids, .module m | .module m, .declarations ids =>
     ids.all fun id => decide (id.moduleId ≠ m)
   | .declarations xs, .declarations ys => xs.all fun id => !ys.contains id
+  | .modules ms _, .module m | .module m, .modules ms _ => !hasModule ms m
+  | .modules ms _, .declarations ids | .declarations ids, .modules ms _ =>
+    ids.all fun id => !hasModule ms id.moduleId
+  | .modules xs _, .modules ys _ => xs.all fun m => !hasModule ys m
 
 theorem excludes {x y : IdScope} (h : x.disjoint y = true) {id : Resolved.DeclarationId}
     (hx : x.Owns id) (hy : y.Owns id) : False := by
@@ -227,9 +252,14 @@ theorem excludes {x y : IdScope} (h : x.disjoint y = true) {id : Resolved.Declar
     Bool.not_eq_true'] at *
   · exact h (hx.symm.trans hy)
   · exact h id hy hx
+  · exact Bool.noConfusion ((hasModule_iff.mpr (hx ▸ hy)).symm.trans h)
   · exact h id hx hy
   · have yes := List.contains_iff_mem.mpr hy
     exact Bool.noConfusion (yes.symm.trans (h id hx))
+  · exact Bool.noConfusion ((hasModule_iff.mpr hy).symm.trans (h id hx))
+  · exact Bool.noConfusion ((hasModule_iff.mpr (hy ▸ hx)).symm.trans h)
+  · exact Bool.noConfusion ((hasModule_iff.mpr hx).symm.trans (h id hy))
+  · exact Bool.noConfusion ((hasModule_iff.mpr hy).symm.trans (h _ hx))
 
 end IdScope
 
