@@ -21,6 +21,8 @@ inductive Error where
   | field (error : FieldError)
   | headers (errors : List ProgramSignatureError)
   | inference (span : SourceSpan) (error : SourceInference.Error)
+  /-- What `SourceChecks.afterInference` reports for a member whose inference refused a write. -/
+  | afterInference (diagnostics : List SourceChecks.Diagnostic)
   deriving Repr
 
 structure InitialStore where
@@ -295,6 +297,35 @@ private def checkMemberBody (c : Surface) (sigs : ProgramSignatures)
     typedBody := result.typedSource
   }
 
+private def Surface.isMapping (c : Surface) : Option Ty → Bool
+  | some (.mapping ..) => true
+  | some (.application (.application (.constructor (.declaration id)) _) _) => c.fields.mappingId == some id
+  | _ => false
+
+/-- A field's mapping written as a whole lowers to a storage write whose writer std's `CanWrite`
+does not give, so inference refuses the member by that missing predicate. The refusal is
+placed as a local member's whole-mapping write is (`SourceChecks.WholeMapping.checkPlace`): at each
+written place rooted at a field whose declared type is a mapping. A place rooted at a
+parameter or local is left out, since its roots have the same type in both walks. -/
+def Surface.wholeMappingWrites (c : Surface) (sigs : ProgramSignatures) (sig : ProgramFunctionSignature)
+    (m : Member) : SourceInference.Error → List SourceChecks.Diagnostic
+  | .noTraitImplementation p => Id.run do
+    let some written := m.written | return []
+    let some d := c.environment.declaration? sig.id | return []
+    let ctx := SourceChecks.contextFor c.environment sigs sig d
+    unless SourceChecks.WholeMapping.writesWholeMapping c.environment ctx.scope.currentModule p do
+      return []
+    let tree := SourceChecks.actions written
+    let walk := fun (fields : List (String × Ty)) =>
+      SourceChecks.WholeMapping.declaredWrites ctx tree (SourceChecks.WholeMapping.rootsFor ctx written fields)
+    let typed := walk c.fieldRoots
+    let untyped := walk (c.fieldRoots.map fun (n, _) => (n, .error))
+    return (typed.zip untyped).filterMap fun ((span, t), (_, u)) =>
+      if c.isMapping t && !c.isMapping u then
+        some ⟨"SC0207", span, "a mapping cannot be assigned as a whole", none, []⟩
+      else none
+  | _ => []
+
 /-- Use the scope's complete signatures, including the imported checked prefix. -/
 def Surface.checkMember (c : Surface) (sigs : ProgramSignatures) (m : Member)
     (fuel : Nat := 1024) : Except Error CheckedMember := do
@@ -304,12 +335,15 @@ def Surface.checkMember (c : Surface) (sigs : ProgramSignatures) (m : Member)
   let infer := match first with
     | .error (.noTraitImplementation _) => checkMemberBody c sigs sig m.assignments fuel true
     | other => other
-  let checked ← infer.mapError fun e =>
+  let checked ← match infer with
+    | .ok checked => pure checked
+    | .error e =>
+      if let d :: ds := c.wholeMappingWrites sigs sig m e then throw (.afterInference (d :: ds))
       let name := match e with
         | .noMatchingOverload n _ | .unknownVariable n => some n
         | _ => none
       let atSite := name.bind fun n => (m.uses.find? (·.value == n)).map (·.span)
-      .inference (atSite.getD sig.source.span) e
+      throw (.inference (atSite.getD sig.source.span) e)
   let checked := {checked with typedBody := orderedCalls checked.typedBody}
   return ⟨m, checked, checked.typedBody.roots.zip (m.assignments.map (·.source))⟩
 
