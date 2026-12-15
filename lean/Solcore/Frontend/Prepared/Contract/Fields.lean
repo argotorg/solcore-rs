@@ -34,11 +34,6 @@ private def Fields.element? (fields : Fields) : Ty → Option Ty
     if fields.arrayId == some id then some value else none
   | _ => none
 
-private def Fields.isMapping (fields : Fields) : Ty → Bool
-  | .application (.application (.constructor (.declaration id)) _) _ => fields.mappingId == some id
-  | .mapping .. => true
-  | _ => false
-
 private structure Scope where
   fields : Fields
   locals : List String
@@ -129,7 +124,6 @@ mutual
       (op : Option (Located ValueAssignOp)) (rhs : Option Expr) : M Statement := do
     let val ← rhs.mapM (expr c n)
     if let some p ← place c n target then
-      if c.fields.isMapping p.type then throw (.wholeMapping target.span)
       let ref := if p.indexed then ident target.span "$place" else p.reference
       let value := match op, val with
         | some o, some v => match binary o.value with
@@ -138,7 +132,7 @@ mutual
         | _, _ => ⟨s, .unary ⟨s, .bitNot⟩ (load target.span ref)⟩
       if p.indexed then
         return ⟨s, .block [bind s "$place" p.annotation p.reference,
-          exprStmt (method s "CanStore" "store" [ref, value])]⟩
+          exprStmt (method s "CanWrite" "write" [ref, value])]⟩
       return exprStmt (method s "Assign" "assign" [ref, value])
     let lhs ← expr c n target
     match op, val with

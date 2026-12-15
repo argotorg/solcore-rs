@@ -56,6 +56,12 @@ def check(tmp):
     sol = proofs / "Sol"
     shutil.copyfile(FIXTURES / "Imports.lean", sol / "Main.lean")
     build(proofs, "shipped std and project import scopes")
+    shutil.copyfile(TEMPLATE / "proofs/Sol/Main.lean", sol / "Main.lean")
+    shutil.copyfile(FIXTURES / "Checked.lean", proofs / "Main.lean")
+    build(proofs, "shipped std checked project")
+    observe(proofs, "main.identity")
+    # The edit stages below run on a one-function std: with the shipped std each of them would
+    # check std again.
     std = ROOT / ".lake/build/lib/lean/SolcoreSource/Std.olean"
     std_stamp = std.stat().st_mtime_ns
 

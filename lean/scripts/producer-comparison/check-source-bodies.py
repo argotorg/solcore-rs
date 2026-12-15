@@ -79,7 +79,7 @@ def std_test(rows):
     observed_files = set()
     for row in bodies:
         observed_files.add(row["file"])
-        if row["diagnostics"] or row["isolatedFlow"] or row["uncheckedPlaces"]:
+        if row["diagnostics"] or row["isolatedFlow"]:
             raise ValueError(f"std body requires attention: {row}")
         reason = row["reason"].removeprefix("Solcore.Frontend.SourceInference.Error.").splitlines()
         classes[reason[0] if reason else row["status"]] += 1

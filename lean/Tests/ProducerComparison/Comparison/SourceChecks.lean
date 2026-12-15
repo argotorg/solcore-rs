@@ -1,44 +1,16 @@
 import Comparison.Survey
-import Solcore.Frontend.SourceChecks
+import Solcore.Frontend.FullSourceChecking
 import Solcore.Frontend.StandardWorkspace
 
 /-! Compile-time comparison on written generic functions, before specialization. -/
 namespace Comparison
 open Lean Solcore Solcore.Frontend Solcore.Frontend.SourceChecks
 
-/-- The executable comparison uses strict headers and checks each written body with the
-full-source entry points. Survey-only and pre-validation observations never enter a run. -/
-def checkExecutableSource (loaded : LoadedProgram) : Except String CheckedProgram := do
-  let env := (loaded.withSourceProfile .fullSource).environment
-  let imports := programImportErrors env loaded.workspace.entry.toModuleId
-  unless imports.isEmpty do throw (reprStr imports)
-  let parameters := env.declarations.flatMap fun d => checkDeclarationParameters d.source
-  unless parameters.isEmpty do throw (reprStr parameters)
-  let sigs ← (buildProgramSignatures env).mapError reprStr
-  let _ ← (validateProgramSignatureFormation sigs).mapError reprStr
-  let supers := missingSuperclassErrors sigs
-  unless supers.isEmpty do throw (reprStr supers)
-  let check (f : ProgramFunctionSignature) := do
-    let some d := env.declaration? f.id | throw s!"missing declaration for {f.name}"
-    let ctx := contextFor env sigs f d
-    let tree := actions f.source
-    let pre := beforeInference ctx f.source tree
-    unless pre.isEmpty do throw (reprStr pre)
-    let body ← (SourceInference.checkFullSourceFunctionBody env sigs f).mapError reprStr
-    let post := afterInference ctx f.source tree body.typedBody
-    unless post.isEmpty do throw (reprStr post)
-    return body
-  let functions ← sigs.functions.mapM check
-  let methods ← (implementationMethodCheckTargets sigs).mapM fun t => do
-    let f ← match sigs.trait? t.method.traitMethod.trait with
-      | some trait => pure (t.implementation.functionSignatureOfMethodWithTrait trait t.method)
-      | none =>
-        unless t.implementation.head.trait == .builtin .int do throw "missing method trait"
-        pure (t.implementation.functionSignatureOfMethod t.method)
-    return {id := t.method.id, checked := ← check f, headerRules := sigs.resolutionRules}
-  let ambiguous := ambiguousGivenErrors sigs functions methods
-  unless ambiguous.isEmpty do throw (reprStr ambiguous)
-  return ⟨env, sigs, functions, methods⟩
+/-- The executable comparison runs the source commands' check. Survey-only and pre-validation
+observations never enter a run. -/
+def checkExecutableSource (loaded : LoadedProgram) : Except String CheckedProgram :=
+  (FullSourceChecking.checkProgram loaded).mapError fun errors =>
+    String.intercalate "\n" (errors.map reprStr)
 
 open Solcore.Frontend.SourceInference Solcore.TypeSystem in
 /-- An already-annotated nominal declaration uses the same initializer as late inference
@@ -171,8 +143,10 @@ def sourceCheckRows (j : Json) : IO Unit := do
   let std ← IO.ofExcept ((StandardWorkspace.prepareStandard (← rawFiles j "std")).mapError reprStr)
   let raw : Workspace.RawWorkspace := ⟨← IO.ofExcept (j.getObjValAs? String "sourceEntry"), ← rawFiles j "sources", []⟩
   let loaded ← IO.ofExcept ((StandardWorkspace.load raw std).mapError reprStr)
-  let env := (loaded.withSourceProfile .fullSource).environment
-  let (sigs, headerErrors) := fullSourceSignatureReport env
+  let env ← IO.ofExcept ((FullSourceChecking.environment loaded).mapError reprStr)
+  -- The commands' headers. Where they refuse the program, the formable ones still give rows.
+  let (formable, headerErrors) := fullSourceSignatureReport env
+  let sigs := (FullSourceChecking.headers env loaded.workspace.entry.toModuleId).toOption.getD formable
   if (j.getObjValAs? Bool "qualifiedNames").toOption == some true then ids env sigs
   let stdOnly := (j.getObjValAs? Bool "standard").toOption.getD false
   let heads := sigs.functions ++ (implementationMethodCheckTargets sigs).map fun t =>
@@ -214,12 +188,16 @@ def sourceCheckRows (j : Json) : IO Unit := do
         | .place lhs _ => [lhs.span]
         | _ => []) false
       let fields := contractFields ctx d
-      let pre := beforeInference ctx f a fields
       let (status, diagnostics, reason, coverage) := Id.run do
-        if !pre.isEmpty then return ("checkRejected", pre, "", "beforeInference")
-        let some s := head | return ("missingHeader", [], "", "written")
-        match SourceInference.checkFullSourceFunctionBody env sigs s with
-        | .error e =>
+        let some s := head |
+          let pre := beforeInference ctx f a fields
+          return if pre.isEmpty then ("missingHeader", [], "", "written")
+            else ("checkRejected", pre, "", "beforeInference")
+        match FullSourceChecking.checkBody env sigs s with
+        | .error (.beforeInference pre) => return ("checkRejected", pre, "", "beforeInference")
+        | .error .missingDeclaration => return ("missingHeader", [], "", "written")
+        | .error (.afterInference ds) => return ("checkRejected", ds, "", "checkedBody")
+        | .error (.inference e) =>
           if stdOnly && writtenPlaces.isEmpty then
             return ("inferenceRefusal", [], reprStr e, "written")
           match beforeValidation ctx s with
@@ -228,9 +206,7 @@ def sourceCheckRows (j : Json) : IO Unit := do
             let issues := afterInference ctx f a typed
             return (if issues.isEmpty then "inferenceRefusal" else "checkRejected",
               issues, reprStr e, "afterUnification")
-        | .ok c =>
-          let ds := afterInference ctx f a c.typedBody
-          return (if ds.isEmpty then "checkAccepted" else "checkRejected", ds, "", "checkedBody")
+        | .ok _ => return ("checkAccepted", [], "", "checkedBody")
       let extra := if coverage == "written" || diagnostics.any (·.code == "SC0251") then
           independentFlow ctx f a else []
       let places := if coverage == "written" && !writtenPlaces.isEmpty then

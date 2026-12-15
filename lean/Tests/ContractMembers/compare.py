@@ -10,6 +10,7 @@ from copy import deepcopy
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -43,28 +44,29 @@ def get_rows(binary, docs, request):
 
 
 def sail_cases(tmp, binary):
-    for name, path, pinned, inputs in cases():
+    # Every document is written here from SolcoreSource/std, so that std's document and the
+    # contract's agree on std's hash.
+    for name, path, _, inputs in cases():
         if name in ("missing", "mapping-alias", "whole-mapping", "constructor-capture"):
             continue
-        if pinned is None:
-            work = tmp / name
-            work.mkdir(exist_ok=True)
-            (work / "main.sol").write_bytes(path.read_bytes())
-            run([os.environ["SOLCORE"], "--std-root", ROOT / "SolcoreSource/std",
-                 "--emit-sail", "-o", "docs", "main.sol"], cwd=work, capture_output=True)
-            pinned = work / "docs/main.sail.json"
-        doc = json.loads(pinned.read_bytes())
+        work = tmp / name
+        work.mkdir(exist_ok=True)
+        (work / "main.sol").write_bytes(path.read_bytes())
+        command = [os.environ["SOLCORE"], "--std-root", ROOT / "SolcoreSource/std", "--emit-sail", "-o", "docs", "main.sol"]
+        if name in ("private-main", "public-main"):
+            # The writer refuses a runtime `main` beside a public method or a fallback, at the
+            # same members as the native side.
+            refused = subprocess.run(command, cwd=work, capture_output=True, text=True)
+            assert refused.returncode != 0, name
+            sites = re.findall(r"error\[(SC\d+)\][^\n]*\n --> [^\n]*main\.sol:(\d+:\d+)", refused.stderr)
+            assert sites == [("SC0238", "5:14"), ("SC0238", "7:5"), ("SC0238", "8:14")], (name, sites)
+            continue
+        run(command, cwd=work, capture_output=True)
+        written = work / "docs/main.sail.json"
+        doc = json.loads(written.read_bytes())
         source = next(s for s in doc["sources"] if s["path"] == "main.sol")
         assert source["hash"] == hashlib.sha256(path.read_bytes()).hexdigest(), path
-        if name in ("private-main", "public-main"):
-            contract, = doc["contracts"]
-            assert "runtime" not in contract
-            assert not any(f["name"].endswith(".$solcore$dispatch$main") for f in doc["functions"])
-            expected = ["earlier", "main", "later"] if name == "public-main" else ["earlier", "later"]
-            assert [r["function"].rsplit(".", 1)[1] for r in contract["methods"]] == expected
-            assert contract["fallback"]["function"].endswith(".fallback")
-            continue
-        docs = [ROOT / "Solcore/Prove/Load/Test/fixtures/std.sail.json", pinned] if doc["depends"] else [pinned]
+        docs = [work / "docs/std.sail.json", written] if doc["depends"] else [written]
         write_json(tmp / (name + ".contracts"), doc["contracts"])
         rows = get_rows(binary, docs, [full_input(i) for i in inputs])
         write_json(tmp / (name + ".sail"), [r for r in rows if r["kind"] != "run"])
@@ -93,11 +95,73 @@ def scopes(native):
         yield current
 
 
+# Bodies the SAIL reader leaves out, with its reason. A bare literal stored in a `uint256` field
+# is written as a literal at a program's type, which the reader does not read yet.
+LITERAL_AT_PROGRAM_TYPE = "a literal pattern at a program's type waits for its label's value"
+READER_REFUSALS = {
+    ("single-init", "main:main.Typed.constructor"): LITERAL_AT_PROGRAM_TYPE,
+    ("typed-assignment", "main:main.Typed.constructor"): LITERAL_AT_PROGRAM_TYPE,
+}
+
+
+def assignment_by_store(graph):
+    """The native side calls `CanStore.store` for an assignment through a storage reference, with a
+    CanStore and a CanWrite requirement; the writer calls `CanWrite.write` with the CanWrite one.
+    Returns the native graph rewritten to the writer's call, without those CanStore requirements,
+    or None when the graph has no such call."""
+    graph = deepcopy(graph)
+    ledger = graph["requirements"]
+    def trait(ref):
+        entry, = [e for e in ledger if e["id"] == ref]
+        return entry["predicate"]["trait"]["declaration"]["id"]["declaration"]
+    dropped = []
+    for node in graph["nodes"]:
+        p = payload(node)
+        call = p.get("form", {}).get("methodCall") if isinstance(p.get("form"), dict) else None
+        if call and call["trait"] == {"declaration": "std:std.CanStore"} and call["method"] == "store":
+            store, write = p["requirements"]
+            assert (trait(store), trait(write)) == ("std:std.CanStore", "std:std.CanWrite"), p
+            call["trait"], call["method"] = {"declaration": "std:std.CanWrite"}, "write"
+            p["requirements"] = [write]
+            dropped.append(store)
+    if not dropped:
+        return None
+    renumber = {}
+    kept = []
+    for entry in ledger:
+        if entry["id"] in dropped:
+            continue
+        renumber[entry["id"]["index"]] = len(kept)
+        entry["id"] = {"index": len(kept)}
+        kept.append(entry)
+    graph["requirements"] = kept
+    def renumbered(x):
+        if isinstance(x, list):
+            return [renumbered(v) for v in x]
+        if not isinstance(x, dict):
+            return x
+        out = {}
+        for k, v in x.items():
+            if k == "requirements" and isinstance(v, list):
+                out[k] = [{"index": renumber[r["index"]]} for r in v]
+            elif k == "requirement" and isinstance(v, dict) and set(v) == {"index"}:
+                out[k] = {"index": renumber[v["index"]]}
+            else:
+                out[k] = renumbered(v)
+        return out
+    graph["nodes"] = renumbered(graph["nodes"])
+    return graph
+
+
+STORE_AS_WRITE = "assignment: CanStore.store natively, CanWrite.write in SAIL"
+
+
 def known_body_difference(case, contract, name, diff, native, sail, ai, bi):
     """Classify measured differences. An unrelated form or ledger path fails the comparison."""
     suffix = name.split(contract + ".", 1)[1]
-    if suffix == "constructor" and case in ("wide", "scoped", "single-init"):
-        return "field initializer omitted by pin"
+    written = canonical(sail, bi, "sail", normalize=True)
+    if assignment_by_store(canonical(native, ai, "native", normalize=True)) == written:
+        return STORE_AS_WRITE
     if suffix.endswith("copy_arguments_for_constructor") and case in (
             "copy-binding", "scoped", "ctor-args", "single-init"):
         def bindings(row):
@@ -139,8 +203,11 @@ def known_body_difference(case, contract, name, diff, native, sail, ai, bi):
                 numbering = {j: j - int(j > i) for j in range(len(nodes))}
                 numbering[i] = numbering[inner]
                 del nodes[i]
-                if translate(left, {}, "native", occurrences=numbering) == canonical(sail, bi, "sail", normalize=True):
+                grouped = translate(left, {}, "native", occurrences=numbering)
+                if grouped == written:
                     return "parentheses around Num.maxVal()"
+                if assignment_by_store(grouped) == written:
+                    return "parentheses around Num.maxVal(); " + STORE_AS_WRITE
     if case in ("erc20", "public") and suffix == "mint" and diff["class"] == "requirements":
         left = canonical(native, ai, "native", normalize=True)
         right = canonical(sail, bi, "sail", normalize=True)
@@ -157,16 +224,16 @@ def known_body_difference(case, contract, name, diff, native, sail, ai, bi):
 
 
 def initialized_state(case, contract, pin):
-    expected = deepcopy(pin)
-    original = {"3": {"before": 0, "after": 41}} if case == "scoped" else {}
-    assert pin["status"] == "executed" and pin["outcome"] == {"returned": "unit"}
-    assert pin["state"]["storage"] == original
+    """The writer's constructor run, which must write the fields' initial values."""
+    expected = {"3": {"before": 0, "after": 41}} if case == "scoped" else {}
+    assert pin["status"] == "executed" and pin["outcome"] == {"returned": "unit"}, (case, contract, pin)
     writes = {"Wide": [(2, 0, 17)], "Scoped": [(0, 0, 49), (1, 49, 17), (2, 0, 9)],
               "DefaultInit": [(0, 0, 17)], "Shadow": [(0, 0, 9)], "Typed": [(0, 0, 17)],
               "Wrapped": [(0, 0, 17)]}
     for key, before, after in writes[contract]:
-        expected["state"]["storage"][str(key)] = {"before": before, "after": after}
-    return expected
+        expected[str(key)] = {"before": before, "after": after}
+    assert pin["state"]["storage"] == expected, (case, contract, pin["state"]["storage"])
+    return pin
 
 
 def check_word_storage(tmp, binary, requests):
@@ -223,7 +290,7 @@ def results(tmp, native, strict=False):
                             "whole-mapping": ("wholeMapping", "entries")}[name]
                 s, t = e["span"]
                 assert expected[0] in e["error"] and path.read_bytes()[s:t].decode() == expected[1], e
-            pin = " (pinned writer emits the mixed surface)" if name in ("private-main", "public-main") else ""
+            pin = " (the writer refuses it with SC0238)" if name in ("private-main", "public-main") else ""
             print(f"{name}: refused at source{pin}")
             continue
         other = json.loads((tmp / (name + ".sail")).read_bytes())
@@ -252,6 +319,13 @@ def results(tmp, native, strict=False):
         for n, a in aa.items():
             if n not in bb or a["kind"] != "body":
                 errors.append(f'{name} {n} {a.get("reason", "missing body")}'); continue
+            if bb[n]["kind"] != "body":
+                if bb[n].get("reason") == READER_REFUSALS.get((name, n)):
+                    classes["SAIL reader refusal"] += 1
+                    blocked["SAIL reader: " + bb[n]["reason"]] += 1
+                else:
+                    errors.append(f'{name} {n} SAIL: {bb[n].get("reason", bb[n]["kind"])}')
+                continue
             diff = body_diff(a, bb[n], ai, bi)
             if name == "single-init" and n == "main:main.Typed.constructor":
                 ci, cb = index(json.loads((tmp / "typed-assignment.sail").read_bytes()), {}, "sail")
@@ -263,8 +337,9 @@ def results(tmp, native, strict=False):
                 continue
             why = known_body_difference(name, contract, n, diff, a, bb[n], ai, bi)
             if why is None:
-                errors.append(f"{name} {n}: {diff['class']} at {diff.get('path')}")
-            elif why != "field initializer omitted by pin":
+                errors.append(f"{name} {n}: {diff['class']} at {diff.get('path')}: native "
+                              f"{json.dumps(diff.get('native'))}, SAIL {json.dumps(diff.get('sail'))}")
+            else:
                 blocked[why] += 1
             classes[why or "unexpected"] += 1
         print(f"{name} {contract} bodies: {dict(classes)}")
@@ -276,16 +351,14 @@ def results(tmp, native, strict=False):
             entry = i["entry"]
             assert r["entry"] == entry
             a = translate(r["result"], ai, "native")
+            if (name, entry) in READER_REFUSALS:
+                assert b == {"status": "missingBody", "reason": entry}, (entry, b)
+                continue
             is_init = name in ("wide", "scoped", "single-init") and entry.endswith(".constructor")
             expected = initialized_state(name, contract, b) if is_init else b
             if verdict(a, expected)["kind"] == "agree":
                 totals["initializer states verified" if is_init else "executed observations agree"] += 1
                 continue
-            if entry == "main:main.Typed.constructor" and name in ("single-init", "typed-assignment"):
-                control, = json.loads((tmp / "typed-assignment.runs").read_bytes())
-                if a == control and a["status"] == "evaluatorRefusal" and '"literal outside a builtin integer type"' in a["reason"]:
-                    blocked["nominal integer literal conversion"] += 1
-                    continue
             if entry.endswith("constructor$start") or name == "copy-binding":
                 for observation in (a, b):
                     assert observation["status"] == "evaluatorRefusal" and "objectLayoutUnavailable" in observation["reason"], observation
