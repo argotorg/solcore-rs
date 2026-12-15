@@ -104,8 +104,7 @@ This separate gate runs the unchanged upstream E2E test harness on a local Anvil
 
 [semantic-fixtures.py](semantic-fixtures.py) starts from the checked driver's output instead:
 each fixture's checked Hull, its Sonatina O0 and O2 code images and its Yul. It compares the
-recorded steps and seeded mutants across those four paths
-([pinned fixtures](SEMANTIC_DIFFERENTIAL.md#compare-the-pinned-end-to-end-fixtures-across-paths)).
+recorded steps and seeded mutants across those four paths.
 - Every pinned fixture compiles on every path.
 - The fuzz driver can run this comparison as an opt-in run kind
   ([continuous fuzzing](SEMANTIC_CI.md#continuous-fuzzing)).

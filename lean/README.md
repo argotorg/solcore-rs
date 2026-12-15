@@ -137,8 +137,6 @@ coverage.
     value, dynamic ABI values, mappings, malformed calldata, several methods, returned values,
     constructor arguments, and return data across calls.
   - Yul can run every pure profile and 30 of the stateful ones.
-  - [SEMANTIC_DIFFERENTIAL.md](scripts/SEMANTIC_DIFFERENTIAL.md) gives each profile's generator,
-    reference and results.
 - **Runners.**
   - A single-case runner saves all three observations and replays them strictly.
   - A campaign runner reduces failures and keeps their classification.

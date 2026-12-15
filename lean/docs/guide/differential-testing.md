@@ -48,16 +48,13 @@ These are triage hints, not proofs of which component is wrong.
 | Rust exporters and the pinned tools | `scripts/export-rust-*.py`, `scripts/*.rs` and `scripts/prepare-semantic-tools.py`, built under `.upstream/` |
 | Fixed parity inventories | [`scripts/RUST_PARITY.md`](../../scripts/RUST_PARITY.md) |
 
-Two guides in `scripts/` go into detail:
-- [`scripts/SEMANTIC_DIFFERENTIAL.md`](../../scripts/SEMANTIC_DIFFERENTIAL.md) documents every
-  profile, runner and recorded finding.
-- [`scripts/SEMANTIC_CI.md`](../../scripts/SEMANTIC_CI.md) documents the suites, the CI workflow and
-  continuous fuzzing.
+[`scripts/SEMANTIC_CI.md`](../../scripts/SEMANTIC_CI.md) documents the suites, the CI workflow and
+continuous fuzzing.
 
 ## Rules
 
-- **The reference is pinned.** solcore-rs is pinned at a fixed revision, given at the top of
-  `scripts/SEMANTIC_DIFFERENTIAL.md`, and so are the backend, the standard library, solc and the
+- **The reference is pinned.** solcore-rs is pinned at a fixed revision, given in README and at
+  the top of `scripts/RUST_PARITY.md`, and so are the backend, the standard library, solc and the
   EVM. Moving the pin is a separate, explicit change.
 - **Lean follows upstream's semantics at the pin.** When a change touches a construct whose
   behaviour could differ, it is probed on the pinned Rust paths. Where Lean

@@ -140,9 +140,6 @@ Each stateful profile has a case tool of its own. The five two-contract profiles
 | `stateful-malformed-bytes` | `MalformedBytes` | `semantic-malformed-bytes-tool` | [`Internal/Malformed`](../../Solcore/Synthesis/Internal/Malformed.lean) |
 | `stateful-malformed-nested-array` | `MalformedNestedArray` | `semantic-malformed-nested-array-tool` | [`Internal/Malformed`](../../Solcore/Synthesis/Internal/Malformed.lean) |
 
-[`scripts/SEMANTIC_DIFFERENTIAL.md`](../../scripts/SEMANTIC_DIFFERENTIAL.md) says what each profile
-generates and compares, and which backends it runs on.
-
 ## Definitions and theorems you build on
 
 - **Sealed checked programs.** `CheckedWordProgram` and each family's `CheckedPlan`,
@@ -172,10 +169,8 @@ generates and compares, and which backends it runs on.
 
 ### Add a profile
 
-1. **Definitions first.** Write the profile's definitions, what it generates and how its Core
-   reference models it, in its section of
-   [`scripts/SEMANTIC_DIFFERENTIAL.md`](../../scripts/SEMANTIC_DIFFERENTIAL.md) before any
-   profile code. Keep the probe's outputs under `.upstream/`.
+1. **Definitions first.** Settle the profile's definitions, what it generates and how its Core
+   reference models it, before any profile code. Keep the probe's outputs under `.upstream/`.
 2. **Lean sections** in the family's `Internal/` file, or in a new file for a new family (import a
    new pure family from [`Solcore/Synthesis/Source.lean`](../../Solcore/Synthesis/Source.lean), as
    the others are):
@@ -215,10 +210,8 @@ generates and compares, and which backends it runs on.
    and `scripts/test-export-rust-yul.py` pin profile and case counts, and stateful profiles have
    also needed changes to `test-semantic-yul.py` and `test-semantic-fuzz.py`. Run every
    `scripts/test-semantic-*.py`.
-8. **Docs.** The profile's section and its row in the
-   [profile table](../../scripts/SEMANTIC_DIFFERENTIAL.md#profiles) of
-   `scripts/SEMANTIC_DIFFERENTIAL.md`, then the shared counts in README's Differential testing,
-   and `scripts/SEMANTIC_CI.md`. Add the profile's row to this page.
+8. **Docs.** The shared counts in README's Differential testing and `scripts/SEMANTIC_CI.md`.
+   Add the profile's row to this page.
 
 ### Change what an emitter prints
 
@@ -299,4 +292,4 @@ node scripts/check-kernel.mjs                                         # after to
 ```
 
 [Workflow](workflow.md#when-you-touch-the-differential-tests) covers the tool preparation, the
-script tests and the suites, and `scripts/SEMANTIC_DIFFERENTIAL.md` each profile's suite commands.
+script tests and the suites.

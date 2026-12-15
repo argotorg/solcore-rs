@@ -1,8 +1,8 @@
 # Running the semantic test suite
 
-The [workflow](../.github/workflows/semantic.yml) runs the existing differential campaigns of
-[SEMANTIC_DIFFERENTIAL.md](SEMANTIC_DIFFERENTIAL.md). It does not replace their Core reference,
-runtime adapters, reduction or replay rules.
+The [workflow](../.github/workflows/semantic.yml) runs the existing differential campaigns through
+`scripts/semantic-suite.py`. It does not replace their Core reference, runtime adapters, reduction
+or replay rules.
 
 ## Tools
 
@@ -48,8 +48,7 @@ python3 scripts/semantic-suite.py --mode random --seed 20261026 \
   --output .upstream/semantic-random
 ```
 
-The default selection is all 66 profiles, listed in the
-[profile table](SEMANTIC_DIFFERENTIAL.md#profiles). Repeat `--profile NAME` to select fewer.
+The default selection is all 66 profiles, listed in `PROFILES` of `scripts/semantic-suite.py`. Repeat `--profile NAME` to select fewer.
 Profiles run one after another.
 
 **Fixed mode** runs all 3,517 manifest cases and scenarios. It rejects `--cases`, `--functions`,
@@ -64,12 +63,11 @@ index and count and the derivation version.
 - `--nodes-scale S`, from 1 to 4, multiplies each profile's default node budget, capped at 512
   nodes or at a plan-based pure profile's limit; an explicit `--nodes` wins.
 - Random campaigns of the seventeen G0-based pure profiles generate with
-  [G0 revision four](SEMANTIC_DIFFERENTIAL.md#g0-generator-revisions) (`core-g0-v4/lcg64-v1`),
+  G0 revision four (`core-g0-v4/lcg64-v1`),
   and the random steps of every stateful profile with revision three (`core-g0-v3/lcg64-v1`),
   which the stateful tools require.
 - The twenty-four runtime-input profiles whose functions can be identities apply the acceptance
-  filter `exclude-boundary-identity-v1`
-  ([boundary identities](SEMANTIC_DIFFERENTIAL.md#boundary-identities)).
+  filter `exclude-boundary-identity-v1`.
 - Random runtime-input cases run each function at its boundary inputs and then at four
   seed-derived inputs, and random stateful scenarios have eight transactions. Fixed corpora and
   saved cases keep the revision, inputs and sequence they record.
@@ -87,8 +85,7 @@ functions, while `closed-g0` and the stateful profiles keep `--cases`; the repor
   function, up to 10,000.
 - A generation response is limited to 2 MiB, so a larger request is split into requests of whole
   functions that continue the same seed sequence and merge to the same cases. Only a function
-  whose cases alone exceed 2 MiB stops, as an inconclusive `output-limit`
-  ([whole functions](SEMANTIC_DIFFERENTIAL.md#seeded-runtime-inputs)).
+  whose cases alone exceed 2 MiB stops, as an inconclusive `output-limit`.
 
 **Backends.** `--backend sonatina-o0` is the default, and `--backend sonatina-o2` compares the same
 cases after O2 compilation. Random generation uses the same seeds on every backend, so
@@ -103,11 +100,7 @@ job with its own reports and artifacts, and a failure in one does not cancel ano
 
 - `--backend yul` selects the thirty-four pure profiles by default. The twenty-seven
   storage-family profiles and the call-return, call-sequence and call-branch profiles also run on
-  Yul when `--profile` selects them
-  ([storage family](SEMANTIC_DIFFERENTIAL.md#compare-storage-family-contracts-on-yul),
-  [call returns](SEMANTIC_DIFFERENTIAL.md#compare-call-returns),
-  [call sequences](SEMANTIC_DIFFERENTIAL.md#compare-call-sequences),
-  [call branches](SEMANTIC_DIFFERENTIAL.md#compare-call-branches)).
+  Yul when `--profile` selects them.
 - Selecting `stateful-calls` or `stateful-forwarded-value` with Yul fails before execution:
   each compiles both contracts from one source.
 - A random Yul run of the default selection with `--cases 16` requests 544 cases.
@@ -132,8 +125,7 @@ accepted, excluded, executed and matched counts and measured throughput; these a
 opcode coverage.
 
 **Budget.** The complete fixed suite does not fit the CI job's 7,200 seconds on Sonatina O0, so
-split the fixed job by `--profile` to keep each part within its budget
-([per-case overhead](SEMANTIC_DIFFERENTIAL.md#per-case-overhead-and-the-fixed-suites-budget)). On
+split the fixed job by `--profile` to keep each part within its budget. On
 Yul, `runtime-memory-arrays` used 619 of its 900 `--profile-seconds`.
 
 ## Findings and replay
@@ -289,13 +281,11 @@ summary.
 - A crash whose replay does not panic again records `not reproduced` as its call site.
 - A signature need not survive an epoch change: when a comparison gains observations, as the
   stateful profiles did with
-  [whole committed storage](SEMANTIC_DIFFERENTIAL.md#compare-whole-committed-storage), its
+  whole committed storage, its
   mismatch fingerprints change and the same difference gets a new signature.
 
 **Fixtures.** `--backend fixtures` is an opt-in run kind, alone or beside the suite backends. It
-adds one run per iteration of the pinned
-[fixtures](SEMANTIC_DIFFERENTIAL.md#compare-the-pinned-end-to-end-fixtures-across-paths) across
-paths in mutation mode. That harness compares compiled paths with each other and with upstream's
+adds one run per iteration of the pinned fixtures across paths in mutation mode. That harness compares compiled paths with each other and with upstream's
 recorded expectations, never with original Core.
 - Iteration `i` runs `--fixture-count` fixtures (default 8) with root seed `base + i`. Each cycle
   of 23 iterations runs every fixture of the shard's pool once, in slices of a permutation seeded
