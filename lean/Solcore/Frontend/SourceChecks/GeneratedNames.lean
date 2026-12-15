@@ -1,0 +1,333 @@
+import Solcore.Frontend.SourceChecks.Body
+import Solcore.Frontend.ProgramTypeResolution
+
+/-! `SC0239`: the code the compiler generates for a contract (its dispatch, its deployment and the
+adapters of its public functions) spells names of std and `std.dispatch` unqualified, and
+resolves them in the contract's module as a reference written there would be resolved. A name
+that resolves to another definition is refused at the member whose generated code needs it, as
+upstream's `prepare/generated_names.rs` refuses it. A name that resolves to nothing, or to more
+than one definition, is left to the checks of the generated code. -/
+namespace Solcore.Frontend.SourceChecks.GeneratedNames
+open Syntax
+
+/-- A name the generated code spells. `proxyValue` and `memoryValue` are the constructors
+`Proxy` and `memory` as values; `exec` is `RunContract.exec`. -/
+inductive Name where
+  | tupleValue | abiTuple | sigString | methodFields | methodElement | proxy | proxyValue
+  | memory | memoryValue | bytes | memoryWordReader | decode | string | word | payable
+  | nonPayable | method | contract | fallback | runContract | exec | defaultFallback
+  deriving Repr, BEq, DecidableEq
+
+def Name.text : Name → String
+  | .tupleValue => "TupleValue" | .abiTuple => "ABITuple" | .sigString => "SigString"
+  | .methodFields => "MethodFields" | .methodElement => "MethodElement"
+  | .proxy | .proxyValue => "Proxy" | .memory | .memoryValue => "memory" | .bytes => "bytes"
+  | .memoryWordReader => "MemoryWordReader" | .decode => "abi_decode" | .string => "string"
+  | .word => "word" | .payable => "Payable" | .nonPayable => "NonPayable" | .method => "Method"
+  | .contract => "Contract" | .fallback => "Fallback" | .runContract => "RunContract"
+  | .exec => "RunContract.exec" | .defaultFallback => "fallback_default_implementation"
+
+/-- Whether the generated code spells the name as a value (a function or a constructor) rather
+than as a type or a trait. -/
+def Name.isValue : Name → Bool
+  | .method | .contract | .fallback | .memoryValue | .decode | .defaultFallback | .proxyValue
+  | .exec => true
+  | _ => false
+
+/-- What a name resolves to in a contract's module. -/
+inductive Resolution where
+  | declaration (declaration : ProgramDeclaration)
+  /-- The constructor at `index` of a data declaration. -/
+  | constructor (owner : ProgramDeclaration) (index : Nat)
+  /-- A method of a trait. -/
+  | method (trait : ProgramDeclaration)
+  /-- A builtin type: no declaration has the name. -/
+  | builtin
+  /-- One of the contract's fields, type parameters or type members, at its name. -/
+  | contractName (span : SourceSpan)
+
+/-- The span of a declaration's name. -/
+def nameSpan (declaration : ProgramDeclaration) : SourceSpan :=
+  match declaration.source.value with
+  | .enum e => e.value.name.span
+  | .trait t => t.value.name.span
+  | .function f => f.value.signature.name.span
+  | .typeAlias a => a.value.name.span
+  | .contract c => c.value.name.span
+  | _ => declaration.source.span
+
+/-- The only element, or none. -/
+private def single? {α : Type} : List α → Option α
+  | [x] => some x
+  | _ => none
+
+/-- The constructors of the declarations named `name`, with their indexes. -/
+private def constructorsNamed (declarations : List ProgramDeclaration) (name : String) :
+    List Resolution :=
+  declarations.filterMap fun d =>
+    if d.kind == .enum then
+      ((ProgramDeclaration.constructorNames d).idxOf? name).map (.constructor d)
+    else none
+
+/-- The contract's own names: its fields as values, its type parameters and type members as
+types. -/
+def contractNames (contract : ContractDecl) (value : Bool) : List (String × SourceSpan) :=
+  if value then
+    contract.value.members.filterMap fun m => match m.value with
+      | .field f => some (f.value.name.value, f.value.name.span)
+      | _ => none
+  else
+    ((contract.value.genericParameters.map (·.elements.toList)).getD []).map
+        (fun p => (p.value, p.span)) ++
+      contract.value.members.filterMap fun m => match m.value with
+        | .enum e => some (e.value.name.value, e.value.name.span)
+        | .typeAlias a => some (a.value.name.value, a.value.name.span)
+        | _ => none
+
+/-- Resolve one spelling in the contract's module: the contract's own names when `inContract`,
+then the module's own declarations, then what its imports bind. A value is a function or a
+constructor; a type is a type or a trait, or a builtin type when nothing has the name. -/
+def resolve (environment : ProgramEnvironment) (module : Workspace.ModuleId)
+    (contract : ContractDecl) (inContract : Bool) (value : Bool) (name : String) :
+    Option Resolution :=
+  let own := if inContract then (contractNames contract value).filter (·.1 == name) else []
+  match own with
+  | (_, span) :: _ => some (.contractName span)
+  | [] =>
+    let local_ := (environment.declarationsIn module)
+    let localHits : List Resolution :=
+      if value then
+        (environment.localValuesNamed module name).map .declaration ++
+          constructorsNamed local_ name
+      else
+        (environment.localTypesNamed module name ++ environment.localTraitsNamed module name).map
+          .declaration
+    match localHits with
+    | [hit] => some hit
+    | _ :: _ :: _ => none
+    | [] =>
+      match buildProgramImports environment module with
+      | .error _ => none
+      | .ok visibility =>
+        let imported : List Resolution :=
+          if value then
+            (visibility.valuesNamed name).map .declaration ++
+              constructorsNamed ((visibility.types.filter (·.constructors.contains name)).map
+                (·.declaration)) name
+          else
+            (visibility.typesNamed name ++ visibility.traitsNamed name).map .declaration
+        match imported with
+        | [hit] => some hit
+        | [] => if !value && (name == "word" || name == "string") then some .builtin else none
+        | _ => none
+
+/-- Whether a declaration is std's of that kind and name in the module `path` (`["std"]` for std's
+root module, `["std", "dispatch"]`). -/
+def isStandard (declaration : ProgramDeclaration) (path : List String)
+    (kind : ProgramDeclarationKind) (name : String) : Bool :=
+  declaration.kind == kind && declaration.name == some name &&
+    match standardModuleId? path with
+    | some id => decide (declaration.id.moduleId = id)
+    | none => false
+
+/-- The module and kind of std's definition of a type or trait name. -/
+def expected : Name → Option (List String × ProgramDeclarationKind)
+  | .abiTuple | .proxy | .memory | .bytes | .memoryWordReader | .string => some (["std"], .enum)
+  | .tupleValue | .payable | .nonPayable => some (["std", "dispatch"], .enum)
+  | .sigString | .runContract | .methodFields | .methodElement =>
+    some (["std", "dispatch"], .trait)
+  | _ => none
+
+/-- The names whose resolution may be a type alias of std's definition. -/
+def followsAlias : Name → Bool
+  | .tupleValue | .abiTuple | .payable | .nonPayable | .word | .string | .proxy | .memory
+  | .bytes | .memoryWordReader => true
+  | _ => false
+
+/-- The head of a type application. -/
+def head : TypeSystem.Ty → TypeSystem.Ty
+  | .application function _ => head function
+  | type => type
+
+/-- Whether a resolution is std's definition of the name: the right kind of declaration in std's
+root module or in `std.dispatch`, the first constructor of std's data type, a method of std's
+`RunContract`, a builtin `word` or `string`, or a type alias whose body is one of these. -/
+def isCanonical (environment : ProgramEnvironment) (name : Name) : Resolution → Bool
+  | .builtin => name == .word || name == .string
+  | .constructor owner index =>
+    index == 0 && match name with
+      | .proxyValue | .memoryValue => isStandard owner ["std"] .enum name.text
+      | .method | .contract | .fallback => isStandard owner ["std", "dispatch"] .enum name.text
+      | _ => false
+  | .method trait => name == .exec && isStandard trait ["std", "dispatch"] .trait "RunContract"
+  | .contractName _ => false
+  | .declaration d =>
+    match name with
+    | .decode => isStandard d ["std"] .function name.text
+    | .defaultFallback => isStandard d ["std", "dispatch"] .function name.text
+    | _ =>
+      match expected name with
+      | some (path, kind) =>
+        isStandard d path kind name.text ||
+          (followsAlias name && d.kind == .typeAlias && aliasIsCanonical d path)
+      | none => name == .word && d.kind == .typeAlias && aliasIsCanonical d []
+where
+  /-- An alias whose body is std's data type in `path`, or the builtin `word` when `path` is
+  empty, or `string`. -/
+  aliasIsCanonical (d : ProgramDeclaration) (path : List String) : Bool :=
+    match d.source.value with
+    | .typeAlias a =>
+      match resolveProgramTypeAliasBody environment d a.value.value with
+      | .ok type =>
+        match head type with
+        | .constructor (.builtin .word) => name == .word
+        | .constructor (.builtin .string) => name == .string
+        | .constructor (.declaration id) =>
+          match environment.declaration? id with
+          | some target => !path.isEmpty && isStandard target path .enum name.text
+          | none => false
+        | _ => false
+      | .error _ => false
+    | _ => false
+
+/-- What a name resolves to in the contract's module, `RunContract.exec` through its trait. -/
+def resolveName (environment : ProgramEnvironment) (module : Workspace.ModuleId)
+    (contract : ContractDecl) (inContract : Bool) (name : Name) : Option Resolution :=
+  match name with
+  | .exec =>
+    match resolve environment module contract inContract false "RunContract" with
+    | some (.declaration trait) =>
+      match trait.source.value with
+      | .trait t => if t.value.methods.any (·.value.signature.name.value == "exec")
+          then some (.method trait) else none
+      | _ => none
+    | _ => none
+  | _ => resolve environment module contract inContract name.isValue name.text
+
+/-- The definition a name resolves to when it is not std's, at its name. -/
+def wrongBinding? (environment : ProgramEnvironment) (module : Workspace.ModuleId)
+    (contract : ContractDecl) (inContract : Bool) (name : Name) : Option SourceSpan :=
+  match resolveName environment module contract inContract name with
+  | none => none
+  | some resolution =>
+    if isCanonical environment name resolution then none
+    else match resolution with
+      | .declaration d | .constructor d _ | .method d => some (nameSpan d)
+      | .contractName span => some span
+      | .builtin => none
+
+/-- One name the generated code of a member needs, at the member: `inContract` when the code is
+in the contract, where its fields and type parameters are in scope. -/
+structure Use where
+  span : SourceSpan
+  name : Name
+  inContract : Bool := true
+
+/-- A parameter's written type. -/
+def parameterType (parameter : FunctionParameter) : Option TypeExpr :=
+  match parameter.value with
+  | .typed _ _ type => some type
+  | .error => none
+
+/-- Whether a written type is a tuple. -/
+def isTuple (type : TypeExpr) : Bool :=
+  match type.value with
+  | .tuple (_ :: _ :: _) => true
+  | _ => false
+
+/-- Whether a written type mentions an array. A type nested deeper than `fuel` gives `false`. -/
+def mentionsArray : Nat → TypeExprValue → Bool
+  | 0, _ => false
+  | _ + 1, .array _ _ => true
+  | fuel + 1, .named name arguments =>
+    name.value.components.toList.getLast?.any (·.value == "array") ||
+      ((arguments.map fun a => a.elements.toList.any (mentionsArray fuel ·.value)).getD false)
+  | fuel + 1, .tuple elements => elements.any (mentionsArray fuel ·.value)
+  | fuel + 1, .mapping _ _ key value =>
+    mentionsArray fuel key.value || mentionsArray fuel value.value
+  | fuel + 1, .proxy _ inner | fuel + 1, .comptime _ _ inner => mentionsArray fuel inner.value
+  | fuel + 1, .function _ parameters returns =>
+    parameters.elements.any (mentionsArray fuel ·.value) ||
+      (returns.map fun r => r.elements.any (mentionsArray fuel ·.value)).getD false
+  | _ + 1, .error => false
+
+/-- The names each member's generated code needs, as upstream's check lists them: a constructor
+with parameters needs the decoder's names, and `ABITuple` when a parameter is written as a tuple;
+when the contract has no function `main`, each public function needs its selector's names, and
+`TupleValue` when a parameter or its result is written as a tuple, and `MethodElement` when one
+mentions an array (within 256 levels of nesting); then each dispatch entry (the public functions and the fallback, or the
+contract's name when there is none) needs the dispatcher's names. -/
+def uses (contract : ContractDecl) : List Use := Id.run do
+  let members := contract.value.members
+  let functions := members.filterMap fun m => match m.value with
+    | .function f => some f
+    | _ => none
+  let constructors := members.filterMap fun m => match m.value with
+    | .constructor c => some c
+    | _ => none
+  let fallbacks := members.filterMap fun m => match m.value with
+    | .fallback f => some f
+    | _ => none
+  let generated := !functions.any (·.value.signature.name.value == "main")
+  let mut found : List Use := []
+  if constructors.length == 1 then
+    for c in constructors do
+      let parameters := c.value.parameters.elements
+      unless parameters.isEmpty do
+        for name in [Name.word, .proxy, .memory, .bytes, .memoryWordReader, .decode] do
+          found := found ++ [{ span := c.span, name := name }]
+        if parameters.any (fun p => (parameterType p).any isTuple) then
+          found := found ++ [{ span := c.span, name := .abiTuple }]
+  let mut sites : List (SourceSpan × Bool) := []
+  if generated then
+    for f in functions do
+      let signature := f.value.signature
+      if signature.modifiers.publicMarker.isSome && signature.name.value != "fallback" then
+        let span := signature.name.span
+        for name in [Name.sigString, .string, .methodFields] do
+          found := found ++ [{ span := span, name := name, inContract := false }]
+        let written := signature.parameters.elements.filterMap parameterType ++
+          ((signature.returnsClause.map (·.types.elements)).getD [])
+        if written.any (mentionsArray 256 ·.value) then
+          found := found ++ [{ span := span, name := .methodElement, inContract := false }]
+        found := found ++ [{ span := span, name := .method }]
+        if written.any isTuple then
+          found := found ++ [{ span := span, name := .tupleValue }]
+        sites := sites ++ [(span, signature.modifiers.payableMarker.isSome)]
+    for f in fallbacks do
+      sites := sites ++ [(f.span, f.value.payableMarker.isSome)]
+    if sites.isEmpty then
+      sites := [(contract.value.name.span, false)]
+    for (span, payable) in sites do
+      for name in [Name.contract, .fallback, .runContract, .exec,
+          if payable then .payable else .nonPayable] do
+        found := found ++ [{ span := span, name := name }]
+      if fallbacks.isEmpty then
+        found := found ++ [{ span := span, name := .defaultFallback }]
+        if payable then found := found ++ [{ span := span, name := .nonPayable }]
+  return found
+
+/-- `SC0239` for one contract of the module `module`: each name its members' generated code needs
+that resolves to another definition, at the member, with the definition as the related span. The
+type `Proxy` is checked with the value `Proxy`, and `memory` with the value `memory`. -/
+def check (environment : ProgramEnvironment) (module : Workspace.ModuleId)
+    (contract : ContractDecl) : List Diagnostic :=
+  (uses contract).filterMap fun use =>
+    let also := match use.name with
+      | .proxy => some Name.proxyValue
+      | .memory => some Name.memoryValue
+      | _ => none
+    let wrong := (wrongBinding? environment module contract use.inContract use.name).orElse
+      fun _ => also.bind (wrongBinding? environment module contract use.inContract)
+    wrong.map fun other =>
+      { code := "SC0239", span := use.span, related := some other,
+        message := s!"generated contract code resolves `{use.name.text}` to a different definition" }
+
+/-- `SC0239` for every contract of the program's modules. -/
+def program (environment : ProgramEnvironment) : List Diagnostic :=
+  environment.declarations.flatMap fun d =>
+    match d.source.value with
+    | .contract c => check environment d.id.moduleId c
+    | _ => []
+
+end Solcore.Frontend.SourceChecks.GeneratedNames

@@ -631,4 +631,213 @@ private def declarationRules : Except String Unit := do
 
 run_cmd if let .error e := declarationRules then throwError "{e}"
 
+/-- A std with the modules and declarations the generated code names: std's root, `std.dispatch`,
+and the two modules the marker fixture imports. -/
+private def generatedStandard : List (String × String) :=
+  [("std.sol", "pragma solcore;
+
+export { uint256(*), calldata(*), ABITuple(*), Proxy(*), memory(*), bytes, MemoryWordReader,
+    abi_decode };
+
+enum uint256 {
+    uint256(word)
+}
+
+enum calldata<t> {
+    calldata(word)
+}
+
+enum ABITuple<t> {
+    ABITuple(t)
+}
+
+enum Proxy<t> {
+    Proxy
+}
+
+enum memory<t> {
+    memory(word)
+}
+
+enum bytes {}
+
+enum MemoryWordReader {}
+
+function abi_decode(s: memory<bytes>, p: Proxy<word>, r: Proxy<MemoryWordReader>) returns (word) {
+    return 0;
+}
+"),
+    ("dispatch.sol", "pragma solcore;
+
+import * from std;
+
+export { Contract(*), Method(*), Fallback(*), SigString, TupleValue(*), MethodFields,
+    MethodElement, Payable, NonPayable, RunContract, fallback_default_implementation };
+
+enum Contract<methods, fb> {
+    Contract(methods, fb)
+}
+
+enum Method<name, payability, args, rets, fn> {
+    Method(Proxy<name>, Proxy<payability>, Proxy<args>, Proxy<rets>, fn)
+}
+
+enum Fallback<payability, args, rets, fn> {
+    Fallback(Proxy<payability>, Proxy<args>, Proxy<rets>, fn)
+}
+
+trait SigString<t> {
+    function sigStr(x: Proxy<t>) returns (string);
+}
+
+enum TupleValue<t> {
+    TupleValue(t)
+}
+
+trait MethodFields<t> {}
+
+trait MethodElement<t> {}
+
+enum Payable {}
+
+enum NonPayable {}
+
+trait RunContract<c> {
+    function exec(v: c) returns (());
+}
+
+function fallback_default_implementation() returns (()) {
+    return ();
+}
+"),
+    ("Generic.sol", "pragma solcore;
+
+export { Generic };
+
+enum Generic {}
+"),
+    ("ABIGeneric.sol", "pragma solcore;
+
+export { ABIGeneric };
+
+enum ABIGeneric {}
+")]
+
+/-- `typeck/contract_generated_marker_replacement`. -/
+private def generatedMarker := "pragma solcore;
+import * from std;
+import * from std.dispatch hiding { TupleValue };
+import * from std.Generic;
+import * from std.ABIGeneric;
+
+enum TupleValue<t> {
+    TupleValue(t)
+}
+
+contract Pair {
+    function f(x: (uint256, uint256)) public {}
+}
+"
+
+/-- `typeck/contract_generated_dispatch_replacement`. -/
+private def generatedDispatch := "pragma solcore;
+import * from std;
+import * from std.dispatch hiding { fallback_default_implementation };
+
+function fallback_default_implementation() {}
+
+contract C {
+    function f() public {}
+}
+"
+
+/-- `typeck/contract_generated_spelling_replacements`. -/
+private def generatedSpelling := "pragma solcore;
+import * from std;
+import * from std.dispatch hiding { MethodFields, MethodElement };
+
+trait MethodFields<t> {}
+trait MethodElement<t> {}
+
+contract C {
+    function scalar(x: uint256) public {}
+    function arrayInput(x: calldata<array<uint256>>) public {}
+}
+"
+
+/-- `typeck/contract_generated_decoder_replacements`. -/
+private def generatedDecoder := "pragma solcore;
+enum Proxy<t> {
+    Proxy
+}
+enum memory<t> {
+    memory(word)
+}
+enum bytes {}
+enum MemoryWordReader {}
+function abi_decode(s: memory<bytes>, p: Proxy<word>, r: Proxy<MemoryWordReader>) returns (word) {
+    return 9;
+}
+contract C {
+    constructor(x: word) {}
+    function main() {}
+}
+"
+
+/-- `typeck/contract_generated_constructor_replacement`. The snapshot also has `SC0207` at the
+constructor, from checking the generated decoder; this test reads `SC0239` alone. -/
+private def generatedConstructor := "pragma solcore;
+import * from std hiding { ABITuple };
+import * from std.dispatch;
+
+enum ABITuple<t> {
+    ABITuple(t)
+}
+
+contract C {
+    constructor(x: (uint256, bool)) {}
+    function main() {}
+}
+"
+
+/-- A contract whose generated code finds std's definitions: a constructor with a tuple, a public
+function with a tuple, and a payable one with an array. -/
+private def generatedCanonical := "pragma solcore;
+import * from std;
+import * from std.dispatch;
+
+contract C {
+    constructor(x: (uint256, uint256)) {}
+    function f(x: (uint256, uint256)) public returns ((uint256, uint256)) {
+        return x;
+    }
+    function g(x: calldata<array<uint256>>) public payable {}
+}
+"
+
+/-- The diagnostics of `GeneratedNames.program` on the loaded program are the snapshot's. -/
+private def expectGenerated (name : String) (sources : List (String × String))
+    (expected : List String) : Except String Unit := do
+  let lib ← (StandardWorkspace.prepareStandard
+    (generatedStandard.map fun (path, text) => ⟨path, text⟩)).mapError reprStr
+  let loaded ← (StandardWorkspace.load ⟨"main.sol", sources.map fun (path, text) => ⟨path, text⟩, []⟩
+    lib).mapError reprStr
+  let found := (SourceChecks.GeneratedNames.program loaded.environment).map (located sources)
+  unless found.mergeSort (· ≤ ·) == expected.mergeSort (· ≤ ·) do throw s!"{name}: found {found}"
+
+/-- Rule: a name the generated code of a contract spells that resolves to a definition other than
+std's (`SC0239`), at the member whose generated code needs it. -/
+private def generatedNames : Except String Unit := do
+  expectGenerated "marker" [("main.sol", generatedMarker)] ["SC0239 main.sol:12:14"]
+  expectGenerated "dispatch" [("main.sol", generatedDispatch)] ["SC0239 main.sol:8:14"]
+  expectGenerated "spelling" [("main.sol", generatedSpelling)]
+    ["SC0239 main.sol:9:14", "SC0239 main.sol:10:14", "SC0239 main.sol:10:14"]
+  expectGenerated "decoder" [("main.sol", generatedDecoder)]
+    ["SC0239 main.sol:14:5", "SC0239 main.sol:14:5", "SC0239 main.sol:14:5",
+      "SC0239 main.sol:14:5", "SC0239 main.sol:14:5"]
+  expectGenerated "constructor" [("main.sol", generatedConstructor)] ["SC0239 main.sol:10:5"]
+  expectGenerated "canonical" [("main.sol", generatedCanonical)] []
+
+run_cmd if let .error e := generatedNames then throwError "{e}"
+
 end Solcore.Test.SourceRules

@@ -1,6 +1,7 @@
 import Solcore.Frontend.SourceChecks.AssemblyBindings
 import Solcore.Frontend.SourceChecks.ComptimeAssignment
 import Solcore.Frontend.SourceChecks.ComptimeValues
+import Solcore.Frontend.SourceChecks.GeneratedNames
 import Solcore.Frontend.SourceChecks.Declarations
 import Solcore.Frontend.SourceChecks.Mark
 import Solcore.Frontend.SourceChecks.DefiniteAssignment
