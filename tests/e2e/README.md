@@ -154,3 +154,6 @@ E2E=1 E2E_REQUIRED=1 cargo test --profile e2e \
   -p solcore-sonatina --test e2e --locked -- \
   --nocapture --test-threads=1
 ```
+
+The default `cargo test` leaves out the check of every fixture's SAIL documents; run it with
+`cargo test --profile e2e -p solcore-driver --test sail_cli --locked -- --ignored`.

@@ -309,6 +309,11 @@ jobs:
           SOLCORE_WASM_TEST_BACKEND: solc
         run: cargo test --profile e2e -p solcore-wasm --locked
 
+      - name: Check SAIL documents of the e2e fixtures
+        run: >-
+          cargo test --profile e2e -p solcore-driver --test sail_cli --locked
+          -- --ignored
+
   docs:
     name: Docs
     runs-on: ubuntu-latest

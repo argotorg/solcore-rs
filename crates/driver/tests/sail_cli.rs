@@ -1490,6 +1490,9 @@ fn unreachable_std_errors_and_warnings_stop_sail_emission() {
 }
 
 #[dir_test(dir: "$CARGO_MANIFEST_DIR/../../tests/e2e", glob: "**/main.sol")]
+#[dir_test_attr(
+    #[ignore = "every e2e fixture writes std's whole document; CI's E2E job runs it with the e2e profile"]
+)]
 fn sail_documents_are_well_formed(fixture: Fixture<&str>) {
     let docs = emit_sail_documents(Path::new(fixture.path()));
     assert!(
