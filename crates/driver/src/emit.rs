@@ -314,10 +314,13 @@ mod tests {
         std::thread::Builder::new()
             .stack_size(crate::COMPILER_STACK_SIZE)
             .spawn(|| {
-                let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .join("../../std")
-                    .canonicalize()
-                    .unwrap();
+                // The root is resolved as `resolve_std_root` resolves it. On Windows
+                // `canonicalize` gives a verbatim `\\?\C:\` path, which std's file URLs
+                // do not keep, so no module would be found by its file.
+                let root = crate::paths::absolutize(
+                    &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std"),
+                )
+                .unwrap();
                 let db = load_sail_std(&root).unwrap();
                 assert_eq!(db.module_file_snapshot().files(&db).len(), 12);
                 check_sail_std(&db).unwrap();

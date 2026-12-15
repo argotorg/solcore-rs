@@ -633,8 +633,12 @@ mod tests {
         fs::create_dir(&copy).unwrap();
         fs::create_dir(&project).unwrap();
         fs::write(copy.join("lean-toolchain"), "leanprover/lean4:v4.33.1\n").unwrap();
+        let (copy_file, project_file) = (
+            copy.join("lean-toolchain").display().to_string(),
+            project.join("lean-toolchain").display().to_string(),
+        );
         let error = check_toolchain(&copy, &project).unwrap_err();
-        assert!(error.contains("project/lean-toolchain"), "{error}");
+        assert!(error.contains(&project_file), "{error}");
 
         fs::write(project.join("lean-toolchain"), "leanprover/lean4:v4.33.1").unwrap();
         check_toolchain(&copy, &project).unwrap();
@@ -642,10 +646,10 @@ mod tests {
         fs::write(project.join("lean-toolchain"), "leanprover/lean4:v4.0.0\n").unwrap();
         let error = check_toolchain(&copy, &project).unwrap_err();
         for part in [
-            "copy/lean-toolchain` use Lean toolchain `leanprover/lean4:v4.33.1`",
-            "project/lean-toolchain` is `leanprover/lean4:v4.0.0`",
+            format!("{copy_file}` use Lean toolchain `leanprover/lean4:v4.33.1`"),
+            format!("{project_file}` is `leanprover/lean4:v4.0.0`"),
         ] {
-            assert!(error.contains(part), "{error}");
+            assert!(error.contains(&part), "{error}");
         }
     }
 
