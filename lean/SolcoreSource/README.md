@@ -9,10 +9,18 @@ absolute or relative to the solcore-lean package root. The same manifest authent
 `SOLCORE_RS=<solcore-rs checkout> scripts/standard-workspace.py --write` copies it and regenerates
 the manifest after that commit moves, and the script without `--write` checks the copy.
 
-The source-project template runs `solcore_load_project_source` with the
-`sourceChecker` Lake plugin. Relative paths and raw file contents participate in
-Lake's dependency trace. The command checks std and the project together in the
-full-source profile (`FullSourceChecking.checkProgram`) and retains the checked
-program in `StandardWorkspace.checkedProjects`. Checking a project against an
-already checked std, contract members and publishing proof constants remain
+`SolcoreSource.Checked` checks that std on its own in the full-source profile,
+entered at its root module `std` (`FullSourceChecking.checkEnvironment`), and keeps
+the checked program in `StandardWorkspace.checkedStandards`. It is a library of its
+own (`SolcoreSourceChecked`): it reads std only through `SolcoreSource.Std`'s module
+file, so it is checked again only when that file, the checker or the plugin changes.
+
+The source-project template imports `SolcoreSource.Checked` and runs
+`solcore_load_project_source` with the `sourceChecker` Lake plugin. Relative paths
+and raw file contents participate in Lake's dependency trace. The command adds the
+project's modules after std's and checks the project's bodies only
+(`FullSourceChecking.checkProject`); headers are formed over the whole program and
+must begin with std's. It keeps the project's part in
+`StandardWorkspace.checkedProjects`; `StandardWorkspace.checkedProject?` reads the
+whole checked program. Contract members and publishing proof constants remain
 integration work.

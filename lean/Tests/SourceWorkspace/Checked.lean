@@ -10,7 +10,7 @@ private def writtenBodies (d : ProgramDeclaration) : Nat :=
 
 -- This term can be elaborated in a fresh module solely from the imported checker result.
 elab "checkedProjectNames%" : term => do
-  let some checked := (checkedProjects.getState (← getEnv)).find? `Sol.Main
+  let some checked := checkedProject? (← getEnv) `Sol.Main
     | throwError "the native checker's result did not reach the downstream proof module"
   let written := (checked.environment.declarations.filter
     (·.id.moduleId.library == .standard)).foldl (· + writtenBodies ·) 0

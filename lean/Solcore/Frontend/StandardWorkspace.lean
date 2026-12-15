@@ -72,4 +72,22 @@ def load (raw : Workspace.RawWorkspace) (standard : Standard) : Except (List Pro
   | [] => return ⟨workspace, sources, environment⟩
   | errors => throw [.imports errors]
 
+/-- The project's own modules and declarations, without std's: the part a project check after a
+checked std adds to std's environment. Its imports are checked with the whole program. -/
+def loadOwn (raw : Workspace.RawWorkspace) :
+    Except (List ProgramLoadError) (Workspace.ValidatedUserWorkspace × ProgramEnvironment) := do
+  let workspace ← (Workspace.validate raw).mapError (·.map .workspace)
+  let own ← (workspace.files.mapM StandardReach.parseFile).mapError ([·])
+  let environment ← (buildProgramEnvironment own).mapError (·.map .environment)
+  return (workspace, environment)
+
+/-- std's environment, and its root module `std`, where std checked alone is entered. -/
+def Standard.environment (standard : Standard) :
+    Except String (ProgramEnvironment × Workspace.ModuleId) := do
+  let environment ← (buildProgramEnvironment standard.files).mapError reprStr
+  let some root := environment.modules.find? fun m =>
+      m.id.library == .standard && m.id.path.render == "std"
+    | throw "std has no root module std"
+  return (environment, root.id)
+
 end Solcore.Frontend.StandardWorkspace

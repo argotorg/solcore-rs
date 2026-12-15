@@ -14,7 +14,11 @@ declared, every function and implementation method body with the written-source 
 and after inference, and last the goals that two declared givens reach. Contract members are not
 functions of the signature catalog and are not checked here.
 
-Main declarations: `checkProgram`, `checkBody`, `headers`, `Error`.
+std can be checked once on its own (`checkEnvironment`) and a project after it (`checkProject`):
+the project's modules follow std's, and only the project's bodies are checked.
+
+Main declarations: `checkProgram`, `checkEnvironment`, `checkProject`, `CheckedPart`, `checkBody`,
+`headers`, `Error`.
 -/
 
 namespace Solcore.Frontend.FullSourceChecking
@@ -42,6 +46,8 @@ inductive Error where
   /-- A superclass not provided where its implementation is declared, or a goal that two
   declared givens reach. -/
   | program (errors : List ProgramCheckError)
+  /-- A project's headers do not begin with those of the std it is checked after. -/
+  | stdHeaders
   | function (name : String) (id : Resolved.DeclarationId) (failure : BodyFailure)
   | method (name : String) (id : ProgramImplMethodId) (failure : BodyFailure)
   deriving Repr
@@ -96,19 +102,22 @@ def checkBody (environment : ProgramEnvironment) (signatures : ProgramSignatures
   unless after.isEmpty do throw (.afterInference after)
   return body
 
-/-- Check every function and implementation method body against `signatures`, in catalog order.
-A method keeps the rule list it was checked with for the native header resolver. -/
-def checkBodies (environment : ProgramEnvironment) (signatures : ProgramSignatures)
-    (fuel : Nat := 1024) :
+/-- Check the bodies of `functions` and of the methods of `implementations`, all of them in
+`signatures`, against `signatures`, in catalog order. A method keeps the rule list it was checked
+with for the native header resolver. -/
+def checkBodiesOf (environment : ProgramEnvironment) (signatures : ProgramSignatures)
+    (functions : List ProgramFunctionSignature)
+    (implementations : List ProgramImplementationSignature) (fuel : Nat := 1024) :
     Except (List Error) (List CheckedFunction × List CheckedImplementationMethod) := Id.run do
   let mut errors : Array Error := #[]
-  let mut functions : Array CheckedFunction := #[]
-  for f in signatures.functions do
+  let mut checkedFunctions : Array CheckedFunction := #[]
+  for f in functions do
     match checkBody environment signatures f fuel with
-    | .ok body => functions := functions.push body
+    | .ok body => checkedFunctions := checkedFunctions.push body
     | .error failure => errors := errors.push (.function f.name f.id failure)
   let mut methods : Array CheckedImplementationMethod := #[]
-  for target in implementationMethodCheckTargets signatures do
+  for target in implementationMethodCheckTargets
+      { signatures with implementations := implementations } do
     match methodSignature signatures target with
     | .error e => errors := errors.push e
     | .ok f =>
@@ -116,16 +125,107 @@ def checkBodies (environment : ProgramEnvironment) (signatures : ProgramSignatur
       | .ok checked =>
         methods := methods.push {id := target.method.id, checked, headerRules := signatures.resolutionRules}
       | .error failure => errors := errors.push (.method f.name target.method.id failure)
-  if errors.isEmpty then return .ok (functions.toList, methods.toList) else return .error errors.toList
+  if errors.isEmpty then return .ok (checkedFunctions.toList, methods.toList)
+  else return .error errors.toList
 
-/-- Check a loaded program, std and the application together, in the full-source profile. -/
-def checkProgram (loaded : LoadedProgram) (prepare : ProgramSignatures → ProgramSignatures := id)
-    (fuel : Nat := 1024) : Except (List Error) CheckedProgram := do
-  let environment ← (environment loaded).mapError ([·])
-  let signatures ← (headers environment loaded.workspace.entry.toModuleId prepare).mapError ([·])
+/-- Check every function and implementation method body against `signatures`, in catalog order. -/
+def checkBodies (environment : ProgramEnvironment) (signatures : ProgramSignatures)
+    (fuel : Nat := 1024) :
+    Except (List Error) (List CheckedFunction × List CheckedImplementationMethod) :=
+  checkBodiesOf environment signatures signatures.functions signatures.implementations fuel
+
+/-- Check a whole program in the full-source profile: `environment` holds every module, and
+`entry` is the module the program is entered at. The prelude's declarations are added first. -/
+def checkEnvironment (environment : ProgramEnvironment) (entry : Workspace.ModuleId)
+    (prepare : ProgramSignatures → ProgramSignatures := id) (fuel : Nat := 1024) :
+    Except (List Error) CheckedProgram := do
+  let environment ← (SourcePrelude.prepareEnvironment
+    { environment with profile := .fullSource, sourceEntry? := some entry }).mapError
+    fun message => [.prelude message]
+  let signatures ← (headers environment entry prepare).mapError ([·])
   let (functions, methods) ← checkBodies environment signatures fuel
   let ambiguous := ambiguousGivenErrors signatures functions methods
   unless ambiguous.isEmpty do throw [.program ambiguous]
   return ⟨environment, signatures, functions, methods⟩
+
+/-- Check a loaded program, std and the application together, in the full-source profile. -/
+def checkProgram (loaded : LoadedProgram) (prepare : ProgramSignatures → ProgramSignatures := id)
+    (fuel : Nat := 1024) : Except (List Error) CheckedProgram :=
+  checkEnvironment loaded.environment loaded.workspace.entry.toModuleId prepare fuel
+
+/-- What a project adds to a checked std: its modules and declarations, the part of each
+signature list after std's, and its checked bodies. `CheckedPart.extend` puts it after std's
+checked program. -/
+structure CheckedPart where
+  entry : Workspace.ModuleId
+  modules : List ProgramModule
+  declarations : List ProgramDeclaration
+  signatures : ProgramSignatures
+  functions : List CheckedFunction
+  methods : List CheckedImplementationMethod
+  deriving Repr
+
+private def appendSignatures (first second : ProgramSignatures) : ProgramSignatures :=
+  { functions := first.functions ++ second.functions
+    implRules := first.implRules ++ second.implRules
+    traits := first.traits ++ second.traits
+    implementations := first.implementations ++ second.implementations
+    dataTypes := first.dataTypes ++ second.dataTypes
+    contracts := first.contracts ++ second.contracts }
+
+/-- std's environment with the project's modules and declarations after std's, entered at the
+project's entry. -/
+def CheckedPart.environment (std : ProgramEnvironment) (part : CheckedPart) : ProgramEnvironment :=
+  { std with
+    modules := std.modules ++ part.modules
+    declarations := std.declarations ++ part.declarations
+    sourceEntry? := some part.entry }
+
+/-- The whole checked program: std's, then the project's part. -/
+def CheckedPart.extend (std : CheckedProgram) (part : CheckedPart) : CheckedProgram :=
+  ⟨part.environment std.environment, appendSignatures std.signatures part.signatures,
+    std.functions ++ part.functions, std.methods ++ part.methods⟩
+
+/-- Whether `program`'s headers begin with `std`'s: the same rules in the same order, and in each
+declaration list the same declarations, by identity, before the program's own. -/
+def extendsSignatures (std program : ProgramSignatures) : Bool :=
+  std.resolutionRules.isPrefixOf program.resolutionRules &&
+    (program.functions.take std.functions.length).map (·.id) == std.functions.map (·.id) &&
+    (program.traits.take std.traits.length).map (·.id) == std.traits.map (·.id) &&
+    (program.implementations.take std.implementations.length).map (·.id) ==
+      std.implementations.map (·.id) &&
+    (program.dataTypes.take std.dataTypes.length).map (·.id) == std.dataTypes.map (·.id) &&
+    (program.contracts.take std.contracts.length).map (·.id) == std.contracts.map (·.id)
+
+/-- Check a project after a std checked alone (`checkEnvironment`). `project` holds only the
+project's modules and declarations; std's come from `std`, first. Headers are formed over the
+whole program and must begin with std's. Only the project's bodies are checked, and only they
+are checked for goals that two declared givens reach: std's bodies keep the meaning they were
+checked with, against std's catalog. -/
+def checkProject (std : CheckedProgram) (project : ProgramEnvironment)
+    (entry : Workspace.ModuleId) (fuel : Nat := 1024) : Except (List Error) CheckedPart := do
+  let part : CheckedPart := {
+    entry := entry
+    modules := project.modules
+    declarations := project.declarations
+    signatures := { functions := [], implRules := [], traits := [], implementations := [] }
+    functions := []
+    methods := [] }
+  let environment := part.environment std.environment
+  let signatures ← (headers environment entry).mapError ([·])
+  let before := std.signatures
+  unless extendsSignatures before signatures do throw [.stdHeaders]
+  let own : ProgramSignatures := {
+    functions := signatures.functions.drop before.functions.length
+    implRules := signatures.implRules.drop before.implRules.length
+    traits := signatures.traits.drop before.traits.length
+    implementations := signatures.implementations.drop before.implementations.length
+    dataTypes := signatures.dataTypes.drop before.dataTypes.length
+    contracts := signatures.contracts.drop before.contracts.length }
+  let (functions, methods) ←
+    checkBodiesOf environment signatures own.functions own.implementations fuel
+  let ambiguous := ambiguousGivenErrors signatures functions methods
+  unless ambiguous.isEmpty do throw [.program ambiguous]
+  return { part with signatures := own, functions := functions, methods := methods }
 
 end Solcore.Frontend.FullSourceChecking
