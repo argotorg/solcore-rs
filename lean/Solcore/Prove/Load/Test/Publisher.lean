@@ -1,5 +1,6 @@
 import Solcore.Prove.Load
 import Solcore.Prove.Load.Native
+import Solcore.Prove.Load.NativeNames
 import Solcore.Prove.Load.Method
 import Solcore.Frontend.StandardReach
 import Solcore.Frontend.StandardSources
@@ -15,16 +16,13 @@ private def checkSources (entry : String) (files : List Workspace.RawSourceFile)
   let workspace ← (StandardReach.loadProgramWith ⟨entry, files, []⟩ []).mapError reprStr
   (Frontend.checkLoadedProgram workspace).mapError reprStr
 
-private def qualify (id : Resolved.DeclarationId) (name : String) :=
-  libraryKey id.moduleId.library ++ ":" ++ id.moduleId.path.render ++ "." ++ name
-
-/-- Public implementation-head spellings for this fixture. A producer's manifest supplies
-these spellings separately from the checked program; no SAIL input is used on this path. -/
+/-- The fixture's publication: names from `NativeNames`, origins from the sources, and the
+contract table of `lower.sol` written out. No SAIL input is used on this path. -/
 private def fixtureInfo (checked : CheckedProgram) (label : String) (module : Workspace.ModuleId)
     (files : List Workspace.RawSourceFile) (base : Option Loaded) : Except String FragmentInfo := do
   let s := checked.signatures
-  let mut ds := #[]
-  let mut ms := #[]
+  let imported := Std.HashMap.ofList ((base.map (·.ids)).getD #[]).toList
+  let names ← NativeNames.publicNames s fun id => !imported.contains (idPlaceholder id)
   let mut origins := {}
   let mut contracts := #[]
   let digest := fun (text : String) => StandardSources.hex (StandardSources.sha256 text.toUTF8)
@@ -32,15 +30,13 @@ private def fixtureInfo (checked : CheckedProgram) (label : String) (module : Wo
     let file ← files.find? (·.path == span.source.path)
     return ({ path := file.path, hash := digest file.content, item := name
               generated := none, statementEnds := #[] } : BodyOrigin)
+  let nameOf := fun (id : Resolved.DeclarationId) =>
+    (names.declarations.find? (·.2.2 == id)).map (·.1)
   for f in s.functions do
-    let name := qualify f.id f.name
-    ds := ds.push (name, .function, f.id)
-    if let some o := origin f.source.span f.name then origins := origins.insert name o
-  for t in s.dataTypes do ds := ds.push (qualify t.id t.name, .data, t.id)
-  for t in s.traits do ds := ds.push (qualify t.id t.name, .trait, t.id)
+    if let some name := nameOf f.id then
+      if let some o := origin f.source.span f.name then origins := origins.insert name o
   for c in s.contracts do
-    let name := qualify c.id c.name
-    ds := ds.push (name, .contract, c.id)
+    let some name := nameOf c.id | continue
     let function (n : String) : Except String Resolved.DeclarationId := do
       let some f := s.functions.find? (·.name == n) | throw s!"missing fixture function {n}"
       return f.id
@@ -51,25 +47,12 @@ private def fixtureInfo (checked : CheckedProgram) (label : String) (module : Wo
                                   deploy := ← function "deployShell", runtime := some (← function "callbacks")
                                   methods, fallback := none, sourceFunctions := methods.map fun m => (m.name, m.function) }
   for impl in s.implementations do
-    let .declaration traitId := impl.head.trait | throw "unexpected builtin implementation"
-    let some trait := s.trait? traitId | throw "missing fixture trait"
-    let head ← match trait.name with
-      | "Size" => pure "Size<word>"
-      | "StorageSize" => pure "StorageSize<mapping($0,$1)>"
-      | "Typedef" => pure (if impl.isDefault then "Typedef<$0,$0>" else "Typedef<storage($0),word>")
-      | name => throw s!"unexpected fixture trait {name}"
-    let owner := qualify impl.id ("impl#" ++ head)
-    ds := ds.push (owner, .implementation, impl.id)
     for m in impl.methods do
-      let name := owner ++ "." ++ m.name
-      ms := ms.push (name, m.id)
+      let some (name, _) := names.methods.find? (·.2 == m.id) | continue
       if let some o := origin m.source.span name then origins := origins.insert name o
-  let imported := Std.HashMap.ofList ((base.map (·.ids)).getD #[]).toList
-  ds := ds.filter fun (_, _, id) => !imported.contains (idPlaceholder id)
-  ms := ms.filter fun (_, m) => !imported.contains (idPlaceholder m.implementation)
   let hash := digest (toJson (files.map fun f => (f.path, f.content))).compress
   return { identity := ⟨label, hash⟩, dependency := base.map (·.library.identity)
-           module, names := ⟨ds, ms⟩, origins, contracts }
+           module, names, origins, contracts }
 
 -- Each source tree is read independently, as a declared Lean input of this fixture.
 private def lowerFiles : List Workspace.RawSourceFile :=
@@ -110,6 +93,19 @@ run_cmd publishFixture `Joined "joined" (some `Shapes)
 solcore_load Control from "fixtures/publisher/main.sail.json"
   hash "1965d9220057ca5c0b60fd56cd6f52a408b4176a5dde682041c3d4806aa0b305"
 solcore_certify Control
+
+-- The native names of `main.sol` are the compiler's: the control's document has the same
+-- declarations, kinds and methods.
+run_cmd do
+  let ns ← getCurrNamespace
+  let entries := libraries.getState (← getEnv)
+  let some native := entries.find? (·.namespaceName == ns ++ `Native) | throwError "missing Native"
+  let some control := entries.find? (·.namespaceName == ns ++ `Control) | throwError "missing Control"
+  let names (l : Loaded) : Array String :=
+    ((l.library.ids.map fun ((n, k, _) : String × Kind × Resolved.DeclarationId) => s!"{k.word} {n}") ++
+      l.library.methodFunctions.map fun ((n, _, _) : String × String × Nat) => s!"method {n}").qsort (· < ·)
+  unless names native == names control do
+    throwError "native names {names native} differ from the compiler's {names control}"
 
 /-- info: nothing is left out -/
 #guard_msgs in #solcore_left_out Native
