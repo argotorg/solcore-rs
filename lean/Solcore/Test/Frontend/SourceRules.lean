@@ -344,4 +344,136 @@ private def comptimeAssignments : Except String Unit := do
 
 run_cmd if let .error e := comptimeAssignments then throwError "{e}"
 
+/-- The declarations of std that `typeck/comptime_constructor_and_result_args` uses. -/
+private def addAndMul := "pragma solcore;
+export { Add, Mul };
+trait Add<t> {
+    function add(l: t, r: t) returns (t);
+}
+trait Mul<t> {
+    function mul(l: t, r: t) returns (t);
+}
+impl Add<word> {
+    function add(l: word, r: word) returns (word) {
+        return l;
+    }
+}
+impl Mul<word> {
+    function mul(l: word, r: word) returns (word) {
+        return l;
+    }
+}
+"
+
+/-- `typeck/comptime_constructor_and_result_args`. -/
+private def comptimeConstructorAndResultArgs := "pragma solcore;
+
+// A data constructor's value is known exactly when all its arguments are: a
+// constructor with a runtime argument at a compile-time position is refused at
+// checking (SC0241, SC0240). Every argument of a function with a `comptime`
+// result is read while compiling: a runtime argument is refused at the call
+// (SC0240), also when the parameter is not declared `comptime`.
+import * from std;
+
+struct P {
+    x: word;
+    y: word;
+}
+enum E {
+    A,
+    B
+}
+enum Box<a> {
+    Box(a)
+}
+
+function takeStatic(comptime s: word) returns (word) {
+    return s;
+}
+function takeP(comptime p: P) returns (word) {
+    return p.x;
+}
+function twice(comptime n: word, v: word) returns (comptime<word>) {
+    return n * 2;
+}
+function plus(n: word, v: word) returns (comptime<word>) {
+    return n + v;
+}
+function code(e: E) returns (word) {
+    match (e) {
+        case (E.A) {
+            return 1;
+        }
+        case (E.B) {
+            return 2;
+        }
+    }
+}
+
+// Refused: a runtime argument.
+function refused(input: word) returns (word) {
+    let p: comptime<P> = P(input, 2);
+    let q = takeP(P(1, input));
+    let r = twice(2, input);
+    let s: comptime<word> = plus(input, 1);
+    return p.x + q + r + s + takeStatic(plus(1, input));
+}
+
+// Refused: a runtime field of an aggregate that also holds a lambda (the
+// specialize audit fixtures `runtime_fields_in_callable_aggregates_*`).
+function aggregateParam(input: word) returns (word) {
+    let boxed = Box((lam () -> word {
+                return input;
+            }, input));
+    match (boxed) {
+        case (Box((invoke, payload))) {
+            return takeStatic(payload);
+        }
+    }
+}
+function aggregateLet(input: word) returns (word) {
+    let boxed = Box((lam () -> word {
+                return input;
+            }, input));
+    match (boxed) {
+        case (Box((invoke, payload))) {
+            let copy: comptime<word> = payload;
+            return copy;
+        }
+    }
+}
+
+// Accepted: every argument known.
+function accepted(input: word) returns (word) {
+    let k: comptime<word> = 4;
+    let p: comptime<P> = P(1, 2);
+    let q = takeP(P(k, 3));
+    let e: comptime<E> = E.B;
+    let r = twice(2, 3) + plus(k, 1);
+    return p.x + q + r + takeStatic(plus(1, 2)) + code(e) + input;
+}
+"
+
+/-- Parameters of a type known only while compiling, as std's `impl Eq<integer>` has them: they
+are known while compiling, so they may be passed to an integer primitive. -/
+private def integerParameters := "pragma solcore;
+
+function isZero(x: integer) returns (bool) {
+    return integerEq(x, 0);
+}
+"
+
+/-- Rule: a run-time value where the compiler must know one: a `comptime let`'s initializer
+(`SC0241`), an argument at a `comptime` parameter or of a function whose result is `comptime`
+(`SC0240`). A constructor's value is known when its arguments are. -/
+private def comptimeValues : Except String Unit := do
+  expect "comptime_constructor_and_result_args" addAndMul
+    [("main.sol", comptimeConstructorAndResultArgs)]
+    ["SC0241 main.sol:47:26", "SC0240 main.sol:48:19", "SC0240 main.sol:49:22",
+      "SC0240 main.sol:50:34", "SC0240 main.sol:51:49", "SC0240 main.sol:62:31",
+      "SC0241 main.sol:72:40"]
+  expect "integer_parameters" noStd [("main.sol", integerParameters)] []
+
+run_cmd if let .error e := comptimeValues then throwError "{e}"
+
 end Solcore.Test.SourceRules
