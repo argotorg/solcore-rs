@@ -7,6 +7,7 @@ pub(super) struct TypeckDiagnosticCollector<'db> {
     pub(super) env: nameres::ModuleEnv<'db>,
     pub(super) item_resolutions: hir_nameres::ItemResolutionMap<'db>,
     pub(super) trait_env: TraitEnvId<'db>,
+    pub(super) skip_dispatch_main: bool,
     pub(super) diagnostics: Vec<AnyDiagnostic>,
 }
 
@@ -968,13 +969,25 @@ impl<'db> TypeckDiagnosticCollector<'db> {
                 self.contract_field_initializers(contract, &inherited);
                 for item in contract.items(self.db) {
                     match *item {
-                        ContractItem::FunctionDef(function) => self.function(
-                            function,
-                            Some(contract.def_id_value(self.db)),
-                            &inherited,
-                            &[],
-                            SignatureRequirement::TopLevel,
-                        ),
+                        ContractItem::FunctionDef(function) => {
+                            // A rejected dispatch role or ABI instance can leave
+                            // competing dictionaries in the generated body.
+                            if self.skip_dispatch_main
+                                && crate::prepare::is_contract_dispatch_main_def(
+                                    self.db,
+                                    function.def_id_value(self.db),
+                                )
+                            {
+                                continue;
+                            }
+                            self.function(
+                                function,
+                                Some(contract.def_id_value(self.db)),
+                                &inherited,
+                                &[],
+                                SignatureRequirement::TopLevel,
+                            );
+                        }
                         ContractItem::TypeAlias(alias) => {
                             self.type_alias_signature(alias, &inherited);
                         }

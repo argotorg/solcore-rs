@@ -229,6 +229,7 @@ fn lit(lit: &Literal) -> String {
     match lit {
         Literal::Number(value) => canonical_numeric_for_print(value),
         Literal::Hex(value) => canonical_hex_for_print(value),
+        Literal::HexString(value) => format!("hex\"{}\"", escape_hex_string(value)),
         Literal::String(value) => format!("\"{}\"", escape_string(value)),
         Literal::Bool(true) => "true".to_owned(),
         Literal::Bool(false) => "false".to_owned(),

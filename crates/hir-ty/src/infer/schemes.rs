@@ -717,6 +717,9 @@ pub fn module_typeck_diagnostics<'db>(
             .into_iter()
             .map(AnyDiagnostic::Typeck),
     );
+    let dispatch_role_errors = dispatch_role_diagnostics(db, source_module);
+    let skip_dispatch_main = !dispatch_role_errors.is_empty();
+    diagnostics.extend(dispatch_role_errors.into_iter().map(AnyDiagnostic::Typeck));
     diagnostics.extend(
         module_manual_generic_abi_diagnostics(db, source_module, hir_module, trait_env)
             .into_iter()
@@ -749,6 +752,7 @@ pub fn module_typeck_diagnostics<'db>(
         env,
         item_resolutions,
         trait_env,
+        skip_dispatch_main,
         diagnostics,
     };
     for item in hir_module.items(db) {

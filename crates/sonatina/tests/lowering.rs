@@ -12,20 +12,28 @@ use hir::{
 };
 use hull::{
     Alt, Arg, CodeBlock, Con, Expr, ExprKind, Function, Object, Pat, PatKind, Program, Stmt,
-    StmtKind, Ty,
+    StmtKind, Ty, evm::EvmTarget,
 };
 use nameres::{Db as _, ModuleTree, module_id_from_key};
 use parser::parse_file_to_hir;
 use solcore_sonatina::{
-    render_hull_program, translate_hull_program, translate_hull_program_returning_runtime_entry,
+    EvmVersion, TranslationError, render_hull_program, translate_hull_program,
+    translate_hull_program_for, translate_hull_program_returning_runtime_entry,
 };
 use solcore_test_utils::{
-    FrontendTestDb, define_frontend_test_db, load_main_source, load_reachable_modules,
-    load_reachable_modules_with_file_urls, module_fs_snapshot_for_roots, repo_root_from_manifest,
+    FrontendTestDb, define_frontend_test_db, e2e::encode_hex, load_main_source,
+    load_reachable_modules, load_reachable_modules_with_file_urls, module_fs_snapshot_for_roots,
+    repo_root_from_manifest,
 };
+use sonatina_codegen::{EvmCompile, OptLevel};
 use sonatina_ir::{Module, ir_writer::ModuleWriter};
 use sonatina_verifier::{VerificationLevel, VerifierConfig, verify_module};
 use specialize::{SpecializeOptions, specialize_module};
+
+#[path = "frame_tx/mod.rs"]
+mod frame_tx;
+#[path = "source_regressions/mod.rs"]
+mod source_regressions;
 
 #[salsa::db]
 #[derive(Default, Clone)]
@@ -759,12 +767,15 @@ contract InlineYulNamedReturns {
       let a, b, c := partialTriple(1)
       x, y, z := partialTriple(0)
 
-      mstore(0, a)
-      mstore(32, b)
-      mstore(64, c)
-      mstore(96, x)
-      mstore(128, y)
-      mstore(160, z)
+      // Allocate six words using the shared free pointer at 0x40.
+      let buf := mload(0x40)
+      mstore(0x40, add(buf, 192))
+      mstore(buf, a)
+      mstore(add(buf, 32), b)
+      mstore(add(buf, 64), c)
+      mstore(add(buf, 96), x)
+      mstore(add(buf, 128), y)
+      mstore(add(buf, 160), z)
       result := add(a, add(b, add(c, add(x, add(y, z)))))
     }
     return result;
@@ -816,20 +827,63 @@ contract InlineYulNamedReturns {
     assert_eq!(let_results.len(), 3, "{ir}");
     assert_eq!(assignment_results.len(), 3, "{ir}");
 
-    for (offset, value) in [0, 32, 64].into_iter().zip(let_results) {
+    let (_, stores) = ir.split_once(calls[1]).expect("second call");
+    let buffer = stores
+        .lines()
+        .find_map(|line| line.trim().strip_suffix(".i256 = evm_mload 64.i256;"))
+        .expect("load buffer base from the free pointer");
+    for (index, value) in let_results
+        .into_iter()
+        .chain(assignment_results)
+        .enumerate()
+    {
+        let offset = 32 * index;
+        let address = if offset == 0 {
+            buffer
+        } else {
+            let add = format!(".i256 = add {buffer} {offset}.i256;");
+            stores
+                .lines()
+                .find_map(|line| line.trim().strip_suffix(&add))
+                .unwrap_or_else(|| panic!("missing buffer address at offset {offset}:\n{ir}"))
+        };
         assert!(
-            ir.lines()
-                .any(|line| line.trim() == format!("evm_mstore {offset}.i256 {value};")),
-            "multi-return let position at offset {offset}:\n{ir}"
+            stores
+                .lines()
+                .any(|line| line.trim() == format!("evm_mstore {address} {value};")),
+            "multi-return position at buffer offset {offset}:\n{ir}"
         );
     }
-    for (offset, value) in [96, 128, 160].into_iter().zip(assignment_results) {
-        assert!(
-            ir.lines()
-                .any(|line| line.trim() == format!("evm_mstore {offset}.i256 {value};")),
-            "multi-return assignment position at offset {offset}:\n{ir}"
-        );
+}
+
+#[test]
+fn inline_yul_rejects_stores_in_the_backend_slot_and_past_the_fixed_region() {
+    let error = try_lower_source_target(
+        r#"
+pragma solcore;
+contract C {
+  function main() returns (word) {
+    assembly {
+      mstore(0x80, 1)
+      mstore(0xa0, 2)
     }
+    return 0;
+  }
+}
+"#,
+        false,
+        EvmVersion::Osaka,
+    )
+    .err()
+    .expect("Sonatina must reject both absolute stores");
+    let message = error.message();
+    assert_eq!(message.matches("IR0612").count(), 2, "{message}");
+    assert!(message.contains("touches backend-owned slot"), "{message}");
+    assert!(message.contains("access range [0x80, 0xa0)"), "{message}");
+    assert!(
+        message.contains("access range [0xa0, 0xc0) exceeds limit 0xa0"),
+        "{message}"
+    );
 }
 
 #[test]
@@ -1297,8 +1351,25 @@ fn yul_function<'db>(
     }
 }
 
+fn compile_section_bytes(module: Module, opt_level: OptLevel, section: &str) -> Vec<u8> {
+    let artifacts = EvmCompile::new(module)
+        .with_opt_level(opt_level)
+        .compile()
+        .unwrap_or_else(|errors| panic!("{opt_level:?} {section} compilation failed: {errors:?}"));
+    artifacts
+        .into_iter()
+        .flat_map(|artifact| artifact.sections)
+        .filter(|(name, _)| name.0.as_str() == section)
+        .flat_map(|(_, section)| section.bytes)
+        .collect()
+}
+
 fn lower_source(source: &str) -> (Module, String) {
     lower_source_inner(source, false)
+}
+
+fn lower_source_for(source: &str, target: impl Into<EvmTarget>) -> (Module, String) {
+    lower_source_target(source, false, target)
 }
 
 fn lower_source_with_file_url_imports(source: &str) -> (Module, String) {
@@ -1306,6 +1377,26 @@ fn lower_source_with_file_url_imports(source: &str) -> (Module, String) {
 }
 
 fn lower_source_inner(source: &str, file_url_imports: bool) -> (Module, String) {
+    lower_source_target(source, file_url_imports, EvmVersion::Osaka)
+}
+
+fn lower_source_target(
+    source: &str,
+    file_url_imports: bool,
+    target: impl Into<EvmTarget>,
+) -> (Module, String) {
+    let module =
+        try_lower_source_target(source, file_url_imports, target).expect("Sonatina lowering");
+    assert_verified(&module);
+    let ir = ModuleWriter::new(&module).dump_string();
+    (module, ir)
+}
+
+fn try_lower_source_target(
+    source: &str,
+    file_url_imports: bool,
+    target: impl Into<EvmTarget>,
+) -> Result<Module, TranslationError> {
     let db = Box::leak(Box::new(SourceTestDb::default()));
     let entry = load_main_source(db, source);
     let repo = repo_root_from_manifest(env!("CARGO_MANIFEST_DIR"));
@@ -1350,10 +1441,7 @@ fn lower_source_inner(source: &str, file_url_imports: bool) -> (Module, String) 
         "Hull check diagnostics"
     );
 
-    let module = translate_hull_program(&*db, &emitted.program).expect("Sonatina lowering");
-    assert_verified(&module);
-    let ir = ModuleWriter::new(&module).dump_string();
-    (module, ir)
+    translate_hull_program_for(&*db, &emitted.program, target)
 }
 
 fn assert_verified(module: &Module) {
@@ -1364,5 +1452,74 @@ fn assert_verified(module: &Module) {
     );
 }
 
-#[path = "source_regressions/mod.rs"]
-mod source_regressions;
+const DISPATCH_BASIC_SHAPE: &str =
+    include_str!("../../test-utils/tests/fixtures/frame_tx/dispatch_basic_shape.sol");
+
+fn section_hex(source: &str, section: &str) -> String {
+    let (module, _) = lower_source_target(source, true, EvmVersion::Osaka);
+    encode_hex(&compile_section_bytes(module, OptLevel::O2, section))
+}
+
+// Pin ordinary dispatch bytecode across changes to frame entry and delivery.
+#[test]
+fn ordinary_dispatch_sections_are_pinned() {
+    for (snapshot, source, section) in [
+        (
+            "ordinary_dispatch_answer_o2",
+            include_str!("../../../tests/e2e/00answer/main.sol"),
+            "runtime",
+        ),
+        (
+            "ordinary_dispatch_basic_shape_o2",
+            DISPATCH_BASIC_SHAPE,
+            "runtime",
+        ),
+        (
+            "ordinary_payable_o2",
+            include_str!("../../../tests/e2e/payable/main.sol"),
+            "runtime",
+        ),
+        (
+            "ordinary_weth9_o2",
+            include_str!("../../../tests/e2e/weth9/main.sol"),
+            "runtime",
+        ),
+        (
+            "ordinary_fallback_o2",
+            include_str!("../../../tests/e2e/fallback/main.sol"),
+            "runtime",
+        ),
+        (
+            "ordinary_mini_erc20_o2",
+            include_str!("../../../tests/e2e/mini-erc20/main.sol"),
+            "runtime",
+        ),
+        (
+            "ordinary_mini_erc20_creation_o2",
+            include_str!("../../../tests/e2e/mini-erc20/main.sol"),
+            "init",
+        ),
+        (
+            "ordinary_payable_constructor_creation_o2",
+            include_str!("../../../tests/e2e/payable-ctor/main.sol"),
+            "init",
+        ),
+        (
+            "ordinary_abi_types_o2",
+            include_str!("../../../tests/e2e/abi-encode-types/main.sol"),
+            "runtime",
+        ),
+        (
+            "ordinary_abi_adt_o2",
+            include_str!("../../../tests/e2e/abi-batch-adt/main.sol"),
+            "runtime",
+        ),
+        (
+            "ordinary_abi_array_o2",
+            include_str!("../../../tests/e2e/abi-array-sum/main.sol"),
+            "runtime",
+        ),
+    ] {
+        insta::assert_snapshot!(snapshot, section_hex(source, section));
+    }
+}

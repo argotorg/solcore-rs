@@ -246,12 +246,13 @@ impl<'db> Translator<'db> {
                         })
                         .unwrap_or_else(|| raw_name.into())
                 };
-                Expr::call(
+                self.builtin_call(
                     name,
                     args.iter()
                         .map(|arg| self.convert_yul_expr(arg, asm))
                         .collect::<Result<Vec<_>, _>>()?,
-                )
+                    expr.span,
+                )?
             }
             YulExprKind::Error => Expr::ident("error"),
         })

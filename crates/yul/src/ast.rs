@@ -128,6 +128,8 @@ pub enum Expr {
 pub enum Literal {
     Number(String),
     Hex(String),
+    /// A Yul `hex"..."` string literal: raw bytes given as hex digits without a `0x` prefix.
+    HexString(String),
     String(String),
     Bool(bool),
 }

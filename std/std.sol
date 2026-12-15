@@ -3506,3 +3506,27 @@ function raw_call<a>(target: address, value: uint256, payload: a) returns ((bool
     returndatacopy(retData + 32, 0, retSize);
     return (tobool(ret), memory(retData));
 }
+
+// --- Contexts supplied to public methods ---
+
+// Dispatch runs enter to supply a context without reading call data.
+trait EntryContext<c> {
+    function enter(p: Proxy<c>) returns (c);
+}
+
+default impl<c> ABIAttribs<c> where c: EntryContext {
+    function headSize(ty: Proxy<c>) returns (word) {
+        return 0;
+    }
+    function isStatic(ty: Proxy<c>) returns (bool) {
+        return true;
+    }
+}
+
+default impl<c, reader> ABIDecode<ABIDecoder<c, reader>, c> where c: EntryContext, reader: WordReader {
+    function decode(ptr: ABIDecoder<c, reader>, currentHeadOffset: word) returns (c) {
+        return EntryContext.enter(@c);
+    }
+}
+
+export { EntryContext };

@@ -136,6 +136,34 @@ Replace the example path with your own `.sol` file. For all available options:
 cargo run -p solcore-driver -- --help
 ```
 
+### Choose an EVM fork and proposals
+
+`--evm-version` selects `osaka` (the default), `amsterdam`, or `bogota`.
+Bogota is the execution-layer fork used by `hegota-devnet-0`. Use `+EIP` and
+`-EIP` suffixes on `bogota` to add or remove proposals, in order. The same
+target value works with `--emit-yul` and `--emit-sonatina`.
+
+```sh
+# Select the proposals used by hegota-devnet-0.
+solcore main.sol --emit-yul --evm-version bogota
+
+# Also enable transaction tracing in ASSERT frames.
+solcore main.sol --emit-yul --evm-version bogota+7906
+
+# Use SETCODEFROM at opcode 0xa7 in place of SETSELFDELEGATE.
+solcore main.sol --emit-yul --evm-version bogota-7851+8298
+```
+
+| Proposal | Bogota selection | Solcore instructions |
+| --- | --- | --- |
+| EIP-8141 | Default | APPROVE, TXPARAM, FRAMEDATALOAD, FRAMEDATACOPY, FRAMEPARAM, HASCLAIM |
+| EIP-7851 | Default | SETSELFDELEGATE |
+| EIP-8151 | Default | None |
+| EIP-8483 | Default | None |
+| EIP-7906 | `bogota+7906` | TXTRACE, EVENTDATACOPY |
+| EIP-8250 | `bogota+8250` | None |
+| EIP-8298 | `bogota-7851+8298` | SETCODEFROM |
+
 ## Formatting Solcore
 
 The standalone `solcore-fmt` command formats UTF-8 Solcore source files:

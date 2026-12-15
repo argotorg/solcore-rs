@@ -5,6 +5,11 @@ use std::{
 
 use dir_test::{Fixture, dir_test};
 
+#[path = "contract_semantics/fixtures.rs"]
+mod fixture_tests;
+#[path = "contract_semantics/frame_entry.rs"]
+mod frame_entry;
+
 use hir::{
     anchor::DefLocationTable,
     ast::item::{AdtDef, ContractDef, FunctionDef, Item, Module},
@@ -150,6 +155,12 @@ fn insert_module_source(db: &mut TestDb, key: ModuleKey, path: &str, src: &str) 
     db.sync_inputs();
 }
 
+fn db_with_std(source: &str) -> (TestDb, ModuleKey) {
+    let (mut db, key) = db_with_main(source);
+    insert_real_std_modules(&mut db);
+    (db, key)
+}
+
 fn insert_real_std_modules(db: &mut TestDb) {
     for (logical, path, source) in [
         ("std", "/std/std.sol", include_str!("../../../std/std.sol")),
@@ -187,6 +198,26 @@ fn insert_real_std_modules(db: &mut TestDb) {
             "eip7951",
             "/std/eip7951.sol",
             include_str!("../../../std/eip7951.sol"),
+        ),
+        (
+            "eip7906",
+            "/std/eip7906.sol",
+            include_str!("../../../std/eip7906.sol"),
+        ),
+        (
+            "eip8141",
+            "/std/eip8141.sol",
+            include_str!("../../../std/eip8141.sol"),
+        ),
+        (
+            "delivery",
+            "/std/delivery.sol",
+            include_str!("../../../std/delivery.sol"),
+        ),
+        (
+            "frame",
+            "/std/frame.sol",
+            include_str!("../../../std/frame.sol"),
         ),
         (
             "signed",
@@ -409,6 +440,38 @@ fn yul_for_body_values_do_not_leak_into_the_post_block(fixture: Fixture<&str>) {
         }),
         "{diagnostics:?}"
     );
+}
+
+#[test]
+fn eip7906_builtins_check_argument_counts() {
+    let source = |body: &str| {
+        format!(
+            "pragma solcore;\nfunction main() returns (word) {{\n  let a: word;\n  assembly {{\n{body}\n  }}\n  return a;\n}}\n"
+        )
+    };
+
+    let accepted = diagnostics(&source(
+        "    a := txtrace(1, 0)\n    eventdatacopy(0, 128, 64, 32)",
+    ));
+    assert!(accepted.is_empty(), "{accepted:?}");
+
+    for (body, name, expected, actual) in [
+        ("a := txtrace(1)", "txtrace", 2, 1),
+        ("a := txtrace(1, 0, 2)", "txtrace", 2, 3),
+        ("eventdatacopy(0, 128, 64)", "eventdatacopy", 4, 3),
+        ("eventdatacopy(0, 128, 64, 32, 1)", "eventdatacopy", 4, 5),
+    ] {
+        let diagnostics = diagnostics(&source(&format!("    {body}")));
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic.code.as_deref() == Some(DiagnosticCode::TYPECK_WRONG_ARITY)
+                    && diagnostic.message.contains(&format!("`{name}`"))
+                    && diagnostic.message.contains(&format!("expects {expected} "))
+                    && diagnostic.message.contains(&format!("{actual} "))
+            }),
+            "{body}: {diagnostics:?}"
+        );
+    }
 }
 
 #[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/generated_dispatch_is_synthesized_before_import_resolution", glob: "main.sol")]
@@ -1942,6 +2005,3 @@ fn derived_generic_instance_plan_respects_excluded_and_manual_instances(fixture:
             .is_none()
     );
 }
-
-#[path = "contract_semantics/fixtures.rs"]
-mod fixture_tests;

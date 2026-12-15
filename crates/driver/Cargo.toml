@@ -21,6 +21,7 @@ parser = { workspace = true }
 nameres = { workspace = true }
 specialize = { path = "../specialize", package = "solcore-specialize" }
 sonatina = { path = "../sonatina", package = "solcore-sonatina" }
+sonatina-codegen = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 yul = { path = "../yul", package = "solcore-yul" }

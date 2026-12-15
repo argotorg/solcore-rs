@@ -1,6 +1,9 @@
 use hir::{
     anchor::DefId,
-    ast::item::{ContractDef, ContractItem, FuncKind, Item, Module},
+    ast::{
+        function::{FuncParam, FuncSig},
+        item::{ContractDef, ContractItem, FuncKind, Item, Module},
+    },
     diag::{Diagnostic, DiagnosticCode, LabelSpan},
     nameres as hir_nameres,
     span::Spanned,
@@ -13,12 +16,12 @@ use super::{
     abi::{
         AbiAdtEvidence, AbiParam, AbiSelector, AbiSignature, AbiType, abi_outputs, abi_params,
         abi_selector, abi_type_contains_user_adt, contract_diag_unsupported_abi_type,
-        method_signature_string,
+        dispatch_role, method_signature_string,
     },
     dispatch_abi::{MethodParts, constructor_abi_roots, method_abi_roots},
     helpers::{
         find_contract_by_def, function_type_vars, ident_text, lower_normalized_function,
-        param_names, resolve_contract_item_types, type_var_bindings,
+        resolve_contract_item_types, type_var_bindings,
     },
     std_abi::{AbiClass, StdAbiType},
 };
@@ -26,8 +29,8 @@ use crate::{
     ClassId, ClauseOrigin, Db, DerivedClauseKind, Pred, PredKind, TraitEnvId, Ty, TyCtor, TyKind,
     TypeckDiagnostic, UserTyCtorKind,
     solver::{
-        AbiEvidenceRole, Evidence, Solution, canonical_goal, solve_report,
-        solver_answer_is_closed_over_goal,
+        AbiEvidenceRole, DispatchRoleClass, Evidence, Solution, canonical_goal, coherence_head,
+        module_instance_facts, solve_report, solver_answer_is_closed_over_goal, ty_head_adt_def,
     },
 };
 
@@ -187,7 +190,15 @@ pub fn module_contract_diagnostics<'db>(db: &'db dyn Db, module: Module<'db>) ->
         .filter(|diagnostic| {
             matches!(
                 diagnostic.code.as_deref(),
-                Some("SC0230" | "SC0231" | "SC0232" | "SC0233" | "SC0235" | "SC0236")
+                Some(
+                    "SC0230"
+                        | "SC0231"
+                        | "SC0232"
+                        | "SC0233"
+                        | "SC0235"
+                        | "SC0236"
+                        | DiagnosticCode::TYPECK_CONTRACT_ENTRY_PARAMETER
+                )
             )
         })
         .collect()
@@ -229,7 +240,9 @@ pub(crate) fn module_manual_generic_abi_diagnostics<'db>(
                 return None;
             };
             let class = AbiClass::from_def(db, *class)?;
-            if class.owns_instance(db, *instance) {
+            if class.owns_instance(db, *instance)
+                || dispatch_role(db, coherence_head(db, *main)).is_present()
+            {
                 return None;
             }
             let generic_adt = if class == AbiClass::Generic {
@@ -302,8 +315,14 @@ pub(crate) fn module_manual_generic_abi_diagnostics<'db>(
                 function,
                 &type_vars,
             );
-            let mut exposed_tys = lowered.params.clone();
-            if function.kind(db) == FuncKind::Function {
+            let mut exposed_tys: Vec<_> = lowered
+                .params
+                .iter()
+                .copied()
+                .filter(|ty| !dispatch_role(db, *ty).supplied)
+                .collect();
+            if function.kind(db) == FuncKind::Function && !dispatch_role(db, lowered.ret).delivered
+            {
                 exposed_tys.push(lowered.ret);
             }
             let args = crate::lower::product_ty(db, lowered.params.iter().copied());
@@ -417,6 +436,74 @@ pub(crate) fn module_manual_generic_abi_diagnostics<'db>(
                     ),
                 );
             }
+        }
+    }
+    diagnostics
+}
+
+/// Checks role instances at the declaration, including those no method uses.
+pub(crate) fn dispatch_role_diagnostics<'db>(
+    db: &'db dyn Db,
+    module: Module<'db>,
+) -> Vec<Diagnostic> {
+    let file = module.def_id_value(db).file(db);
+    let Some(facts) = module_id_for_source_file(db, file)
+        .and_then(|module| module_instance_facts(db, module).as_ref())
+    else {
+        return Vec::new();
+    };
+    let mut diagnostics = Vec::new();
+    for fact in &facts.instances {
+        let PredKind::InClass {
+            class: ClassId::User(class),
+            main,
+            ..
+        } = fact.head.kind(db)
+        else {
+            continue;
+        };
+        if let Some(role_class) = DispatchRoleClass::from_def(db, *class)
+            && !ty_head_adt_def(db, *main).is_some_and(|def| def.file(db) == file)
+        {
+            let name = role_class.name();
+            diagnostics.push(
+                Diagnostic::error(format!(
+                    "`{name}` instance must be for a data type declared in this module"
+                ))
+                .with_code(DiagnosticCode::TYPECK_DISPATCH_ROLE_INSTANCE)
+                .with_primary_label_span(fact.head_span.clone(), Some("instance head"))
+                .with_help("declare the impl next to the type that dispatch supplies or delivers"),
+            );
+        }
+        if let Some(class) = AbiClass::from_def(db, *class)
+            && let Some(adt) = ty_head_adt_def(db, coherence_head(db, *main))
+        {
+            let role = crate::solver::dispatch_role_of_adt(db, adt);
+            let (role_class, action) = if role.supplied {
+                (DispatchRoleClass::EntryContext, "supplies")
+            } else if role.delivered {
+                (DispatchRoleClass::Deliver, "delivers")
+            } else {
+                continue;
+            };
+            let class = class.name();
+            let name = adt.name(db).unwrap_or_else(|| "<anonymous ADT>".to_owned());
+            let role_class = role_class.name();
+            diagnostics.push(
+                Diagnostic::error(format!(
+                    "`{class}` instance for `{name}` cannot be declared, because dispatch {action} `{name}`"
+                ))
+                .with_code("SC0231")
+                .with_primary_label(
+                    db,
+                    fact.instance.span(db),
+                    Some("external ABI evidence must be compiler-owned and canonical"),
+                )
+                .with_note(format!(
+                    "`{name}` has an `{role_class}` instance, so it is not an ABI value"
+                ))
+                .with_help("remove the impl"),
+            );
         }
     }
     diagnostics
@@ -635,32 +722,39 @@ fn contract_dispatch_surface_with_resolutions<'db>(
                     function,
                     &type_vars,
                 );
-                let param_names = param_names(db, sig.params.atom());
+                let method_name = ident_text(db, &sig.name);
+                // Entry types are supplied by the dispatch library, not by the
+                // caller: they are not part of the ABI.
+                let (abi_names, abi_tys) = split_entry_parameters(
+                    db,
+                    sig,
+                    &lowered.params,
+                    EntryOwner::Method(&method_name),
+                    &mut diagnostics,
+                );
                 let inputs = abi_params(
                     db,
-                    &param_names,
-                    &lowered.params,
+                    &abi_names,
+                    &abi_tys,
                     &mut diagnostics,
                     sig.span,
                     &abi_evidence,
                 );
-                let outputs =
-                    abi_outputs(db, lowered.ret, &mut diagnostics, sig.span, &abi_evidence);
-                let signature = method_signature_string(
-                    db,
-                    &ident_text(db, &sig.name),
-                    &lowered.params,
-                    &abi_evidence,
-                )
-                .unwrap_or_else(|err| {
-                    diagnostics.push(contract_diag_unsupported_abi_type(
-                        db,
-                        sig.span,
-                        &ident_text(db, &sig.name),
-                        &err,
-                    ));
-                    format!("{}(<unsupported>)", ident_text(db, &sig.name))
-                });
+                let outputs = if dispatch_role(db, lowered.ret).delivered {
+                    Vec::new()
+                } else {
+                    abi_outputs(db, lowered.ret, &mut diagnostics, sig.span, &abi_evidence)
+                };
+                let signature = method_signature_string(db, &method_name, &abi_tys, &abi_evidence)
+                    .unwrap_or_else(|err| {
+                        diagnostics.push(contract_diag_unsupported_abi_type(
+                            db,
+                            sig.span,
+                            &ident_text(db, &sig.name),
+                            &err,
+                        ));
+                        format!("{}(<unsupported>)", ident_text(db, &sig.name))
+                    });
                 let selector = abi_selector(db, AbiSignature::new(db, signature.clone()));
                 methods.push(DispatchMethod {
                     def: function.def_id_value(db),
@@ -689,10 +783,17 @@ fn contract_dispatch_surface_with_resolutions<'db>(
                     function,
                     &type_vars,
                 );
+                let (abi_names, abi_tys) = split_entry_parameters(
+                    db,
+                    sig,
+                    &lowered.params,
+                    EntryOwner::Constructor,
+                    &mut constructor_abi_diagnostics,
+                );
                 let inputs = abi_params(
                     db,
-                    &param_names(db, sig.params.atom()),
-                    &lowered.params,
+                    &abi_names,
+                    &abi_tys,
                     &mut constructor_abi_diagnostics,
                     sig.span,
                     &abi_evidence,
@@ -720,10 +821,17 @@ fn contract_dispatch_surface_with_resolutions<'db>(
                     function,
                     &type_vars,
                 );
+                let (abi_names, abi_tys) = split_entry_parameters(
+                    db,
+                    sig,
+                    &lowered.params,
+                    EntryOwner::Fallback,
+                    &mut diagnostics,
+                );
                 let inputs = abi_params(
                     db,
-                    &param_names(db, sig.params.atom()),
-                    &lowered.params,
+                    &abi_names,
+                    &abi_tys,
                     &mut diagnostics,
                     sig.span,
                     &abi_evidence,
@@ -795,6 +903,74 @@ fn contract_dispatch_surface_with_resolutions<'db>(
         constructor_abi_diagnostics,
         diagnostics,
     }
+}
+
+/// The declaration whose parameters are split into supplied and ABI parameters.
+#[derive(Clone, Copy)]
+enum EntryOwner<'a> {
+    Method(&'a str),
+    Constructor,
+    Fallback,
+}
+
+/// The names and types of the ABI parameters of a declaration.
+///
+/// An EntryContext instance supplies a value through dispatch.
+/// A public method takes them first, and they are left out of its ABI.
+/// An entry type after an ABI parameter is reported and left out as well; a
+/// constructor or fallback cannot take one.
+fn split_entry_parameters<'db>(
+    db: &'db dyn Db,
+    sig: &FuncSig<'db>,
+    tys: &[Ty<'db>],
+    owner: EntryOwner<'_>,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> (Vec<String>, Vec<Ty<'db>>) {
+    let mut abi_names = Vec::new();
+    let mut abi_tys = Vec::new();
+    let mut abi_started = false;
+    let mut params = sig.params.atom().iter().filter_map(|param| match param {
+        FuncParam::Typed { name, .. } | FuncParam::Untyped { name, .. } => {
+            Some((ident_text(db, name), param.span(db)))
+        }
+        FuncParam::Error { .. } => None,
+    });
+    for ty in tys {
+        let (name, span) = params.next().unwrap_or_else(|| (String::new(), sig.span));
+        if dispatch_role(db, *ty).supplied {
+            match owner {
+                EntryOwner::Method(_) if !abi_started => {}
+                _ => diagnostics.push(contract_diag_entry_type_parameter(db, span, &name, owner)),
+            }
+            continue;
+        }
+        abi_started = true;
+        abi_names.push(name);
+        abi_tys.push(*ty);
+    }
+    (abi_names, abi_tys)
+}
+
+fn contract_diag_entry_type_parameter<'db>(
+    db: &'db dyn Db,
+    span: hir::span::Span<'db>,
+    name: &str,
+    owner: EntryOwner<'_>,
+) -> Diagnostic {
+    let message = match owner {
+        EntryOwner::Method(method) => format!(
+            "`{name}` has an entry type and must come before the ABI parameters of `{method}`"
+        ),
+        EntryOwner::Constructor => {
+            format!("`{name}` has an entry type, which a constructor cannot take")
+        }
+        EntryOwner::Fallback => {
+            format!("`{name}` has an entry type, which a fallback cannot take")
+        }
+    };
+    Diagnostic::error(message)
+        .with_code(DiagnosticCode::TYPECK_CONTRACT_ENTRY_PARAMETER)
+        .with_primary_label(db, span, Some("entry-type parameter"))
 }
 
 fn abi_params_contain_unsupported(params: &[AbiParam]) -> bool {

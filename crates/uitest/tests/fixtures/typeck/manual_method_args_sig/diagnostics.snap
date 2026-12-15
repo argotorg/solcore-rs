@@ -1,0 +1,15 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/manual_method_args_sig/main.sol
+---
+error[SC0231]: public function `f` ABI for contract `C` cannot use visible manual `MethodArgsSig` evidence
+  --> /main/main.sol:19:5
+   |
+18 | contract C {
+19 |     function f(p: Point) public returns (uint256) {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ external ABI evidence must be compiler-owned and canonical
+20 |         return 1;
+   |
+   = note: impl `MethodArgsSig` can override canonical `MethodArgsSig` behavior
+   = help: remove the visible manual ABI impl or keep this declaration out of the external ABI

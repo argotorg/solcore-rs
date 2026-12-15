@@ -83,7 +83,16 @@ export {
     staticcall,
     revert_,
     invalid,
-    selfdestruct
+    selfdestruct,
+    txparam,
+    framedataload,
+    framedatacopy,
+    frameparam,
+    hasclaim,
+    setcodefrom,
+    setselfdelegate,
+    txtrace,
+    eventdatacopy
 };
 
 function stop() returns (()) {
@@ -691,5 +700,79 @@ function invalid() returns (()) {
 function selfdestruct(a: word) returns (()) {
     assembly {
         selfdestruct(a)
+    }
+}
+
+// EIP-8141 (frame transactions) is enabled by `--evm-version bogota`.
+function txparam(selector: word) returns (word) {
+    let res;
+    assembly {
+        res := txparam(selector)
+    }
+    return res;
+}
+
+function framedataload(dataOffset: word, frameIndex: word) returns (word) {
+    let res;
+    assembly {
+        res := framedataload(dataOffset, frameIndex)
+    }
+    return res;
+}
+
+function framedatacopy(memOffset: word, dataOffset: word, length: word, frameIndex: word) returns (()) {
+    assembly {
+        framedatacopy(memOffset, dataOffset, length, frameIndex)
+    }
+}
+
+function frameparam(frameIndex: word, selector: word) returns (word) {
+    let res;
+    assembly {
+        res := frameparam(frameIndex, selector)
+    }
+    return res;
+}
+
+function hasclaim(verifier: word, key: word, digest: word) returns (word) {
+    let res;
+    assembly {
+        res := hasclaim(verifier, key, digest)
+    }
+    return res;
+}
+
+// EIP-8298 requires `--evm-version bogota-7851+8298`.
+function setcodefrom(source: word) returns (word) {
+    let res;
+    assembly {
+        res := setcodefrom(source)
+    }
+    return res;
+}
+
+// EIP-7906 trace instructions require `--evm-version bogota+7906` and an ASSERT frame.
+function txtrace(param: word, index: word) returns (word) {
+    let res;
+    assembly {
+        res := txtrace(param, index)
+    }
+    return res;
+}
+
+// Copies `length` bytes from `dataOffset` of the data of event `index` to
+// memory at `memStart`. A range past the end of the data halts.
+function eventdatacopy(index: word, memStart: word, dataOffset: word, length: word) returns (()) {
+    assembly {
+        eventdatacopy(index, memStart, dataOffset, length)
+    }
+}
+
+// EIP-7851. The low 160 bits select the delegate and exit the current call
+// frame with empty return data. Halts in a static context, without a
+// delegation indicator, or when the delegate address is zero.
+function setselfdelegate(delegate: word) returns (()) {
+    assembly {
+        setselfdelegate(delegate)
     }
 }

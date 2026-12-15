@@ -1,10 +1,10 @@
 use std::collections::BTreeSet;
 
-use hir::{Db as HirDb, ast::function::YulLitKind};
-use hull::wrap_word_literal;
+use hir::{Db as HirDb, ast::function::YulLitKind, span::Span};
+use hull::{evm::is_proposal_builtin, wrap_word_literal};
 
 use super::{TranslationError, Translator};
-use crate::ast::{FunctionName, Literal, VarName};
+use crate::ast::{Expr, FunctionName, Literal, VarName};
 
 pub(super) enum LoweredCallee {
     Call(FunctionName),
@@ -33,6 +33,39 @@ impl<'db> Translator<'db> {
                 return name.into();
             }
         }
+    }
+
+    /// Draft instructions become verbatim calls with a leading opcode literal.
+    pub(super) fn builtin_call(
+        &self,
+        name: FunctionName,
+        args: Vec<Expr>,
+        span: Span<'db>,
+    ) -> Result<Expr, TranslationError> {
+        let Some(opcode) = self
+            .target
+            .proposal_opcode(name.as_str())
+            .map_err(|error| TranslationError::from_diagnostic(error.at(self.db, span)))?
+        else {
+            return Ok(Expr::call(name, args));
+        };
+        let (inputs, outputs) = (opcode.inputs, opcode.outputs);
+        if args.len() != inputs {
+            return Err(TranslationError::new(format!(
+                "builtin `{name}` expects {inputs} arguments, found {}",
+                args.len()
+            )));
+        }
+        let mut verbatim_args = Vec::with_capacity(args.len() + 1);
+        verbatim_args.push(Expr::Lit(Literal::HexString(format!(
+            "{:02x}",
+            opcode.byte
+        ))));
+        verbatim_args.extend(args);
+        Ok(Expr::call(
+            format!("verbatim_{inputs}i_{outputs}o"),
+            verbatim_args,
+        ))
     }
 }
 
@@ -187,97 +220,98 @@ pub(super) fn is_forbidden_yul_identifier(name: &str) -> bool {
 // Keep call resolution aligned with Hull's `asm_builtin_sig`; reserved legacy
 // names such as `pc` and `difficulty` can still name ordinary Hull functions.
 pub(super) fn is_yul_builtin(name: &str) -> bool {
-    matches!(
-        name,
-        "stop"
-            | "add"
-            | "sub"
-            | "mul"
-            | "div"
-            | "sdiv"
-            | "mod"
-            | "smod"
-            | "exp"
-            | "not"
-            | "lt"
-            | "gt"
-            | "slt"
-            | "sgt"
-            | "eq"
-            | "iszero"
-            | "and"
-            | "or"
-            | "xor"
-            | "byte"
-            | "shl"
-            | "shr"
-            | "sar"
-            | "addmod"
-            | "mulmod"
-            | "signextend"
-            | "keccak256"
-            | "pop"
-            | "mload"
-            | "mstore"
-            | "mstore8"
-            | "sload"
-            | "sstore"
-            | "tload"
-            | "tstore"
-            | "msize"
-            | "gas"
-            | "address"
-            | "balance"
-            | "selfbalance"
-            | "caller"
-            | "callvalue"
-            | "calldataload"
-            | "calldatasize"
-            | "calldatacopy"
-            | "codesize"
-            | "codecopy"
-            | "extcodesize"
-            | "extcodecopy"
-            | "returndatasize"
-            | "returndatacopy"
-            | "extcodehash"
-            | "create"
-            | "create2"
-            | "call"
-            | "callcode"
-            | "delegatecall"
-            | "staticcall"
-            | "return"
-            | "revert"
-            | "selfdestruct"
-            | "invalid"
-            | "log0"
-            | "log1"
-            | "log2"
-            | "log3"
-            | "log4"
-            | "chainid"
-            | "origin"
-            | "gasprice"
-            | "blockhash"
-            | "coinbase"
-            | "timestamp"
-            | "number"
-            | "prevrandao"
-            | "gaslimit"
-            | "basefee"
-            | "blobhash"
-            | "blobbasefee"
-            | "memoryguard"
-            | "dataoffset"
-            | "datasize"
-            | "datacopy"
-            | "setimmutable"
-            | "loadimmutable"
-            | "linkersymbol"
-            | "mcopy"
-            | "clz"
-    )
+    is_proposal_builtin(name)
+        || matches!(
+            name,
+            "stop"
+                | "add"
+                | "sub"
+                | "mul"
+                | "div"
+                | "sdiv"
+                | "mod"
+                | "smod"
+                | "exp"
+                | "not"
+                | "lt"
+                | "gt"
+                | "slt"
+                | "sgt"
+                | "eq"
+                | "iszero"
+                | "and"
+                | "or"
+                | "xor"
+                | "byte"
+                | "shl"
+                | "shr"
+                | "sar"
+                | "addmod"
+                | "mulmod"
+                | "signextend"
+                | "keccak256"
+                | "pop"
+                | "mload"
+                | "mstore"
+                | "mstore8"
+                | "sload"
+                | "sstore"
+                | "tload"
+                | "tstore"
+                | "msize"
+                | "gas"
+                | "address"
+                | "balance"
+                | "selfbalance"
+                | "caller"
+                | "callvalue"
+                | "calldataload"
+                | "calldatasize"
+                | "calldatacopy"
+                | "codesize"
+                | "codecopy"
+                | "extcodesize"
+                | "extcodecopy"
+                | "returndatasize"
+                | "returndatacopy"
+                | "extcodehash"
+                | "create"
+                | "create2"
+                | "call"
+                | "callcode"
+                | "delegatecall"
+                | "staticcall"
+                | "return"
+                | "revert"
+                | "selfdestruct"
+                | "invalid"
+                | "log0"
+                | "log1"
+                | "log2"
+                | "log3"
+                | "log4"
+                | "chainid"
+                | "origin"
+                | "gasprice"
+                | "blockhash"
+                | "coinbase"
+                | "timestamp"
+                | "number"
+                | "prevrandao"
+                | "gaslimit"
+                | "basefee"
+                | "blobhash"
+                | "blobbasefee"
+                | "memoryguard"
+                | "dataoffset"
+                | "datasize"
+                | "datacopy"
+                | "setimmutable"
+                | "loadimmutable"
+                | "linkersymbol"
+                | "mcopy"
+                | "clz"
+        )
 }
 
 #[cfg(test)]

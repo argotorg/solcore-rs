@@ -10,7 +10,7 @@ use hir_ty::{AbiParam, AbiType};
 use hull::Program;
 use nameres::{Db as _, module_id_from_key};
 use parser::parse_file_to_hir;
-use solcore_sonatina::translate_hull_program;
+use solcore_sonatina::{EvmVersion, translate_hull_program_for};
 use solcore_test_utils::{
     define_frontend_test_db,
     e2e::{
@@ -108,7 +108,7 @@ fn lower_and_compile(path: &Path) -> Result<CompiledFixture, E2eFailure> {
     let creations = [OptLevel::O0, OptLevel::O2]
         .into_iter()
         .map(|opt_level| {
-            compile_creation(lowered.db, &lowered.program, opt_level)
+            compile_creation(lowered.db, &lowered.program, EvmVersion::Osaka, opt_level)
                 .map(|creation| (opt_level, creation))
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -125,6 +125,34 @@ fn require_sonatina_evm_version(evm_version: &str) -> Result<(), E2eFailure> {
 }
 
 #[test]
+fn frame_verify_dispatch_refuses_ordinary_calls() {
+    run_in_large_stack(|| {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/frame_tx/verify_dispatch/main.sol");
+        let lowered = lower_fixture(&path).expect("lower the VERIFY method");
+        let E2eExecution::Directives(calls) = lowered.execution else {
+            panic!("expected a call directive");
+        };
+        for opt_level in [OptLevel::O0, OptLevel::O2] {
+            let creation =
+                compile_creation(lowered.db, &lowered.program, EvmVersion::Bogota, opt_level)
+                    .expect("compile the VERIFY method");
+            if e2e_enabled() && !e2e_pipeline_only() {
+                // The caller check reverts before the first frame instruction,
+                // so this path also runs on an Osaka execution engine.
+                with_evm_harness(|harness| {
+                    if let Some(harness) = harness {
+                        harness.execute_deployed_calls(&encode_hex(&creation), &calls)?;
+                    }
+                    Ok(())
+                })
+                .unwrap_or_else(|failure| panic!("{opt_level:?} VERIFY entry: {failure}"));
+            }
+        }
+    });
+}
+
+#[test]
 fn sonatina_rejects_non_osaka_execution_targets() {
     assert_eq!(RAW_E2E_TARGET_EVM_VERSION, "osaka");
     assert!(require_sonatina_evm_version(RAW_E2E_TARGET_EVM_VERSION).is_ok());
@@ -135,9 +163,10 @@ fn sonatina_rejects_non_osaka_execution_targets() {
 fn compile_creation(
     db: &'static TestDb,
     program: &Program<'static>,
+    evm_version: EvmVersion,
     opt_level: OptLevel,
 ) -> Result<Vec<u8>, E2eFailure> {
-    let module = translate_hull_program(db, program).map_err(|error| {
+    let module = translate_hull_program_for(db, program, evm_version).map_err(|error| {
         pipeline_error(format!(
             "Hull-to-Sonatina translation failed: {}",
             error.message()
