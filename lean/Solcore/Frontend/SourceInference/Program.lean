@@ -1,6 +1,7 @@
 import Solcore.Frontend.SourceInference.UninitializedLocals
 import Solcore.Frontend.FullSource.CallEvidence
 import Solcore.Frontend.SourceChecks.AssemblyBindings
+import Solcore.Frontend.SourceChecks.WholeMapping
 
 /-!
 # Whole-program inference
@@ -1498,13 +1499,23 @@ def prepareFullSourceSignature (environment : ProgramEnvironment)
     else pure signature.source
   return {signature with source}
 
+/-- A body's context without its written premises that write a mapping as a whole
+(`SourceChecks.WholeMapping.writesWholeMapping`): outside std's module such a premise cannot
+supply the writer a mapping lacks, as in upstream's solver, so the write is refused. -/
+def withoutWholeMappingWriters (context : Context) : Context :=
+  let writes := SourceChecks.WholeMapping.writesWholeMapping context.environment
+    context.scope.currentModule
+  { context with assumptions := context.assumptions.filter (!writes ·) }
+
 /-- The full-source entry for prepared expression forms. Both callbacks run inside the
-ordinary declaration scope, with the original function parameters and return type. -/
+ordinary declaration scope, with the original function parameters and return type, and the
+declaration's premises without those that write a mapping as a whole. -/
 def checkFullSourceFunctionBodyWith (environment : ProgramEnvironment)
     (signatures : ProgramSignatures) (signature : ProgramFunctionSignature) (fuel : Nat)
     (inferBody : Context → List Syntax.Statement → Ty → State → Except Error Detail.BlockResult)
     (finish : Context → Ty → State → List NodeId → Except Error Result) : Except Error CheckedFunction := do
-  let result ← @checkFunctionBodyResult ⟨true⟩ environment signatures signature fuel finish inferBody
+  let result ← @checkFunctionBodyResult ⟨true⟩ environment signatures signature fuel
+    (fun c => finish (withoutWholeMappingWriters c)) (fun c => inferBody (withoutWholeMappingWriters c))
   return checkedFunctionOfResult signature result
 
 /-- Check a parsed body with assembly and inferred, monomorphic uninitialized locals.

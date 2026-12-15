@@ -3390,8 +3390,8 @@ private def storageIndexType? (context : Context) (type : Ty) : Option (Option T
     return (none, Ty.nominal head [value])
 
 /-- Select a compound getter and setter after binding the collection and key. A storage
-place loads and stores the same slot. A general collection reads via RValueIdxAccess and
-passes its saved LValueIdxAccess reference to Assign. -/
+place loads through CanStore and writes through CanWrite at the same slot. A general collection
+reads via RValueIdxAccess and passes its saved LValueIdxAccess reference to Assign. -/
 @[reducible] def sourceUpdateCall [p : StatementInferenceProfile] (context : Context) (state : State)
     (callee : Syntax.Expr) (args : Syntax.DelimitedList Syntax.Expr) :=
   let original := (callee, args)
@@ -3404,7 +3404,7 @@ passes its saved LValueIdxAccess reference to Assign. -/
     let (qualifier, name, operands) := if op == "load" then
         if storage then ("$stdTrait.CanStore", "load", [third])
         else ("$index.read", "lookup", [base, second])
-      else if storage then ("$stdTrait.CanStore", "store", [second, third])
+      else if storage then ("$stdTrait.CanWrite", "write", [second, third])
       else ("$std", "assignRef", [second, third])
     let span := callee.span
     let receiver : Syntax.Expr := ⟨span, .identifier ⟨span, qualifier⟩⟩

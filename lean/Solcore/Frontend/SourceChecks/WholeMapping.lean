@@ -1,6 +1,13 @@
 import Solcore.Frontend.SourceChecks.Bindings
 
-/-! The prohibition on storing a mapping value, isolated until std expresses it in its store instances. -/
+/-! A member place of mapping type is not assigned: `r.entries = n` would replace a mapping as a
+whole. A write through a storage reference selects std's `CanWrite`, which a mapping does not have,
+so inference refuses a whole-mapping write through an index, `Assign`, `CanStore.store` or
+`CanWrite.write` by its missing writer. A member of a value is written in place without a writer,
+so its type is checked here. A local of mapping type can be rebound. A written `where` premise
+does not supply a writer for a mapping outside std's module (`writesWholeMapping`).
+
+`declaredWrites` lists the places a body writes with their declared types, before inference. -/
 namespace Solcore.Frontend.SourceChecks.WholeMapping
 open TypeSystem SourceInference Syntax
 
@@ -15,12 +22,34 @@ private def mappingValue (env : ProgramEnvironment) (type : Ty) : Option Ty := d
   let [_, value] ← itemArgs env .mapping type | none
   return value
 
-/-- At place elaboration, pass the stored value type of a field or projected element.
-A lexical binding of type storage<mapping(k => v)> can itself be rebound. -/
-def checkPlace (env : ProgramEnvironment) (span : SourceSpan) (type : Ty) : List Diagnostic :=
-  if (mappingValue env type).isSome then
-    [⟨"SC0207", span, "a mapping cannot be assigned as a whole", none, []⟩]
-  else []
+/-- Whether a predicate asks, outside `module`, to write a mapping as a whole: std's `Assign`
+or `CanWrite` at a storage reference to a mapping, or std's `ArrayPush` at a storage array of
+mappings. Inside std's module, which declares the three traits, a premise can supply one, as
+std's own store of a mapping does. -/
+def writesWholeMapping (env : ProgramEnvironment) (module : Workspace.ModuleId)
+    (predicate : ProgramPredicate) : Bool := Id.run do
+  let some std := standardModuleId? ["std"] | return false
+  if module == std then return false
+  let named := fun name =>
+    (env.localTraitsNamed std name).any fun d => predicate.trait == .declaration d.id
+  let some [referent] := itemArgs env .storage predicate.subject | return false
+  let place := if named "ArrayPush" then
+      match itemArgs env .array referent with
+      | some [element] => some element
+      | _ => none
+    else if named "Assign" || named "CanWrite" then some referent
+    else none
+  return (place.bind (mappingValue env)).isSome
+
+/-- A written place whose last projection is a member of mapping type. -/
+def checkPlace (env : ProgramEnvironment) (span : SourceSpan) (place : PlaceResolution) :
+    List Diagnostic :=
+  match place.projections.getLast? with
+  | some (.member ..) =>
+    if (mappingValue env place.type).isSome then
+      [⟨"SC0207", span, "a mapping cannot be assigned as a whole", none, []⟩]
+    else []
+  | _ => []
 
 private abbrev Locals := List (String × Option Ty)
 
@@ -38,7 +67,7 @@ decreasing_by all_goals simp_wf; simp only [locatedSize] at *; omega
 private abbrev Visit := Locals → StateM (List (SourceSpan × Option Ty)) Locals
 
 /-- Root types come from the enclosing declaration's scope. Locals of unknown type still
-shadow fields. Selected overloaded places are checked using their actual type at elaboration. -/
+shadow fields. -/
 private def writes (ctx : Context) (typeAt : SourceSpan → Option Ty) (a : Action) : Visit :=
   match a with
   | .place lhs _ => fun s => do
@@ -67,9 +96,9 @@ private def writes (ctx : Context) (typeAt : SourceSpan → Option Ty) (a : Acti
 termination_by sizeOf a
 decreasing_by all_goals simp_wf <;> decreasing_tactic
 
-/-- Written assignments to known roots and canonical mapping elements. The caller supplies
-resolved parameter and field types in lookup order. The ordinary typed check covers the
-remaining places, including struct projections and user-defined indexing. -/
+/-- Each written place rooted at a binder, or a canonical mapping element of one, with its
+declared type, or `none` where no declaration gives it; in source order. The caller supplies
+resolved parameter and field types in lookup order. -/
 def declaredWrites (ctx : Context) (tree : Action) (roots : List (String × Ty))
     (typeAt : SourceSpan → Option Ty := fun _ => none) : List (SourceSpan × Option Ty) :=
   ((writes ctx typeAt tree (roots.map fun (n, t) => (n, some t))).run []).2.reverse
@@ -81,10 +110,6 @@ def rootsFor (ctx : Context) (source : FunctionDecl) (fields : List (String × T
     | .error => none
   params ++ fields
 
-def checkDeclaredPlaces (ctx : Context) (tree : Action) (roots : List (String × Ty)) : List Diagnostic :=
-  (declaredWrites ctx tree roots).flatMap fun (span, ty) =>
-    ty.toList.flatMap (checkPlace ctx.environment span)
-
 def check (env : ProgramEnvironment) (tree : Action) (typed : TypedSource) : List Diagnostic := Id.run do
   let targets : List (SourceSpan × SourceSpan) := tree.collect (fun _ a => match a with
     | .place target value => [(value.span, target.span)]
@@ -93,15 +118,15 @@ def check (env : ProgramEnvironment) (tree : Action) (typed : TypedSource) : Lis
     let target : Option SourceSpan := do
       let value ← typed.lookupExpression? rhs
       (targets.find? (fun p : SourceSpan × SourceSpan => p.1 == value.span)).map Prod.snd
-    checkPlace env (target.getD fallback) place.type
+    checkPlace env (target.getD fallback) place
   let header (span : SourceSpan) : ForItemForm → List Diagnostic
     | .assignValue a _ rhs => atValue span a.target rhs
-    | .assignBitNot a => checkPlace env span a.target.type
+    | .assignBitNot a => checkPlace env span a.target
     | _ => []
   return typed.nodes.flatMap fun node => match node with
     | .statement s => match s.form with
       | .assignValue a _ rhs => atValue s.span a.target rhs
-      | .assignBitNot a => checkPlace env s.span a.target.type
+      | .assignBitNot a => checkPlace env s.span a.target
       | .forLoop i _ p _ => (i ++ p).flatMap (header s.span)
       | _ => []
     | _ => []
