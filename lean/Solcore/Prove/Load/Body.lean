@@ -423,6 +423,41 @@ def labelName (json : Json) (spelling : String) : String :=
     | none => if (field? type "var").isSome then "a type parameter" else type.compress
   s!"the label {spelling} at {name}"
 
+/-- How a match's scrutinee type is named in a refusal: each scrutinee's type's name in the
+document. -/
+def matchTypeName (scrutinees : List Json) : String :=
+  let name (json : Json) : String :=
+    let type := (field? json "ty").getD Json.null
+    match (field? type "adt").bind fun name => name.getStr?.toOption with
+    | some name => name
+    | none => if (field? type "var").isSome then "a type parameter" else type.compress
+  match scrutinees with
+  | [scrutinee] => name scrutinee
+  | scrutinees => "(" ++ ", ".intercalate (scrutinees.map name) ++ ")"
+
+/-- Whether a match's arms cover its scrutinee's type, by the frontend's decision
+(`Detail.coversMatchCases`, what `MatchExhaustive.covered` decides), with the catalog's data types
+as the signatures it reads and no inference variable left. -/
+def labelMatchCovers (catalog : Catalog) (owner : Resolved.DeclarationId) (scrutineeType : Ty)
+    (cases : List TypedMatchCase) : Bool :=
+  let inference : SourceInference.Context := {
+    environment := { modules := [], declarations := [] }
+    signatures := {
+      functions := []
+      implRules := []
+      traits := []
+      implementations := []
+      dataTypes := catalog.dataTypes.toList.map (·.2) }
+    scope := { currentModule := owner.moduleId, genericOwner := owner, genericParameters := [] } }
+  let state : SourceInference.State := {
+    owner := owner
+    inference := .initial
+    locals := []
+    inputs := []
+    localBinders := []
+    nextLocal := 0 }
+  SourceInference.Detail.coversMatchCases inference state scrutineeType cases
+
 /-- Why a body with a label waits: the label has no value yet. -/
 def pendingLabelReason : String := "a literal pattern at a program's type waits for its label's value"
 
@@ -951,9 +986,18 @@ def readStatement (context : BodyContext) : Nat → Json → B (List StatementId
                 pure (← placeExpression context tuple (Ty.productMany types) (.tuple parts), parts)
           let ordinal ← modifyGet fun state =>
             (state.matchCount, { state with matchCount := state.matchCount + 1 })
+          let scrutineeType ← match scrutinees with
+            | [scrutinee] => context.nodeType scrutinee
+            | scrutinees => Ty.productMany <$> (scrutinees.mapM context.nodeType : D (List Ty))
           let cases ← (← listField json "arms").mapM fun arm => withLocalScope do
+            let before := (← get).labels
             let patterns ← (← listField arm "pats").mapM fun pattern =>
               readPattern context context.fuel pattern
+            let after := (← get).labels
+            -- The arm has a label, and each of its labels has a value.
+            let labelled : Bool × Bool :=
+              (decide (after.uses.size > before.uses.size),
+                decide (after.requests.size = before.requests.size))
             let pattern ← match patterns with
               | [pattern] => pure pattern
               | patterns =>
@@ -962,7 +1006,16 @@ def readStatement (context : BodyContext) : Nat → Json → B (List StatementId
                   else
                     bad "a match arm does not have one pattern for each scrutinee"
             let body ← readStatements context fuel (← listField arm "body")
-            return { span := emptySpan, pattern := pattern.typed, body : TypedMatchCase }
+            return ({ span := emptySpan, pattern := pattern.typed, body : TypedMatchCase }, labelled)
+          let hasLabel := cases.any (·.2.1)
+          let valued := cases.all (·.2.2)
+          let cases := cases.map (·.1)
+          -- A label match whose labels all have values: its arms, as evaluated, must cover the
+          -- scrutinee's type. One with a label still waiting is left out by the first reading.
+          if hasLabel && valued then
+            unless labelMatchCovers context.catalog context.owner scrutineeType cases do
+              refuse s!"match {ordinal + 1}: its arms, with their labels evaluated, do not cover \
+                {matchTypeName scrutinees}"
           placeStatement context index (.matchWith {
             scrutinee
             hiddenScrutinee := ⟨context.owner, ordinal⟩

@@ -17,7 +17,9 @@ as the constant its `fromInteger` gives (`IntegerLiteralResolution.constant`).
    the document extended by the first reading, from `Dynamic.labelHeap`, as `Eval.labelRun?`.
 3. The second reading builds each label's pattern and each literal's constant from its value. One
    whose `fromInteger` has no value, or whose value is no pattern value or no constant, leaves its
-   body out with the label or the literal and the reason.
+   body out with the label or the literal and the reason. A match with a label whose arms, labels
+   evaluated, do not cover its scrutinee's type by the frontend's coverage decision
+   (`labelMatchCovers`) leaves its body out too.
 4. Each label and each constant of a loaded body is checked on the loaded program by
    `Eval.labelChecks?` and `Eval.constantChecks?`, whose soundness gives the admission premises
    `Dynamic.LiteralLabelEvaluates` and `Dynamic.LiteralConstantEvaluates`.
