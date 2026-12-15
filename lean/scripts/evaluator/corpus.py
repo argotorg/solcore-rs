@@ -1,4 +1,8 @@
-"""Read the compiler's e2e corpus without writing to its checkout."""
+"""Read the compiler's e2e corpus without writing to its checkout.
+
+Set SOLCORE to the compiler. SOLCORE_RS names the solcore-rs checkout; without it, the
+checkout is the directory two levels above SOLCORE's directory.
+"""
 import concurrent.futures
 import hashlib
 import json
@@ -15,8 +19,13 @@ def compiler():
     return Path(os.environ["SOLCORE"]).resolve(strict=True)
 
 
+def checkout():
+    """The solcore-rs checkout: SOLCORE_RS when set, else the one the compiler was built in."""
+    return Path(os.environ["SOLCORE_RS"]).resolve() if os.environ.get("SOLCORE_RS") else compiler().parents[2]
+
+
 def sources():
-    directory = compiler().parents[2] / "tests/e2e"
+    directory = checkout() / "tests/e2e"
     files = sorted(directory.glob("*/main.sol"))
     if not files:
         raise ValueError(f"no e2e inputs in {directory}")
@@ -53,11 +62,11 @@ def emit(source):
     dest = WORK / source.parent.name
     dest.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest) as tmp:
-        proc = subprocess.run([compiler(), source, "--std-root", compiler().parents[2] / "std", "--emit-sail", "--color", "never", "-o", tmp],
+        proc = subprocess.run([compiler(), source, "--std-root", checkout() / "std", "--emit-sail", "--color", "never", "-o", tmp],
                               capture_output=True, text=True)
         if proc.returncode:
             diagnostic = proc.stderr.strip() or proc.stdout.strip()
-            return {"source": source_digest(source), "writerError": diagnostic.replace(str(source.parent), ".").replace(str(compiler().parents[2]), "<rs>")}
+            return {"source": source_digest(source), "writerError": diagnostic.replace(str(source.parent), ".").replace(str(checkout()), "<rs>")}
         docs = {}
         for path in sorted(Path(tmp).glob("*.sail.json"), reverse=True):
             docs[path.name] = json.loads(path.read_bytes())
