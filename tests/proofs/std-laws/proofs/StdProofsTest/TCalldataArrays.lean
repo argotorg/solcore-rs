@@ -1,6 +1,6 @@
 import StdProofs
 
-/-! Plan T, lane Q: calldata arrays at a project's element type, their decode from a head, and reads
+/-! Calldata arrays at a project's element type, their decode from a head, and reads
 by index inside and past the length. -/
 
 namespace Solcore.Prove.StdProofsTest.TCalldataArrays

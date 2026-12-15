@@ -27,9 +27,7 @@ names it in `solcore-lean.commit`; solcore-lean's `scripts/std-proofs.commit` th
 `StdProofs.lean` imports every module. A theorem named `*_every` states what every run of a
 call does: its result and final state, or its revert data.
 
-The laws ported from solcore-lean's `Solcore/Prove/Std/Laws` keep their file names
-(`Laws/X.lean` is `StdProofs/X.lean`, `Laws/ABI/X.lean` is `StdProofs/ABI/X.lean`) and their
-names, in namespace `Solcore.Prove.StdLaws`. The base layers are `Opcodes`, `Opcodes/Calls` and
+The laws are in namespace `Solcore.Prove.StdLaws`. The base layers are `Opcodes`, `Opcodes/Calls` and
 `Values`; the generic helpers (`solcore_data`, `implEvidence`, `evidenceDictionary`, `nominalWord`,
 `storageRef`, `stringAllocation`) are solcore-lean's, in `Solcore.Prove.Tactic`. `Derive` adds the commands `solcore_derive` and
 `solcore_word_rep`. Each assembly wrapper of `std.opcodes` is prepared
@@ -81,7 +79,7 @@ guards before a callback (call value, reader range; a selector's revert is `Conv
 from calldata (a dirty address reverts through the checking `address(w)`).
 `ABI/Selected` holds what an entry theorem needs around a row's codec, which `Entry/Codec` builds.
 
-A proofs project imports two tools from here, moved from solcore-lean with their command names:
+A proofs project imports two tools from here:
 - `Field` gives `solcore_field`, a contract field's accessor and its storage reference.
 - `Entry` gives `solcore_prepare_entry`, and `Entry/Command` gives `solcore_entry` and
   `solcore_entry_apply`. They certify a contract's runtime over the dispatch family, build each

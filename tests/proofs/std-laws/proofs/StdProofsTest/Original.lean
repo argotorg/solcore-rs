@@ -1,7 +1,7 @@
 import StdProofsTest.Main
 
 /-! The ERC20's one-row chain: approve's selector misses it and reverts in the default
-fallback (moved from solcore-lean's `Project/Test/Original.lean`; unchanged). -/
+fallback. -/
 
 namespace Solcore.Prove.StdProofsTest.Original
 open SourceSemantics Dynamic Eval StdLaws.Entry

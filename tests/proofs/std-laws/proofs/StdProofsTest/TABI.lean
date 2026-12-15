@@ -3,7 +3,7 @@ import StdProofs.ABI.Words
 import StdProofs.ABI.Encoding
 import StdProofs.ABI.Decoding
 
-/-! Plan T, lane A: `ABIAttribs` composed at nested types, the one-word codecs, encoders composed at
+/-! `ABIAttribs` composed at nested types, the one-word codecs, encoders composed at
 nested types, calldata arrays' head checks, decoders composed at `ABIElement`, and `memory<string>`
 decoded from calldata, also inside `memory<ABITuple<…>>`. -/
 

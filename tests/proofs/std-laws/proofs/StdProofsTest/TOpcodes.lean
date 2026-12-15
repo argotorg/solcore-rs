@@ -1,6 +1,6 @@
 import StdProofs
 
-/-! Plan T, lane O: a law of each group of `std.opcodes`' wrappers, of `std.eip712` and of std's
+/-! A law of each group of `std.opcodes`' wrappers, of `std.eip712` and of std's
 hashes and of `raw_call`, at arguments a caller writes. -/
 
 namespace Solcore.Prove.StdProofsTest.TOpcodes

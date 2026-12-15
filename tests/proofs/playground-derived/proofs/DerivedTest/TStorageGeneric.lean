@@ -1,7 +1,7 @@
 import DerivedTest.LightSwitch
 import DerivedTest.Token
 
-/-! Plan T, lane K: `storeGeneric` and `loadGeneric` at two data types of this project with derived
+/-! `storeGeneric` and `loadGeneric` at two data types of this project with derived
 storage laws, `Switch` (two constructors, no fields) and `Ownable` (one address field), through
 `StorageType` at their `Generic` representations. -/
 

@@ -1,8 +1,7 @@
 import StdProofsTest.SecondContract
 
 /-! Ownable's entry certificate: the default fallback and every row reject payment, and a miss
-reverts exactly (moved from solcore-lean's `Project/Test/Ownable.lean`; unchanged apart from
-the loading: the module `ownable` of `Sol.Main`, which `SecondContract` imports). -/
+reverts exactly (the module `ownable` of `Sol.Main`, which `SecondContract` imports). -/
 
 namespace Solcore.Prove.StdProofsTest.Ownable
 open StdLaws StdLaws.Entry

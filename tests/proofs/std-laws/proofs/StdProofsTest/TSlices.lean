@@ -1,6 +1,6 @@
 import StdProofs
 
-/-! Plan T, lane Q: slices of a calldata array, at a project's base type too: `a[1:3]`'s length,
+/-! Slices of a calldata array, at a project's base type too: `a[1:3]`'s length,
 a reversed or too long range, and an index past the slice. -/
 
 namespace Solcore.Prove.StdProofsTest.TSlices

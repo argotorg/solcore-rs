@@ -1,6 +1,6 @@
 import StdProofs.ABI.Arrays
 
-/-! Plan U, lane A2: `memory<uint256[]>` decoded from calldata and encoded back. An array of two
+/-! `memory<uint256[]>` decoded from calldata and encoded back. An array of two
 words in calldata decodes to an array at the free pointer that holds them (`UintArrayDecode.law`,
 `decodeArrayState_holds`), and `encodeInto` of that array writes its length and both words and
 returns the tail after them (`UintArrayEnc.holds`). -/

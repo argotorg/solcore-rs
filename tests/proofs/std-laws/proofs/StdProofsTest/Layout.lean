@@ -2,8 +2,7 @@ import StdProofs.PairOrder
 import StdProofs.Layout
 import StdProofs.Storage
 
-/-! std's storage sizes, a mapping, a derived law and a pair order at std's own types
-(moved from solcore-lean's `Tactic/Test/Layout.lean`; unchanged). -/
+/-! std's storage sizes, a mapping, a derived law and a pair order at std's own types. -/
 
 namespace Solcore.Prove.StdProofsTest.Layout
 open StdLaws SourceSemantics Dynamic Eval

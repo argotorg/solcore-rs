@@ -1,4 +1,4 @@
-//! Rule 1's static mirror of evaluability (`hir_ty`'s `infer::comptime`)
+//! The type checker's static mirror of evaluability (`hir_ty`'s `infer::comptime`)
 //! against the evaluator. Each probe calls a function `f` with a known
 //! argument at a `comptime` position; the checker's verdict and the
 //! evaluator's are pinned side by side, so a form either side gains or loses
@@ -95,7 +95,7 @@ const PROBES: &[Probe] = &[
         members: "",
         verdicts: (false, false),
     },
-    // The form rule 1 refuses that the evaluator reduces: a loop in a branch
+    // The form the checker refuses that the evaluator reduces: a loop in a branch
     // that is not taken (the audit fixture
     // `known_if_binding_order/skipped_loop_restore`).
     Probe {

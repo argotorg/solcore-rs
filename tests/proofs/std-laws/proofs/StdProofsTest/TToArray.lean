@@ -1,6 +1,6 @@
 import StdProofs
 
-/-! Plan U, lane Q: `toArray` over a slice of a calldata array of `uint256`: the copy holds the
+/-! `toArray` over a slice of a calldata array of `uint256`: the copy holds the
 elements, a length past `arrayLimit` or an array that would wrap memory's end panics before the
 loop, and the command runs in a project as in std's proofs. -/
 

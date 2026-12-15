@@ -4,7 +4,7 @@ import * from std.dispatch;
 import * from std.Generic;
 import * from std.ABIGeneric;
 
-// Y18a's rules. A tuple in a head position is a nested ABI tuple, also through an
+// A tuple in a head position is a nested ABI tuple, also through an
 // alias; a tuple in the last position continues the field list (flat, SC0259).
 // A one-constructor type is an ABI tuple of its fields, as a Solidity struct.
 // Every call and result below is Solidity's encoding, made with `cast`.

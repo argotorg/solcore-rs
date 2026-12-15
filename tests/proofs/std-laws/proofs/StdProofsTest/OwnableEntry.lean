@@ -1,8 +1,7 @@
 import StdProofsTest.Ownable
 
 /-! Ownable's two methods lifted to the runtime entry with `solcore_entry`, and the same
-statements closed by `solcore_entry_apply` (moved from solcore-lean's
-`Project/Test/OwnableEntry.lean`). At this std `address(w)` checks its word: the owner slot must
+statements closed by `solcore_entry_apply`. At this std `address(w)` checks its word: the owner slot must
 hold a clean address. The model's caller always is one (`caller_clean`). -/
 
 namespace Solcore.Prove.StdProofsTest.Ownable

@@ -1,8 +1,7 @@
 import StdProofsTest.Main
 import Solcore.Prove.Tactic.Every
 
-/-! A terminal revert from `transferFrom`'s `require`, exact at the method's entry (moved from
-solcore-lean's `Tactic/Test/TerminalTransfer.lean`). -/
+/-! A terminal revert from `transferFrom`'s `require`, exact at the method's entry. -/
 
 namespace Solcore.Prove.StdProofsTest.TerminalTransfer
 open StdLaws SourceSemantics Dynamic Eval Determinism

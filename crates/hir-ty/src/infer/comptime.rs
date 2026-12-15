@@ -8,12 +8,12 @@ pub(super) struct TypeckDiagnosticCollector<'db> {
     pub(super) item_resolutions: hir_nameres::ItemResolutionMap<'db>,
     pub(super) trait_env: TraitEnvId<'db>,
     pub(super) diagnostics: Vec<AnyDiagnostic>,
-    /// Rule 1's facts of the functions read so far, shared by every body.
+    /// Evaluability facts of the functions read so far, shared by every body.
     pub(super) evaluability: EvaluabilityCache<'db>,
 }
 
 /// What decides whether the compile-time evaluator can reduce a call of a
-/// function to a value (rule 1), read from the function's own body: the
+/// function to a value, read from the function's own body: the
 /// evaluator's own condition (`solcore-specialize`'s `evaluate::effects`,
 /// mode `Inlining`), stated over HIR.
 #[derive(Debug, Clone, Default)]
@@ -647,7 +647,7 @@ impl<'db> ComptimeChecker<'db> {
                 }
             }
             if !sig.ret_comptime {
-                // Rule 1: the call is known while compiling when its arguments
+                // The call is known while compiling when its arguments
                 // are and the evaluator can reduce its callee. Trait methods and
                 // builtins are read optimistically: what the evaluator cannot
                 // reduce among them is reported when it runs.
@@ -692,7 +692,7 @@ impl<'db> ComptimeChecker<'db> {
         }
     }
 
-    /// Rule 1: whether the evaluator can reduce a call of `def` with known
+    /// Whether the evaluator can reduce a call of `def` with known
     /// arguments. The least fixpoint over the functions `def` reaches by
     /// direct calls: a function is evaluable when its own body is
     /// ([`EvaluabilityFacts::local`]) and so is each of its direct callees, a
@@ -1139,7 +1139,7 @@ impl<'db> ComptimeChecker<'db> {
     }
 }
 
-/// Rule 1's facts of one function's own body (see [`EvaluabilityFacts`]).
+/// The evaluability facts of one function's own body (see [`EvaluabilityFacts`]).
 /// Each form mirrors one of the evaluator's: a loop (`for`, `while`) is not
 /// run; contract storage is not known while compiling; assembly is run only
 /// when [`crate::comptime_eval::asm_is_interpretable`] accepts it with memory;

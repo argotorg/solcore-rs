@@ -2,8 +2,7 @@ import StdProofs
 import Sol.Main
 
 /-! A second contract using std, the module `ownable` of `Sol.Main`: a field, a method, a key
-type it declares and a selector composed from its name dictionary (moved from solcore-lean's
-`Tactic/Test/SecondContract.lean`). -/
+type it declares and a selector composed from its name dictionary. -/
 
 namespace Solcore.Prove.StdProofsTest.SecondContract
 open StdLaws SourceSemantics Dynamic Eval

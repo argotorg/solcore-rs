@@ -1,6 +1,6 @@
 import StdProofs
 
-/-! Plan T, lane P: ABIGeneric's bodies and dispatch's `TupleValue` ABI impls, their laws'
+/-! ABIGeneric's bodies and dispatch's `TupleValue` ABI impls, their laws'
 premises discharged by the leaf laws: `Generic`'s `from` and `to`, and `uint256`'s, `bool`'s and
 `address`'s encoders and decoders. The commands also run at `TupleValue<address>`. -/
 

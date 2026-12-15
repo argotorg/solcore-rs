@@ -1,8 +1,7 @@
 import StdProofs
 import Sol.Main
 
-/-! A payable fallback that returns source unit stops: the module `returning` of `Sol.Main`
-(moved from solcore-lean's `Project/Test/Returning.lean`; unchanged). -/
+/-! A payable fallback that returns source unit stops: the module `returning` of `Sol.Main`. -/
 
 namespace Solcore.Prove.StdProofsTest.Returning
 open SourceSemantics Dynamic Eval StdLaws.Entry

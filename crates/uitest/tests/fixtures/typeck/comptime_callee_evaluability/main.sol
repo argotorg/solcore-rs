@@ -1,6 +1,6 @@
 pragma solcore;
 
-// Rule 1: a call at a compile-time position is known when its arguments are
+// A call at a compile-time position is known when its arguments are
 // and the compiler can evaluate its callee: no loop, no access to contract
 // storage, only the assembly the evaluator runs, and callees that can be
 // evaluated in turn (a function may call itself). Otherwise the call is a

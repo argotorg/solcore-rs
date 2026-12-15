@@ -7,7 +7,7 @@ import Solcore.Prove.Tactic.Loop
 The body reads the slice's length `n`, allocates `newArray(n)` at the free pointer `ptr`, then
 for `i < n` writes `s[i]` into element `i`. When the allocation succeeds it returns the array at
 `ptr`; the state is `newArray`'s with the `n` elements stored in order, `copyPrefix … n`, whose
-memory holds the array (`copyPrefix_newArray_holds`, lane M's `HoldsWords`). Otherwise it panics
+memory holds the array (`copyPrefix_newArray_holds`, `HoldsWords`). Otherwise it panics
 with `0x41` before the loop.
 
 The loop has a law of its own (`L.Loop.law`), proved by `evalLoop_induction` as `Clear.lean`'s
@@ -19,7 +19,7 @@ length word (lidx's check, inside the array, so `copyPrefix_grow`), reads the ba
 `solcore_to_array S, Base at coll, t using enc, td, baseMember, M as L` gives the laws at a
 base collection `coll` whose slices are `S` (`solcore_slices`), whose lookup by `uint256` is the
 prepared body `Base` with evidence `baseMember`, and elements of type `t` held as `enc w`, with
-`t`'s `Typedef<word>` evidence `td` and lane M's memory array of `t` tagged `M`
+`t`'s `Typedef<word>` evidence `td` and the memory array of `t` tagged `M`
 (`solcore_memory_array M`). The base's element is a premise in any state with the same call, as
 a calldata read is; a memory base's read grows memory and is not covered. -/
 

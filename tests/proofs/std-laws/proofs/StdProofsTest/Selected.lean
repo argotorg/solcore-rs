@@ -2,8 +2,7 @@ import StdProofs.ABI.Selected
 import StdProofsTest.CodecRows
 
 /-! A row's codec (`Entry/Codec`), at the `approve` and `transferFrom` rows of `codecs.sol` (`CodecRows`): a
-callback's output, and the call-value, truncated and dirty-address reverts (moved from solcore-lean's
-`Tactic/Test/Selected.lean`). -/
+callback's output, and the call-value, truncated and dirty-address reverts. -/
 
 namespace Solcore.Prove.StdProofsTest.Selected
 open StdLaws Frontend SourceInference SourceSemantics Dynamic Eval

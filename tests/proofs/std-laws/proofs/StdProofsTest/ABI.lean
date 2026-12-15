@@ -4,7 +4,7 @@ import StdProofs.ABI.Output
 import StdProofsTest.CodecRows
 
 /-! std's flat argument decoders, the truncated and dirty-address reverts, the nonpayable check and
-the output encoders (moved from solcore-lean's `Tactic/Test/ABI.lean`). The reverts are checked at
+the output encoders. The reverts are checked at
 the codecs of the `approve` and `transferFrom` rows of `codecs.sol` (`CodecRows`). -/
 
 namespace Solcore.Prove.StdProofsTest.ABI

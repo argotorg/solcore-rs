@@ -2,7 +2,7 @@ import StdProofs.StorageArrays
 import StdProofs.StorageBytes
 import StdProofs.StorageArrayLoops
 
-/-! Plan T, lane K: storage arrays at a type the project names, the laws std's proofs give at
+/-! Storage arrays at a type the project names, the laws std's proofs give at
 std's own element types, keys and values, and short storage strings. -/
 
 namespace Solcore.Prove.StdProofsTest.TStorage

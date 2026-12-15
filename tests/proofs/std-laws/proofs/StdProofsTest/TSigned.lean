@@ -1,7 +1,7 @@
 import StdProofs
 import Sol.Main
 
-/-! Lane N2's laws in use: the signed opcodes, std's checked signed arithmetic and
+/-! std's laws in use: the signed opcodes, std's checked signed arithmetic and
 `std.unchecked`; and `std.signed`'s laws at `int16` and `int64`: std's generic `gt` runs on
 `int16`'s, and a few laws read at literal words (an overflowing sum, an arithmetic shift of a
 negative word, a dirty word in storage); a shift by a `uint8` amount, and decoding from memory. -/

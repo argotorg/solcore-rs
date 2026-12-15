@@ -1,7 +1,7 @@
 import StdProofs
 import Sol.Main
 
-/-! Lane Q's laws in use: the panics, the word helpers, shifts by each amount type, `toWord` and
+/-! std's laws in use: the panics, the word helpers, shifts by each amount type, `toWord` and
 `absurd` at a project's program; `Typedef`'s `abs` and `rep` at every type and at a project's;
 `Eq` and `Ord` on sums and pairs; `bytes32` in storage. -/
 

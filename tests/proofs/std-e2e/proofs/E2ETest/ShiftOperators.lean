@@ -2,7 +2,7 @@ import StdProofs
 import Sol.Main
 
 /-! `tests/e2e/shift-operators`, the module `shift_operators` of `Sol.Main`, proved with std's laws:
-the shifts by a `word` or `uint256` amount (lane Q's `solcore_shifts_by` laws), the `uint8` amount's
+the shifts by a `word` or `uint256` amount (`solcore_shifts_by`'s laws), the `uint8` amount's
 dirty-word revert, `+`'s overflow before a shift, and the comparisons. The methods that shift by a
 `uint256` integer literal (`literalAmount`, `compound`, `neverReverts`, `precedence`'s returning
 case) are not here: the evaluator refuses an integer literal at `uint256` ("literal outside a
