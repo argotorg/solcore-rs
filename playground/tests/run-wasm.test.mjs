@@ -284,7 +284,7 @@ for (const [directory, helpers, name, message] of [
   ['workshop-3-done', ['ownable.sol'], 'steal',
     'the constructor of `Ownable` is not exported by module `ownable`'],
   ['workshop-solution', ['events.sol', 'ownable.sol'], 'anyTopic',
-    "comptime evaluation failed: runtime value passed to comptime parameter 'signature' of 'topic'"],
+    "runtime value passed to comptime parameter 'signature' of 'topic'"],
 ]) {
   test(`${backend}: ${directory} rejects the uncommented ${name}()`, async () => {
     const files = await Promise.all(['Token.sol', ...helpers].map(async path => ({
