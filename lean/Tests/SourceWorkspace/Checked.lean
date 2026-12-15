@@ -25,4 +25,19 @@ elab "checkedProjectNames%" : term => do
   return toExpr rows.mergeSort
 
 def namesReadByProof : List String := checkedProjectNames%
+
+-- With the shipped std (the edit stages import a one-function std instead), the checked std holds
+-- the four `Generic` implementations the compiler derives in `std.dispatch`, under its names.
+elab "checkedStdDerived%" : term => do
+  let some std := checkedStandard? (← getEnv) | throwError "no checked std"
+  unless std.environment.modules.any (·.id.path.render == "dispatch") do
+    return toExpr ([] : List String)
+  let paths := FullSourceChecking.derivedGenericPaths std.environment std.signatures
+  let names := paths.map fun (id, path) => ".".intercalate (id.moduleId.path.render :: path)
+  unless names == ["dispatch.Contract.impl#Generic", "dispatch.Method.impl#Generic",
+      "dispatch.Fallback.impl#Generic", "dispatch.TupleValue.impl#Generic"] do
+    throwError "std's derived implementations: {names}"
+  return toExpr names
+
+def stdDerived : List String := checkedStdDerived%
 theorem projectIncludesIdentity : "main.identity" ∈ namesReadByProof := by decide

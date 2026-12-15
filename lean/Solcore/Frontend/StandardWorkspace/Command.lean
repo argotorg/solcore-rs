@@ -28,6 +28,13 @@ initialize checkedProjects :
     addImportedFn := fun entries => entries.foldl (fun state rows =>
       rows.foldl (fun state (name, checked) => state.insert name checked) state) {} }
 
+/-- The full-source std of the environment, if exactly one is imported: its parsed files and the
+bytes they were parsed from (`Standard.sources`). -/
+def importedStandard? (env : Environment) : Option Standard :=
+  match standardLibraries.getState env with
+  | #[std] => some std
+  | _ => none
+
 /-- The checked std of the environment, if exactly one is imported. -/
 def checkedStandard? (env : Environment) : Option CheckedProgram :=
   match checkedStandards.getState env with
@@ -88,7 +95,7 @@ elab "solcore_load_project_source " name:ident " from " entry:str : command => d
   let raw ← readProject (← fromLoader "../../src") (← fromLoader entry.getString)
   let (workspace, project) ← IO.ofExcept ((loadOwn raw).mapError reprStr)
   match FullSourceChecking.checkProject std project workspace.entry.toModuleId with
-  | .ok part => registerCheckedProject name.getId part
+  | .ok part => registerCheckedProject name.getId { part with sources := raw.mainSources }
   | .error errors => throwError (String.intercalate "\n" (errors.map reprStr))
 
 end Solcore.Frontend.StandardWorkspace

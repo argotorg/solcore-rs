@@ -197,6 +197,7 @@ def sourceCheckRows (j : Json) : IO Unit := do
         | .error (.beforeInference pre) => return ("checkRejected", pre, "", "beforeInference")
         | .error .missingDeclaration => return ("missingHeader", [], "", "written")
         | .error (.afterInference ds) => return ("checkRejected", ds, "", "checkedBody")
+        | .error (.contract e) => return ("inferenceRefusal", [], reprStr e, "written")
         | .error (.inference e) =>
           if stdOnly && writtenPlaces.isEmpty then
             return ("inferenceRefusal", [], reprStr e, "written")

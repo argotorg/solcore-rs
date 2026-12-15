@@ -1,3 +1,4 @@
+import Solcore.Frontend.FullSource.Derived
 import Solcore.Frontend.FullSource.Selection
 import Solcore.Frontend.SourceChecks
 import Solcore.Frontend.SourceChecks.Bindings
@@ -9,17 +10,26 @@ import Solcore.Frontend.SourcePrelude.Environment
 
 The checker the source commands run over a loaded program. In order: the full-source profile
 with the prelude's traits (`invokable`, `Str`), the program's imports, the written parameter
-lists, strict headers and their formation, each implementation's superclasses where it is
-declared, every function and implementation method body with the written-source checks before
-and after inference, and last the goals that two declared givens reach. Contract members are not
-functions of the signature catalog and are not checked here.
+lists, strict headers and their formation, the declarations each module derives
+(`FullSource.Derived`: dispatch name types and `Generic` implementations) after them, each
+implementation's superclasses where it is declared, every function and implementation method body
+with the written-source checks before and after inference, each contract's members, and last the
+goals that two declared givens reach.
+
+A contract's members are checked in the contract's scope (`Prepared.Contract.surface`), a delta
+over the program's environment, against the program's catalog without the declarations the
+contract hides and with its added ones' signatures appended. A member runs the same three stages
+as a function: the written-source checks on the member as written, the contract surface's
+inference of its lowered head, and the written-source checks on the typed body. A generated member
+(a field reference, the argument copier, the deployment) has no written declaration and runs only
+inference.
 
 std can be checked once on its own (`checkEnvironment`) and a project after it (`checkProject`):
 the project's modules follow std's, and only the project's headers are formed and only its bodies
-checked.
+and contracts checked.
 
-Main declarations: `checkProgram`, `checkEnvironment`, `checkProject`, `CheckedPart`, `checkBody`,
-`headers`, `appendedHeaders`, `Error`.
+Main declarations: `checkProgram`, `checkEnvironment`, `checkProject`, `CheckedPart`,
+`CheckedContract`, `checkBody`, `checkContracts`, `headers`, `appendedHeaders`, `Error`.
 -/
 
 namespace Solcore.Frontend.FullSourceChecking
@@ -34,6 +44,9 @@ inductive BodyFailure where
   | inference (error : SourceInference.Error)
   /-- The written-source checks that read the typed body. -/
   | afterInference (diagnostics : List Diagnostic)
+  /-- A contract member's inference, as the contract's surface reports it: at the use site it
+  names where it can. -/
+  | contract (error : Prepared.Contract.Error)
   deriving Repr
 
 /-- Where a full-source program check stops. The header stages stop at their first failing stage;
@@ -47,8 +60,14 @@ inductive Error where
   /-- A superclass not provided where its implementation is declared, or a goal that two
   declared givens reach. -/
   | program (errors : List ProgramCheckError)
+  /-- The declarations a module derives could not be formed. -/
+  | derive (module : Workspace.ModuleId) (error : FullSource.Derived.Error)
   | function (name : String) (id : Resolved.DeclarationId) (failure : BodyFailure)
   | method (name : String) (id : ProgramImplMethodId) (failure : BodyFailure)
+  /-- A contract's scope or its catalog. -/
+  | contract (name : String) (id : Resolved.DeclarationId) (error : Prepared.Contract.Error)
+  /-- A member of the contract `contract`, by its path in the module (`C.transfer`). -/
+  | member (contract name : String) (id : Resolved.DeclarationId) (failure : BodyFailure)
   deriving Repr
 
 /-- The program's environment in the full-source profile, with the prelude's declarations. -/
@@ -90,6 +109,43 @@ def appendedHeaders (environment : ProgramEnvironment) (entry : Workspace.Module
     Except Error ProgramSignatures :=
   headersOf environment entry declarations
     (fun _ => appendSourceProfileSignatures environment catalog declarations)
+
+/-- `signatures`, the strict headers of `environment`, followed by the declarations `modules`
+derive (`FullSource.Derived.derived`): the environment with them appended, its catalog with their
+signatures appended, and the derived declarations. The catalog's formation and the
+implementations' superclasses are checked again with them. -/
+def withDerived (environment : ProgramEnvironment) (signatures : ProgramSignatures)
+    (modules : List ProgramModule) :
+    Except Error (ProgramEnvironment × ProgramSignatures × List ProgramDeclaration) := do
+  let mut found := #[]
+  for module in modules do
+    found := found ++ (← (FullSource.Derived.derived environment signatures module).mapError
+      (.derive module.id)).toArray
+  if found.isEmpty then return (environment, signatures, [])
+  let derived := found.toList
+  let environment := { environment with declarations := environment.declarations ++ derived }
+  let signatures ← (appendSourceProfileSignatures environment signatures derived).mapError
+    .signatures
+  (validateProgramSignatureFormation signatures).mapError .formation
+  let superclasses := FullSourceEvidence.superclassErrors environment signatures
+  unless superclasses.isEmpty do throw (.program superclasses)
+  return (environment, signatures, derived)
+
+/-- The derived `Generic` implementations of a checked program, each with the path the compiler
+names it by in its module: its data type's name, then `impl#Generic`. A derived declaration's
+index is past its module's written items. -/
+def derivedGenericPaths (environment : ProgramEnvironment) (signatures : ProgramSignatures) :
+    List (Resolved.DeclarationId × List String) :=
+  signatures.implementations.filterMap fun impl => do
+    let module ← environment.modules.find? (·.id == impl.id.moduleId)
+    guard (impl.id.declarationIndex ≥ module.source.items.length)
+    let rec head : TypeSystem.Ty → Option Resolved.DeclarationId
+      | .application f _ => head f
+      | .constructor (.declaration id) => some id
+      | _ => none
+    let data ← head impl.head.subject
+    let d ← signatures.dataTypes.find? (·.id == data)
+    return (impl.id, [d.name, "impl#Generic"])
 
 /-- The signature an implementation method's body is checked at: its trait's method, or the
 builtin `Int` head's, which has no trait declaration. -/
@@ -152,28 +208,116 @@ def checkBodies (environment : ProgramEnvironment) (signatures : ProgramSignatur
     Except (List Error) (List CheckedFunction × List CheckedImplementationMethod) :=
   checkBodiesOf environment signatures signatures.functions signatures.implementations fuel
 
-/-- Check a whole program in the full-source profile: `environment` holds every module, and
-`entry` is the module the program is entered at. The prelude's declarations are added first. -/
-def checkEnvironment (environment : ProgramEnvironment) (entry : Workspace.ModuleId)
+/-- A contract's checked members, with the contract's scope as a delta over the program's
+environment: `hidden` removed and `added` appended (`Prepared.Contract.Surface.over`). -/
+structure CheckedContract where
+  id : Resolved.DeclarationId
+  name : String
+  hidden : List Resolved.DeclarationId
+  added : List ProgramDeclaration
+  members : List Prepared.Contract.CheckedMember
+  deriving Repr
+
+/-- A contract's catalog: `program`'s, a strict catalog of the program's environment, without
+the declarations the contract hides, then the signatures of its added ones. -/
+def contractCatalog (c : Prepared.Contract.Surface) (program : ProgramSignatures) :
+    Except (List ProgramSignatureError) ProgramSignatures :=
+  appendSourceProfileSignatures c.environment {program with
+    functions := program.functions.filter (!c.hidden.contains ·.id)
+    dataTypes := program.dataTypes.filter (!c.hidden.contains ·.id)} c.added
+
+/-- One member in its contract's scope, against the contract's catalog: the written-source checks
+on the member as written, with the contract's fields as roots; the surface's inference of the
+lowered head; the written-source checks on the typed body. -/
+def checkContractMember (c : Prepared.Contract.Surface) (signatures : ProgramSignatures)
+    (member : Prepared.Contract.Member) (fuel : Nat := 1024) :
+    Except BodyFailure Prepared.Contract.CheckedMember := do
+  let some declaration := c.environment.declaration? member.id | throw .missingDeclaration
+  let some signature := signatures.functions.find? (·.id == member.id)
+    | throw .missingDeclaration
+  let context := contextFor c.environment signatures signature declaration
+  if let some written := member.written then
+    let before := beforeInference context written (actions written) c.fieldRoots
+    unless before.isEmpty do throw (.beforeInference before)
+  let checked ← (c.checkMember signatures member fuel).mapError .contract
+  if let some written := member.written then
+    let after := afterInference context written (actions written) checked.checked.typedBody
+    unless after.isEmpty do throw (.afterInference after)
+  return checked
+
+/-- Check the members of every contract of `modules`, in module and declaration order, against
+`signatures`, the program's catalog over `environment`. Every refused member is reported. -/
+def checkContracts (environment : ProgramEnvironment) (signatures : ProgramSignatures)
+    (modules : List ProgramModule) (fuel : Nat := 1024) :
+    Except (List Error) (List CheckedContract) := Id.run do
+  let mut errors : Array Error := #[]
+  let mut contracts : Array CheckedContract := #[]
+  for module in modules do
+    unless module.source.items.any (fun item => match item.value with
+      | .contract _ => true
+      | _ => false) do continue
+    match Prepared.prepareModule module with
+    | .error e => errors := errors.push (.derive module.id (.preparation e))
+    | .ok prepared =>
+      for d in prepared.declarations do
+        let .contract source _ := d.head | continue
+        let name := source.value.name.value
+        let some id := prepared.declarationId? d.origin.key | continue
+        let scope : Except Prepared.Contract.Error _ := do
+          let c ← Prepared.Contract.surface prepared environment d.origin.key
+          return (c, ← (contractCatalog c signatures).mapError .headers)
+        match scope with
+        | .error e => errors := errors.push (.contract name id e)
+        | .ok (c, catalog) =>
+          let mut members := #[]
+          for member in c.members do
+            match checkContractMember c catalog member fuel with
+            | .ok checked => members := members.push checked
+            | .error failure =>
+              errors := errors.push (.member name (".".intercalate member.path) member.id failure)
+          contracts := contracts.push ⟨id, name, c.hidden, c.added, members.toList⟩
+  if errors.isEmpty then return .ok contracts.toList
+  else return .error errors.toList
+
+private def errorsOf {α : Type} : Except (List Error) α → List Error
+  | .error errors => errors
+  | .ok _ => []
+
+/-- Check a whole program in the full-source profile, its contracts' members included:
+`environment` holds every module, and `entry` is the module the program is entered at. The
+prelude's declarations are added first. -/
+def checkEnvironmentWithContracts (environment : ProgramEnvironment) (entry : Workspace.ModuleId)
     (prepare : ProgramSignatures → ProgramSignatures := id) (fuel : Nat := 1024) :
-    Except (List Error) CheckedProgram := do
+    Except (List Error) (CheckedProgram × List CheckedContract) := do
   let environment ← (SourcePrelude.prepareEnvironment
     { environment with profile := .fullSource, sourceEntry? := some entry }).mapError
     fun message => [.prelude message]
   let signatures ← (headers environment entry prepare).mapError ([·])
-  let (functions, methods) ← checkBodies environment signatures fuel
+  let (environment, signatures, _) ←
+    (withDerived environment signatures environment.modules).mapError ([·])
+  let bodies := checkBodies environment signatures fuel
+  let contracts := checkContracts environment signatures environment.modules fuel
+  let ((functions, methods), contracts) ← match bodies, contracts with
+    | .ok bodies, .ok contracts => pure (bodies, contracts)
+    | bodies, contracts => throw (errorsOf bodies ++ errorsOf contracts)
   let ambiguous := ambiguousGivenErrors signatures functions methods
   unless ambiguous.isEmpty do throw [.program ambiguous]
-  return ⟨environment, signatures, functions, methods⟩
+  return (⟨environment, signatures, functions, methods⟩, contracts)
+
+/-- `checkEnvironmentWithContracts` without the checked members. -/
+def checkEnvironment (environment : ProgramEnvironment) (entry : Workspace.ModuleId)
+    (prepare : ProgramSignatures → ProgramSignatures := id) (fuel : Nat := 1024) :
+    Except (List Error) CheckedProgram :=
+  (·.1) <$> checkEnvironmentWithContracts environment entry prepare fuel
 
 /-- Check a loaded program, std and the application together, in the full-source profile. -/
 def checkProgram (loaded : LoadedProgram) (prepare : ProgramSignatures → ProgramSignatures := id)
     (fuel : Nat := 1024) : Except (List Error) CheckedProgram :=
   checkEnvironment loaded.environment loaded.workspace.entry.toModuleId prepare fuel
 
-/-- What a project adds to a checked std: its modules and declarations, the part of each
-signature list after std's, and its checked bodies. `CheckedPart.extend` puts it after std's
-checked program. -/
+/-- What a project adds to a checked std: its modules, its written declarations and those it
+derives, the part of each signature list after std's, its checked bodies and contracts, and the
+sources it was read from. `CheckedPart.extend` puts it after std's checked program. -/
 structure CheckedPart where
   entry : Workspace.ModuleId
   modules : List ProgramModule
@@ -181,6 +325,9 @@ structure CheckedPart where
   signatures : ProgramSignatures
   functions : List CheckedFunction
   methods : List CheckedImplementationMethod
+  contracts : List CheckedContract := []
+  /-- The bytes the project's modules were parsed from, as the caller read them. -/
+  sources : List Workspace.RawSourceFile := []
   deriving Repr
 
 private def appendSignatures (first second : ProgramSignatures) : ProgramSignatures :=
@@ -206,9 +353,10 @@ def CheckedPart.extend (std : CheckedProgram) (part : CheckedPart) : CheckedProg
 
 /-- Check a project after a std checked alone (`checkEnvironment`). `project` holds only the
 project's modules and declarations; std's come from `std`, first. Only the project's headers are
-formed, after std's (`appendedHeaders`). Only the project's bodies are checked, and only they
-are checked for goals that two declared givens reach: std's bodies keep the meaning they were
-checked with, against std's catalog. -/
+formed, after std's (`appendedHeaders`), followed by what the project's modules derive. Only the
+project's bodies and contracts are checked, and only its bodies are checked for goals that two
+declared givens reach: std's bodies keep the meaning they were checked with, against std's
+catalog. -/
 def checkProject (std : CheckedProgram) (project : ProgramEnvironment)
     (entry : Workspace.ModuleId) (fuel : Nat := 1024) : Except (List Error) CheckedPart := do
   let part : CheckedPart := {
@@ -221,6 +369,8 @@ def checkProject (std : CheckedProgram) (project : ProgramEnvironment)
   let environment := part.environment std.environment
   let before := std.signatures
   let signatures ← (appendedHeaders environment entry before project.declarations).mapError ([·])
+  let (environment, signatures, derived) ←
+    (withDerived environment signatures project.modules).mapError ([·])
   let own : ProgramSignatures := {
     functions := signatures.functions.drop before.functions.length
     implRules := signatures.implRules.drop before.implRules.length
@@ -228,10 +378,18 @@ def checkProject (std : CheckedProgram) (project : ProgramEnvironment)
     implementations := signatures.implementations.drop before.implementations.length
     dataTypes := signatures.dataTypes.drop before.dataTypes.length
     contracts := signatures.contracts.drop before.contracts.length }
-  let (functions, methods) ←
-    checkBodiesOf environment signatures own.functions own.implementations fuel
+  let bodies := checkBodiesOf environment signatures own.functions own.implementations fuel
+  let contracts := checkContracts environment signatures project.modules fuel
+  let ((functions, methods), contracts) ← match bodies, contracts with
+    | .ok bodies, .ok contracts => pure (bodies, contracts)
+    | bodies, contracts => throw (errorsOf bodies ++ errorsOf contracts)
   let ambiguous := ambiguousGivenErrors signatures functions methods
   unless ambiguous.isEmpty do throw [.program ambiguous]
-  return { part with signatures := own, functions := functions, methods := methods }
+  return { part with
+    declarations := project.declarations ++ derived
+    signatures := own
+    functions := functions
+    methods := methods
+    contracts := contracts }
 
 end Solcore.Frontend.FullSourceChecking

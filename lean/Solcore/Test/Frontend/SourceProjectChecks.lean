@@ -11,6 +11,11 @@ once, in the same order, with a project trait under std's and a project implemen
 traits; a project implementation that overlaps one of std's is refused with the same errors.
 The prelude's hooks: statements checked before a body's come first among its roots, the body
 sees its parameters after them, and a guide runs before the body is finished.
+
+A module that sees `Generic` derives an implementation for each of its data types with a
+constructor, as the compiler names it (`Box.impl#Generic`): a product of one constructor's fields,
+and `sum`s over several constructors, one with no fields among them. The bodies are checked with
+std's, and calls select them.
 -/
 
 open Solcore Solcore.Frontend Solcore.TypeSystem Solcore.Frontend.SourceInference
@@ -107,6 +112,28 @@ private def check : Except String Unit := do
   | .ok _ => throw "the guide did not run: accepted"
   | .error e => throw s!"the guide did not run: {reprStr e}"
 
+private def genericStandard := "pragma solcore;
+ export { string, Generic, Box, Tri, Empty, fromBox, toTri };
+ enum string {}
+ trait Generic<a, rep> { function from(x: a) returns (rep); function to(x: rep) returns (a); }
+ enum Box<t> { Box(t, word) }
+ enum Tri { A, B(word), C(word, word) }
+ enum Empty {}
+ function fromBox(b: Box<word>) returns ((word, word)) { return Generic.from(b); }
+ function toTri(r: sum<(), sum<word, (word, word)>>) returns (Tri) { return Generic.to(r); }"
+
+private def derivedCheck : Except String Unit := do
+  let lib ← (StandardWorkspace.prepareStandard [⟨"std.sol", genericStandard⟩]).mapError reprStr
+  let (env, root) ← lib.environment
+  let checked ← (FullSourceChecking.checkEnvironment env root).mapError reprStr
+  let paths := FullSourceChecking.derivedGenericPaths checked.environment checked.signatures
+  unless paths.map (·.2) == [["Box", "impl#Generic"], ["Tri", "impl#Generic"]] do
+    throw s!"derived: {reprStr (paths.map (·.2))}"
+  let methods := checked.methods.filter fun m => paths.any (·.1 == m.id.implementation)
+  unless methods.length == 4 do throw s!"{methods.length} derived methods checked"
+  unless checked.functions.length == 2 do throw s!"{checked.functions.length} functions checked"
+
 run_cmd if let .error e := check then throwError "{e}"
+run_cmd if let .error e := derivedCheck then throwError "{e}"
 
 end Solcore.Test.SourceProjectChecks
