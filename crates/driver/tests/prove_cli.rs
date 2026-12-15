@@ -368,7 +368,7 @@ fn prove_copies_std_proofs_into_a_project_and_checks_its_toolchain() {
     let project = project();
     let root = project.path();
     let proofs = root.join("proofs");
-    let copy = proofs.join(".solcore/StdProofs");
+    let copy = proofs.join(".solcore").join("StdProofs");
     let invoke = || run(prove(root).arg("--no-build").arg("--std-root").arg(&std));
 
     let output = invoke();
