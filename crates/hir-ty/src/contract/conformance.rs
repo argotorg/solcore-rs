@@ -1,6 +1,6 @@
-//! The conformance check of `contract C implements I`.
+//! The conformance check of `contract C satisfies I`.
 //!
-//! `implements` adds no code. It asks the compiler to check that, for each
+//! `satisfies` adds no code. It asks the compiler to check that, for each
 //! function of each named interface, the contract has a `public` function with
 //! the same name and the same ABI signature: the same ABI parameter types and
 //! the same ABI result types. Parameter names do not matter, and the contract
@@ -31,13 +31,13 @@ use super::{
 };
 use crate::{AliasNormalizer, BinderEnv, Db, Ty, TypeLowering};
 
-/// Returns the conformance diagnostics of one contract's `implements` clause.
+/// Returns the conformance diagnostics of one contract's `satisfies` clause.
 pub(super) fn contract_conformance_diagnostics<'db>(
     db: &'db dyn Db,
     module: Module<'db>,
     contract: ContractDef<'db>,
 ) -> Vec<Diagnostic> {
-    let interfaces = contract.implements(db);
+    let interfaces = contract.satisfies(db);
     if interfaces.is_empty() {
         return Vec::new();
     }
@@ -46,7 +46,7 @@ pub(super) fn contract_conformance_diagnostics<'db>(
     let contract_name = ident_text(db, &contract.name_elem(db));
     let mut diagnostics = Vec::new();
     for resolution in item_resolutions
-        .implements
+        .satisfies
         .iter()
         .filter(|resolution| resolution.contract == contract.def_id_value(db))
     {
@@ -82,14 +82,12 @@ pub(super) fn contract_conformance_diagnostics<'db>(
             }
             | hir_nameres::Resolution::Builtin(hir_nameres::BuiltinKind::Class(_)) => {
                 diagnostics.push(
-                    Diagnostic::error(format!(
-                        "`{interface_name}` is a trait, not an interface"
-                    ))
-                    .with_code(DiagnosticCode::TYPECK_IMPLEMENTS_NOT_INTERFACE)
-                    .with_primary_label(db, interface_span, Some("expected an interface"))
-                    .with_help(
-                        "a contract implements an interface; a trait is implemented with `impl`",
-                    ),
+                    Diagnostic::error(format!("`{interface_name}` is a trait, not an interface"))
+                        .with_code(DiagnosticCode::TYPECK_SATISFIES_NOT_INTERFACE)
+                        .with_primary_label(db, interface_span, Some("expected an interface"))
+                        .with_help(
+                            "a contract satisfies an interface; a trait is implemented with `impl`",
+                        ),
                 );
             }
             // Name resolution has reported a name that is not a trait.

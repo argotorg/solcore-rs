@@ -185,7 +185,7 @@ checked: a parameter, an annotated or initialized local, a contract field, or a
 call result. A method call on any other receiver, including a type parameter
 bounded by `I`, is an error (SC0239); the qualified form works there.
 
-`contract C implements I` adds no code. The compiler checks that `C` has a
+`contract C satisfies I` adds no code. The compiler checks that `C` has a
 public function for each function of `I` with the same ABI signature: the same
 name, parameter ABI types, and result ABI types. Parameter names do not matter,
 and a handle is the ABI type `address`.

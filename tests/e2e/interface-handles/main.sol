@@ -21,7 +21,7 @@ interface IEcho {
 // #[raw(0x9fa6a6e3, label = "current() -> 0xcd") -> success(0x00000000000000000000000000000000000000000000000000000000000000cd)]
 // #[raw(0x03438dd00000000000000000000000010000000000000000000000000000000000000000, label = "swap(dirty address) reverts with DirtyHigherBitsForAddress()") -> revert(0x7cc04fa7)]
 // #[raw(0x6643a628, label = "roundTrip() passes handles through calldata and return data") -> success(0x0000000000000000000000000000000000000000000000000000000000000001)]
-contract Vault implements ICounter, IEcho {
+contract Vault satisfies ICounter, IEcho {
     token: ICounter;
 
     constructor(t: ICounter) {

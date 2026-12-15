@@ -1178,7 +1178,7 @@ where
         .boxed();
     let body = members.delimited_by(just(Token::LBrace), just(Token::RBrace));
 
-    let implements = implements_kw_parser()
+    let satisfies = satisfies_kw_parser()
         .ignore_then(
             ident_parser()
                 .separated_by(just(Token::Comma))
@@ -1192,9 +1192,9 @@ where
     just(Token::Contract)
         .ignore_then(ident_parser())
         .then(optional_generic_params_parser())
-        .then(implements)
+        .then(satisfies)
         .then(body)
-        .map_with(|(((name, (ty_params, _)), implements), members), e| {
+        .map_with(|(((name, (ty_params, _)), satisfies), members), e| {
             let mut fields = Vec::new();
             let mut items = Vec::new();
             for member in members {
@@ -1208,7 +1208,7 @@ where
                 leading_comments: Vec::new(),
                 name,
                 ty_params,
-                implements,
+                satisfies,
                 fields,
                 items,
             }

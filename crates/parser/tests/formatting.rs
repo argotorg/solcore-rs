@@ -43,11 +43,11 @@ fn formats_interfaces_like_traits() {
 }
 
 #[test]
-fn formats_implements_clauses() {
-    let source = "pragma solcore;\ncontract C implements IToken,IOther{function f()public returns(word){return 0;}}";
+fn formats_satisfies_clauses() {
+    let source = "pragma solcore;\ncontract C satisfies IToken,IOther{function f()public returns(word){return 0;}}";
     assert_eq!(
         format(source),
-        "pragma solcore;\ncontract C implements IToken, IOther {\n    function f() public returns (word) {\n        return 0;\n    }\n}\n"
+        "pragma solcore;\ncontract C satisfies IToken, IOther {\n    function f() public returns (word) {\n        return 0;\n    }\n}\n"
     );
     assert_stable(source);
 }

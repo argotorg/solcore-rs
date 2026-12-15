@@ -219,7 +219,7 @@ pub(crate) fn parse_file_to_hir_impl<'db>(
                     leading_comments,
                     name,
                     ty_params,
-                    implements,
+                    satisfies,
                     fields,
                     items: contract_items,
                 } => {
@@ -231,7 +231,7 @@ pub(crate) fn parse_file_to_hir_impl<'db>(
                         },
                         name,
                         ty_params,
-                        implements,
+                        satisfies,
                         fields,
                         contract_items,
                     );

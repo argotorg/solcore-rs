@@ -681,13 +681,13 @@ pub struct ContractDef<'db> {
     #[returns(ref)]
     pub items: Vec<ContractItem<'db>>,
 
-    /// Interfaces named by the `implements` clause, in source order.
+    /// Interfaces named by the `satisfies` clause, in source order.
     ///
     /// The clause adds no code: it asks the compiler to check that the
     /// contract has a public function for each function of each interface.
     #[tracked]
     #[returns(ref)]
-    pub implements: Vec<SpannedElem<'db, Ident<'db>>>,
+    pub satisfies: Vec<SpannedElem<'db, Ident<'db>>>,
 }
 
 impl<'db> Spanned<'db> for ContractDef<'db> {

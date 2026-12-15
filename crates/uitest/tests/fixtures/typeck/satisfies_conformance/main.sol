@@ -15,7 +15,7 @@ trait Named<t> {
 }
 
 // `balanceOf` is missing.
-contract Missing implements IToken {
+contract Missing satisfies IToken {
     function transfer(to: address, amount: uint256) public returns (bool) {
         return true;
     }
@@ -26,7 +26,7 @@ contract Missing implements IToken {
 }
 
 // `balanceOf` exists but cannot be called from other contracts.
-contract NotPublic implements IToken {
+contract NotPublic satisfies IToken {
     function transfer(to: address, amount: uint256) public returns (bool) {
         return true;
     }
@@ -41,7 +41,7 @@ contract NotPublic implements IToken {
 }
 
 // A parameter and a result have different ABI types.
-contract Mismatched implements IToken {
+contract Mismatched satisfies IToken {
     function transfer(to: address, amount: bool) public returns (bool) {
         return amount;
     }
@@ -55,14 +55,14 @@ contract Mismatched implements IToken {
     }
 }
 
-// Only an interface can be implemented.
-contract NotAnInterface implements Named {
+// Only an interface can be satisfied.
+contract NotAnInterface satisfies Named {
     function name() public returns (uint256) {
         return 0;
     }
 }
 
-contract Unknown implements IMissing {
+contract Unknown satisfies IMissing {
     function f() public returns (uint256) {
         return 0;
     }
@@ -78,7 +78,7 @@ interface IPainter {
 }
 
 // The interface itself has a function without an ABI spelling.
-contract Painter implements IPainter {
+contract Painter satisfies IPainter {
     function paint(color: uint256) public returns (bool) {
         return true;
     }
@@ -86,7 +86,7 @@ contract Painter implements IPainter {
 
 // Parameter names do not matter, extra functions are allowed, and a handle
 // is the ABI type `address`.
-contract Conforming implements IToken {
+contract Conforming satisfies IToken {
     function transfer(recipient: address, value: uint256) public returns (bool) {
         return true;
     }

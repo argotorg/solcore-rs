@@ -116,7 +116,7 @@ impl DiagnosticCode {
     pub const TYPECK_CONTRACT_RUNTIME_MAIN_ARITY: &'static str = "SC0236";
     pub const TYPECK_INTERFACE_FUNCTION_MISSING: &'static str = "SC0234";
     pub const TYPECK_INTERFACE_SIGNATURE_MISMATCH: &'static str = "SC0237";
-    pub const TYPECK_IMPLEMENTS_NOT_INTERFACE: &'static str = "SC0238";
+    pub const TYPECK_SATISFIES_NOT_INTERFACE: &'static str = "SC0238";
     pub const TYPECK_INTERFACE_METHOD_RECEIVER: &'static str = "SC0239";
     pub const TYPECK_RUNTIME_TO_COMPTIME_PARAM: &'static str = "SC0240";
     pub const TYPECK_COMPTIME_LET_RUNTIME: &'static str = "SC0241";
@@ -380,8 +380,8 @@ impl DiagnosticCode {
             Self::TYPECK_INTERFACE_SIGNATURE_MISMATCH,
         ),
         DiagnosticCodeEntry::new(
-            "TYPECK_IMPLEMENTS_NOT_INTERFACE",
-            Self::TYPECK_IMPLEMENTS_NOT_INTERFACE,
+            "TYPECK_SATISFIES_NOT_INTERFACE",
+            Self::TYPECK_SATISFIES_NOT_INTERFACE,
         ),
         DiagnosticCodeEntry::new(
             "TYPECK_INTERFACE_METHOD_RECEIVER",

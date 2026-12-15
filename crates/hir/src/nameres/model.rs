@@ -569,10 +569,10 @@ pub struct AdtDeriveResolution<'db> {
     pub resolution: Resolution<'db>,
 }
 
-/// Resolution attached to one interface named by a contract's `implements`
+/// Resolution attached to one interface named by a contract's `satisfies`
 /// clause.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, salsa::SalsaValue)]
-pub struct ContractImplementsResolution<'db> {
+pub struct ContractSatisfiesResolution<'db> {
     /// Contract carrying the clause.
     pub contract: DefId<'db>,
     /// Zero-based index of the interface in source order.
@@ -594,8 +594,8 @@ pub struct ItemResolutionFacts<'db> {
     pub preds: Vec<PredResolution<'db>>,
     /// Resolved `derive` class targets in source order.
     pub derives: Vec<AdtDeriveResolution<'db>>,
-    /// Resolved `implements` interfaces in source order.
-    pub implements: Vec<ContractImplementsResolution<'db>>,
+    /// Resolved `satisfies` interfaces in source order.
+    pub satisfies: Vec<ContractSatisfiesResolution<'db>>,
 }
 
 /// Type and predicate resolutions for item signatures.

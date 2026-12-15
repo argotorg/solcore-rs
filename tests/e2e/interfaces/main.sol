@@ -20,7 +20,7 @@ function addVia<t>(h: t, x: uint256, y: uint256) returns (uint256) where t: ICou
     return ICounter.add(h, x, y);
 }
 
-contract Interfaces implements ICounter {
+contract Interfaces satisfies ICounter {
     touched: uint256;
     saved: ICounter;
 

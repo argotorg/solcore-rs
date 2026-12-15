@@ -5,7 +5,7 @@ import * from std.dispatch;
 import * from std.external;
 
 // A handle's ABIRepr impl lets it appear in constructors and public functions,
-// and in interface functions that a contract implements.
+// and in interface functions that a contract satisfies.
 interface IToken {
     function balanceOf(owner: address) returns (uint256);
 }
@@ -14,7 +14,7 @@ interface IRegistry {
     function tokenOf(owner: address) returns (IToken);
 }
 
-contract Registry implements IRegistry {
+contract Registry satisfies IRegistry {
     token: IToken;
 
     constructor(t: IToken) {

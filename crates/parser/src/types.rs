@@ -234,8 +234,8 @@ pub(crate) enum ParsedTopItem<'src> {
         name: SpannedStr<'src>,
         /// Contract type parameters.
         ty_params: Vec<SpannedStr<'src>>,
-        /// Interfaces named by an `implements` clause, in source order.
-        implements: Vec<SpannedStr<'src>>,
+        /// Interfaces named by an `satisfies` clause, in source order.
+        satisfies: Vec<SpannedStr<'src>>,
         /// Field declarations.
         fields: Vec<ParsedFieldDef<'src>>,
         /// Contract-local items.

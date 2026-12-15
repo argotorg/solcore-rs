@@ -103,7 +103,7 @@ impl<'db, 'a> TypeResolver<'db, 'a> {
             }
             Item::ContractDef(def) => {
                 self.contract = Some(def.def_id_value(self.db));
-                self.contract_implements(def);
+                self.contract_satisfies(def);
                 self.with_item_type_vars(
                     def.def_id_value(self.db),
                     def.ty_param_elems(self.db),
@@ -178,10 +178,10 @@ impl<'db, 'a> TypeResolver<'db, 'a> {
         self.map.preds.push(PredResolution { pred, resolution });
     }
 
-    /// Resolves the interfaces of an `implements` clause, keeping a class that
+    /// Resolves the interfaces of a `satisfies` clause, keeping a class that
     /// is not an interface so that the conformance check can report it.
-    fn contract_implements(&mut self, contract: ContractDef<'db>) {
-        for (index, interface) in contract.implements(self.db).iter().enumerate() {
+    fn contract_satisfies(&mut self, contract: ContractDef<'db>) {
+        for (index, interface) in contract.satisfies(self.db).iter().enumerate() {
             let name = ident_text_str(self.db, interface);
             let resolution = match self.lookup_type(name) {
                 Some(
@@ -199,7 +199,7 @@ impl<'db, 'a> TypeResolver<'db, 'a> {
                     Resolution::Err
                 }),
             };
-            self.map.implements.push(ContractImplementsResolution {
+            self.map.satisfies.push(ContractSatisfiesResolution {
                 contract: contract.def_id_value(self.db),
                 index: index as u32,
                 resolution,

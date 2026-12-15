@@ -813,7 +813,7 @@ pub(super) fn lower_contract<'db>(
     meta: ParsedItemMeta<'_>,
     name: SpannedStr<'_>,
     ty_params: Vec<SpannedStr<'_>>,
-    implements: Vec<SpannedStr<'_>>,
+    satisfies: Vec<SpannedStr<'_>>,
     fields: Vec<ParsedFieldDef<'_>>,
     items: Vec<ParsedContractItem<'_>>,
 ) -> item::ContractDef<'db> {
@@ -829,7 +829,7 @@ pub(super) fn lower_contract<'db>(
         .into_iter()
         .map(|param| lower_spanned_ident(ctx.db, anchor, span.start, param))
         .collect::<Vec<_>>();
-    let implements = implements
+    let satisfies = satisfies
         .into_iter()
         .map(|interface| lower_spanned_ident(ctx.db, anchor, span.start, interface))
         .collect::<Vec<_>>();
@@ -860,6 +860,6 @@ pub(super) fn lower_contract<'db>(
         fields,
         field_comments,
         items,
-        implements,
+        satisfies,
     )
 }

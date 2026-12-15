@@ -1,14 +1,14 @@
 ---
 source: crates/test-utils/src/lib.rs
 expression: rendered
-input_file: crates/uitest/tests/fixtures/typeck/implements_conformance/main.sol
+input_file: crates/uitest/tests/fixtures/typeck/satisfies_conformance/main.sol
 ---
 error[SC0234]: contract `Missing` does not implement `IToken.balanceOf`
-  --> /main/main.sol:18:29
+  --> /main/main.sol:18:28
    |
 17 | // `balanceOf` is missing.
-18 | contract Missing implements IToken {
-   |                             ^^^^^^ required by this interface
+18 | contract Missing satisfies IToken {
+   |                            ^^^^^^ required by this interface
 19 |     function transfer(to: address, amount: uint256) public returns (bool) {
    |
    = help: add a public function `balanceOf` with the ABI signature `balanceOf(address) returns (uint256)`
@@ -18,8 +18,8 @@ error[SC0234]: `balanceOf` must be public to implement `IToken.balanceOf`
   --> /main/main.sol:34:5
    |
 28 | // `balanceOf` exists but cannot be called from other contracts.
-29 | contract NotPublic implements IToken {
-   |                               ------ required by this interface
+29 | contract NotPublic satisfies IToken {
+   |                              ------ required by this interface
 30 |     function transfer(to: address, amount: uint256) public returns (bool) {
 ...
 33 |
@@ -34,8 +34,8 @@ error[SC0237]: `transfer` does not match `IToken.transfer`
   --> /main/main.sol:45:5
    |
 43 | // A parameter and a result have different ABI types.
-44 | contract Mismatched implements IToken {
-   |                                ------ required by this interface
+44 | contract Mismatched satisfies IToken {
+   |                               ------ required by this interface
 45 |     function transfer(to: address, amount: bool) public returns (bool) {
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ different ABI signature
 46 |         return amount;
@@ -48,8 +48,8 @@ error[SC0237]: `balanceOf` does not match `IToken.balanceOf`
   --> /main/main.sol:49:5
    |
 43 | // A parameter and a result have different ABI types.
-44 | contract Mismatched implements IToken {
-   |                                ------ required by this interface
+44 | contract Mismatched satisfies IToken {
+   |                               ------ required by this interface
 45 |     function transfer(to: address, amount: bool) public returns (bool) {
 ...
 48 |
@@ -62,22 +62,22 @@ error[SC0237]: `balanceOf` does not match `IToken.balanceOf`
 ---
 
 error[SC0238]: `Named` is a trait, not an interface
-  --> /main/main.sol:59:36
+  --> /main/main.sol:59:35
    |
-58 | // Only an interface can be implemented.
-59 | contract NotAnInterface implements Named {
-   |                                    ^^^^^ expected an interface
+58 | // Only an interface can be satisfied.
+59 | contract NotAnInterface satisfies Named {
+   |                                   ^^^^^ expected an interface
 60 |     function name() public returns (uint256) {
    |
-   = help: a contract implements an interface; a trait is implemented with `impl`
+   = help: a contract satisfies an interface; a trait is implemented with `impl`
 ---
 
 error[SC0105]: undefined trait: IMissing
-  --> /main/main.sol:65:29
+  --> /main/main.sol:65:28
    |
 64 |
-65 | contract Unknown implements IMissing {
-   |                             ^^^^^^^^ undefined trait
+65 | contract Unknown satisfies IMissing {
+   |                            ^^^^^^^^ undefined trait
 66 |     function f() public returns (uint256) {
    |
 ---
@@ -119,10 +119,10 @@ error[SC0207]: cannot satisfy trait constraint: Color: SigString
 ---
 
 error[SC0231]: `IPainter.paint` cannot be represented in the ABI: Color (user-defined ADTs are not supported by the canonical external ABI)
-  --> /main/main.sol:81:29
+  --> /main/main.sol:81:28
    |
 80 | // The interface itself has a function without an ABI spelling.
-81 | contract Painter implements IPainter {
-   |                             ^^^^^^^^ unsupported ABI type
+81 | contract Painter satisfies IPainter {
+   |                            ^^^^^^^^ unsupported ABI type
 82 |     function paint(color: uint256) public returns (bool) {
    |

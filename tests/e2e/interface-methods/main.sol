@@ -22,7 +22,7 @@ function bank() returns (IBank) {
 
 // The contract calls itself through handles to its own address, so the
 // interfaces' functions all reach `InterfaceMethods`.
-contract InterfaceMethods implements ICounter, IBank {
+contract InterfaceMethods satisfies ICounter, IBank {
     saved: ICounter;
 
     function add(x: uint256, y: uint256) public returns (uint256) {
