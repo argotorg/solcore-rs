@@ -77,6 +77,8 @@ Both producers call `Load.publish` with a `Fragment` containing a program, publi
 names, contract metadata, origins and a dependency pin. The SAIL reader uses
 `Fragment.ofLibrary`. Import `Solcore.Prove.Load.Native` for `publishChecked`,
 which projects `Program.ofChecked` and keeps each method’s pinned resolver rules.
+`NativeNames.publicNames` gives a checked native program's public names, spelled as the
+compiler's writer spells them.
 `canonicalBody` numbers the native occurrence forest in preorder. Its preservation
 proof relates node lookup, child order and ledger ownership to the originals.
 The registry keeps the original positions for diagnostics. A native library and

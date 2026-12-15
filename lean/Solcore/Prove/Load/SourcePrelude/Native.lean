@@ -1,5 +1,7 @@
 import Solcore.Prove.Load.Native
 import Solcore.Prove.Load.SourcePrelude.Data
+import Solcore.Prove.Load.NativeNames
+import Solcore.Frontend.StandardSources
 
 namespace Solcore.Prove.Load.SourcePrelude
 open Lean Elab Command Frontend
@@ -16,5 +18,41 @@ def publishChecked (id : Ident) (info : FragmentInfo) (checked : CheckedProgram)
     (base : Loaded) (directory : Option System.FilePath := none) : CommandElabM Unit :=
   Load.publishChecked id info checked (some base) directory fun fragment inherited =>
     extendFragment fragment (inherited.toList.flatMap (·.ids.toList))
+
+/-- Publish a checked source library under `id`, on `base`. The library is every declaration of
+`checked` that `base` and the libraries under it do not hold. Names are the compiler's
+(`NativeNames.publicNames`, with `generated` for impls the checked program does not name by a
+head). A body's origin is its declaration's file among `files`. `leftOut` lists the bodies the
+producer did not check; their declarations keep their identities and signatures. The
+invocation dictionaries the bodies select are supplied, and the fault catalog is certified. -/
+def publishSource (id : Ident) (checked : CheckedProgram) (base : Loaded)
+    (identity : LibraryIdentity) (module : Workspace.ModuleId) (files : List Workspace.RawSourceFile)
+    (generated : List NativeNames.Generated := []) (leftOut : Array LeftOut := #[])
+    (directory : Option System.FilePath := none) : CommandElabM Unit := do
+  let inherited ← Load.prefixEntries (some base)
+  let imported : Std.HashSet Name := inherited.foldl (init := {}) fun s lib =>
+    lib.ids.foldl (fun s (_, _, i) => s.insert (idPlaceholder i)) s
+  let own := fun (i : Resolved.DeclarationId) => !imported.contains (idPlaceholder i)
+  -- A generated impl is named here once the checked program holds its signature.
+  let generated := generated.filter fun g => checked.signatures.implementations.any (·.id == g.id)
+  let names ← ofExcept (NativeNames.publicNames checked.signatures own generated)
+  let digest := fun (text : String) => StandardSources.hex (StandardSources.sha256 text.toUTF8)
+  let origin := fun (declaration : Resolved.DeclarationId) (span : Syntax.SourceSpan) (name : String) =>
+    files.find? (·.path == span.source.path) |>.map fun file =>
+      let modulePath := ".".intercalate (declaration.moduleId.path.segments.map (·.text))
+      ({ path := file.path, hash := digest file.content, item := itemName [modulePath] name
+         generated := none, statementEnds := #[] } : BodyOrigin)
+  let mut origins := {}
+  for (name, kind, declaration) in names.declarations do
+    unless kind == .function do continue
+    let some f := checked.signatures.functions.find? (·.id == declaration) | continue
+    if let some o := origin declaration f.source.span name then origins := origins.insert name o
+  for impl in checked.signatures.implementations.filter (own ·.id) do
+    for m in impl.methods do
+      let some (name, _) := names.methods.find? (·.2 == m.id) | continue
+      if let some o := origin impl.id m.source.span name then origins := origins.insert name o
+  let info : FragmentInfo := { identity, dependency := some base.library.identity, module, names,
+                               origins, leftOut }
+  publishChecked id info checked base directory
 
 end Solcore.Prove.Load.SourcePrelude
