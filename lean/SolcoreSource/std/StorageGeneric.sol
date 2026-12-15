@@ -14,7 +14,7 @@ import { sload, sstore } from std.opcodes;
 import * from std.Generic;
 
 // Marker class. Importing this module brings StorageDeriving into scope, which
-// is the signal DeriveGeneric looks for to auto-derive StorageSize / CanStore
+// is the signal DeriveGeneric looks for to auto-derive StorageSize / CanStore / CanWrite
 // instances for local data types (alongside their Generic instance). It carries
 // no methods — its mere visibility enables storage derivation.
 trait StorageDeriving<self> {}
@@ -22,7 +22,7 @@ trait StorageDeriving<self> {}
 // ─── Storage layout for algebraic data types ─────────────────────────────
 //
 // This module is the storage analogue of std.ABIGeneric: it teaches the
-// StorageSize / StorageType / CanStore classes how to deal with the
+// StorageSize / StorageType / CanStore / CanWrite classes how to deal with the
 // primitive SOP types that `Generic` maps user data types onto
 //   sum(f, g)  with constructors inl / inr   (choice / tagged union)
 //   (f, g)     pair                          (product)
@@ -111,7 +111,7 @@ impl<f, g> StorageType<sum<f, g>> where f: StorageType, g: StorageType {
     }
 }
 
-// ─── Storage layout via CanStore ─────────────────────────────────────────
+// ─── Storage layout via CanStore and CanWrite ─────────────────────────────────────────
 //
 // The structural instances above teach StorageType the fixed-slot encoding of
 // the SOP primitives. But StorageType can only describe word-packed types: a
@@ -121,8 +121,8 @@ impl<f, g> StorageType<sum<f, g>> where f: StorageType, g: StorageType {
 // therefore rejects any data type carrying such a field, even though the field
 // is perfectly storable.
 //
-// So we give CanStore the same structural treatment, decomposing the SOP
-// representation and storing each leaf through the leaf's OWN CanStore instance.
+// CanStore and CanWrite decompose the same SOP
+// representation, reading or writing each leaf through its own instance.
 // Fixed leaves resolve to storage(word)/storage(uint256)/… (which delegate to
 // StorageType); dynamic leaves resolve to storage(bytes)/storage(string). Each
 // field occupies StorageSize-many slots, so offsets are computed exactly as in
@@ -132,27 +132,24 @@ impl<f, g> StorageType<sum<f, g>> where f: StorageType, g: StorageType {
 
 // The unit type occupies no slots.
 impl CanStore<storage<()>, ()> {
-    function store(r: storage<()>, v: ()) returns (()) {
-        return;
+    function store(r: storage<()>, v: ()) returns (()) where storage<()>: CanWrite<()> {
+        CanWrite.write(r, v);
     }
     function load(r: storage<()>) returns (()) {
         return;
     }
 }
 
+impl CanWrite<storage<()>, ()> {
+    function write(r: storage<()>, v: ()) returns (()) {
+        return;
+    }
+}
+
 // Product: store `a` at the base slot, `b` size(a) slots later.
 impl<a, b> CanStore<storage<(a, b)>, (a, b)> where storage<a>: CanStore<a>, a: StorageSize, storage<b>: CanStore<b> {
-    function store(r: storage<(a, b)>, v: (a, b)) returns (()) {
-        match (v) {
-            case (x, y) {
-                let base: word = Typedef.rep(r);
-                let a_sz: word = StorageSize.size(@a);
-                let syntaxValue1: storage<a> = storage(base);
-                CanStore.store(syntaxValue1, x);
-                let syntaxValue2: storage<b> = storage(base + a_sz);
-                CanStore.store(syntaxValue2, y);
-            }
-        }
+    function store(r: storage<(a, b)>, v: (a, b)) returns (()) where storage<(a, b)>: CanWrite<(a, b)> {
+        CanWrite.write(r, v);
     }
     function load(r: storage<(a, b)>) returns ((a, b)) {
         let base: word = Typedef.rep(r);
@@ -165,22 +162,25 @@ impl<a, b> CanStore<storage<(a, b)>, (a, b)> where storage<a>: CanStore<a>, a: S
     }
 }
 
-// Tagged union: slot 0 holds the tag, the branch payload follows.
-impl<f, g> CanStore<storage<sum<f, g>>, sum<f, g>> where storage<f>: CanStore<f>, storage<g>: CanStore<g> {
-    function store(r: storage<sum<f, g>>, v: sum<f, g>) returns (()) {
-        let base: word = Typedef.rep(r);
+impl<a, b> CanWrite<storage<(a, b)>, (a, b)> where storage<a>: CanWrite<a>, a: StorageSize, storage<b>: CanWrite<b> {
+    function write(r: storage<(a, b)>, v: (a, b)) returns (()) {
         match (v) {
-            case inl(x) {
-                sstore(base, 0);
-                let syntaxValue5: storage<f> = storage(base + 1);
-                CanStore.store(syntaxValue5, x);
-            }
-            case inr(y) {
-                sstore(base, 1);
-                let syntaxValue6: storage<g> = storage(base + 1);
-                CanStore.store(syntaxValue6, y);
+            case (x, y) {
+                let base: word = Typedef.rep(r);
+                let a_sz: word = StorageSize.size(@a);
+                let syntaxValue1: storage<a> = storage(base);
+                CanWrite.write(syntaxValue1, x);
+                let syntaxValue2: storage<b> = storage(base + a_sz);
+                CanWrite.write(syntaxValue2, y);
             }
         }
+    }
+}
+
+// Tagged union: slot 0 holds the tag, the branch payload follows.
+impl<f, g> CanStore<storage<sum<f, g>>, sum<f, g>> where storage<f>: CanStore<f>, storage<g>: CanStore<g> {
+    function store(r: storage<sum<f, g>>, v: sum<f, g>) returns (()) where storage<sum<f, g>>: CanWrite<sum<f, g>> {
+        CanWrite.write(r, v);
     }
     function load(r: storage<sum<f, g>>) returns (sum<f, g>) {
         let base: word = Typedef.rep(r);
@@ -205,14 +205,31 @@ impl<f, g> CanStore<storage<sum<f, g>>, sum<f, g>> where storage<f>: CanStore<f>
     }
 }
 
+impl<f, g> CanWrite<storage<sum<f, g>>, sum<f, g>> where storage<f>: CanWrite<f>, storage<g>: CanWrite<g> {
+    function write(r: storage<sum<f, g>>, v: sum<f, g>) returns (()) {
+        let base: word = Typedef.rep(r);
+        match (v) {
+            case inl(x) {
+                sstore(base, 0);
+                let syntaxValue5: storage<f> = storage(base + 1);
+                CanWrite.write(syntaxValue5, x);
+            }
+            case inr(y) {
+                sstore(base, 1);
+                let syntaxValue6: storage<g> = storage(base + 1);
+                CanWrite.write(syntaxValue6, y);
+            }
+        }
+    }
+}
+
 // Dynamic leaves at the uniform storage(t) handle. std provides the storage(bytes)
 // / storage(string) instances (data lives at keccak(slot)); these mirror them at
 // the storage(memory(bytes)) / storage(memory(string)) handle the structural
 // decomposition asks for, so a memory(bytes) field inside an ADT is storable.
 impl CanStore<storage<memory<bytes>>, memory<bytes>> {
-    function store(r: storage<memory<bytes>>, v: memory<bytes>) returns (()) {
-        let syntaxValue9: storage<bytes> = storage(Typedef.rep(r));
-        CanStore.store(syntaxValue9, v);
+    function store(r: storage<memory<bytes>>, v: memory<bytes>) returns (()) where storage<memory<bytes>>: CanWrite<memory<bytes>> {
+        CanWrite.write(r, v);
     }
     function load(r: storage<memory<bytes>>) returns (memory<bytes>) {
         let syntaxValue10: storage<bytes> = storage(Typedef.rep(r));
@@ -220,14 +237,27 @@ impl CanStore<storage<memory<bytes>>, memory<bytes>> {
     }
 }
 
+impl CanWrite<storage<memory<bytes>>, memory<bytes>> {
+    function write(r: storage<memory<bytes>>, v: memory<bytes>) returns (()) {
+        let syntaxValue9: storage<bytes> = storage(Typedef.rep(r));
+        CanWrite.write(syntaxValue9, v);
+    }
+}
+
 impl CanStore<storage<memory<string>>, memory<string>> {
-    function store(r: storage<memory<string>>, v: memory<string>) returns (()) {
-        let syntaxValue11: storage<string> = storage(Typedef.rep(r));
-        CanStore.store(syntaxValue11, v);
+    function store(r: storage<memory<string>>, v: memory<string>) returns (()) where storage<memory<string>>: CanWrite<memory<string>> {
+        CanWrite.write(r, v);
     }
     function load(r: storage<memory<string>>) returns (memory<string>) {
         let syntaxValue12: storage<string> = storage(Typedef.rep(r));
         return CanStore.load(syntaxValue12);
+    }
+}
+
+impl CanWrite<storage<memory<string>>, memory<string>> {
+    function write(r: storage<memory<string>>, v: memory<string>) returns (()) {
+        let syntaxValue11: storage<string> = storage(Typedef.rep(r));
+        CanWrite.write(syntaxValue11, v);
     }
 }
 
@@ -244,7 +274,8 @@ impl CanStore<storage<memory<string>>, memory<string>> {
 // instance (see `derived_storage.rs` in hir-ty) where the data type is fixed
 // in the instance head; it delegates to the structural CanStore instances above
 // via the type's Generic representation. StorageSize is likewise derived
-// per-type for the field layout.
+// per-type for the field layout. The corresponding CanWrite delegates to the
+// representation's writer with CanWrite evidence for each type parameter.
 
 // ─── Top-level helpers ───────────────────────────────────────────────────
 // Convenience wrappers mirroring std.ABIGeneric's encode / decode: persist or
