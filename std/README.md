@@ -172,6 +172,13 @@ their first argument, and a function `I(a: address)` that builds a handle. Its
 impl for the handle calls `externalCall` or `externalCallUnit`, so a module
 that declares an interface imports `std.external`.
 
+A method call `h.f(args)` means `I.f(h, args)` when the type of `h` is the
+handle of an interface `I` that declares `f`, even when other traits or
+interfaces declare a method `f` too. The type must be known where the call is
+checked: a parameter, an annotated or initialized local, a contract field, or a
+call result. A method call on any other receiver, including a type parameter
+bounded by `I`, is an error (SC0239); the qualified form works there.
+
 `contract C implements I` adds no code. The compiler checks that `C` has a
 public function for each function of `I` with the same ABI signature: the same
 name, parameter ABI types, and result ABI types. Parameter names do not matter,
@@ -181,7 +188,8 @@ Regressions: `tests/e2e/external-calls`, which calls the contract's own
 functions through a handle to its address; `tests/e2e/interfaces`, which
 does the same through an interface declared in another module; and
 `tests/e2e/interface-handles`, which passes handles through a constructor,
-calldata, and return data.
+calldata, and return data; and `tests/e2e/interface-methods`, which calls them
+as methods.
 
 ## Verification
 

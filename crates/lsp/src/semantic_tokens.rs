@@ -562,7 +562,9 @@ fn token_kind_for_resolution(resolution: &Resolution<'_>) -> Option<TokenKind> {
         Resolution::Param(_) => Some(TokenKind::Parameter),
         Resolution::Field(_) => Some(TokenKind::Property),
         Resolution::Ctor { .. } | Resolution::DotCtorDeferred => Some(TokenKind::EnumMember),
-        Resolution::ClassMethod { .. } => Some(TokenKind::Function),
+        Resolution::ClassMethod { .. } | Resolution::MethodDeferred { .. } => {
+            Some(TokenKind::Function)
+        }
         Resolution::Module(_) => Some(TokenKind::Namespace),
         Resolution::Builtin(kind) => match kind {
             BuiltinKind::Type(_) | BuiltinKind::Class(_) => Some(TokenKind::Type),

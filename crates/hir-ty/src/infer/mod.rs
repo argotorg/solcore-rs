@@ -118,9 +118,14 @@ fn ufcs_receiver<'db>(
     let ExprKind::Field { base, .. } = &body.exprs(db).get(callee).kind else {
         return None;
     };
+    // A deferred interface method is a class method once inference picks the
+    // interface, so its receiver is the first argument either way.
     if !matches!(
         expr_resolutions.get(&(body, callee)),
-        Some(hir_nameres::Resolution::ClassMethod { .. })
+        Some(
+            hir_nameres::Resolution::ClassMethod { .. }
+                | hir_nameres::Resolution::MethodDeferred { .. }
+        )
     ) {
         return None;
     }

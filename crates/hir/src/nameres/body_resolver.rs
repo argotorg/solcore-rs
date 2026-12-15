@@ -598,6 +598,7 @@ impl<'db, 'a> BodyResolver<'db, 'a> {
         let method = ident_text_str(self.db, field);
         let resolution = self
             .lookup_unique_visible_class_method(method)
+            .or_else(|| self.interface_method_deferred(method))
             .unwrap_or_else(|| {
                 let function = match self.lookup_qualified_term(method) {
                     Some(Resolution::Def {
@@ -993,6 +994,54 @@ impl<'db, 'a> BodyResolver<'db, 'a> {
             unique = Some(resolution);
         }
         unique
+    }
+
+    /// Defers `h.name(..)` to type checking when visible interfaces declare
+    /// `name`: the type of `h` then picks the interface whose handle it is.
+    fn interface_method_deferred(&self, name: &str) -> Option<Resolution<'db>> {
+        let local = self
+            .scope
+            .terms
+            .iter()
+            .map(|entry| (entry.name.clone(), entry.resolution.clone()));
+        let imported = self
+            .imports
+            .candidate_names(self.db, Namespace::Term)
+            .into_iter()
+            .filter_map(|candidate| {
+                self.imports
+                    .imported(self.db, Namespace::Term, &candidate)
+                    .map(|resolution| (candidate, resolution))
+            });
+        let mut interfaces = Vec::new();
+        for (path, resolution) in local.chain(imported) {
+            let Resolution::ClassMethod {
+                class,
+                name: method_name,
+            } = resolution
+            else {
+                continue;
+            };
+            let Some((qualifier, _)) = path.rsplit_once('.') else {
+                continue;
+            };
+            if method_name != name || interfaces.contains(&class) {
+                continue;
+            }
+            if matches!(
+                self.lookup_type_entry(qualifier),
+                Some(Resolution::Def {
+                    def,
+                    kind: DefResolutionKind::Interface,
+                }) if def == class
+            ) {
+                interfaces.push(class);
+            }
+        }
+        (!interfaces.is_empty()).then(|| Resolution::MethodDeferred {
+            name: name.to_owned(),
+            interfaces,
+        })
     }
 
     fn lookup_ctor(&self, name: &str) -> Option<Resolution<'db>> {

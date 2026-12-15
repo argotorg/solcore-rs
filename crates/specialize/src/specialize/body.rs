@@ -112,12 +112,18 @@ impl<'db> BodyIndex<'db> {
                 .or_insert_with(|| entry.resolution.clone());
         }
         // Name resolution defers a leading-dot constructor (`.A`) until the
-        // expected type is known; inference records the constructor it chose.
+        // expected type is known, and a method call on an interface handle
+        // until the receiver's type is; inference records what it chose.
         // Complete those entries so `.A` lowers to the same canonical
-        // constructor as `E.A`, which static matching compares by name.
+        // constructor as `E.A`, which static matching compares by name, and
+        // `h.f(..)` to the call `I.f(h, ..)`.
         for entry in &result.inferred_expr_resolutions {
             if let Some(current) = index.expr_resolutions.get_mut(&(entry.body, entry.expr))
-                && matches!(current, hir_nameres::Resolution::DotCtorDeferred)
+                && matches!(
+                    current,
+                    hir_nameres::Resolution::DotCtorDeferred
+                        | hir_nameres::Resolution::MethodDeferred { .. }
+                )
             {
                 *current = entry.resolution.clone();
             }

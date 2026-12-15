@@ -31,6 +31,9 @@ pub(super) struct InferCtx<'db> {
     pub(super) expr_tys: Vec<(FuncBody<'db>, Id<Expr<'db>>, InferTy<'db>)>,
     pub(super) pat_tys: Vec<(FuncBody<'db>, Id<Pat<'db>>, InferTy<'db>)>,
     pub(super) inferred_expr_resolutions: Vec<hir_nameres::BodyExprResolution<'db>>,
+    /// Receivers of interface method calls, inferred to pick the interface;
+    /// the call's arguments reuse these types instead of inferring again.
+    pub(super) inferred_receivers: FxHashMap<(FuncBody<'db>, Id<Expr<'db>>), InferTy<'db>>,
     pub(super) inferred_pat_resolutions: Vec<hir_nameres::BodyPatResolution<'db>>,
     pub(super) pending: Vec<PendingObligation<'db>>,
     pub(super) comptime_obligations: Vec<ComptimeObligation<'db>>,
@@ -109,6 +112,7 @@ impl<'db> InferCtx<'db> {
             expr_tys: Vec::new(),
             pat_tys: Vec::new(),
             inferred_expr_resolutions: Vec::new(),
+            inferred_receivers: FxHashMap::default(),
             inferred_pat_resolutions: Vec::new(),
             pending: Vec::new(),
             comptime_obligations: Vec::new(),

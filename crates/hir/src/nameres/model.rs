@@ -345,7 +345,8 @@ pub enum BuiltinKind {
 /// the target intentionally unknown and diagnostics were suppressed at the
 /// caller boundary.
 /// `DotCtorDeferred` is used for leading-dot constructor syntax whose concrete
-/// type is determined later by type information.
+/// type is determined later by type information, and `MethodDeferred` for a
+/// method call on an interface handle.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, salsa::SalsaValue)]
 pub enum Resolution<'db> {
     /// User definition.
@@ -379,6 +380,15 @@ pub enum Resolution<'db> {
     Module(ModuleRef<'db>),
     /// Leading-dot constructor lookup deferred to type checking.
     DotCtorDeferred,
+    /// A method call `h.f(..)` that no visible trait method decides by name,
+    /// deferred to type checking: the receiver's type picks the interface,
+    /// among those listed, whose handle it is.
+    MethodDeferred {
+        /// Method name.
+        name: String,
+        /// The visible interfaces that declare a method with this name.
+        interfaces: Vec<DefId<'db>>,
+    },
     /// Builtin item.
     Builtin(BuiltinKind),
     /// Failed resolution after diagnostics.
