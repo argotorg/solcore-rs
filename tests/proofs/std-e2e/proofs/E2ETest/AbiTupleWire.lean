@@ -479,7 +479,8 @@ theorem arrayNested_call (xs : List ((Word × Evm.Bytes) × Word)) (ptr n z : Wo
       ((Word.ofIntModulo 0).mul (Word.ofNatModulo 32))).2 (freePtr h.evm) = Word.ofNatModulo bs.length := holds.1
   have room' : (freePtr h.evm).val + 32 ≤ wordModulus := by omega
   rw [← len] at ok1 ok2 ⊢
-  solcore_run ArrayNested [StdLaws.checkedResult, checkedState, uint_constructed, room', ok1, ok2]
+  have ofZero : Word.ofNatModulo 0 = Word.ofIntModulo 0 := by decide
+  solcore_run ArrayNested [StdLaws.checkedResult, checkedState, uint_constructed, room', ok1, ok2, ofZero]
 
 theorem arrayNested_returns (xs : List ((Word × Evm.Bytes) × Word)) (ptr n z : Word) (bs : Evm.Bytes)
     (s : Evm.State)
@@ -513,7 +514,8 @@ theorem arrayNested_returns (xs : List ((Word × Evm.Bytes) × Word)) (ptr n z :
       ((Word.ofIntModulo 0).mul (Word.ofNatModulo 32))).2 (freePtr h.evm) = Word.ofNatModulo bs.length := holds.1
   have room' : (freePtr h.evm).val + 32 ≤ wordModulus := by omega
   rw [← len] at ok1 ok2 ⊢
-  solcore_run ArrayNested [StdLaws.checkedResult, checkedState, uint_constructed, room', ok1, ok2]
+  have ofZero : Word.ofNatModulo 0 = Word.ofIntModulo 0 := by decide
+  solcore_run ArrayNested [StdLaws.checkedResult, checkedState, uint_constructed, room', ok1, ok2, ofZero]
 
 /-- ... and an empty array panics with `0x32`, as std's `abiArrayGet` does. -/
 theorem arrayNested_call_reverts (ptr : Word) (h : Heap)
@@ -524,7 +526,8 @@ theorem arrayNested_call_reverts (ptr : Word) (h : Heap)
   have outside := arr.outside (i := Word.ofIntModulo 0) (by simp [nestedElems])
   have look (cells : List Cell) := @UintStringUintCalldata.Lookup.outside p (by solcore_extension) ptr
     (Word.ofIntModulo 0) ⟨cells, h.evm⟩ lenIn outside
-  solcore_run ArrayNested [uint_constructed]
+  have ofZero : Word.ofNatModulo 0 = Word.ofIntModulo 0 := by decide
+  solcore_run ArrayNested [uint_constructed, ofZero]
 
 theorem arrayNested_reverts (ptr : Word) (s : Evm.State)
     (arr : ArrayAt s.call.calldata ptr (Arg.offsets (nestedElems [])) (Arg.tails (nestedElems []))) :
@@ -536,7 +539,8 @@ theorem arrayNested_reverts (ptr : Word) (s : Evm.State)
   have outside := arr.outside (i := Word.ofIntModulo 0) (by simp [nestedElems])
   have look (cells : List Cell) := @UintStringUintCalldata.Lookup.outside p (by solcore_extension) ptr
     (Word.ofIntModulo 0) ⟨cells, h.evm⟩ lenIn outside
-  solcore_run ArrayNested [uint_constructed]
+  have ofZero : Word.ofNatModulo 0 = Word.ofIntModulo 0 := by decide
+  solcore_run ArrayNested [uint_constructed, ofZero]
 
 end
 

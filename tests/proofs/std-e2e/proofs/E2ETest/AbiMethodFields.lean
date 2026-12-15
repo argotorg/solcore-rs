@@ -176,8 +176,9 @@ section
 variable {p : Program} (ext : Sol.Main.program.Extends p)
 include ext
 
-/-- `a` returns element `0` of its calldata `array<Row>`: its literal `0` runs `uint256`'s
-`fromInteger` (`UintFromInteger.law`), and the read is `lookup_row` at `0`. -/
+/-- `a` returns element `0` of its calldata `array<Row>`: its literal `0` is the constant
+`uint256(0)` that `uint256`'s `fromInteger` gives at compile time, and the read is `lookup_row` at
+`0`. -/
 theorem a_returns (ptr : Word) (s : Evm.State)
     (lenIn : ptr.val + 32 ≤ (Evm.calldatasize s).val) (inside : Word.zero < Evm.calldataload ptr s)
     (fits : HeadFits (Evm.calldataload ptr s) RowElement.width)
@@ -194,8 +195,10 @@ theorem a_returns (ptr : Word) (s : Evm.State)
     lookup_row ext ptr Word.zero ⟨cells, h.evm⟩ lenIn inside fits elemsIn (by rw [zero]; exact bound)
   have at0 : (ptr.add (Word.ofNatModulo 32)).val + Word.zero.val = (ptr.add (Word.ofNatModulo 32)).val := rfl
   simp only [zero, at0] at look
-  have ofZero : Word.ofIntModulo 0 = Word.zero := by decide
-  solcore_run A [ofZero]
+  have ofZero : Word.ofNatModulo 0 = Word.zero := by decide
+  have asUint : Value.constructed ⟨⟨Sol.Std.std.uint256.id, 0⟩, [], [.word], uintTy⟩ [.word Word.zero] =
+      uintValue Word.zero := rfl
+  solcore_run A [ofZero, asUint]
 
 end
 
