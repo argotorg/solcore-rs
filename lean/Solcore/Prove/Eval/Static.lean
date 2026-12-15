@@ -428,4 +428,82 @@ theorem lookupStatement?_applyTypedSource {source : TypedSource} {id : Statement
       rfl
   · cases found
 
+/-! ## Constants -/
+
+mutual
+  /-- Whether a literal's constant has a type: as `ValueHasType` types the value it stands for. -/
+  def constantHasType (context : SourceSemantics.Context) :
+      ConstantValue → TypeSystem.Ty → Bool
+    | .unit, type => decide (type = .unit)
+    | .bool _, type => decide (type = .bool)
+    | .word value, type =>
+        decide (type = .word) ||
+          (match type.fixedInteger? with
+            | some fixed => fixed.canonical value.val
+            | none => false)
+    | .integer _, type => decide (type = .integer)
+    | .product left right, .product leftType rightType =>
+        constantHasType context left leftType && constantHasType context right rightType
+    | .product _ _, _ => false
+    | .constructed instantiation arguments, type =>
+        decide (type = instantiation.resultType) &&
+          constructorInstantiationValid context instantiation &&
+          constantsHaveTypes context arguments instantiation.payloadTypes
+
+  /-- Whether constant arguments have types, in order. -/
+  def constantsHaveTypes (context : SourceSemantics.Context) :
+      ConstantValues → List TypeSystem.Ty → Bool
+    | .nil, [] => true
+    | .cons head tail, type :: types =>
+        constantHasType context head type && constantsHaveTypes context tail types
+    | _, _ => false
+end
+
+mutual
+  theorem constantHasType_sound {context : SourceSemantics.Context} {heap : Heap} :
+      (constant : ConstantValue) → (type : TypeSystem.Ty) →
+        constantHasType context constant type = true →
+          ValueHasType context heap constant.toValue type
+    | .unit, type, typed => by
+        simp only [constantHasType, decide_eq_true_eq] at typed
+        subst typed; exact .unit
+    | .bool value, type, typed => by
+        simp only [constantHasType, decide_eq_true_eq] at typed
+        subst typed; exact .bool value
+    | .word value, type, typed => by
+        simp only [constantHasType, Bool.or_eq_true, decide_eq_true_eq] at typed
+        rcases typed with rfl | fixed
+        · exact .word value
+        · split at fixed
+          · next fixedType found =>
+              have : type = .fixed fixedType := by
+                unfold TypeSystem.Ty.fixedInteger? at found
+                split at found <;> first | (cases found; rfl) | cases found
+              subst this
+              exact .fixed value fixed
+          · cases fixed
+    | .integer value, type, typed => by
+        simp only [constantHasType, decide_eq_true_eq] at typed
+        subst typed; exact .integer value
+    | .product left right, .product leftType rightType, typed => by
+        simp only [constantHasType, Bool.and_eq_true] at typed
+        exact .product (constantHasType_sound left leftType typed.1)
+          (constantHasType_sound right rightType typed.2)
+    | .constructed instantiation arguments, type, typed => by
+        simp only [constantHasType, Bool.and_eq_true, decide_eq_true_eq] at typed
+        obtain ⟨⟨rfl, valid⟩, arguments_typed⟩ := typed
+        exact .constructed (constructorInstantiationValid_sound valid)
+          (constantsHaveTypes_sound arguments instantiation.payloadTypes arguments_typed)
+
+  theorem constantsHaveTypes_sound {context : SourceSemantics.Context} {heap : Heap} :
+      (constants : ConstantValues) → (types : List TypeSystem.Ty) →
+        constantsHaveTypes context constants types = true →
+          ValuesHaveTypes context heap constants.toValues types
+    | .nil, [], _ => .nil
+    | .cons head tail, type :: types, typed => by
+        simp only [constantsHaveTypes, Bool.and_eq_true] at typed
+        exact .cons (constantHasType_sound head type typed.1)
+          (constantsHaveTypes_sound tail types typed.2)
+end
+
 end Solcore.Prove.Eval

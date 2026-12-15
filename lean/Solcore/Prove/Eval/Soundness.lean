@@ -382,15 +382,23 @@ theorem formStep_returns {frame : Frame} {evalExpression : ExpressionId → Eval
   case fromIntegerLiteral literal resolution =>
     simp only [formStep] at returns
     split at returns
-    · obtain ⟨rfl, rfl, constructs⟩ := evalIntegerLiteral_sound returns
-      exact .fromIntegerLiteralBuiltin layout constructs
-    · simp only [EvalM.returns_bind, EvalM.returns_test, EvalM.returns_require,
+    · next constant constant_eq =>
+      simp only [EvalM.returns_bind, EvalM.returns_test, EvalM.returns_pure,
         decide_eq_true_eq, Bool.not_eq_true'] at returns
-      obtain ⟨_, _, ⟨rfl, rfl⟩, _, _, ⟨carrier, rfl⟩, integer, _, ⟨denotes, rfl⟩, selected, _,
-        ⟨selects, rfl⟩, invokes⟩ := returns
-      exact .fromIntegerLiteralMethod layout (literalInteger?_sound denotes)
-        (integerLiteralCarrier_sound carrier) (selectFromInteger?_sound selects)
-        ((invokeSound selected.1 selected.2 [.integer integer]).1 _ _ _ invokes)
+      obtain ⟨_, _, ⟨rfl, rfl⟩, _, _, ⟨carrier, rfl⟩, _, _, ⟨typed, rfl⟩, rfl, rfl⟩ := returns
+      exact .fromIntegerLiteralConstant layout (integerLiteralCarrier_sound carrier) constant_eq
+        (constantHasType_sound _ _ typed)
+    · next noConstant =>
+      split at returns
+      · obtain ⟨rfl, rfl, constructs⟩ := evalIntegerLiteral_sound returns
+        exact .fromIntegerLiteralBuiltin layout constructs
+      · simp only [EvalM.returns_bind, EvalM.returns_test, EvalM.returns_require,
+          decide_eq_true_eq, Bool.not_eq_true'] at returns
+        obtain ⟨_, _, ⟨rfl, rfl⟩, _, _, ⟨carrier, rfl⟩, integer, _, ⟨denotes, rfl⟩, selected, _,
+          ⟨selects, rfl⟩, invokes⟩ := returns
+        exact .fromIntegerLiteralMethod layout (literalInteger?_sound denotes)
+          (integerLiteralCarrier_sound carrier) noConstant (selectFromInteger?_sound selects)
+          ((invokeSound selected.1 selected.2 [.integer integer]).1 _ _ _ invokes)
   case reference name resolution =>
     simp only [formStep] at returns
     exact evalReference_sound layout returns
@@ -578,14 +586,18 @@ theorem formStep_faults {frame : Frame} {evalExpression : ExpressionId → EvalM
   case fromIntegerLiteral literal resolution =>
     simp only [formStep] at faults
     split at faults
-    · exact (evalIntegerLiteral_faults.mp faults).elim
-    · simp only [EvalM.faults_bind, EvalM.faults_test, EvalM.faults_require, EvalM.returns_test,
-        EvalM.returns_require, decide_eq_true_eq, Bool.not_eq_true', false_or] at faults
-      obtain ⟨_, _, ⟨rfl, rfl⟩, _, _, ⟨carrier, rfl⟩, integer, _, ⟨denotes, rfl⟩, selected, _,
-        ⟨selects, rfl⟩, invokeFaults⟩ := faults
-      exact .fromIntegerBody layout (literalInteger?_sound denotes)
-        (integerLiteralCarrier_sound carrier) (selectFromInteger?_sound selects)
-        ((invokeSound selected.1 selected.2 [.integer integer]).2 _ _ _ invokeFaults)
+    · simp only [EvalM.faults_bind, EvalM.faults_test, EvalM.returns_test, EvalM.faults_pure,
+        false_or, and_false, exists_false] at faults
+    · next noConstant =>
+      split at faults
+      · exact (evalIntegerLiteral_faults.mp faults).elim
+      · simp only [EvalM.faults_bind, EvalM.faults_test, EvalM.faults_require, EvalM.returns_test,
+          EvalM.returns_require, decide_eq_true_eq, Bool.not_eq_true', false_or] at faults
+        obtain ⟨_, _, ⟨rfl, rfl⟩, _, _, ⟨carrier, rfl⟩, integer, _, ⟨denotes, rfl⟩, selected, _,
+          ⟨selects, rfl⟩, invokeFaults⟩ := faults
+        exact .fromIntegerBody layout (literalInteger?_sound denotes)
+          (integerLiteralCarrier_sound carrier) noConstant (selectFromInteger?_sound selects)
+          ((invokeSound selected.1 selected.2 [.integer integer]).2 _ _ _ invokeFaults)
   case reference name resolution =>
     simp only [formStep, evalReference_faults] at faults
   case group inner =>

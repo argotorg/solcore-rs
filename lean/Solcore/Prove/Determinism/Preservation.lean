@@ -45,6 +45,22 @@ private theorem headers_ok {id : StatementId} (src : sourceOK s) (mem : Contains
   rw [form] at h
   exact Bool.and_eq_true_iff.mp h
 
+mutual
+  /-- A literal's constant is admitted data: it holds no closure. -/
+  theorem constant_valueOK : (constant : ConstantValue) → valueOK constant.toValue = true
+    | .unit | .bool _ | .word _ | .integer _ => by simp [ConstantValue.toValue, valueOK]
+    | .product left right => by
+        simp [ConstantValue.toValue, valueOK, constant_valueOK left, constant_valueOK right]
+    | .constructed _ arguments => by
+        simp only [ConstantValue.toValue, valueOK]
+        exact constants_valuesOK arguments
+
+  theorem constants_valuesOK : (constants : ConstantValues) → valuesOK constants.toValues = true
+    | .nil => by simp [ConstantValues.toValues, valuesOK]
+    | .cons head tail => by
+        simp [ConstantValues.toValues, valuesOK, constant_valueOK head, constants_valuesOK tail]
+end
+
 variable {p : Program}
 
 -- Recurse on the success proof. Each child starts at the heap delivered by its preceding siblings.
@@ -131,8 +147,9 @@ mutual
     | .methodCall _ args sel invokes =>
       let a := expressions_preserve cat args src hp
       body_preserves cat invokes (selected_frame cat sel).source a.2 a.1
-    | .fromIntegerLiteralMethod _ _ _ sel invokes =>
+    | .fromIntegerLiteralMethod _ _ _ _ sel invokes =>
       body_preserves cat invokes (fromInteger_frame cat sel).source hp rfl
+    | .fromIntegerLiteralConstant _ _ _ _ => ⟨constant_valueOK _, hp⟩
   termination_by structural run
 
   theorem expressions_preserve (cat : catalogBodiesOK p) (run : ExpressionsEvaluate p c d s env h ids vs k)

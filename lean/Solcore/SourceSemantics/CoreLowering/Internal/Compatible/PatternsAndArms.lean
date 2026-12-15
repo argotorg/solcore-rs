@@ -1190,7 +1190,7 @@ theorem LiteralCode.constructs_word_with_requirement {context : Context}
     (requirement : RequirementProves context resolution.requirement resolution.predicate) :
     Dynamic.ResolvedIntegerLiteralConstructs context literal resolution (.word (Word.ofNatModulo resolution.rawValue)) := by
   cases resolution with
-  | mk raw type requirementId =>
+  | mk raw type requirementId constant =>
     dsimp at target
     subst type
     exact .word meaning requirement
@@ -1202,7 +1202,7 @@ theorem LiteralCode.constructs_integer_with_requirement {context : Context}
     (requirement : RequirementProves context resolution.requirement resolution.predicate) :
     Dynamic.ResolvedIntegerLiteralConstructs context literal resolution (.integer (Int.ofNat resolution.rawValue)) := by
   cases resolution with
-  | mk raw type requirementId =>
+  | mk raw type requirementId constant =>
     dsimp at target
     subst type
     exact .integer meaning requirement
@@ -1215,7 +1215,7 @@ theorem LiteralCode.constructs_uint256_with_requirement {context : Context}
     (requirement : RequirementProves context resolution.requirement resolution.predicate) :
     Dynamic.ResolvedIntegerLiteralConstructs context literal resolution (.word (Word.ofNatModulo resolution.rawValue)) := by
   cases resolution with
-  | mk raw type requirementId =>
+  | mk raw type requirementId constant =>
     dsimp at target fits
     subst type
     exact .fixed meaning fits requirement

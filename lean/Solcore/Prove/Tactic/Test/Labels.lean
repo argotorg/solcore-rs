@@ -14,7 +14,8 @@ state (`Dynamic.labelHeap`). Matching compares against that pattern only, so:
   `case 2` repeats `case 1`: it is accepted and never selected.
 - `onName`'s label is `Name("label")`, which has a string: no pattern value, so the body is
   left out. `isOne`'s label is at a type parameter, so no compile-time constant: left out too.
-- A label whose `fromInteger` reverts is checked on an edited document: no compiler writes one.
+- A label whose `fromInteger` reaches `fail`, out of range, is checked on an edited document: no
+  compiler writes one.
 
 To regenerate, run the pinned compiler in `fixtures/`:
 `solcore --std-root base --lib labels=labels --emit-sail -o OUT labels.sol`; copy
@@ -150,9 +151,10 @@ def editedLeftOut (edit : String → String) (name : String) : IO (List String) 
   let lib ← run (Load.readLibraryWithLabels ((own pre).extend (own std)) (some std) labels)
   return (lib.leftOut.toList.filter (·.name == name)).map (·.reason)
 
--- `onI`'s label `127` edited to `200`: `int8`'s `fromInteger` reverts, so the body is left out.
+-- `onI`'s label `127` edited to `200`: `int8`'s `fromInteger` reaches `fail`'s assembly, which the
+-- compiler does not evaluate at compile time, so the body is left out.
 /--
-info: ["the label 200 at std:std.int8: its fromInteger reverts with 0x0000000000000000000000000000000000000000000000000000000000000011"]
+info: ["the label 200 at std:std.int8: its fromInteger is not evaluated at compile time: an assembly expression statement"]
 -/
 #guard_msgs in
 #eval editedLeftOut (·.replace "\"int\":\"127\",\"via\"" "\"int\":\"200\",\"via\"") "labels:label.onI"

@@ -59,8 +59,8 @@ theorem literalBody (a : Ready fr h)
     (child : Agrees (BodyFaults fr.program body dict h [.integer z]) r k) :
     Agrees (FormBad fr h (.fromIntegerLiteral lit res) ids path) r k := by
   intro _ _ bad; cases bad with
-  | fromIntegerRequirement _ f => exact (FaultCalls.int_available a.covered.ledger sel f).elim
-  | fromIntegerBody _ meaning' _ other f =>
+  | fromIntegerRequirement _ _ f => exact (FaultCalls.int_available a.covered.ledger sel f).elim
+  | fromIntegerBody _ meaning' _ _ other f =>
     cases ExpressionCases.signed_eq meaning meaning'
     obtain ⟨rfl, rfl⟩ := MethodSelection.integer_functional a.catalog.selection a.covered.ledger sel other
     exact child f

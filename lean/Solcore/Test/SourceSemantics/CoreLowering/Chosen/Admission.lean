@@ -495,7 +495,7 @@ theorem numeric_runtime_ledger {context : SourceSemantics.Context}
     rcases member with rfl | rfl | rfl <;> exact wordRequirement_valid context _
 
 def argumentResolution (value requirement : Nat) : IntegerLiteralResolution :=
-  ⟨value, wordType, ⟨requirement⟩⟩
+  ⟨value, wordType, ⟨requirement⟩, none⟩
 
 /-- These are the original local read, tuple, and numeric child rows used by
 the accepted parent. Their override exclusions are checked at the actual catalog. -/

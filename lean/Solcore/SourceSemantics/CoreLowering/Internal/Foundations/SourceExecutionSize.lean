@@ -527,6 +527,7 @@ mutual
           [resolution.requirement])
         (meaning : SignedLiteralDenotes literal resolution.rawValue integer)
         (target : ¬ resolution.targetType.IntegerLiteralCarrier)
+        (runtime : resolution.constant = none)
         (selected : FromIntegerMethodSelected program context evidence
           resolution.requirement resolution.targetType bodyInstance calleeEvidence)
         (invokes : BodyInvokes program size_invokes bodyInstance calleeEvidence before
@@ -534,6 +535,17 @@ mutual
         ExpressionFormEvaluates program (stepSize [size_invokes]) context evidence source
           environment before (.fromIntegerLiteral literal resolution) requirements coercions
           result after
+    | fromIntegerLiteralConstant
+        {context evidence source environment heap literal resolution
+          requirements coercions constant}
+        (layout : OrdinaryRequirementLayout requirements coercions
+          [resolution.requirement])
+        (target : ¬ resolution.targetType.IntegerLiteralCarrier)
+        (constant_eq : resolution.constant = some constant)
+        (typed : ValueHasType context heap constant.toValue resolution.targetType) :
+        ExpressionFormEvaluates program (stepSize []) context evidence source environment heap
+          (.fromIntegerLiteral literal resolution) requirements coercions
+          constant.toValue heap
 
   inductive ExpressionsEvaluate (program : Program) : Nat →
       Context → EvidenceEnvironment → TypedSource → Dynamic.Environment →
@@ -1417,9 +1429,11 @@ theorem ExpressionFormEvaluates.sound {program : Program} {size : Nat} {a0 : Con
       (BodyInvokes.sound invokes)
   | .fromIntegerLiteralBuiltin layout constructs =>
     exact .fromIntegerLiteralBuiltin layout constructs
-  | .fromIntegerLiteralMethod layout meaning target selected invokes =>
-    exact .fromIntegerLiteralMethod layout meaning target selected
+  | .fromIntegerLiteralMethod layout meaning target runtime selected invokes =>
+    exact .fromIntegerLiteralMethod layout meaning target runtime selected
       (BodyInvokes.sound invokes)
+  | .fromIntegerLiteralConstant layout target constant_eq typed =>
+    exact .fromIntegerLiteralConstant layout target constant_eq typed
 termination_by structural trace
 
 theorem ExpressionsEvaluate.sound {program : Program} {size : Nat} {a0 : Context} {a1 : EvidenceEnvironment} {a2 : TypedSource} {a3 : Dynamic.Environment} {a4 : Heap} {a5 : List ExpressionId} {a6 : List Value} {a7 : Heap}
@@ -1786,9 +1800,11 @@ theorem ExpressionFormEvaluates.has_size {program : Program} {a0 : Context} {a1 
     exact ⟨_, .methodCall layout arguments_evaluate selected invokes⟩
   | .fromIntegerLiteralBuiltin layout constructs =>
     exact ⟨_, .fromIntegerLiteralBuiltin layout constructs⟩
-  | .fromIntegerLiteralMethod layout meaning target selected invokes =>
+  | .fromIntegerLiteralMethod layout meaning target runtime selected invokes =>
     obtain ⟨size_invokes, invokes⟩ := BodyInvokes.has_size invokes
-    exact ⟨_, .fromIntegerLiteralMethod layout meaning target selected invokes⟩
+    exact ⟨_, .fromIntegerLiteralMethod layout meaning target runtime selected invokes⟩
+  | .fromIntegerLiteralConstant layout target constant_eq typed =>
+    exact ⟨_, .fromIntegerLiteralConstant layout target constant_eq typed⟩
 termination_by structural trace
 
 theorem ExpressionsEvaluate.has_size {program : Program} {a0 : Context} {a1 : EvidenceEnvironment} {a2 : TypedSource} {a3 : Dynamic.Environment} {a4 : Heap} {a5 : List ExpressionId} {a6 : List Value} {a7 : Heap}
@@ -2202,6 +2218,8 @@ theorem ExpressionFormEvaluates.children_below {program : Program} {size : Nat} 
     exact ⟨[], rfl, fun _ member => child_lt_stepSize member⟩
   | fromIntegerLiteralMethod =>
     exact ⟨_, rfl, fun _ member => child_lt_stepSize member⟩
+  | fromIntegerLiteralConstant =>
+    exact ⟨[], rfl, fun _ member => child_lt_stepSize member⟩
 
 theorem ExpressionsEvaluate.positive {program : Program} {size : Nat} {a0 : Context} {a1 : EvidenceEnvironment} {a2 : TypedSource} {a3 : Dynamic.Environment} {a4 : Heap} {a5 : List ExpressionId} {a6 : List Value} {a7 : Heap}
     (trace : ExpressionsEvaluate program size a0 a1 a2 a3 a4 a5 a6 a7) : 0 < size := by
@@ -3371,6 +3389,7 @@ mutual
           coercions}
         (layout : OrdinaryRequirementLayout requirements coercions
           [resolution.requirement])
+        (runtime : resolution.constant = none)
         (fault : RequirementUnavailable context evidence resolution.requirement) :
         ExpressionFormFaults program (stepSize []) context evidence source environment heap
           (.fromIntegerLiteral literal resolution) requirements coercions
@@ -3384,6 +3403,7 @@ mutual
           [resolution.requirement])
         (meaning : SignedLiteralDenotes literal resolution.rawValue integer)
         (target : ¬ resolution.targetType.IntegerLiteralCarrier)
+        (runtime : resolution.constant = none)
         (selected : FromIntegerMethodSelected program context evidence
           resolution.requirement resolution.targetType bodyInstance calleeEvidence)
         (fault : BodyFaults program size_fault bodyInstance calleeEvidence before
@@ -4552,10 +4572,10 @@ theorem ExpressionFormFaults.sound {program : Program} {size : Nat} {a0 : Contex
   | .methodCallBody layout arguments_evaluate selected fault =>
     exact .methodCallBody layout (ExpressionsEvaluate.sound arguments_evaluate) selected
       (BodyFaults.sound fault)
-  | .fromIntegerRequirement layout fault =>
-    exact .fromIntegerRequirement layout fault
-  | .fromIntegerBody layout meaning target selected fault =>
-    exact .fromIntegerBody layout meaning target selected (BodyFaults.sound fault)
+  | .fromIntegerRequirement layout runtime fault =>
+    exact .fromIntegerRequirement layout runtime fault
+  | .fromIntegerBody layout meaning target runtime selected fault =>
+    exact .fromIntegerBody layout meaning target runtime selected (BodyFaults.sound fault)
 termination_by structural trace
 
 theorem ExpressionsFault.sound {program : Program} {size : Nat} {a0 : Context} {a1 : EvidenceEnvironment} {a2 : TypedSource} {a3 : Dynamic.Environment} {a4 : Heap} {a5 : List ExpressionId} {a6 : SemanticFault} {a7 : Heap}
@@ -5093,11 +5113,11 @@ theorem ExpressionFormFaults.has_size {program : Program} {a0 : Context} {a1 : E
       ExpressionsEvaluate.has_size arguments_evaluate
     obtain ⟨size_fault, fault⟩ := BodyFaults.has_size fault
     exact ⟨_, .methodCallBody layout arguments_evaluate selected fault⟩
-  | .fromIntegerRequirement layout fault =>
-    exact ⟨_, .fromIntegerRequirement layout fault⟩
-  | .fromIntegerBody layout meaning target selected fault =>
+  | .fromIntegerRequirement layout runtime fault =>
+    exact ⟨_, .fromIntegerRequirement layout runtime fault⟩
+  | .fromIntegerBody layout meaning target runtime selected fault =>
     obtain ⟨size_fault, fault⟩ := BodyFaults.has_size fault
-    exact ⟨_, .fromIntegerBody layout meaning target selected fault⟩
+    exact ⟨_, .fromIntegerBody layout meaning target runtime selected fault⟩
 termination_by structural trace
 
 theorem ExpressionsFault.has_size {program : Program} {a0 : Context} {a1 : EvidenceEnvironment} {a2 : TypedSource} {a3 : Dynamic.Environment} {a4 : Heap} {a5 : List ExpressionId} {a6 : SemanticFault} {a7 : Heap}

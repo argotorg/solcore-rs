@@ -82,9 +82,12 @@ theorem form_ (p : List Cell) (fr : Frame) (x y xs ys iv jv ic jc own op)
   case fromIntegerLiteral =>
     dsimp only [formStep]
     split
-    · exact integer p fr _ _ _
-    · exact bind (test_ p _ _) fun _ => bind (test_ p _ _) fun _ => bind (require_ p _ _) fun _ =>
-        bind (require_ p _ _) fun _ => body _ _ _
+    · exact bind (test_ p _ _) fun _ => bind (test_ p _ _) fun _ => bind (test_ p _ _) fun _ =>
+        pure_ p id _
+    · split
+      · exact integer p fr _ _ _
+      · exact bind (test_ p _ _) fun _ => bind (test_ p _ _) fun _ => bind (require_ p _ _) fun _ =>
+          bind (require_ p _ _) fun _ => body _ _ _
   case reference => exact reference p fr _ _
   case group => exact bind (test_ p _ _) fun _ => one _
   case tuple => exact bind (test_ p _ _) fun _ => bind (many _) fun _ => pure_ p id _

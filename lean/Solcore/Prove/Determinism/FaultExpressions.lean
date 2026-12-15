@@ -132,8 +132,8 @@ theorem integerMethod (cat : FaultCatalog p) (f : CoveredDispatch p c d) (meanin
     (sel : FromIntegerMethodSelected p c d res.requirement res.targetType b dict)
     (child : NoFault (BodyFaults p b dict h [.integer z])) : NoFault (Bad h (.fromIntegerLiteral lit res) ids path) := by
   intro _ _ bad; cases bad with
-  | fromIntegerRequirement _ bad => exact FaultCalls.int_available f.ledger sel bad
-  | fromIntegerBody _ meaning' _ other bad =>
+  | fromIntegerRequirement _ _ bad => exact FaultCalls.int_available f.ledger sel bad
+  | fromIntegerBody _ meaning' _ _ other bad =>
     cases ExpressionCases.signed_eq meaning meaning'
     obtain ⟨rfl, rfl⟩ := MethodSelection.integer_functional cat.selection f.ledger sel other
     exact child bad

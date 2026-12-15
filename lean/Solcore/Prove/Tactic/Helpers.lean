@@ -50,9 +50,55 @@ def loadedStep (e : Expr) : MetaM TransformStep := do
   if v.isLit || v.isFVar || keepsIdentity v then return .done v
   -- Assembly literals at the public word type, whatever the loader's `Fin` modulus spelling.
   if let some w ← wordLiteral? ``Evm.Yul.Literal.word v then return .done w
+  -- A literal's constant word likewise: a run's `simp` would fold `Fin.mk n _` to a `Fin`
+  -- numeral, which no fact about a `Word` matches.
+  if let some w ← wordLiteral? ``ConstantValue.word v then return .done w
   if v.isAppOf ``Nat.succ then
     if let some n ← getNatValue? v then return .done (mkNatLit n)
   return .continue (some v)
+
+end Helpers
+
+namespace Helpers
+
+/-- The word and integer leaves of a literal's constant, in order: `Core.Word` or `Int` each. -/
+def constantLeafTypes : Expr → Array Expr
+  | .app function argument =>
+      if function.isConstOf ``ConstantValue.word then #[mkConst ``Core.Word]
+      else if function.isConstOf ``ConstantValue.integer then #[mkConst ``Int]
+      else match function with
+        | .app head left =>
+            if head.isConstOf ``ConstantValue.product || head.isConstOf ``ConstantValues.cons then
+              constantLeafTypes left ++ constantLeafTypes argument
+            else if head.isConstOf ``ConstantValue.constructed then constantLeafTypes argument
+            else #[]
+        | _ => #[]
+  | _ => #[]
+
+/-- `constant` with its word and integer leaves replaced, in order, by `leaves`. -/
+def replaceConstantLeaves : Expr → StateM (List Expr) Expr
+  | .app (.app head left) argument => do
+      if head.isConstOf ``ConstantValue.product || head.isConstOf ``ConstantValues.cons then
+        return mkApp2 head (← replaceConstantLeaves left) (← replaceConstantLeaves argument)
+      else if head.isConstOf ``ConstantValue.constructed then
+        return mkApp2 head left (← replaceConstantLeaves argument)
+      else return mkApp2 head left argument
+  | .app function argument => do
+      if function.isConstOf ``ConstantValue.word || function.isConstOf ``ConstantValue.integer then
+        match ← get with
+        | leaf :: rest => set rest; return mkApp function leaf
+        | [] => return mkApp function argument
+      else return mkApp function argument
+  | constant => return constant
+
+/-- `k vars c'` for `c'` the constant with a fresh variable at each word and integer leaf. A run
+spells those leaves as its simplification left them (`7`, not `Nat.succ 6`), so a fact about a
+literal's constant is stated for every leaf; at a `word` or `integer` payload its check does not
+read the leaf. -/
+def withConstantLeaves {α} [Inhabited α] (constant : Expr) (k : Array Expr → Expr → MetaM α) : MetaM α := do
+  let types := constantLeafTypes constant
+  withLocalDeclsDND (types.mapIdx fun i type => (Name.mkSimple s!"leaf{i}", type)) fun vars =>
+    k vars ((replaceConstantLeaves constant).run' vars.toList)
 
 end Helpers
 

@@ -74,7 +74,7 @@ theorem integerLiteralValue?_sound {context : SourceSemantics.Context}
     (proves : RequirementProves context resolution.requirement
       (ProgramSignatures.builtinIntPredicate resolution.targetType)) :
     ResolvedIntegerLiteralConstructs context literal resolution value := by
-  obtain ⟨rawValue, targetType, requirement⟩ := resolution
+  obtain ⟨rawValue, targetType, requirement, constant⟩ := resolution
   unfold integerLiteralValue? at found
   simp only at found proves
   split at found

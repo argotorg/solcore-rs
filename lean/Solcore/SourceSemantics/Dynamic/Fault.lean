@@ -1910,19 +1910,21 @@ mutual
           argumentValues reason after) :
         ExpressionFormFaults program context evidence source environment before
           (.methodCall trait method typeArguments arguments) requirements coercions reason after
-    /-- A literal that its type's `fromInteger` makes faults where its
-    requirement is unavailable, as `integerLiteral` does. -/
+    /-- A literal that its type's `fromInteger` makes at run time faults where
+    its requirement is unavailable, as `integerLiteral` does. -/
     | fromIntegerRequirement
         {context evidence source environment heap literal resolution requirements
           coercions}
         (layout : OrdinaryRequirementLayout requirements coercions
           [resolution.requirement])
+        (runtime : resolution.constant = none)
         (fault : RequirementUnavailable context evidence resolution.requirement) :
         ExpressionFormFaults program context evidence source environment heap
           (.fromIntegerLiteral literal resolution) requirements coercions
           (.unsatisfiedRequirement resolution.requirement) heap
     /-- At a type that is no builtin integer type, it faults with the body of
-    the `fromInteger` its requirement selects. -/
+    the `fromInteger` its requirement selects. A literal with a constant never
+    faults: only one at a type parameter of its body runs at run time. -/
     | fromIntegerBody
         {context evidence source environment before after literal resolution
           requirements coercions bodyInstance calleeEvidence reason}
@@ -1931,6 +1933,7 @@ mutual
           [resolution.requirement])
         (meaning : SignedLiteralDenotes literal resolution.rawValue integer)
         (target : ¬ resolution.targetType.IntegerLiteralCarrier)
+        (runtime : resolution.constant = none)
         (selected : FromIntegerMethodSelected program context evidence
           resolution.requirement resolution.targetType bodyInstance calleeEvidence)
         (fault : BodyFaults program bodyInstance calleeEvidence before

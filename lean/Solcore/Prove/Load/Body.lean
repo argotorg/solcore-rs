@@ -158,10 +158,16 @@ structure LabelRequest where
 structure LabelUse extends LabelRequest where
   pattern : List MatchPatternInstruction
 
-/-- The labels of a body: those that wait for a value, and those read with one. -/
+/-- An expression literal at a closed program type read with its constant. -/
+structure ConstantUse extends LabelRequest where
+  constant : ConstantValue
+
+/-- The labels and literal constants of a body: those that wait for a value, and those read with
+one. -/
 structure BodyLabels where
   requests : Array LabelRequest := #[]
   uses : Array LabelUse := #[]
+  constants : Array ConstantUse := #[]
 
 structure BodyState where
   nodes : Array Node := #[]
@@ -420,6 +426,39 @@ def labelName (json : Json) (spelling : String) : String :=
 /-- Why a body with a label waits: the label has no value yet. -/
 def pendingLabelReason : String := "a literal pattern at a program's type waits for its label's value"
 
+/-- Whether a type mentions a type parameter of its body. A literal there runs its `fromInteger`
+at run time, through the caller's dictionary, and has no constant. -/
+def mentionsParameter : TypeSystem.Ty → Bool
+  | .parameter _ => true
+  | .application left right | .function left right | .product left right
+  | .mapping left right => mentionsParameter left || mentionsParameter right
+  | .proxy inner | .comptime inner => mentionsParameter inner
+  | .variable _ | .constructor _ | .error => false
+
+/-- An expression literal at a closed program type: its resolution with the constant its
+`fromInteger` gave, asked for when it has none yet. A literal whose `fromInteger` has no constant
+value leaves its body out with the reason. -/
+def literalConstant (context : BodyContext) (json : Json) (spelling : String)
+    (literal : IntegerLiteralResolution) (evidence : PredicateEvidence) :
+    B IntegerLiteralResolution := do
+  let name := (labelName json spelling).replace "the label " "the literal "
+  let request : LabelRequest :=
+    { key := json.compress, owner := context.owner, spelling, type := literal.targetType,
+      literal, evidence }
+  match context.labels[request.key]? with
+  | none =>
+      modify fun state => { state with labels.requests := state.labels.requests.push request }
+      pure literal
+  | some (.error reason) => refuse s!"{name}: {reason}"
+  | some (.ok value) =>
+      match SourceSemantics.Dynamic.valueConstant? value with
+      | none => refuse s!"{name}: its fromInteger's value is no constant (it holds a closure, a location, a string or a mapping)"
+      | some constant =>
+          let literal := { literal with constant := some constant }
+          modify fun state => { state with
+            labels.constants := state.labels.constants.push { request with literal, constant } }
+          pure literal
+
 def readPattern (context : BodyContext) : Nat → Json → B PatternParts
   | 0, _ => bad "a pattern is nested too deep"
   | fuel + 1, json => do
@@ -589,12 +628,27 @@ def readExpression (context : BodyContext) : Nat → Json → B ExpressionId
           let spelling ← stringField json "int"
           let rawValue ← literalValue spelling
           let via := field? json "via"
-          let requirement ← literalRow context type via
-          let resolution : IntegerLiteralResolution := { rawValue, targetType := type, requirement }
-          placeExpression context (← reserve context) type
+          let index ← reserve context
+          let resolution ← match via with
+            | some via =>
+                let predicate := ProgramSignatures.builtinIntPredicate type
+                let (goal, evidence) ← readRowEvidence context.catalog context.variables
+                  context.assumptions context.fuel via
+                unless goal = predicate do
+                  bad "a literal's evidence does not prove the builtin Int at the literal's type"
+                let requirement ← addRow predicate evidence
+                let literal : IntegerLiteralResolution :=
+                  { rawValue, targetType := type, requirement }
+                if literal.madeByFromInteger && !mentionsParameter type then
+                  literalConstant context json spelling literal evidence
+                else pure literal
+            | none =>
+                let requirement ← literalRow context type none
+                pure { rawValue, targetType := type, requirement }
+          placeExpression context index type
             (if via.isSome then .fromIntegerLiteral (.decimal spelling) resolution
               else .integerLiteral (.decimal spelling) resolution)
-            [requirement]
+            [resolution.requirement]
       | "fn" =>
           let name ← stringField json "name"
           let signature ← context.catalog.function name

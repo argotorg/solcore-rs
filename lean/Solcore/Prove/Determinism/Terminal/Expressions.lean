@@ -104,6 +104,8 @@ theorem formStep_exact {invoke : Program → BodyInstance → EvidenceEnvironmen
   case fromIntegerLiteral =>
     simp only [formStep] at fault
     split at fault
+    · unpackFault fault
+    split at fault
     · exact (evalIntegerLiteral_faults.mp fault).elim
     · unpackFault fault
       obtain ⟨_, _, ⟨_, rfl⟩, _, _, ⟨_, rfl⟩, _, _, ⟨denotes, rfl⟩, _, _, ⟨found, rfl⟩, bad⟩ := fault

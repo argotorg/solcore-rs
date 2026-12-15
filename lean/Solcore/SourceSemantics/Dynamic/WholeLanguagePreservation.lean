@@ -498,7 +498,7 @@ mutual
         cases typing with
         | fromIntegerLiteral valid =>
             exact ⟨constructs.hasType, before_typed, .refl before⟩
-    | .fromIntegerLiteralMethod layout meaning target selected invokes => by
+    | .fromIntegerLiteralMethod layout meaning target noConstant selected invokes => by
         cases typing with
         | fromIntegerLiteral valid =>
             obtain ⟨lexicalContext, facts, certificate, result_eq⟩ :=
@@ -519,6 +519,10 @@ mutual
               certificate.type_variables_empty runtime.residual_variables_open
             rw [result_eq] at result_at_caller
             exact ⟨result_at_caller, heap_at_caller, invocation.heap_extends⟩
+    | .fromIntegerLiteralConstant layout target constant_eq typed => by
+        cases typing with
+        | fromIntegerLiteral valid =>
+            exact ⟨typed, before_typed, .refl before⟩
     | evaluated@(.local layout lookup read descriptor_empty initialized) => by
         cases typing with
         | reference reference_use =>

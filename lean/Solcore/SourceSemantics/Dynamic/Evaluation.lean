@@ -1156,7 +1156,9 @@ mutual
           (.fromIntegerLiteral literal resolution) requirements coercions value heap
     /-- At a type that is no builtin integer type: the implementation of the
     builtin `Int` that its requirement selects runs its `fromInteger` on the
-    literal's value as an `integer`, negative for a negative literal. -/
+    literal's value as an `integer`, negative for a negative literal. Only a
+    literal with no constant runs at run time: one at a type parameter of its
+    body, whose `fromInteger` comes from the caller's dictionary. -/
     | fromIntegerLiteralMethod
         {context evidence source environment before after literal resolution
           requirements coercions bodyInstance calleeEvidence result}
@@ -1165,6 +1167,7 @@ mutual
           [resolution.requirement])
         (meaning : SignedLiteralDenotes literal resolution.rawValue integer)
         (target : ¬ resolution.targetType.IntegerLiteralCarrier)
+        (runtime : resolution.constant = none)
         (selected : FromIntegerMethodSelected program context evidence
           resolution.requirement resolution.targetType bodyInstance calleeEvidence)
         (invokes : BodyInvokes program bodyInstance calleeEvidence before
@@ -1172,6 +1175,21 @@ mutual
         ExpressionFormEvaluates program context evidence source environment before
           (.fromIntegerLiteral literal resolution) requirements coercions result
           after
+    /-- At a closed program type, the literal is the constant its `fromInteger`
+    gave when the program was admitted (`LiteralConstantsEvaluate`), as the
+    compiler folds it: no call, and the heap as it was. The constant has the
+    literal's type, as a constructor's value has its instantiation's. -/
+    | fromIntegerLiteralConstant
+        {context evidence source environment heap literal resolution
+          requirements coercions constant}
+        (layout : OrdinaryRequirementLayout requirements coercions
+          [resolution.requirement])
+        (target : ¬ resolution.targetType.IntegerLiteralCarrier)
+        (constant_eq : resolution.constant = some constant)
+        (typed : ValueHasType context heap constant.toValue resolution.targetType) :
+        ExpressionFormEvaluates program context evidence source environment heap
+          (.fromIntegerLiteral literal resolution) requirements coercions
+          constant.toValue heap
 
   /-- Left-to-right evaluation of an expression vector. -/
   inductive ExpressionsEvaluate (program : Program) :
@@ -2221,7 +2239,8 @@ mutual
     | .methodCall _ arguments_evaluate _ invokes =>
         (arguments_evaluate.initialization_extends).trans invokes.initialization_extends
     | .fromIntegerLiteralBuiltin _ _ => .refl _
-    | .fromIntegerLiteralMethod _ _ _ _ invokes => invokes.initialization_extends
+    | .fromIntegerLiteralMethod _ _ _ _ _ invokes => invokes.initialization_extends
+    | .fromIntegerLiteralConstant _ _ _ _ => .refl _
 
   theorem ExpressionsEvaluate.initialization_extends {program : Program}
       {context : Context}

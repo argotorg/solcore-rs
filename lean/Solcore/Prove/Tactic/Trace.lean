@@ -270,6 +270,26 @@ private def traceBody (B ctx : Expr) : MetaM Trace := do
         if let some value ← integerLiteralValue source res then
           let stmt ← mkEq op (← mkSome (mkConst ``Value) value)
           rules := rules.push (.fact (← mkExpectedTypeHint (← mkEqRefl (← mkSome (mkConst ``Value) value)) stmt))
+        -- A literal with a constant: its type is no builtin integer type, and the constant has it.
+        -- The constant as the document spells it, so the fact's statement is the run's.
+        let constant ← whnf (field ``IntegerLiteralResolution.constant res)
+        if constant.isAppOfArity ``Option.some 2 then
+          let target ← loadedTerm (field ``IntegerLiteralResolution.targetType res)
+          rules := rules.push (.fact (← check (← mkEq (mkApp (mkConst ``integerLiteralCarrier) target)
+            (mkConst ``Bool.false))))
+          let typed (c : Expr) := mkEq (mkApp3 (mkConst ``constantHasType) at_ c target)
+            (mkConst ``Bool.true)
+          -- For every word and integer leaf, as the run spells them (`Helpers.withConstantLeaves`).
+          let leaves ← withConstantLeaves constant.appArg! fun vars c => do
+            let stmt ← typed c
+            if ← withTransparency .default (isDefEq (mkConst ``Bool.true) stmt.appFn!.appArg!) then
+              let general ← mkForallFVars vars stmt
+              return some (← mkExpectedTypeHint (← mkLambdaFVars vars (← mkEqRefl (mkConst ``Bool.true)))
+                general)
+            return none
+          rules := rules.push (.fact (← match leaves with
+            | some proof => pure proof
+            | none => do check (← typed constant.appArg!)))
         return rules
       match_expr form with
       | ExpressionForm.constructor inst _ =>

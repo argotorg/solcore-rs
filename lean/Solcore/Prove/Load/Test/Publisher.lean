@@ -179,7 +179,7 @@ private def returnsOne (owner : Resolved.DeclarationId) : List Node :=
   let root : StatementId := ⟨⟨owner, 0⟩⟩
   let lit : ExpressionId := ⟨⟨owner, 1⟩⟩
   [.statement ⟨root, emptySpan, .word, .returnStmt (some lit)⟩,
-   .expression ⟨lit, emptySpan, .word, .integerLiteral (.decimal "1") ⟨1, .word, ⟨0⟩⟩, [⟨0⟩], [], none⟩]
+   .expression ⟨lit, emptySpan, .word, .integerLiteral (.decimal "1") ⟨1, .word, ⟨0⟩, none⟩, [⟨0⟩], [], none⟩]
 
 example : Native.main.«impl#Size<word>».size.source.nodes = returnsOne Native.main.«impl#Size<word>».id := rfl
 example : Control.main.«impl#Size<word>».size.source.nodes = returnsOne Control.main.«impl#Size<word>».id := rfl
@@ -195,7 +195,7 @@ run_cmd
   let lit : ExpressionId := ⟨⟨b.owner, 19⟩⟩
   let q : RequirementId := ⟨17⟩
   let source := { b.source with roots := [.statement root], nodes := [
-    .expression ⟨lit, emptySpan, .word, .integerLiteral (.hexadecimal "0x1") ⟨1, .word, q⟩, [q], [], none⟩,
+    .expression ⟨lit, emptySpan, .word, .integerLiteral (.hexadecimal "0x1") ⟨1, .word, q, none⟩, [q], [], none⟩,
     .statement ⟨root, emptySpan, .word, .returnStmt (some lit)⟩] }
   let original := { b with source, solvedRequirements := [{row with id := q}] }
   let c ← ofExcept (canonicalBody (fun _ => none) original)

@@ -54,11 +54,11 @@ def x : Resolved.LocalId := ⟨owner, 0⟩
 
 def seven : ExpressionNode :=
   { id := expression 0, span, type := .word
-    form := .integerLiteral (.decimal "7") ⟨7, .word, ⟨0⟩⟩, requirements := [⟨0⟩] }
+    form := .integerLiteral (.decimal "7") ⟨7, .word, ⟨0⟩, none⟩, requirements := [⟨0⟩] }
 
 def five : ExpressionNode :=
   { id := expression 1, span, type := .word
-    form := .integerLiteral (.decimal "5") ⟨5, .word, ⟨1⟩⟩, requirements := [⟨1⟩] }
+    form := .integerLiteral (.decimal "5") ⟨5, .word, ⟨1⟩, none⟩, requirements := [⟨1⟩] }
 
 def less : ExpressionNode :=
   { id := expression 2, span, type := .bool
@@ -108,11 +108,11 @@ theorem proves_one :
     requirementProves context ⟨1⟩ (ProgramSignatures.builtinIntPredicate .word) = true := rfl
 
 theorem seven_value :
-    integerLiteralValue? (.decimal "7") ⟨7, .word, ⟨0⟩⟩ =
+    integerLiteralValue? (.decimal "7") ⟨7, .word, ⟨0⟩, none⟩ =
       some (.word (Core.Word.ofNatModulo 7)) := rfl
 
 theorem five_value :
-    integerLiteralValue? (.decimal "5") ⟨5, .word, ⟨1⟩⟩ =
+    integerLiteralValue? (.decimal "5") ⟨5, .word, ⟨1⟩, none⟩ =
       some (.word (Core.Word.ofNatModulo 5)) := rfl
 
 theorem one_value :

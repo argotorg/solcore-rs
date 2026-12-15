@@ -20,7 +20,7 @@ def context : SourceSemantics.Context :=
     assumptions := [predicate]
     solvedRequirements := [⟨⟨0⟩, predicate, .assumption predicate⟩] }
 
-def resolution : IntegerLiteralResolution := ⟨1, .constructor (.builtin .bool), ⟨0⟩⟩
+def resolution : IntegerLiteralResolution := ⟨1, .constructor (.builtin .bool), ⟨0⟩, none⟩
 
 def literal : Syntax.CoreLiteralValue := .decimal "1"
 

@@ -4,20 +4,23 @@ import Solcore.Prove.Tactic.Test.Library
 
 `fixtures/literals/literal.sol` is the source, module `literal` of the library `literals`;
 `fixtures/literals.sol` only imports it, so that the compiler writes the library's document. Its
-literals are at `int8`, a type with an `Int` impl: the loader reads each as `fromIntegerLiteral`,
-which runs `int8`'s `fromInteger` on the literal's integer. `seven` and `tooBig` run by one
-`solcore_run` on their prepared facts, through `Library`'s laws of `int8`'s `fromInteger`: `7` is
-in range, `200` reverts. `isOne` matches against the literal `1` at `int8`, a label: the loader reads
-it as the pattern of `int8`'s `fromInteger(1)`. The rest have 3, 5, 10, 64 hexadecimal and 78 decimal digits, at `word`,
-`integer` and `int8`: each value fact has a numeral on its right side, whatever the digit count.
-The negative ones, `-32768` at `integer` and `-100` and `-200` at `int8`, load with their spelling
-and run as the positive ones do. `constantWord` has no parameter and no callee, so its run
-allocates no cell: `solcore_run` closes the empty suffix (`self_eq_append_cells`). `isOneWord`
-matches a `word` against `1`: a miss is decided on the two numerals (`wordNumeralEq`). The compiler
-writes a hexadecimal literal in decimal, so that spelling, and a negative one of 78 digits, are
-checked at the end on hand-built literals. To regenerate, run the pinned compiler in `fixtures/`:
-`solcore --std-root base --lib literals=literals --emit-sail -o OUT literals.sol`; copy
-`OUT/literals.sail.json` to `literals.sail.json` and update the hash below. -/
+literals are at `int8`, a type with an `Int` impl: the loader runs `int8`'s `fromInteger` on each
+one's integer once, at compile time, and reads the literal as the constant it gives. `seven`'s `7`
+is in range: its body returns the constant `int8(7)` by one `solcore_run`. `200` and the other
+literals out of `int8`'s range make that `fromInteger` reach `fail`'s assembly, which the compiler
+does not evaluate at compile time: `tooBig`, `tenTooBig`, `hexTooBig` and `negativeTooBig` are left
+out, naming the literal (pinned below by `#solcore_left_out`). `isOne` matches against the literal
+`1` at `int8`, a label: the loader reads it as the pattern of `int8`'s `fromInteger(1)`. The rest
+have 3, 5, 10, 64 hexadecimal and 78 decimal digits, at `word`, `integer` and `int8`: each value
+fact has a numeral on its right side, whatever the digit count. The negative ones, `-32768` at
+`integer` and `-100` at `int8`, load with their spelling and run as the positive ones do.
+`constantWord` has no parameter and no callee, so its run allocates no cell: `solcore_run` closes
+the empty suffix (`self_eq_append_cells`). `isOneWord` matches a `word` against `1`: a miss is
+decided on the two numerals (`wordNumeralEq`). The compiler writes a hexadecimal literal in decimal,
+so that spelling, and a negative one of 78 digits, are checked at the end on hand-built literals. To
+regenerate, run the pinned compiler in `fixtures/`: `solcore --std-root base --lib literals=literals
+--emit-sail -o OUT literals.sol`; copy `OUT/literals.sail.json` to `literals.sail.json` and update
+the hash below. -/
 
 solcore_load_project Sol.TestLiteral from "fixtures/literals.sail.json"
   hash "510d4c4b5cfd04f3569c795640f723c8906911563acedc6dff7bfcaff90e13a2"
@@ -27,17 +30,13 @@ open Fixture Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 
 solcore_prepare Sol.TestLiteral.literal.seven.definition as Seven
-solcore_prepare Sol.TestLiteral.literal.tooBig.definition as TooBig
 solcore_prepare Sol.TestLiteral.literal.threeDigits.definition as ThreeDigits
 solcore_prepare Sol.TestLiteral.literal.fiveDigits.definition as FiveDigits
 solcore_prepare Sol.TestLiteral.literal.tenDigits.definition as TenDigits
 solcore_prepare Sol.TestLiteral.literal.hexDigits.definition as HexDigits
 solcore_prepare Sol.TestLiteral.literal.longInteger.definition as LongInteger
-solcore_prepare Sol.TestLiteral.literal.tenTooBig.definition as TenTooBig
-solcore_prepare Sol.TestLiteral.literal.hexTooBig.definition as HexTooBig
 solcore_prepare Sol.TestLiteral.literal.negativeInteger.definition as NegativeInteger
 solcore_prepare Sol.TestLiteral.literal.negativeSmall.definition as NegativeSmall
-solcore_prepare Sol.TestLiteral.literal.negativeTooBig.definition as NegativeTooBig
 solcore_prepare Sol.TestLiteral.literal.constantWord.definition as ConstantWord
 solcore_prepare Sol.TestLiteral.literal.isOneWord.definition as IsOneWord
 
@@ -50,12 +49,6 @@ theorem seven_law (h : Heap) :
     CallOutcome (applyFunction p Seven.instantiation [] []) h
       (.ok (nominalWord Sol.TestStd.std.int8.id (Word.ofIntModulo 7))) h.evm := by
   solcore_run Seven
-
-theorem tooBig_law (h : Heap) :
-    CallOutcome (applyFunction p TooBig.instantiation [] []) h
-      (.error (.fault (.halted (.revert (Evm.wordBytes (Word.ofNatModulo 0x11))))))
-      (messageState (Word.ofNatModulo 0x11) h.evm) := by
-  solcore_run TooBig
 
 theorem threeDigits_law (x : Word) (h : Heap) :
     CallOutcome (applyFunction p ThreeDigits.instantiation [] [.word x]) h
@@ -84,18 +77,6 @@ theorem longInteger_law (x : Word) (h : Heap) :
       h.evm := by
   solcore_run LongInteger
 
-theorem tenTooBig_law (h : Heap) :
-    CallOutcome (applyFunction p TenTooBig.instantiation [] []) h
-      (.error (.fault (.halted (.revert (Evm.wordBytes (Word.ofNatModulo 0x11))))))
-      (messageState (Word.ofNatModulo 0x11) h.evm) := by
-  solcore_run TenTooBig
-
-theorem hexTooBig_law (h : Heap) :
-    CallOutcome (applyFunction p HexTooBig.instantiation [] []) h
-      (.error (.fault (.halted (.revert (Evm.wordBytes (Word.ofNatModulo 0x11))))))
-      (messageState (Word.ofNatModulo 0x11) h.evm) := by
-  solcore_run HexTooBig
-
 theorem negativeInteger_law (x : Word) (h : Heap) :
     CallOutcome (applyFunction p NegativeInteger.instantiation [] [.word x]) h
       (.ok (.integer (-32768))) h.evm := by
@@ -105,12 +86,6 @@ theorem negativeSmall_law (h : Heap) :
     CallOutcome (applyFunction p NegativeSmall.instantiation [] []) h
       (.ok (nominalWord Sol.TestStd.std.int8.id (Word.ofIntModulo (-100)))) h.evm := by
   solcore_run NegativeSmall
-
-theorem negativeTooBig_law (h : Heap) :
-    CallOutcome (applyFunction p NegativeTooBig.instantiation [] []) h
-      (.error (.fault (.halted (.revert (Evm.wordBytes (Word.ofNatModulo 0x11))))))
-      (messageState (Word.ofNatModulo 0x11) h.evm) := by
-  solcore_run NegativeTooBig
 
 theorem constantWord_law (h : Heap) :
     CallOutcome (applyFunction p ConstantWord.instantiation [] []) h
@@ -149,15 +124,15 @@ def hexLiteral : Syntax.CoreLiteralValue :=
   .hexadecimal "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
 def hexResolution : IntegerLiteralResolution :=
   ⟨115792089237316195423570985008687907853269984665640564039457584007913129639935,
-    .constructor (.builtin .word), ⟨0⟩⟩
+    .constructor (.builtin .word), ⟨0⟩, none⟩
 def negativeLiteral : Syntax.CoreLiteralValue := .decimal "-32768"
 def negativeResolution : IntegerLiteralResolution :=
-  ⟨32768, .constructor (.builtin .integer), ⟨0⟩⟩
+  ⟨32768, .constructor (.builtin .integer), ⟨0⟩, none⟩
 def negativeLongLiteral : Syntax.CoreLiteralValue :=
   .decimal "-57896044618658097711785492504343953926634992332820282019728792003956564819968"
 def negativeLongResolution : IntegerLiteralResolution :=
   ⟨57896044618658097711785492504343953926634992332820282019728792003956564819968,
-    .constructor (.builtin .word), ⟨0⟩⟩
+    .constructor (.builtin .word), ⟨0⟩, none⟩
 
 open Lean Meta in
 /--
@@ -184,13 +159,17 @@ run_meta do
 example : integerLiteralValue? hexLiteral hexResolution = some (.word (Word.ofNatModulo
     115792089237316195423570985008687907853269984665640564039457584007913129639935)) := hexValue
 
-/-- info: nothing is left out -/
+/--
+info: body literals:literal.tooBig: the literal 200 at std:std.int8: its fromInteger is not evaluated at compile time: an assembly expression statement
+body literals:literal.tenTooBig: the literal 4294967295 at std:std.int8: its fromInteger is not evaluated at compile time: an assembly expression statement
+body literals:literal.hexTooBig: the literal 115792089237316195423570985008687907853269984665640564039457584007913129639935 at std:std.int8: its fromInteger is not evaluated at compile time: an assembly expression statement
+body literals:literal.negativeTooBig: the literal -200 at std:std.int8: its fromInteger is not evaluated at compile time: an assembly expression statement
+-/
 #guard_msgs in
 #solcore_left_out Sol.TestLiteral
 
-#solcore_check_axioms seven_law tooBig_law threeDigits_law fiveDigits_law tenDigits_law
-  hexDigits_law longInteger_law tenTooBig_law hexTooBig_law negativeInteger_law negativeSmall_law
-  negativeTooBig_law constantWord_law isOneWord_hit isOneWord_miss isOneWord_miss_zero
-  isOneWord_miss_wraps hexValue negativeValue negativeLongValue
+#solcore_check_axioms seven_law threeDigits_law fiveDigits_law tenDigits_law hexDigits_law
+  longInteger_law negativeInteger_law negativeSmall_law constantWord_law isOneWord_hit
+  isOneWord_miss isOneWord_miss_zero isOneWord_miss_wraps hexValue negativeValue negativeLongValue
 
 end Solcore.Prove.Tactic.Test.IntegerLiterals

@@ -136,72 +136,73 @@ inductive LiteralConstructs : Syntax.CoreLiteralValue → Value → Prop where
       LiteralConstructs source (.word (Core.Word.ofNatModulo raw))
 
 /-- A resolved integer literal constructs the value selected by its exact
-target and retained evidence. -/
+target and retained evidence. A builtin integer type's literal runs no `fromInteger`, so its
+constant, if any, is not read. -/
 inductive ResolvedIntegerLiteralConstructs (context : Context) :
     Syntax.CoreLiteralValue → IntegerLiteralResolution → Value → Prop where
   | word
       {source : Syntax.CoreLiteralValue} {raw : Nat}
-      {requirement : RequirementId}
+      {requirement : RequirementId} {constant : Option ConstantValue}
       (meaning : NumericLiteralDenotes source raw)
       (evidence : RequirementProves context requirement
         (ProgramSignatures.builtinIntPredicate .word)) :
       ResolvedIntegerLiteralConstructs context source
-        { rawValue := raw, targetType := .word, requirement := requirement }
+        { rawValue := raw, targetType := .word, requirement := requirement, constant }
         (.word (Core.Word.ofNatModulo raw))
   | integer
       {source : Syntax.CoreLiteralValue} {raw : Nat}
-      {requirement : RequirementId}
+      {requirement : RequirementId} {constant : Option ConstantValue}
       (meaning : NumericLiteralDenotes source raw)
       (evidence : RequirementProves context requirement
         (ProgramSignatures.builtinIntPredicate .integer)) :
       ResolvedIntegerLiteralConstructs context source
-        { rawValue := raw, targetType := .integer, requirement := requirement }
+        { rawValue := raw, targetType := .integer, requirement := requirement, constant }
         (.integer (Int.ofNat raw))
   /-- A literal at a fixed-width integer type is its word; it is at most the
   type's greatest value, so the word is canonical. -/
   | fixed
       {source : Syntax.CoreLiteralValue} {raw : Nat}
-      {requirement : RequirementId} {type : TypeSystem.FixedInteger}
+      {requirement : RequirementId} {type : TypeSystem.FixedInteger} {constant : Option ConstantValue}
       (meaning : NumericLiteralDenotes source raw)
       (fits : raw ≤ type.maxNat)
       (evidence : RequirementProves context requirement
         (ProgramSignatures.builtinIntPredicate (.fixed type))) :
       ResolvedIntegerLiteralConstructs context source
-        { rawValue := raw, targetType := .fixed type, requirement := requirement }
+        { rawValue := raw, targetType := .fixed type, requirement := requirement, constant }
         (.word (Core.Word.ofNatModulo raw))
   /-- A negative literal at Word wraps: its word is the magnitude negated
   modulo `2^256`, so `-1` is `2^256 - 1`. -/
   | negativeWord
       {source : Syntax.CoreLiteralValue} {raw : Nat}
-      {requirement : RequirementId}
+      {requirement : RequirementId} {constant : Option ConstantValue}
       (meaning : NegativeLiteralDenotes source raw)
       (evidence : RequirementProves context requirement
         (ProgramSignatures.builtinIntPredicate .word)) :
       ResolvedIntegerLiteralConstructs context source
-        { rawValue := raw, targetType := .word, requirement := requirement }
+        { rawValue := raw, targetType := .word, requirement := requirement, constant }
         (.word (negativeLiteralWord raw))
   /-- A negative literal at Integer is exact. -/
   | negativeInteger
       {source : Syntax.CoreLiteralValue} {raw : Nat}
-      {requirement : RequirementId}
+      {requirement : RequirementId} {constant : Option ConstantValue}
       (meaning : NegativeLiteralDenotes source raw)
       (evidence : RequirementProves context requirement
         (ProgramSignatures.builtinIntPredicate .integer)) :
       ResolvedIntegerLiteralConstructs context source
-        { rawValue := raw, targetType := .integer, requirement := requirement }
+        { rawValue := raw, targetType := .integer, requirement := requirement, constant }
         (.integer (-(Int.ofNat raw)))
   /-- A negative literal at a fixed-width integer type is its word in two's
   complement. Its magnitude is at most that of the type's least value, so the
   word is canonical, and only `-0` constructs at an unsigned type. -/
   | negativeFixed
       {source : Syntax.CoreLiteralValue} {raw : Nat}
-      {requirement : RequirementId} {type : TypeSystem.FixedInteger}
+      {requirement : RequirementId} {type : TypeSystem.FixedInteger} {constant : Option ConstantValue}
       (meaning : NegativeLiteralDenotes source raw)
       (fits : raw ≤ type.minMagnitude)
       (evidence : RequirementProves context requirement
         (ProgramSignatures.builtinIntPredicate (.fixed type))) :
       ResolvedIntegerLiteralConstructs context source
-        { rawValue := raw, targetType := .fixed type, requirement := requirement }
+        { rawValue := raw, targetType := .fixed type, requirement := requirement, constant }
         (.word (negativeLiteralWord raw))
 
 namespace LiteralConstructs

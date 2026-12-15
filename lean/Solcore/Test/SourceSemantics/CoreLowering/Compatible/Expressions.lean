@@ -3602,7 +3602,7 @@ section Boundary
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
 private def goal : ProgramPredicate := ProgramSignatures.builtinIntPredicate .word
 private def row : SolvedRequirement := ⟨⟨0⟩, goal, .assumption goal⟩
-private def resolution : IntegerLiteralResolution := ⟨37, .word, ⟨0⟩⟩
+private def resolution : IntegerLiteralResolution := ⟨37, .word, ⟨0⟩, none⟩
 private def moduleId : Workspace.ModuleId := ⟨.main, ⟨[⟨"literal_runtime", by decide⟩], by decide⟩⟩
 private def owner : Resolved.DeclarationId := ⟨moduleId, 0⟩
 private def node : ExpressionNode := {

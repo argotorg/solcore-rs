@@ -121,6 +121,7 @@ deriving instance ToExpr for DeclarationInstantiation
 deriving instance ToExpr for ProgramDataConstructorId
 deriving instance ToExpr for DataConstructorInstantiation
 deriving instance ToExpr for CoercionStep
+deriving instance ToExpr for ConstantValue, ConstantValues
 deriving instance ToExpr for IntegerLiteralResolution
 deriving instance ToExpr for MatchPatternSource
 deriving instance ToExpr for MatchPatternInstruction

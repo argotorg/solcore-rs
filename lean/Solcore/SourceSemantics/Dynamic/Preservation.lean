@@ -100,7 +100,7 @@ theorem hasType
   cases construction with
   | word => exact .word _
   | integer => exact .integer _
-  | @fixed raw _ type _ fits _ =>
+  | @fixed raw _ type _ _ fits _ =>
       have small : raw < Core.wordModulus :=
         Nat.lt_of_le_of_lt fits type.maxNat_lt
       exact .fixed _ (by
@@ -3292,8 +3292,9 @@ theorem integerLiteralPreserves
       exact ⟨constructs.hasType, before_typed, .refl before⟩
 
 /-- A literal that its type's `fromInteger` makes has its type: the builtin's
-constructs a value of a builtin integer type, and an implementation's runs to a
-value of the literal's type through the local interface. -/
+constructs a value of a builtin integer type, an implementation's runs to a
+value of the literal's type through the local interface, and a constant has it
+by its rule. -/
 theorem fromIntegerLiteralPreserves
     {program : Program} {context : Context} {evidence : EvidenceEnvironment}
     {source : TypedSource} {environment : Environment}
@@ -3312,8 +3313,10 @@ theorem fromIntegerLiteralPreserves
   cases evaluation with
   | fromIntegerLiteralBuiltin layout constructs =>
       exact ⟨constructs.hasType, before_typed, .refl before⟩
-  | fromIntegerLiteralMethod layout meaning target selected invokes =>
+  | fromIntegerLiteralMethod layout meaning target runtime selected invokes =>
       exact from_integer_preserves _ _ _ _ _ _ _ _ before_typed selected invokes
+  | fromIntegerLiteralConstant layout target constant_eq typed =>
+      exact ⟨typed, before_typed, .refl before⟩
 
 theorem proxyPreserves
     {program : Program} {context : Context} {evidence : EvidenceEnvironment}

@@ -203,6 +203,101 @@ def environment? : ControlOutcome → Option Environment
 end ControlOutcome
 
 end Solcore.SourceSemantics.Dynamic
+
+/-! A literal's constant (`ConstantValue`) as the value it stands for. -/
+
+namespace Solcore.Frontend.SourceInference
+
+open Solcore.SourceSemantics.Dynamic
+
+mutual
+  /-- The value a constant stands for. -/
+  def ConstantValue.toValue : ConstantValue → Value
+    | .unit => .unit
+    | .bool value => .bool value
+    | .word value => .word value
+    | .integer value => .integer value
+    | .product left right => .product left.toValue right.toValue
+    | .constructed instantiation arguments => .constructed instantiation arguments.toValues
+
+  /-- The values constant arguments stand for. -/
+  def ConstantValues.toValues : ConstantValues → List Value
+    | .nil => []
+    | .cons head tail => head.toValue :: tail.toValues
+end
+
+end Solcore.Frontend.SourceInference
+
+/-! The constant a value is, the converse of `ConstantValue.toValue`. -/
+
+namespace Solcore.SourceSemantics.Dynamic
+
+open Frontend.SourceInference
+
+mutual
+  /-- The constant a value is: no closure, no location, no string, no mapping. -/
+  def valueConstant? : Value → Option ConstantValue
+    | .unit => some .unit
+    | .bool value => some (.bool value)
+    | .word value => some (.word value)
+    | .integer value => some (.integer value)
+    | .product left right =>
+        match valueConstant? left, valueConstant? right with
+        | some left, some right => some (.product left right)
+        | _, _ => none
+    | .constructed instantiation arguments =>
+        match valuesConstant? arguments with
+        | some arguments => some (.constructed instantiation arguments)
+        | none => none
+    | _ => none
+
+  def valuesConstant? : List Value → Option ConstantValues
+    | [] => some .nil
+    | value :: values =>
+        match valueConstant? value, valuesConstant? values with
+        | some head, some tail => some (.cons head tail)
+        | _, _ => none
+end
+
+mutual
+  theorem valueConstant?_sound : (value : Value) → (constant : ConstantValue) →
+      valueConstant? value = some constant → constant.toValue = value
+    | .unit, _, found | .bool _, _, found | .word _, _, found | .integer _, _, found => by
+        simp only [valueConstant?, Option.some.injEq] at found
+        subst found; rfl
+    | .product left right, constant, found => by
+        simp only [valueConstant?] at found
+        cases leftFound : valueConstant? left <;> cases rightFound : valueConstant? right <;>
+          simp only [leftFound, rightFound, reduceCtorEq, Option.some.injEq] at found
+        subst found
+        simp [ConstantValue.toValue, valueConstant?_sound left _ leftFound,
+          valueConstant?_sound right _ rightFound]
+    | .constructed instantiation arguments, constant, found => by
+        simp only [valueConstant?] at found
+        cases argumentsFound : valuesConstant? arguments <;>
+          simp only [argumentsFound, reduceCtorEq, Option.some.injEq] at found
+        subst found
+        simp [ConstantValue.toValue, valuesConstant?_sound arguments _ argumentsFound]
+    | .string _, _, found | .proxy _, _, found | .mapping _ _ _, _, found | .closure _, _, found
+    | .global _, _, found | .builtin _, _, found | .arrayRef _ _, _, found
+    | .arrayObject _ _, _, found | .arraySlice _ _ _, _, found | .memref _ _ _, _, found => by
+        simp [valueConstant?] at found
+
+  theorem valuesConstant?_sound : (values : List Value) → (constants : ConstantValues) →
+      valuesConstant? values = some constants → constants.toValues = values
+    | [], _, found => by
+        simp only [valuesConstant?, Option.some.injEq] at found
+        subst found; rfl
+    | value :: values, constants, found => by
+        simp only [valuesConstant?] at found
+        cases headFound : valueConstant? value <;> cases tailFound : valuesConstant? values <;>
+          simp only [headFound, tailFound, reduceCtorEq, Option.some.injEq] at found
+        subst found
+        simp [ConstantValues.toValues, valueConstant?_sound value _ headFound,
+          valuesConstant?_sound values _ tailFound]
+end
+
+end Solcore.SourceSemantics.Dynamic
 end
 
 section

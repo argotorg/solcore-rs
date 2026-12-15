@@ -136,20 +136,35 @@ theorem literalBuiltin (a : ResolvedIntegerLiteralConstructs c lit res v) :
   intro _ _ other
   cases other with
   | fromIntegerLiteralBuiltin _ b => exact ⟨a.functional b, rfl⟩
-  | fromIntegerLiteralMethod _ _ guard _ _ => exact (guard a.valid.target_supported).elim
+  | fromIntegerLiteralMethod _ _ guard _ _ _ => exact (guard a.valid.target_supported).elim
+  | fromIntegerLiteralConstant _ guard _ _ => exact (guard a.valid.target_supported).elim
 
 theorem literalMethod (laws : SelectionLaws p) (frame : DispatchFrame p c d) (meaning : SignedLiteralDenotes lit res.rawValue z)
-    (guard : ¬ res.targetType.IntegerLiteralCarrier)
+    (guard : ¬ res.targetType.IntegerLiteralCarrier) (runtime : res.constant = none)
     (sel : FromIntegerMethodSelected p c d res.requirement res.targetType body dict)
     (bodyIH : Agrees (BodyInvokes p body dict h [.integer z]) v k) :
     Agrees (Form h (.fromIntegerLiteral lit res) ids path) v k := by
   intro _ _ other
   cases other with
   | fromIntegerLiteralBuiltin _ a => exact (guard a.valid.target_supported).elim
-  | fromIntegerLiteralMethod _ meaning' _ sel' body' =>
+  | fromIntegerLiteralMethod _ meaning' _ _ sel' body' =>
     cases signed_eq meaning meaning'
     obtain ⟨rfl, rfl⟩ := laws.fromInteger frame guard sel sel'
     exact bodyIH body'
+  | fromIntegerLiteralConstant _ _ constant_eq _ => rw [runtime] at constant_eq; cases constant_eq
+
+/-- A literal with a constant gives that constant, with the heap unchanged. -/
+theorem literalConstant {constant : ConstantValue} (guard : ¬ res.targetType.IntegerLiteralCarrier)
+    (constant_eq : res.constant = some constant) :
+    Agrees (Form h (.fromIntegerLiteral lit res) ids path) constant.toValue h := by
+  intro _ _ other
+  cases other with
+  | fromIntegerLiteralBuiltin _ a => exact (guard a.valid.target_supported).elim
+  | fromIntegerLiteralMethod _ _ _ runtime _ _ => rw [constant_eq] at runtime; cases runtime
+  | fromIntegerLiteralConstant _ _ constant_eq' _ =>
+    rw [constant_eq] at constant_eq'
+    cases constant_eq'
+    exact ⟨rfl, rfl⟩
 
 /-- Both mapping rules evaluate the same base and key. Extra key-typing premises are irrelevant here. -/
 theorem index (baseIH : Agrees (Expr h base) (.mapping kt vt entries) mid) (keyIH : Agrees (Expr mid i) key k)

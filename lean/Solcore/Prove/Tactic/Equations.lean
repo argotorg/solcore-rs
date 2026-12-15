@@ -15,6 +15,9 @@ attribute [solcore_eval] evalForm_literal evalForm_integerLiteral evalForm_fromI
   evalForm_conditional evalForm_constructor evalForm_member evalForm_proxy evalForm_builtinCall
   evalForm_lambda copyEnvironment
 
+-- A literal's constant as the value it stands for.
+attribute [solcore_eval] ConstantValue.toValue ConstantValues.toValues
+
 -- String primitives.
 attribute [solcore_eval] applyStringPrim_literal applyStringPrim_concat applyStringPrim_length
   applyStringPrim_keccak applyStringPrim_keccakWord applyStringPrim_allocWord applyStringPrim_revert

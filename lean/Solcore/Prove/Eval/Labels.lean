@@ -2,13 +2,16 @@ import Solcore.Prove.Eval.Soundness
 import Solcore.SourceSemantics.Dynamic.LiteralLabels
 
 /-!
-# Evaluating a literal label
+# Evaluating a literal label or a literal constant
 
-`labelRun?` runs a label's `fromInteger` as the admission premise `LiteralLabelEvaluates` states
-it: selected by `selectFromInteger?` in `labelContext`, invoked from `labelHeap`. `labelChecks?`
-then tests that a pattern matches the value with no binding and has no wildcard or binder. The
-loader runs both when it reads a label, and refuses the body with `LabelRun.failed`'s message.
-`labelChecks?_sound` is the premise from a run that passes.
+`labelRun?` runs a label's or a literal's `fromInteger` as the admission premises
+`LiteralLabelEvaluates` and `LiteralConstantEvaluates` state it: selected by `selectFromInteger?`
+in `labelContext`, invoked from `labelHeap`, in the program it is given, which the callers make
+`comptimeProgram` of the program. `labelChecks?` then tests that a pattern matches the value with
+no binding and has no wildcard or binder; `constantChecks?` tests that the value is the literal's
+constant. The loader runs them when it reads a label or a literal, and leaves the body out with
+`LabelRun.failed`'s message. `labelChecks?_sound` and `constantChecks?_sound` are the premises
+from runs that pass.
 -/
 
 set_option autoImplicit false
@@ -33,8 +36,17 @@ def labelFaultText : SemanticFault → String
       s!"reverts with 0x{String.ofList hex}"
   | reason => s!"faults: {reprStr reason}"
 
+/-- What a refusal of the evaluator says: why the compiler does not evaluate the statement a
+compile-time run reached, when `comptimeProgram` replaced it, or the refusal. -/
+def comptimeRefusalText (why : Refusal) : String :=
+  let text := match why with
+    | .failed text | .notCovered text => text
+  match text.splitOn comptimeRefusalPrefix with
+  | _ :: rest :: _ => s!"its fromInteger is not evaluated at compile time: {(rest.splitOn "\"").headD rest}"
+  | _ => s!"the evaluator does not run its fromInteger: {reprStr why}"
+
 /-- Run a label's `fromInteger` at `type` on the integer `source` denotes, selected with the
-label's `evidence`, from `labelHeap`. -/
+label's `evidence`, from `labelHeap`, in `program`. -/
 def labelRun? (program : SourceSemantics.Program) (owner : Resolved.DeclarationId)
     (type : TypeSystem.Ty) (source : Syntax.CoreLiteralValue) (literal : IntegerLiteralResolution)
     (evidence : PredicateEvidence) : LabelRun :=
@@ -53,8 +65,7 @@ def labelRun? (program : SourceSemantics.Program) (owner : Resolved.DeclarationI
           | some (.ok value, after) => .value value after
           | some (.error (.fault reason), _) =>
               .failed s!"its fromInteger {labelFaultText reason}"
-          | some (.error (.refused why), _) =>
-              .failed s!"the evaluator does not run its fromInteger: {reprStr why}"
+          | some (.error (.refused why), _) => .failed (comptimeRefusalText why)
           | none => .failed "its fromInteger does not return"
 
 /-- A run that returns gives every premise of `LiteralLabelEvaluates` but the pattern's. -/
@@ -93,10 +104,10 @@ theorem labelRun?_sound {program : SourceSemantics.Program} {owner : Resolved.De
 
 /-- The label checks when its run returns a value that `pattern` matches in the body's context
 with no binding, and `pattern` has no wildcard or binder. -/
-def labelChecks? (program : SourceSemantics.Program) (body : BodyDefinition) (type : TypeSystem.Ty)
-    (source : Syntax.CoreLiteralValue) (literal : IntegerLiteralResolution)
+def labelChecks? (program run : SourceSemantics.Program) (body : BodyDefinition)
+    (type : TypeSystem.Ty) (source : Syntax.CoreLiteralValue) (literal : IntegerLiteralResolution)
     (evidence : PredicateEvidence) (pattern : List MatchPatternInstruction) : Option String :=
-  match labelRun? program body.owner type source literal evidence with
+  match labelRun? run body.owner type source literal evidence with
   | .failed reason => some reason
   | .value value _ =>
       if pattern.all labelInstruction then
@@ -106,11 +117,13 @@ def labelChecks? (program : SourceSemantics.Program) (body : BodyDefinition) (ty
         | _ => some "its pattern does not match its value"
       else some "its pattern has a wildcard or a binder"
 
-/-- A label that checks, with the evidence the loader read, meets the admission premise. -/
+/-- A label that checks, with the evidence the loader read, in the program's compile-time
+program, meets the admission premise. -/
 theorem labelChecks?_sound {program : SourceSemantics.Program} {body : BodyDefinition}
     {type : TypeSystem.Ty} {source : Syntax.CoreLiteralValue} {literal : IntegerLiteralResolution}
     {evidence : PredicateEvidence} {pattern : List MatchPatternInstruction}
-    (checks : labelChecks? program body type source literal evidence pattern = none) :
+    (checks : labelChecks? program (comptimeProgram program) body type source literal evidence
+      pattern = none) :
     LiteralLabelEvaluates program body type source literal pattern := by
   unfold labelChecks? at checks
   split at checks
@@ -136,5 +149,68 @@ theorem labelChecks?_sound {program : SourceSemantics.Program} {body : BodyDefin
                     denotes, carrier, selects, invokes, head, closed⟩
           · cases checks
       · cases checks
+
+/-! ## Constants -/
+
+/-- A literal's constant, run as `labelRun?` in `run`: its `fromInteger`'s value as a constant,
+or why it has none. A literal at an open type has none. -/
+def constantRun? (run : SourceSemantics.Program) (owner : Resolved.DeclarationId)
+    (source : Syntax.CoreLiteralValue) (literal : IntegerLiteralResolution)
+    (evidence : PredicateEvidence) : Except String ConstantValue :=
+  if !literal.targetType.freeVariables.isEmpty then .error "its type is not closed" else
+  match labelRun? run owner literal.targetType source literal evidence with
+  | .failed reason => .error reason
+  | .value value _ =>
+      match valueConstant? value with
+      | some constant => .ok constant
+      | none => .error "its fromInteger's value is no constant (it holds a closure, a location, a string or a mapping)"
+
+/-- The literal checks when its run in `run` gives its constant. -/
+def constantChecks? (run : SourceSemantics.Program) (body : BodyDefinition)
+    (source : Syntax.CoreLiteralValue) (literal : IntegerLiteralResolution)
+    (evidence : PredicateEvidence) (constant : ConstantValue) : Option String :=
+  match constantRun? run body.owner source literal evidence with
+  | .error reason => some reason
+  | .ok found => if found = constant then none else some "its value is not its constant"
+
+/-- A literal that checks, with the evidence the loader read, in the program's compile-time
+program, meets the admission premise. -/
+theorem constantChecks?_sound {program : SourceSemantics.Program} {body : BodyDefinition}
+    {source : Syntax.CoreLiteralValue} {literal : IntegerLiteralResolution}
+    {evidence : PredicateEvidence} {constant : ConstantValue}
+    (checks : constantChecks? (comptimeProgram program) body source literal evidence constant =
+      none) :
+    LiteralConstantEvaluates program body source literal constant := by
+  unfold constantChecks? at checks
+  cases ran : constantRun? (comptimeProgram program) body.owner source literal evidence with
+  | error reason => rw [ran] at checks; cases checks
+  | ok found =>
+      rw [ran] at checks
+      have same : found = constant := by
+        simp only at checks
+        split at checks
+        · next same => exact same
+        · cases checks
+      subst same
+      unfold constantRun? at ran
+      cases closed : literal.targetType.freeVariables.isEmpty
+      · simp [closed] at ran
+      · simp only [closed, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at ran
+        cases returned : labelRun? (comptimeProgram program) body.owner literal.targetType source
+            literal evidence with
+        | failed reason => rw [returned] at ran; cases ran
+        | value value after =>
+            rw [returned] at ran
+            simp only at ran
+            cases constantFound : valueConstant? value with
+            | none => rw [constantFound] at ran; cases ran
+            | some found' =>
+                rw [constantFound] at ran
+                cases ran
+                obtain ⟨integer, bodyInstance, calleeEvidence, _, denotes, carrier, selects,
+                  invokes⟩ := labelRun?_sound returned
+                have value_eq := valueConstant?_sound value _ constantFound
+                exact ⟨integer, evidence, bodyInstance, calleeEvidence, after,
+                  List.isEmpty_iff.mp closed, denotes, carrier, selects, value_eq ▸ invokes⟩
 
 end Solcore.Prove.Eval

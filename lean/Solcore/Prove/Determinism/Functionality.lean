@@ -128,8 +128,9 @@ mutual
       ExpressionCases.methodCall cat (selectionLaws cat) f.dispatch layout (expressions_functional cat args f hp) sel
         (body_functional cat call (selected_frame cat.bodies sel) a.2 a.1)
     | .fromIntegerLiteralBuiltin _ a => ExpressionCases.literalBuiltin a
-    | .fromIntegerLiteralMethod _ meaning guard sel call =>
-      ExpressionCases.literalMethod (selectionLaws cat) f.dispatch meaning guard sel (body_functional cat call (fromInteger_frame cat.bodies sel) hp rfl)
+    | .fromIntegerLiteralMethod _ meaning guard runtime sel call =>
+      ExpressionCases.literalMethod (selectionLaws cat) f.dispatch meaning guard runtime sel (body_functional cat call (fromInteger_frame cat.bodies sel) hp rfl)
+    | .fromIntegerLiteralConstant _ guard constant_eq _ => ExpressionCases.literalConstant guard constant_eq
   termination_by structural run
 
   theorem expressions_functional (cat : ComparisonCatalog p)

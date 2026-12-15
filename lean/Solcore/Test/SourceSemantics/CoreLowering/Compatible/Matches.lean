@@ -2259,7 +2259,7 @@ section Boundaries
 private def signatures : ProgramSignatures := ⟨[], [], [], [], [], []⟩
 private def goal : ProgramPredicate := ProgramSignatures.builtinIntPredicate .word
 private def row : SolvedRequirement := ⟨⟨0⟩, goal, .assumption goal⟩
-private def resolution : IntegerLiteralResolution := ⟨37, .word, ⟨0⟩⟩
+private def resolution : IntegerLiteralResolution := ⟨37, .word, ⟨0⟩, none⟩
 
 /-- Runtime validity leaves assumption rows present. It does not authenticate
 such a row as the validator-selected numeric implementation. -/

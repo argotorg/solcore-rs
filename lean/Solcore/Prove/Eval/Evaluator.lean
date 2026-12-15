@@ -199,13 +199,22 @@ theorem evalForm_integerLiteral (frame : Frame) (owned : List RequirementId)
   rw [evalForm.eq_1]
   rfl
 
-/-- A literal of a type's `fromInteger`: at a builtin integer type, its value as
-`integerLiteral` constructs it; otherwise the body of the `fromInteger` its requirement selects,
-on the literal's integer. -/
+/-- A literal of a type's `fromInteger`: with a constant, the constant; at a builtin integer type,
+its value as `integerLiteral` constructs it; otherwise the body of the `fromInteger` its
+requirement selects, on the literal's integer. -/
 theorem evalForm_fromIntegerLiteral (frame : Frame) (owned : List RequirementId)
     (literal : Syntax.CoreLiteralValue) (resolution : IntegerLiteralResolution) :
     evalForm frame owned (.fromIntegerLiteral literal resolution) =
-      (match integerLiteralValue? literal resolution with
+      (match resolution.constant with
+      | some constant => do
+          test (decide (owned = [resolution.requirement])) (.failed "requirement layout")
+          test (!integerLiteralCarrier resolution.targetType)
+            (.failed "a constant at a builtin integer type")
+          test (constantHasType frame.context constant resolution.targetType)
+            (.failed "a constant of another type")
+          pure constant.toValue
+      | none =>
+      match integerLiteralValue? literal resolution with
       | some _ => evalIntegerLiteral frame owned literal resolution
       | none => do
           test (decide (owned = [resolution.requirement])) (.failed "requirement layout")

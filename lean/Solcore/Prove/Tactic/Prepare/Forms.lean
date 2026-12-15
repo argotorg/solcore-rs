@@ -19,7 +19,8 @@ import Solcore.Prove.Eval.MethodIndex
   (`prepareMethod`);
 * a lambda: its closures' frame, parameters and copied binders (`lambdaFacts`);
 * a constructor and an integer literal: their static checks (`literalFacts`), and for a literal
-  at a program's type the `fromInteger` its requirement selects (`fromIntegerFacts`);
+  at a program's type its constant's type, or the `fromInteger` its requirement selects
+  (`fromIntegerFacts`);
 * a match: each arm's pattern code and binders, the arms compiled (`selectArms`), and for each
   arm one representative value's selection (`shapeFact`).
 
@@ -302,12 +303,29 @@ def literalFacts (evidence name : Name) (ctx literal res : Expr) (required := fa
       {indentExpr op}"
   return rules
 
-/-- The facts of a literal at a program's type, after `literalFacts`: it has no value of its own
-(`literalN`), its type is no builtin integer type (`carrierN`), its integer (`integerN`) and the
-`fromInteger` it runs (`prepareFromInteger`). None at a builtin integer type, where the run
-stops as before when the literal has no value. -/
+/-- The facts of a literal at a program's type, after `literalFacts`. With a constant: its type is
+no builtin integer type (`carrierN`) and the constant has it (`constantN`). Otherwise: it has no
+value of its own (`literalN`), its type is no builtin integer type (`carrierN`), its integer
+(`integerN`) and the `fromInteger` it runs (`prepareFromInteger`). None at a builtin integer
+type, where the run stops as before when the literal has no value. -/
 def fromIntegerFacts (b : Build) (i : Nat) (ctx literal res : Expr) : GenM (Array Rule) := do
   let n := numbered b.name
+  -- The constant as the document spells it, so the fact's statement is the run's.
+  let constant ← whnf (field ``IntegerLiteralResolution.constant res)
+  if constant.isAppOfArity ``Option.some 2 then
+    -- A literal with a constant: its type is no builtin integer type, and the constant has it.
+    let target ← loadedTerm (field ``IntegerLiteralResolution.targetType res)
+    let notCarrier ← fact (n "carrier" i) (mkApp (mkConst ``integerLiteralCarrier) target)
+      (mkConst ``Bool.false)
+    let check (c : Expr) := mkApp3 (mkConst ``constantHasType) ctx c target
+    -- For every word and integer leaf, as the run spells them; else (a leaf at a fixed-width
+    -- type, whose check reads it) as the document does.
+    let family ← read
+    let typed ← try
+        withConstantLeaves constant.appArg! fun vars c => (fact (n "constant" i) (check c)
+          (mkConst ``Bool.true) vars).run family
+      catch _ => boolFact (n "constant" i) (check constant.appArg!)
+    return #[.fact notCarrier, .fact typed]
   let op := mkApp2 (mkConst ``integerLiteralValue?) literal res
   if (← integerLiteralValue literal res).isSome then return #[]
   let target ← loadedTerm (field ``IntegerLiteralResolution.targetType res)

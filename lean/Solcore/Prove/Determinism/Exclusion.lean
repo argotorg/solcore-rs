@@ -124,8 +124,10 @@ mutual
           faultCases
           case fromIntegerRequirement => exact FaultCalls.literal_available f.dispatch lit fault
           case fromIntegerBody => exact target lit.valid.target_supported
-        | .fromIntegerLiteralMethod _ meaning _ sel call => FaultExpressions.integerMethod cat f.dispatch meaning sel
-            (body_determines cat call (fromInteger_frame cat.bodies sel) hp rfl).safe }
+        | .fromIntegerLiteralMethod _ meaning _ _ sel call => FaultExpressions.integerMethod cat f.dispatch meaning sel
+            (body_determines cat call (fromInteger_frame cat.bodies sel) hp rfl).safe
+        | .fromIntegerLiteralConstant _ _ constant_eq _ => by
+          faultCases <;> (rw [constant_eq] at runtime; cases runtime) }
   termination_by structural run
 
   theorem expressions_determines (cat : FaultCatalog p)

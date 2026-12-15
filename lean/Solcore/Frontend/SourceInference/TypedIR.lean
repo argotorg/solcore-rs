@@ -127,14 +127,40 @@ structure CoercionStep where
   target : Ty
   deriving Repr, BEq, DecidableEq
 
+mutual
+  /-- A closed value that a literal's `fromInteger` gave at compile time: no closure, no heap
+  location and no string, so it means the same in every heap. `ConstantValue.toValue` (with the
+  dynamic values) is the value it stands for. -/
+  inductive ConstantValue where
+    | unit
+    | bool (value : Bool)
+    | word (value : Solcore.Core.Word)
+    | integer (value : Int)
+    | product (left right : ConstantValue)
+    | constructed (instantiation : DataConstructorInstantiation) (arguments : ConstantValues)
+    deriving Repr, DecidableEq
+
+  /-- A constructor's constant arguments, in order. -/
+  inductive ConstantValues where
+    | nil
+    | cons (head : ConstantValue) (tail : ConstantValues)
+    deriving Repr, DecidableEq
+end
+
 /-- The fully explicit semantic plan for one source integer literal.  The
 source spelling remains on `ExpressionForm`, while this carrier records the
 decoded mathematical value, selected result type, and the exact builtin `Int`
-obligation which justifies constructing that result. -/
+obligation which justifies constructing that result.
+
+`constant` is the value of a literal at a closed program type, which its `fromInteger` gave when
+the program was admitted (`Dynamic.LiteralConstantsEvaluate`): such a literal evaluates to it with
+no call. A literal with no constant, at a builtin integer type or at a type parameter, is made at
+run time. -/
 structure IntegerLiteralResolution where
   rawValue : Nat
   targetType : Ty
   requirement : RequirementId
+  constant : Option ConstantValue := none
   deriving Repr, BEq, DecidableEq
 
 namespace IntegerLiteralResolution

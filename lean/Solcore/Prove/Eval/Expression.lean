@@ -284,6 +284,15 @@ def formStep (frame : Frame) (evalExpression : ExpressionId → EvalM Value)
       test owned.isEmpty (.failed "requirement layout")
       pure (.proxy inner)
   | .fromIntegerLiteral literal resolution =>
+      match resolution.constant with
+      | some constant => do
+          test (decide (owned = [resolution.requirement])) (.failed "requirement layout")
+          test (!integerLiteralCarrier resolution.targetType)
+            (.failed "a constant at a builtin integer type")
+          test (constantHasType frame.context constant resolution.targetType)
+            (.failed "a constant of another type")
+          pure constant.toValue
+      | none =>
       match integerLiteralValue? literal resolution with
       | some _ => evalIntegerLiteral frame owned literal resolution
       | none => do

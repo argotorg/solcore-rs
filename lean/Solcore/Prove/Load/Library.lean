@@ -93,6 +93,8 @@ structure Library extends NamedEntries where
   labelRequests : Array LabelRequest := #[]
   /-- The labels of the loaded bodies, each under its body's name. -/
   labelUses : Array (String × LabelUse) := #[]
+  /-- The expression literals of the loaded bodies read with a constant, by their body's name. -/
+  constantUses : Array (String × ConstantUse) := #[]
 
 /-- The nesting a reading follows unless told otherwise; no document comes near it. -/
 def defaultFuel : Nat := 100000
@@ -386,6 +388,7 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
   let mut methods : Array (String × MethodDefinition) := #[]
   let mut labelRequests : Array LabelRequest := #[]
   let mut labelUses : Array (String × LabelUse) := #[]
+  let mut constantUses : Array (String × ConstantUse) := #[]
   let mut origins := {}
   for function in functions do
     let documentName ← stringField function "name"
@@ -425,6 +428,7 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
             match validateBody body with
             | .ok () =>
                 labelUses := labelUses ++ found.uses.map (functionName, ·)
+                constantUses := constantUses ++ found.constants.map (functionName, ·)
                 pure (some (body, ends))
             | .error reason =>
                 leftOut := leftOut.push { name := functionName, what := "body", reason }
@@ -462,7 +466,8 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
     contracts := contractTable
     leftOut
     labelRequests
-    labelUses }
+    labelUses
+    constantUses }
 
 namespace Library
 
