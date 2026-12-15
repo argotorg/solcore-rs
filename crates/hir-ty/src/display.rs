@@ -4,7 +4,9 @@ use hir::{
     nameres::ident_text,
 };
 
-use crate::{ClassId, Db, Pred, PredKind, Ty, TyCtor, TyKind};
+use crate::{
+    ClassId, Db, Pred, PredKind, Ty, TyCtor, TyKind, support::is_canonical_std_module_def_named,
+};
 
 pub(crate) fn display_var_name(index: u32, names: &[String]) -> String {
     names
@@ -19,6 +21,9 @@ pub(crate) fn display_ty_source<'db>(db: &'db dyn Db, ty: Ty<'db>, names: &[Stri
         TyKind::Unknown => "_".to_owned(),
         TyKind::BoundVar(var) => display_var_name(var.index, names),
         TyKind::Named { ctor, args } => {
+            if let Some(interface) = interface_of_handle(db, *ctor, args) {
+                return interface;
+            }
             let name = display_ty_ctor_source(db, *ctor);
             if args.is_empty() {
                 name
@@ -67,6 +72,34 @@ pub(crate) fn display_ty_source<'db>(db: &'db dyn Db, ty: Ty<'db>, names: &[Stri
             format!("comptime<{}>", display_ty_source(db, *inner, names))
         }
     }
+}
+
+/// The interface `I` whose handle type is `Handle<I$tag>`. Diagnostics show
+/// the handle by the name its source wrote, not by the type it lowers to.
+pub(crate) fn interface_of_handle<'db>(
+    db: &'db dyn Db,
+    ctor: TyCtor<'db>,
+    args: &[Ty<'db>],
+) -> Option<String> {
+    let TyCtor::User(handle) = ctor else {
+        return None;
+    };
+    let [tag] = args else {
+        return None;
+    };
+    let TyKind::Named {
+        ctor: TyCtor::User(tag),
+        args: tag_args,
+    } = tag.kind(db)
+    else {
+        return None;
+    };
+    if !tag_args.is_empty()
+        || !is_canonical_std_module_def_named(db, handle.def, "external", "Handle")
+    {
+        return None;
+    }
+    tag.def.name(db)?.strip_suffix("$tag").map(str::to_owned)
 }
 
 fn display_ty_ctor_source<'db>(db: &'db dyn Db, ctor: TyCtor<'db>) -> String {

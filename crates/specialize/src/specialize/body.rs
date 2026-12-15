@@ -539,6 +539,13 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
             ty = closed;
         }
         ty = self.normalize_body_ty(ty);
+        if let Some(name) = self.unresolved_name(expr_id) {
+            self.driver.diagnostics.push(SpecializeDiagnostic {
+                kind: SpecializeDiagnosticKind::UndefinedName { name },
+                span: Some(expr.span),
+            });
+            return None;
+        }
         let mono_ty = self.driver.mono_ty(ty, "expression", expr.span)?;
         if let Some(evidence) = self
             .index
@@ -1403,6 +1410,27 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
             ExprKind::TypeAnnot { expr, .. } => self.is_storage_index_expr(*expr),
             _ => false,
         }
+    }
+
+    /// The name heading `expr`, or the callee of the call `expr`, when name
+    /// resolution failed for it. Source modules with such names stop at their
+    /// name-resolution errors; std modules are not checked until here.
+    fn unresolved_name(&self, expr: Id<Expr<'db>>) -> Option<String> {
+        let exprs = self.body.exprs(self.driver.db);
+        let head = match &exprs.get(expr).kind {
+            ExprKind::Call { callee, .. } => *callee,
+            _ => expr,
+        };
+        let name = match &exprs.get(head).kind {
+            ExprKind::Ident(name) => name,
+            ExprKind::Field { field, .. } => field,
+            _ => return None,
+        };
+        matches!(
+            self.expr_resolution(head),
+            Some(hir_nameres::Resolution::Err)
+        )
+        .then(|| (*name.atom()).text(self.driver.db).to_owned())
     }
 
     pub(super) fn expr_resolution(

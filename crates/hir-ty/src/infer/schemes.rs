@@ -678,11 +678,12 @@ pub fn module_typeck_diagnostics<'db>(
     // diagnostics. Publish only diagnostics newly introduced by the effective
     // module so generated-name failures do not become late specialization
     // errors and source diagnostics are not duplicated at the typeck layer.
-    diagnostics.extend(
-        generated_nameres_diagnostics
-            .into_iter()
-            .map(AnyDiagnostic::Nameres),
-    );
+    let mut generated = generated_nameres_diagnostics
+        .into_iter()
+        .map(AnyDiagnostic::Nameres)
+        .collect::<Vec<_>>();
+    group_dispatch_lookup_diagnostics(db, source_module, &mut generated);
+    diagnostics.extend(generated);
     diagnostics.extend(
         item_type_constructor_arity_diagnostics(db, module, &item_resolutions)
             .into_iter()
@@ -756,4 +757,33 @@ pub fn module_typeck_diagnostics<'db>(
     }
     sort_dedup_query_diagnostics(db, &mut collector.diagnostics);
     collector.diagnostics
+}
+
+/// Groups the failed lookups of each contract's generated dispatch, which all
+/// lie within the contract, into one diagnostic per contract.
+fn group_dispatch_lookup_diagnostics<'db>(
+    db: &'db dyn Db,
+    module: Module<'db>,
+    diagnostics: &mut Vec<AnyDiagnostic>,
+) {
+    for item in module.items(db) {
+        let Item::ContractDef(contract) = item else {
+            continue;
+        };
+        let contract_span = LabelSpan::from_span(db, contract.span(db)).resolve_to_absolute(db);
+        let name = contract.name_elem(db);
+        nameres::group_generated_lookup_diagnostics(
+            db,
+            module,
+            diagnostics,
+            &format!("contract `{}`", hir_nameres::ident_text(db, &name)),
+            "std.dispatch",
+            LabelSpan::from_span(db, name.span(db)),
+            |span| {
+                span.file == contract_span.file
+                    && contract_span.start <= span.start
+                    && span.end <= contract_span.end
+            },
+        );
+    }
 }

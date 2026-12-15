@@ -1,0 +1,25 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/contract_without_std_dispatch/main.sol
+---
+error[SC0123]: the code generated for contract `Counter` uses names that are not in scope
+ --> /main/main.sol:7:10
+  |
+6 | // writes is still reported where it is written.
+7 | contract Counter {
+  |          ^^^^^^^ its generated code needs these names
+8 |     count: uint256;
+  |
+  = note: not in scope: `Contract`, `Fallback`, `Method`, `NonPayable`, `RunContract`, `SigString`, `fallback_default_implementation`
+  = help: add `import * from std.dispatch;`
+---
+
+error[SC0103]: undefined type constructor: Amount
+  --> /main/main.sol:14:23
+   |
+13 |
+14 |     function bump(by: Amount) public {
+   |                       ^^^^^^ undefined type constructor
+15 |         count = count + by;
+   |

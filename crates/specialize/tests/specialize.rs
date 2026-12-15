@@ -187,25 +187,7 @@ fn specialize_src_with_std_and_db_options(
     (db, file, output)
 }
 
-fn specialize_src_with_fake_calldata_array_std(
-    src: &str,
-) -> (&'static TestDb, SpecializeOutput<'static>) {
-    let db = Box::leak(Box::new(TestDb::default()));
-    let main_root = PathBuf::from("/main");
-    let std_root = PathBuf::from("/std");
-    db.module_tree = Some(ModuleTree::new(
-        db,
-        main_root.clone(),
-        std_root.clone(),
-        BTreeMap::new(),
-    ));
-
-    let std_path = std_root.join("std.sol");
-    let main_path = main_root.join("main.sol");
-    let std_file = source_file_at_path(
-        db,
-        &std_path,
-        r#"
+const FAKE_CALLDATA_ARRAY_STD: &str = r#"
 pragma solcore;
 export { calldata(*), array(*), uint256(*), Encoded(*), Decoded(*), Typedef, RValueIdxAccess };
 
@@ -241,8 +223,32 @@ impl<i> RValueIdxAccess<(calldata<array<Encoded>>, i),Decoded> where i: Typedef<
     return Decoded(value);
   }
 }
-"#,
-    );
+"#;
+
+fn specialize_src_with_fake_calldata_array_std(
+    src: &str,
+) -> (&'static TestDb, SpecializeOutput<'static>) {
+    specialize_src_with_fake_std(FAKE_CALLDATA_ARRAY_STD, src)
+}
+
+/// Specializes `src` against a std whose only module, `std`, is `std_src`.
+fn specialize_src_with_fake_std(
+    std_src: &str,
+    src: &str,
+) -> (&'static TestDb, SpecializeOutput<'static>) {
+    let db = Box::leak(Box::new(TestDb::default()));
+    let main_root = PathBuf::from("/main");
+    let std_root = PathBuf::from("/std");
+    db.module_tree = Some(ModuleTree::new(
+        db,
+        main_root.clone(),
+        std_root.clone(),
+        BTreeMap::new(),
+    ));
+
+    let std_path = std_root.join("std.sol");
+    let main_path = main_root.join("main.sol");
+    let std_file = source_file_at_path(db, &std_path, std_src);
     let main_file = source_file_at_path(db, &main_path, src);
     let std_key =
         module_key_for_path(LibraryId::Std, &std_root, &std_path).expect("std module key");
@@ -6697,3 +6703,50 @@ fn contract_field_calls_use_definition_module_evidence() {
 
 #[path = "support/audit_fixtures.rs"]
 mod audit_fixtures;
+
+// Name resolution does not publish a std module's diagnostics, so a name that
+// fails to resolve there is first noticed by specialization. It reports the
+// name, not the missing type that follows from it.
+#[test]
+fn undefined_std_name_is_reported_as_undefined() {
+    let (_, output) = specialize_src_with_fake_std(
+        r#"
+pragma solcore;
+export { probe };
+
+function ignore<t>(x: t) returns (word) {
+  let v: word;
+  assembly { v := sload(0) }
+  return v;
+}
+
+function probe() returns (word) {
+  return ignore(missing(@word));
+}
+"#,
+        r#"
+pragma solcore;
+import * from std;
+
+function main() returns (word) {
+  return probe();
+}
+"#,
+    );
+    assert!(
+        output.diagnostics.iter().any(|diagnostic| matches!(
+            &diagnostic.kind,
+            SpecializeDiagnosticKind::UndefinedName { name } if name == "missing"
+        )),
+        "{:#?}",
+        output.diagnostics
+    );
+    assert!(
+        !output.diagnostics.iter().any(|diagnostic| matches!(
+            diagnostic.kind,
+            SpecializeDiagnosticKind::FreeTypeVariable { .. }
+        )),
+        "{:#?}",
+        output.diagnostics
+    );
+}

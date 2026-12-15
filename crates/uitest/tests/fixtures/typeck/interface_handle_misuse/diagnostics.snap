@@ -15,7 +15,7 @@ error[SC0207]: cannot satisfy trait constraint: address: IToken
    = help: add a matching impl or strengthen the surrounding type context
 ---
 
-error[SC0201]: type mismatch: expected IToken, found IOther$tag
+error[SC0201]: type mismatch: expected IToken, found IOther
   --> /main/main.sol:25:12
    |
 24 | function otherHandle(a: address) returns (IToken) {
@@ -24,16 +24,28 @@ error[SC0201]: type mismatch: expected IToken, found IOther$tag
 26 | }
    |
    = note: expected type: IToken
-   = note: found type: IOther$tag
+   = note: found type: IOther
+---
+
+error[SC0201]: type mismatch: expected IToken, found IOther
+  --> /main/main.sol:34:23
+   |
+33 | function otherArgument(a: address) returns (address) {
+34 |     return takesToken(IOther(a));
+   |                       ^^^^^^^^^ expression has mismatched type
+35 | }
+   |
+   = note: expected type: IToken
+   = note: found type: IOther
 ---
 
 error[SC0207]: cannot satisfy trait constraint: uint256: IToken
-  --> /main/main.sol:30:12
+  --> /main/main.sol:39:12
    |
-29 | function notAnImplementation(a: address) returns (uint256) {
-30 |     return balance(uint256(1), a);
+38 | function notAnImplementation(a: address) returns (uint256) {
+39 |     return balance(uint256(1), a);
    |            ^^^^^^^^^^^^^^^^^^^^^^ constraint originates here
-31 | }
+40 | }
    |
    = note: no visible impl matches `uint256: IToken`
    = help: add a matching impl or strengthen the surrounding type context

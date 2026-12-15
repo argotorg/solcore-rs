@@ -13,6 +13,12 @@ specialization, and backend regressions.
 ABI metadata support alone does not make a type externally dispatchable. Keep
 ABI JSON, selector spelling, calldata decoding, and result encoding aligned.
 
+Name resolution does not report a std module's diagnostics when a program
+imports it, so a name that std code fails to resolve is first reported, as
+SC0101, by specialization. Check each changed file as a main module, as
+`hir-ty`'s `standard_library_sources_pass_normal_frontend_checks` does, to see
+all of its diagnostics.
+
 ## Integer types and checked arithmetic
 
 `signed.sol` provides `int8` .. `int256` and `unsigned.sol` provides `uint8` ..

@@ -25,6 +25,15 @@ function otherHandle(a: address) returns (IToken) {
     return IOther(a);
 }
 
+function takesToken(t: IToken) returns (address) {
+    return toAddress(t);
+}
+
+// Diagnostics name a handle by its interface.
+function otherArgument(a: address) returns (address) {
+    return takesToken(IOther(a));
+}
+
 // The bound needs an implementation of the interface.
 function notAnImplementation(a: address) returns (uint256) {
     return balance(uint256(1), a);

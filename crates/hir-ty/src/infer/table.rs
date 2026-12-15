@@ -468,8 +468,27 @@ impl<'db> InferTable<'db> {
                     args: rhs_args,
                 },
             ) if lhs_ctor == rhs_ctor && lhs_args.len() == rhs_args.len() => {
+                // Handles of different interfaces differ as wholes: their tags
+                // are not types a program names.
+                let handle = is_interface_handle_ctor(self.db, lhs_ctor)
+                    .then(|| (lhs_args.clone(), rhs_args.clone()));
                 for (lhs, rhs) in lhs_args.into_iter().zip(rhs_args) {
-                    self.unify_inner(lhs, rhs)?;
+                    match self.unify_inner(lhs, rhs) {
+                        Err(UnifyError::Mismatch { .. }) if handle.is_some() => {
+                            let (lhs_args, rhs_args) = handle.expect("checked above");
+                            return Err(UnifyError::Mismatch {
+                                expected: InferTy::Named {
+                                    ctor: lhs_ctor,
+                                    args: lhs_args,
+                                },
+                                actual: InferTy::Named {
+                                    ctor: rhs_ctor,
+                                    args: rhs_args,
+                                },
+                            });
+                        }
+                        result => result?,
+                    }
                 }
                 Ok(())
             }
@@ -554,4 +573,12 @@ impl<'db> UnifyError<'db> {
             },
         }
     }
+}
+
+fn is_interface_handle_ctor(db: &dyn Db, ctor: TyCtor<'_>) -> bool {
+    matches!(
+        ctor,
+        TyCtor::User(user)
+            if crate::support::is_canonical_std_module_def_named(db, user.def, "external", "Handle")
+    )
 }

@@ -80,6 +80,7 @@ impl DiagnosticCode {
     pub const MODULE_CONFLICTING_UNQUALIFIED_NAME: &'static str = "SC0121";
     /// A constructor or field of an imported data type is not exported.
     pub const NAMERES_HIDDEN_CONSTRUCTOR: &'static str = "SC0122";
+    pub const NAMERES_GENERATED_CODE_NAMES: &'static str = "SC0123";
 
     pub const TYPECK_MISMATCH: &'static str = "SC0201";
     pub const TYPECK_RECURSIVE_TYPE_OR_UNKNOWN_INSTANCE_METHOD: &'static str = "SC0202";
@@ -254,6 +255,10 @@ impl DiagnosticCode {
         DiagnosticCodeEntry::new(
             "NAMERES_HIDDEN_CONSTRUCTOR",
             Self::NAMERES_HIDDEN_CONSTRUCTOR,
+        ),
+        DiagnosticCodeEntry::new(
+            "NAMERES_GENERATED_CODE_NAMES",
+            Self::NAMERES_GENERATED_CODE_NAMES,
         ),
         DiagnosticCodeEntry::new("TYPECK_MISMATCH", Self::TYPECK_MISMATCH),
         DiagnosticCodeEntry::new(

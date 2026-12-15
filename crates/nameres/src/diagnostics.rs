@@ -377,6 +377,7 @@ pub fn module_diagnostics<'db>(db: &'db dyn Db, module: ModuleId<'db>) -> Vec<An
                 BodyDiagnosticPolicy::from_parse_errors(has_parse_errors),
                 &mut diagnostics,
             );
+            group_interface_lookup_diagnostics(db, hir_module, &mut diagnostics);
         }
     }
 

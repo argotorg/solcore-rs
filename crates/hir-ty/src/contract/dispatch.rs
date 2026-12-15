@@ -203,6 +203,12 @@ pub fn module_contract_diagnostics<'db>(db: &'db dyn Db, module: Module<'db>) ->
                 )
             )
         })
+        // A type that failed to resolve was reported where it is written; its
+        // ABI spelling adds nothing.
+        .filter(|diagnostic| {
+            !(diagnostic.code.as_deref() == Some("SC0231")
+                && diagnostic.message.ends_with(": <error>"))
+        })
         .collect()
 }
 
