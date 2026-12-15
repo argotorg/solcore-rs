@@ -60,15 +60,28 @@ def check(tmp):
     shutil.copyfile(FIXTURES / "Checked.lean", proofs / "Main.lean")
     build(proofs, "shipped std checked project")
     observe(proofs, "main.identity")
-    # The edit stages below run on a one-function std: with the shipped std each of them would
-    # check std again.
     std = ROOT / ".lake/build/lib/lean/SolcoreSource/Std.olean"
     std_stamp = std.stat().st_mtime_ns
+    checked = ROOT / ".lake/build/lib/lean/SolcoreSource/Checked.olean"
+    checked_stamp = checked.stat().st_mtime_ns
+    proof = proofs / ".lake/build/lib/lean/Main.olean"
+    stamp = proof.stat().st_mtime_ns
+    entry = src / "main.sol"
+    shipped = entry.read_text()
+    entry.write_text(shipped + "\nfunction shipped() returns (word) { return 2; }\n")
+    build(proofs, "shipped std edit")
+    assert proof.stat().st_mtime_ns != stamp, "shipped std edit: stale downstream olean"
+    assert checked.stat().st_mtime_ns == checked_stamp, "shipped std edit: checked std again"
+    assert std.stat().st_mtime_ns == std_stamp, "shipped std edit: rebuilt shipped std"
+    observe(proofs, "main.identity,main.shipped")
+    entry.write_text(shipped)
+    # std is checked once, in SolcoreSource.Checked, but an edit of the project forms the whole
+    # program's headers again, std's included: on the shipped std that takes about 30 s. The
+    # edit stages below run on a one-function std to keep them short.
 
     shutil.copyfile(FIXTURES / "SmallStd.lean", sol / "Std.lean")
     shutil.copyfile(TEMPLATE / "proofs/Sol/Main.lean", sol / "Main.lean")
     shutil.copyfile(FIXTURES / "Checked.lean", proofs / "Main.lean")
-    entry = src / "main.sol"
     entry.write_text(entry.read_text().replace("return x;", "return id(x);"))
 
     helper = src / "lib" / "base.sol"
@@ -77,7 +90,6 @@ def check(tmp):
     build(proofs, "cold checked project")
     local_std = proofs / ".lake/build/lib/lean/Sol/Std.olean"
     local_stamp = local_std.stat().st_mtime_ns
-    proof = proofs / ".lake/build/lib/lean/Main.olean"
     stamp = proof.stat().st_mtime_ns
     observe(proofs, "lib/base.first,main.identity")
     build(proofs, "warm checked project")
