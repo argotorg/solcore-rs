@@ -76,7 +76,8 @@ calls and function values refer to the same numbered body.
 Both producers call `Load.publish` with a `Fragment` containing a program, public
 names, contract metadata, origins and a dependency pin. The SAIL reader uses
 `Fragment.ofLibrary`. Import `Solcore.Prove.Load.Native` for `publishChecked`,
-which projects `Program.ofChecked` and keeps each method’s pinned resolver rules.
+which projects `Program.ofChecked`; a published method takes its header evidence from its
+caller's, as a SAIL reading's does.
 `NativeNames.publicNames` gives a checked native program's public names, spelled as the
 compiler's writer spells them.
 `canonicalBody` numbers the native occurrence forest in preorder. Its preservation

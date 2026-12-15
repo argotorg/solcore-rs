@@ -159,8 +159,7 @@ example : callees Control.main.top.source = [Control.right.same.id, Control.left
 example : Numbered Native.main.top.requirements Native.main.top.source := Native.main.top.numbered
 example : Numbered Control.main.top.requirements Control.main.top.source := Control.main.top.numbered
 
-example : Native.main.«impl#Size<word>».size.definition.headerRecipe =
-    .native Native.own.signatures.resolutionRules := rfl
+example : Native.main.«impl#Size<word>».size.definition.headerRecipe = .primarySuffix := rfl
 example : Control.main.«impl#Size<word>».size.definition.headerRecipe = .primarySuffix := rfl
 
 example {p : Program} (ext : Native.program.Extends p) :
@@ -239,8 +238,7 @@ example : (repSource).lookupExpression? ⟨⟨repImpl, 3⟩⟩ =
            form := .reference "w" (.local ⟨repImpl, 1⟩) } := rfl
 
 example : Native.own.signatures.resolutionRules.length < Shapes.program.signatures.resolutionRules.length := by decide
-example : (Shapes.program.methods[0]?).map (·.headerRecipe) =
-    some (.native Native.own.signatures.resolutionRules) := rfl
+example : (Shapes.program.methods[0]?).map (·.headerRecipe) = some .primarySuffix := rfl
 
 run_cmd
   let doc ← ofExcept (Json.parse (include_str "fixtures/publisher/main.sail.json"))
