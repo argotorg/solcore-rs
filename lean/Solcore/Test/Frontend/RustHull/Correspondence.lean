@@ -1043,7 +1043,7 @@ private def yulHullBridge : IO Unit := do
   rejects "unknown explicit Hull function" (program [main (yc "usr$missing")])
   rejects "explicit Hull call arity" (program [weighted, main (yc "usr$weighted" [yw 1])])
   -- Upstream's checker resolves a plain name to the Hull function when no builtin and no local Yul
-  -- function has it, and both backends call that function (#133; Q006).
+  -- function has it, and both backends call that function (#133).
   wordResult "plain Yul to Hull call" (program [weighted,
     main (yc "weighted" [yw 1, yw 3, yw 5])]) 135
   wordResult "plain Yul to Hull call from a Yul local function" (program [weighted,

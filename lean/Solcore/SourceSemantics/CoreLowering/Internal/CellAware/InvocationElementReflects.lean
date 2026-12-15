@@ -6,7 +6,7 @@ import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.InvocationElement
 From an actual Core run of `a[i] = v`'s code, the Source's staged run: the run split at the root's check, the
 index, the bound, the right side, the insert and the store (`CompatibleElementWrites.plain_split`,
 `plain_store_split`, `plain_tail_split`), and the element's `ResultAt`, with the array's length kept across the
-right side as S7's store does. Main declarations: `CellAwareElementWriteHeads.ResultAt` and
+right side as the array's store does. Main declarations: `CellAwareElementWriteHeads.ResultAt` and
 `reflects_plain_bounded`.
 -/
 

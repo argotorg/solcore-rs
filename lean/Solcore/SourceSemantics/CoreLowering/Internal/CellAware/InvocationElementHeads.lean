@@ -7,7 +7,7 @@ import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.InvocationArrayMe
 The heads of a write to one element of a local array, preserved: a root not yet initialized, the index's
 fault, `0x32` from the array's length on, a plain write's right side faulting, and a plain write, whose Core
 run reaches its continuation with the array's cell taking the value at the index as the Source's write does.
-Each composes the root's Core cell, the children's meanings in the write's prefixed environments, S7's length
+Each composes the root's Core cell, the children's meanings in the write's prefixed environments, the length
 of the array's cell, and the code's runs (`CompatibleElementWrites`). Main declarations:
 `CellAwareElementWriteHeads.preserves_uninitialized`, `preserves_index_fault`, `preserves_outOfBounds`,
 `preserves_plain_rhs_fault` and `preserves_plain`.

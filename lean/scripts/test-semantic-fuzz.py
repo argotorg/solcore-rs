@@ -437,11 +437,11 @@ class FuzzTests(unittest.TestCase):
         self.start("--iterations", "2",
                    scenario=lambda seed, backend: [("runtime-primitives", [crash()] if backend == "sonatina-o2" else [])])
         sid, = self.registry()["signatures"]
-        self.assertEqual(self.main("label", "--state", str(self.state), sid, "Q013 constant shift")[0], 0)
+        self.assertEqual(self.main("label", "--state", str(self.state), sid, "constant shift")[0], 0)
         report = json.loads((self.state / "report.json").read_text())
         self.assertEqual([(entry["triage"], entry["label"], entry["count"]) for entry in report["signatures"]],
-                         [("known", "Q013 constant shift", 2)])
-        self.assertIn("known: Q013 constant shift", (self.state / "report.md").read_text())
+                         [("known", "constant shift", 2)])
+        self.assertIn("known: constant shift", (self.state / "report.md").read_text())
         self.assertEqual(self.main("label", "--state", str(self.state), sid, "--clear")[0], 0)
         self.assertEqual(json.loads((self.state / "report.json").read_text())["signatures"][0]["triage"], "untriaged")
         self.assertEqual(self.main("label", "--state", str(self.state), "missing", "text")[0], 2)
