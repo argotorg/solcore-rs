@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Usage: SOLCORE=<compiler> [SOLCORE_RS=<solcore-rs checkout>] scripts/check-prepared.sh
+# Without SOLCORE_RS, the checkout is the directory two levels above SOLCORE's directory.
 set -euo pipefail
 
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)

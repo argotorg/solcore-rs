@@ -87,6 +87,24 @@ deriving instance ToJson for DeclarationInstantiation
 deriving instance ToJson for ProgramDataConstructorId
 deriving instance ToJson for DataConstructorInstantiation
 deriving instance ToJson for CoercionStep
+
+mutual
+  private def constantJson : ConstantValue → Json
+    | .unit => "unit"
+    | .bool v => json% {bool: {value: $(v)}}
+    | .word v => json% {word: {value: $(v)}}
+    | .integer v => json% {integer: {value: $(v)}}
+    | .product left right =>
+      json% {product: {left: $(constantJson left), right: $(constantJson right)}}
+    | .constructed i args =>
+      json% {constructed: {instantiation: $(i), arguments: $(constantsJson args)}}
+  private def constantsJson : ConstantValues → List Json
+    | .nil => []
+    | .cons head tail => constantJson head :: constantsJson tail
+end
+
+instance : ToJson ConstantValue := ⟨constantJson⟩
+
 deriving instance ToJson for IntegerLiteralResolution
 deriving instance ToJson for Syntax.CoreLiteralValue
 deriving instance ToJson for Syntax.Located

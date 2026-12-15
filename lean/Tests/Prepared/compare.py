@@ -1,4 +1,9 @@
-"""Compare native declaration plans with the SAIL writer's documents."""
+"""Compare native declaration plans with the SAIL writer's documents.
+
+Both sides read the std in SolcoreSource/std; the compiler writes its std document from it.
+Set SOLCORE to the compiler. SOLCORE_RS names the solcore-rs checkout; without it, the
+checkout is the directory two levels above SOLCORE's directory.
+"""
 
 import hashlib
 import json
@@ -10,8 +15,8 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
 SOLCORE = Path(os.environ["SOLCORE"]).resolve()
-RS = SOLCORE.parents[2]
-STD = ROOT / "Solcore/Prove/Load/Test/fixtures/std.sail.json"
+RS = Path(os.environ["SOLCORE_RS"]).resolve() if os.environ.get("SOLCORE_RS") else SOLCORE.parents[2]
+STD = ROOT / "SolcoreSource/std"
 LOAD = ROOT / "Solcore/Prove/Load/Test/fixtures"
 RETURNING = ROOT / "Solcore/Prove/Load/Test/fixtures/returning"
 # Copies of examples that solcore-rs keeps (Tests/Fixtures/MiniERC20/README.md).
@@ -143,7 +148,7 @@ def check_generic(plans, doc):
 
 
 def main():
-    run = subprocess.run(["lake", "env", "lean", "--run", "Tests/Prepared/Main.lean", str(RS)],
+    run = subprocess.run(["lake", "env", "lean", "--run", "Tests/Prepared/Main.lean", str(RS), str(STD)],
                          cwd=ROOT, text=True, stdout=subprocess.PIPE)
     if run.returncode:
         raise SystemExit(run.stdout or run.returncode)
@@ -160,15 +165,19 @@ def main():
     for name in ("asm-scope", "asm-string-escapes", "ignored-call-effects", "proxy-variant"):
         source = RS / "tests/e2e" / name / "main.sol"
         with TemporaryDirectory() as scratch:
-            subprocess.run([SOLCORE, "--std-root", RS / "std", "--emit-sail", "-o", scratch, source],
+            subprocess.run([SOLCORE, "--std-root", STD, "--emit-sail", "-o", scratch, source],
                            check=True, cwd=scratch)
             doc = json.loads((Path(scratch) / "main.sail.json").read_bytes())
         same(f"{name} missing bodies", [f["name"] for f in doc["functions"] if "body" not in f], [])
         row, = [r for r in rows if r["case"] == name]
         check_contract(row, doc, source)
-    std = json.loads(STD.read_bytes())
+    with TemporaryDirectory() as scratch:
+        (Path(scratch) / "main.sol").write_text("pragma solcore;\n")
+        subprocess.run([SOLCORE, "--std-root", STD, "--emit-sail", "-o", scratch, "main.sol"],
+                       check=True, cwd=scratch)
+        std = json.loads((Path(scratch) / "std.sail.json").read_bytes())
     for name in ("dispatch.sol", "Generic.sol", "std.sol"):
-        source_hash(std, RS / "std" / name)
+        source_hash(std, STD / name)
     unit_size = next(f for f in std["functions"] if f["name"] == "std:std.impl#StorageSize<()>.size")
     same("first field slot", unit_size["body"],
          [{"k": "return", "value": {"k": "lit", "int": "0", "ty": {"builtin": "word"}}}])

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Compare a native prepared dispatch fragment in the pinned execution context."""
+"""Compare a native prepared dispatch fragment in the pinned execution context.
+
+Set SOLCORE to the compiler. SOLCORE_RS names the solcore-rs checkout; without it, the
+checkout is the directory two levels above SOLCORE's directory.
+"""
 import json
 import os
 from pathlib import Path
@@ -13,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TEST = ROOT / "Tests/Dispatch"
 FIX = TEST / "fixtures"
 sys.path.insert(0, str(ROOT / "scripts/producer-comparison"))
-from run import full_input
+from run import checkout, full_input
 
 
 def words(values):
@@ -76,7 +80,7 @@ def main():
     compiler = shutil.which(os.environ.get("SOLCORE", "solcore"))
     if not compiler:
         raise SystemExit("Set SOLCORE to the pinned compiler executable")
-    compiler_root = Path(compiler).resolve().parents[2]
+    compiler_root = checkout(Path(compiler).resolve())
     env = dict(os.environ, LAKE_NO_CACHE="true")
     subprocess.run(["lake", "build", "--wfail", "dispatchComparison"], env=env, cwd=TEST, check=True)
     with tempfile.TemporaryDirectory(dir=ROOT / ".lake", prefix="dispatch-") as tmp:

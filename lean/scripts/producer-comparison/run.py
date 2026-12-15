@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Compare the native checker and SAIL reader on identical source snapshots."""
+"""Compare the native checker and SAIL reader on identical source snapshots.
+
+Set SOLCORE to the compiler. SOLCORE_RS names the solcore-rs checkout; without it, the
+checkout is the directory two levels above SOLCORE's directory.
+The default std is that checkout's std; --std-root gives another, which both producers read.
+"""
 import argparse
 from collections import defaultdict
 from functools import lru_cache
@@ -59,6 +64,11 @@ def write_sources(root, files):
             raise ValueError(f"source escapes snapshot directory: {name}")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(text.encode())
+
+
+def checkout(compiler):
+    """The solcore-rs checkout: SOLCORE_RS when set, else the one the compiler was built in."""
+    return Path(os.environ["SOLCORE_RS"]).resolve() if os.environ.get("SOLCORE_RS") else compiler.parents[2]
 
 
 def worker(binary, cwd, request, docs=(), timeout=None):
@@ -349,7 +359,7 @@ def lean_revision():
     return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
 
 
-def record(pair, case, path):
+def record(pair, case, path, keep_going=False):
     a, b = pair.execute(case)
     summary = verdict(a, b)
     result = dict(native=a, sail=b, verdict=summary)
@@ -362,12 +372,15 @@ def record(pair, case, path):
     save(path, data)
     print(dump({"case": case["id"], **summary, "replay": replay}), flush=True)
     if not check_subset(result, case.get("expect", {})):
-        raise ValueError(f"unexpected result for {case['id']}: {dump(result)}")
+        if not keep_going:
+            raise ValueError(f"unexpected result for {case['id']}: {dump(result)}")
+        print(dump({"unexpected": case["id"]}), flush=True)
+        return None
     return data
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--structure-std", action="store_true")
     mode.add_argument("--check-observer", action="store_true", help="exercise map coverage on actual EVM opcodes")
@@ -382,6 +395,8 @@ def main():
                     help="workspace profile for --project (case manifests declare their own profile)")
     ap.add_argument("--std-root", type=Path)
     ap.add_argument("--out", type=Path, default=WORK)
+    ap.add_argument("--keep-going", action="store_true",
+                    help="run every case, print each unexpected result and fail at the end")
     args = ap.parse_args()
     compiler = Path(os.environ.get("SOLCORE") or sys.exit("Set SOLCORE to the built solcore binary")).resolve()
     out = args.out.resolve()
@@ -411,7 +426,7 @@ def main():
                 raise ValueError(f"replay changed: {first(data['result'], actual)}")
             print(dump({"replayed": data["case"]["id"], **actual["verdict"]}))
             return
-        std = inventory(args.std_root or compiler.parents[2] / "std")
+        std = inventory(args.std_root or checkout(compiler) / "std")
         if not std:
             raise ValueError("empty std source directory")
         if args.structure_std or args.project:
@@ -441,6 +456,7 @@ def main():
                 groups[case["source"], case.get("sourceEntry", "main.sol"), case.get("nativeProfile", "compiler")].append(case)
         if not groups:
             raise ValueError("no matching cases")
+        unexpected = []
         for i, ((source, entry, profile), selection) in enumerate(groups.items()):
             base = tmp / str(i)
             base.mkdir()
@@ -448,7 +464,10 @@ def main():
             pair.prepare_native_runs(selection)
             pair.prepare_cases(selection)
             for case in selection:
-                record(pair, case, out / (case["id"] + ".json"))
+                if record(pair, case, out / (case["id"] + ".json"), args.keep_going) is None:
+                    unexpected.append(case["id"])
+        if unexpected:
+            raise SystemExit(f"unexpected results: {', '.join(unexpected)}")
 
 
 if __name__ == "__main__":

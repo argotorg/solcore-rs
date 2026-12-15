@@ -162,10 +162,8 @@ def metadata (src : Source) (doc : Json) (lib : Library) (variant : Bool) (abi :
     method.row.selector == (← row.getObjValAs? String "selector")) "metadata differs from the writer"
   check (input.abiName == (if variant then "E" else "uint256[]") && input.parameterName == "x")
     "wrong nominal ABI type or argument name"
-  let expected := if variant then "evidence of a derived impl" else "a type alias left in a type"
   let runtime := surf.info.name ++ ".$solcore$dispatch$main"
-  check (lib.leftOut.any (fun r => r.name == runtime && r.reason.contains expected))
-    s!"expected a reference refusal at {runtime}: {expected}"
+  check (!lib.leftOut.any (·.name == runtime)) s!"the reader left out {runtime}"
 
 def negatives (std : StandardWorkspace.Standard) (path : String) : IO Unit := do
   let src ← readSource std path
@@ -215,8 +213,10 @@ def main (args : List String) : IO Unit := do
     if test.label == "variant" || test.label == "alias" then
       let some abi := test.abi | throw (IO.userError "missing compiler ABI")
       IO.ofExcept (DispatchTest.metadata src doc lib (test.label == "variant") abi)
-      IO.println s!"{test.label}: canonical ABI and reference refusal checked"
-      continue
+      IO.println s!"{test.label}: canonical ABI checked"
+      -- The native derived `Generic` impls differ from the writer's in name, origin or order,
+      -- so `variant`'s runtime is not compared by structure.
+      if test.label == "variant" then continue
     IO.ofExcept ((DispatchTest.project standard src prefixProgram (prefixProgram.extend (program lib)) lib pre doc test).mapError
       (fun why => test.label ++ ": " ++ why))
     IO.println s!"{test.label}: structure and {test.cases.length} execution cases passed"
