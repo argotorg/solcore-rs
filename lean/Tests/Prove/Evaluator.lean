@@ -150,7 +150,9 @@ private def runCall (action : EvalM Value) (input : CallInput) : Except String J
       | .halted .stop => pure ("stop",[],true)
       | .halted .invalid => pure ("invalid",[],false)
       | _ => pure ("fault:" ++ reprStr why, [], false)
-    | .ok v => pure ("source-return:" ++ reprStr v, [], true)
+    -- Every call here runs a contract's runtime entry: when its body returns, the entry ends
+    -- with `stop` and the state after it, and the returned value is dropped.
+    | .ok _ => pure ("stop", [], true)
   if h.evm.outside.cursor > input.host.length then
     return Json.mkObj [("unavailable", "external operation needs a recorded host event")]
   let final := if commit then h.evm else initial
