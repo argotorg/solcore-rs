@@ -33,16 +33,12 @@ namespace Solcore.Frontend.Prepared.Contract
 
 open TypeSystem SourceInference
 
-/-- A declaration a module derives is numbered past its written items. -/
-private def derivedId (env : ProgramEnvironment) (id : Resolved.DeclarationId) : Bool :=
-  (env.modules.find? (·.id == id.moduleId)).any (id.declarationIndex ≥ ·.source.items.length)
-
 /-- The `Generic` plans of the program's modules outside std, for the ABI positions. A module
 that cannot be prepared adds none: its own checks report it. The plans are formed over the
 written implementations, as preparation forms them: a derived one would conflict with its plan. -/
 private def genericModules (env : ProgramEnvironment) (sigs : ProgramSignatures) : List Module := Id.run do
   let some sum := (env.builtinTypesNamed "sum").head? | return []
-  let sigs := { sigs with implementations := sigs.implementations.filter (!derivedId env ·.id) }
+  let sigs := { sigs with implementations := sigs.implementations.filter (!derivedDeclaration env ·.id) }
   let mut out := #[]
   for module in env.modules do
     if module.id.library == .standard then continue
@@ -56,7 +52,7 @@ private def genericModules (env : ProgramEnvironment) (sigs : ProgramSignatures)
 /-- The derived ABI implementations of `modules` (each prepared with its adapters and `Generic`
 plans) that `env` does not hold, as declarations of the program. -/
 private def derivedAbi (env : ProgramEnvironment) (modules : List Module) : List ProgramDeclaration :=
-  modules.flatMap fun m => match m.withDerivedAbi env (exempt := true) with
+  modules.flatMap fun m => match m.withDerivedAbi env with
     | .error _ => []
     | .ok m => m.declarations.filterMap fun d => do
       let .derivedAbi plan := d.head | none
@@ -77,7 +73,7 @@ def checkDispatcher (scope : ProgramEnvironment) (sigs : ProgramSignatures) (m :
   let scope := { scope with declarations := scope.declarations ++ derived }
   let std ← Dispatch.Standard.resolve sigs
   -- An implementation the program derives is not a written one: it leaves the plan in.
-  let written := sigs.implementations.filter (!derivedId scope ·.id)
+  let written := sigs.implementations.filter (!derivedDeclaration scope ·.id)
   let plans ← Dispatch.visibleABIPlans scope m.written.id modules written
   let b ← Dispatch.Bindings.native m (fun _ => scope) contract plans
   let surface ← Dispatch.surface m b contract

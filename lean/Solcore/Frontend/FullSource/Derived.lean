@@ -127,6 +127,7 @@ inductive Error where
   | preparation (error : Prepared.Error)
   | adapters (error : Prepared.Dispatch.AdapterError)
   | derive (error : DeriveError)
+  | derivedAbi (error : DerivedAbi.Error)
   | missingSum
   deriving Repr
 
@@ -137,8 +138,8 @@ def derives (module : ProgramModule) : Bool :=
     | _ => false
 
 /-- The declarations `module` derives in `environment`, whose catalog `signatures` holds the
-module's data types: its contracts' dispatch name types, then its `Generic` implementations, in
-preparation's order. -/
+module's data types: its contracts' dispatch name types, then its `Generic` implementations and
+the ABI implementations derived beside them (`Module.withDerivedAbi`), in preparation's order. -/
 def derived (environment : ProgramEnvironment) (signatures : ProgramSignatures)
     (module : ProgramModule) : Except Error (List ProgramDeclaration) := do
   unless derives module do return []
@@ -146,6 +147,7 @@ def derived (environment : ProgramEnvironment) (signatures : ProgramSignatures)
   let prepared ← (Prepared.Dispatch.withAdapters prepared environment).mapError .adapters
   let some sum := (environment.builtinTypesNamed "sum").head? | throw .missingSum
   let prepared ← (prepared.withGenerics environment signatures sum.id).mapError .derive
+  let prepared ← (prepared.withDerivedAbi environment).mapError .derivedAbi
   return prepared.declarations.filterMap fun d => do
     let id ← prepared.declarationId? d.origin.key
     match d.origin.key.generated, d.head with
@@ -155,6 +157,10 @@ def derived (environment : ProgramEnvironment) (signatures : ProgramSignatures)
       let s := d.origin.span
       programDeclarationOfTopItem? module.id id.declarationIndex
         ⟨s, [], .impl (genericImpl s plan)⟩
+    | some (.derivedAbi _), .derivedAbi plan =>
+      guard (d.path.length == 2)
+      programDeclarationOfTopItem? module.id id.declarationIndex
+        ⟨d.origin.span, [], .impl (DerivedAbi.impl plan)⟩
     | _, _ => none
 
 end Solcore.Frontend.FullSource.Derived

@@ -162,10 +162,9 @@ def source? (env : ProgramEnvironment) (module : ProgramModule) : Except Error (
   unless ["ABIDeriving", "ABIAttribs", "ABIDecode", "WordReader"].all trait && data do return none
   return some ⟨scope, trait "ABIEncode"⟩
 
-/-- The plans of one type, in the families' order; empty when its representation mentions it.
-`MethodFields` and `ABIDecode` are planned only when `exempt` is set (`Module.withDerivedAbi`). -/
-def plans (env : ProgramEnvironment) (src : Source) (generic : Generic.Plan)
-    (exempt : Bool) : Except Error (List AbiPlan) := do
+/-- The plans of one type, in the families' order; empty when its representation mentions it. -/
+def plans (env : ProgramEnvironment) (src : Source) (generic : Generic.Plan) :
+    Except Error (List AbiPlan) := do
   let adt := generic.dataType
   if mentions adt.id generic.representation then return []
   let s := adt.source.span
@@ -194,10 +193,10 @@ def plans (env : ProgramEnvironment) (src : Source) (generic : Generic.Plan)
   if parameters.any (·.value == "reader") then throw (.readerParameter s)
   let codecs : List AbiPlan := [⟨.attribs, generic, codec, framed, none⟩] ++
     (if codec == .variant || (codec == .tuple && src.encode) then [⟨.encode, generic, codec, framed, none⟩]
-      else []) ++ (if exempt then [⟨.decode, generic, codec, framed, none⟩] else [])
+      else []) ++ [⟨.decode, generic, codec, framed, none⟩]
   -- The compiler derives `MethodFields` where its program holds std's `dispatch` module. Every
   -- std module is loaded here, so the module seeing std's `MethodFields` stands for that.
-  unless exempt && src.scope.denotes .trait "MethodFields" "std:dispatch.MethodFields" do
+  unless src.scope.denotes .trait "MethodFields" "std:dispatch.MethodFields" do
     return codecs
   let shape ← shape s adt
   src.scope.require s .type "string" "std:std.string"
@@ -424,15 +423,12 @@ end DerivedAbi
 `ABIAttribs`, `ABIEncode` and `ABIDecode` implementations in type order, then every
 `MethodFields` one.
 
-`MethodFields` and `ABIDecode` are left out unless `exempt` is set, which says that the caller's
-signature checks leave derived implementations out, as the compiler's do: its derived
-implementations are solver clauses, not instances, and meet no instance check. Without that, the
-checks refuse both:
-- `MethodFields<T>`'s assumption `MethodFields<shape>` is no smaller than its head, so the Patterson
-  condition (SC0213) refuses it unless the module lifts it;
-- `ABIDecode<ABIDecoder<T, reader>, T>` has std's trait and std's `ABIDecoder` at its subject's
-  head, so the orphan rule (SC0246) refuses it in any module outside std. -/
-def Module.withDerivedAbi (m : Module) (env : ProgramEnvironment) (exempt : Bool := false) :
+The compiler's derived implementations are solver clauses, not instances, and meet no instance
+check; the signature checks leave derived declarations out likewise (`derivedDeclaration`). Two
+would not pass them: `MethodFields<T>`'s assumption `MethodFields<shape>` is no smaller than its
+head (SC0213), and `ABIDecode<ABIDecoder<T, reader>, T>` has std's trait and std's `ABIDecoder` at
+its subject's head (SC0246). -/
+def Module.withDerivedAbi (m : Module) (env : ProgramEnvironment) :
     Except DerivedAbi.Error Module := do
   let m := { m with declarations := m.declarations.filter fun d => match d.head with
     | .derivedAbi _ => false | _ => true }
@@ -441,7 +437,7 @@ def Module.withDerivedAbi (m : Module) (env : ProgramEnvironment) (exempt : Bool
   let mut fields := #[]
   for d in m.declarations do
     let .genericImpl generic := d.head | continue
-    for plan in ← DerivedAbi.plans env src generic exempt do
+    for plan in ← DerivedAbi.plans env src generic do
       let row : Declaration := ⟨d.path.dropLast ++ ["impl#" ++ plan.family.name],
         ⟨⟨d.origin.key.anchor, some (.derivedAbi plan.family)⟩, d.origin.span⟩, .derivedAbi plan⟩
       if plan.family == .methodFields then fields := fields.push row else attribs := attribs.push row

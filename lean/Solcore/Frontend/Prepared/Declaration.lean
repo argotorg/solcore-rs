@@ -287,31 +287,4 @@ def Module.functionsInScope (m : Module) (caller : Key) : List Declaration :=
 def Module.functionsNamed (m : Module) (caller : Key) (name : String) : List Declaration :=
   (m.functionsInScope caller).filter (·.sourceFunctionName? == some name)
 
-/-- Body obligations retain the source impl and method index when there is
-an enclosing dictionary. Generic bodies already have resolved types. -/
-inductive BodyTask where
-  | function (signature : FunctionSignature) (body : Body)
-  | implMethod (implementation : ImplDecl) (index : Nat) (decl : FunctionDecl)
-  | genericMethod (plan : Generic.Plan) (direction : Generic.Direction)
-  deriving Repr
-
-def Declaration.bodies (d : Declaration) : List BodyTask :=
-  match d.head with
-  | .function sig body => [.function sig body]
-  | .genericMethod plan direction => [.genericMethod plan direction]
-  | .source {value := .impl i, ..} =>
-    i.value.methods.zipIdx.map fun (method, index) => .implMethod i index method.value.declaration
-  | _ => []
-
-/-- Resolve and check in a second pass. Every task sees the complete set of
-heads. An error from a written, generated or implementation method body
-aborts the traversal. -/
-def Module.checkBodies {ε α : Type} (m : Module)
-    (check : Module → Declaration → BodyTask → Except ε α) : Except ε (List α) := do
-  let mut checked := #[]
-  for decl in m.declarations do
-    for task in decl.bodies do
-      checked := checked.push (← check m decl task)
-  return checked.toList
-
 end Solcore.Frontend.Prepared

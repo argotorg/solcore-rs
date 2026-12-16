@@ -8,7 +8,9 @@ plans under the ADT's binders. `Module.withDerivedAbi` adds the ABI
 implementations the compiler derives beside them; `DerivedAbi.impl` writes each
 one as syntax for the ordinary checker. Apply the three, in that order, wherever
 declaration IDs are taken from the prepared module. `Module.checkBodies` visits the written
-and generated obligations.
+and generated obligations, each derived ABI implementation's methods included. The full-source
+checks take the derived implementations into the program (`FullSource.Derived.derived`) and check
+their bodies with the written ones.
 
 In the full-source profile, call `Contract.surface` on the workspace environment
 for each contract. Pass that scope's signatures to `Surface.checkMembers`,
