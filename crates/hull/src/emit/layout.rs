@@ -133,21 +133,11 @@ impl<'db> Emitter<'db> {
         args: &[SemTy<'db>],
         span: Span<'db>,
     ) -> Option<AdtLayout<'db>> {
-        if !self.check_layout_finiteness(def, args.len(), span) {
-            return None;
-        }
         let module = parse_file_to_hir(self.db, def.file(self.db)).module(self.db);
         let adt = find_adt(self.db, module, def)?;
         let name = def.name(self.db).unwrap_or_else(|| "Adt".to_owned());
         let layout_key = (def, args.to_vec());
-        if self.layout_stack.contains(&layout_key) {
-            return Some(AdtLayout {
-                name: name.clone(),
-                target: self.unsupported_recursive_layout(span, name),
-                ctors: Vec::new(),
-            });
-        }
-
+        self.assert_layout_is_not_expanding(&layout_key, &name);
         self.layout_stack.push(layout_key);
         let Some(plan) = hir_ty::derived_generic_plan(self.db, module, adt) else {
             self.layout_stack.pop();
@@ -186,14 +176,9 @@ impl<'db> Emitter<'db> {
         args: &[SemTy<'db>],
         span: Span<'db>,
     ) -> Option<Ty<'db>> {
-        if !self.check_layout_finiteness(def, args.len(), span) {
-            return Some(Ty::word(span));
-        }
         let name = def.name(self.db).unwrap_or_else(|| "Adt".to_owned());
         let layout_key = (def, args.to_vec());
-        if self.layout_stack.contains(&layout_key) {
-            return Some(self.unsupported_recursive_layout(span, name));
-        }
+        self.assert_layout_is_not_expanding(&layout_key, &name);
         let module = parse_file_to_hir(self.db, def.file(self.db)).module(self.db);
         let adt = find_adt(self.db, module, def)?;
         let plan = hir_ty::derived_generic_plan(self.db, module, adt)?;
@@ -204,29 +189,14 @@ impl<'db> Emitter<'db> {
         Some(Ty::named(span, name, inner))
     }
 
-    fn unsupported_recursive_layout(&mut self, span: Span<'db>, name: String) -> Ty<'db> {
-        // NamedRef terminates layout expansion, but it is only a placeholder:
-        // neither backend can box a full aggregate into its one-word slot or
-        // unbox it when a recursive field is matched. Diagnose the unsupported
-        // representation before allowing the program to reach either backend.
-        self.push(
-            span,
-            EmitDiagnosticKind::UnsupportedRecursiveType { ty: name.clone() },
+    /// Type checking refuses a data type that contains itself, so lowering a
+    /// layout never meets the layout it is lowering: every type it reaches
+    /// lies at a stored position of the one before.
+    fn assert_layout_is_not_expanding(&self, key: &(DefId<'db>, Vec<SemTy<'db>>), name: &str) {
+        assert!(
+            !self.layout_stack.contains(key),
+            "internal error: the layout of `{name}` contains itself, which type checking refuses"
         );
-        Ty::named_ref(span, name)
-    }
-
-    fn check_layout_finiteness(&mut self, def: DefId<'db>, arity: usize, span: Span<'db>) -> bool {
-        if self.layout_finiteness.is_finite(self.db, def, arity) {
-            return true;
-        }
-        self.push(
-            span,
-            EmitDiagnosticKind::NonRegularRecursiveType {
-                ty: def.name(self.db).unwrap_or_else(|| "ADT".to_owned()),
-            },
-        );
-        false
     }
 }
 
