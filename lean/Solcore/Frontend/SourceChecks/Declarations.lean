@@ -276,6 +276,23 @@ def checkManualGeneric (environment : ProgramEnvironment) : List Diagnostic :=
           s!"no 'pragma no-generic-instance-for {name}'; add the pragma to suppress " ++
           "auto-derivation", none, []⟩
 
+/-- An implementation's head as written: its trait's name through its arguments' `>`. -/
+def implementationHead (source : ImplDecl) : SourceSpan :=
+  SourceSpan.cover source.value.traitName.span source.value.headArguments.span
+
+/-- `SC0246` for an implementation the orphan rule refuses
+(`ProgramSignatureError.orphanImplementation`), at its head, as upstream's
+`check_instance_locality` reports it; none for another signature error. -/
+def signatureDiagnostic (environment : ProgramEnvironment) :
+    ProgramSignatureError → Option Diagnostic
+  | .orphanImplementation id => do
+    let d ← environment.declaration? id
+    let .impl i := d.source.value | none
+    return ⟨"SC0246", implementationHead i,
+      s!"impl of `{i.value.traitName.value}` must be defined next to its trait or its type",
+      none, []⟩
+  | _ => none
+
 /-- The checks of the program's declarations and export lists as written, before signatures are
 formed: `checkDeclarationParameters` on each declaration, each module's export lists and the
 names its contracts' dispatch name types take, the fields of `comptime` type, which need the

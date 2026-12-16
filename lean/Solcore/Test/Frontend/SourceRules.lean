@@ -2658,6 +2658,32 @@ private def orphanRule : Except String Unit := do
 
 run_cmd if let .error e := orphanRule then throwError "{e}"
 
+/-- `typeck`'s orphan at a builtin type, away from the trait's module, without std. -/
+private def orphanHead : List (String × String) :=
+  [("owner.sol", "pragma solcore;
+export { X };
+trait X<t> {}
+"), ("main.sol", "pragma solcore;
+import { X } from owner;
+impl X<word> {}
+")]
+
+/-- Rule: an orphan's diagnostic (`signatureDiagnostic`) is `SC0246` at the implementation's
+head, `X<word>`, as the pinned compiler reports it. -/
+private def orphanDiagnosticRule : Except String Unit := do
+  let lib ← (StandardWorkspace.prepareStandard [⟨"std.sol", noStd⟩]).mapError reprStr
+  let loaded ← (StandardWorkspace.load
+    ⟨"main.sol", orphanHead.map fun (path, text) => ⟨path, text⟩, []⟩ lib).mapError reprStr
+  match FullSourceChecking.checkProgram loaded with
+  | .error [.signatures es] =>
+    let ds := es.filterMap (SourceChecks.signatureDiagnostic loaded.environment)
+    let found := ds.map fun d => s!"{located orphanHead d} {d.span.endByte - d.span.startByte}"
+    unless found == ["SC0246 main.sol:3:6 7"] do throw s!"orphan head: found {found}"
+  | .error errors => throw s!"orphan head: {(reprStr errors).take 2000}"
+  | .ok _ => throw "orphan head: accepted"
+
+run_cmd if let .error e := orphanDiagnosticRule then throwError "{e}"
+
 /-! ## A data type must not contain itself (`SC0261`) -/
 
 /-- A std with types that hold a `word` and store no parameter, as std's do. -/
