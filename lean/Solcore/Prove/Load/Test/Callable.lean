@@ -53,7 +53,7 @@ private def layerCheck : IO Unit := do
   let some g := functions.find? (fun f => (f.getObjValAs? String "name").toOption == some "lib:t.g9")
     | throw (IO.userError "missing callable witness")
   let upperDoc := (((doc.setObjVal! "library" "upper").setObjVal! "depends"
-    (Lean.toJson [Lean.Json.mkObj [("library", "lib"), ("hash", "planted-invokable")]])).setObjVal! "functions"
+    (Lean.toJson [Lean.Json.mkObj [("library", "lib"), ("hash", lower.hash)]])).setObjVal! "functions"
     (Lean.Json.arr #[g.setObjVal! "name" "upper:t.g9"]))
   let upper ← read (readLibrary (some lower) upperDoc)
   unless upper.leftOut.isEmpty && upper.implementations.isEmpty && upper.methods.isEmpty &&

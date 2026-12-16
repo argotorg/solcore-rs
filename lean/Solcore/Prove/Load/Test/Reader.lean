@@ -131,7 +131,9 @@ private def checkOwnable (library : Library) : D Bool := do
   let function (n : String) := library.catalog.id .function ("main:main.Ownable." ++ n)
   let json := json% {name: "main:main.Ownable", fields: [], methods: [],
                      deploy: "main:main.Ownable.$solcore$constructor$start"}
-  let read (j : Json) := readContract library.catalog #[] defaultFuel j
+  -- The document's row of the deployment entry, which the table names.
+  let rows := #[json% {name: "main:main.Ownable.$solcore$constructor$start"}]
+  let read (j : Json) := readContract library.catalog rows defaultFuel j
   let withFallback (name : String) (payable : Bool) :=
     json.setObjVal! "fallback" (json% {function: $(name), payable: $(payable)})
   for payable in [false, true] do
@@ -153,7 +155,7 @@ private def checkOwnable (library : Library) : D Bool := do
 
 /-- error: fixtures/planted-fallback.sail.json: main:t.C: fallback must be an object with function and payable fields -/
 #guard_msgs in
-solcore_load Planted from "fixtures/planted-fallback.sail.json" hash "planted-fallback"
+solcore_load Planted from "fixtures/planted-fallback.sail.json" hash "2b21c8fa51690ea4074acfd3602c5a70224685bfda468af3c4682b445d730061"
 
 /-! ## Evidence of `invokable` -/
 

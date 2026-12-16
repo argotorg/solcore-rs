@@ -15,8 +15,9 @@ solcore_load Sol.Main from "main.sail.json" hash "…"
 #solcore_left_out Sol.Main summary
 ```
 
-The path is relative to the Lean file. The loader checks the format, stated hash
-and dependency hashes. A library with no dependency loads on the prelude. A
+The path is relative to the Lean file. The loader checks the format, the stated hash,
+the digest it recomputes from the document (`Digest.document`) and dependency hashes.
+A library read again from its document for a label has the digest it was loaded at. A library with no dependency loads on the prelude. A
 library with one dependency loads on that library. Lake tracks the load command,
 so a regenerated document needs its new hash in the command.
 
@@ -150,8 +151,10 @@ document, the diagnostic uses the parsed source to locate the form.
 The reader reports unrecognized bodyless intrinsics and their uses. Unsupported
 input includes builtin `Str` dictionaries passed outside conversions, unapplied
 methods and constructor values with fields. A lambda needs its function type in
-the document. The reader compares the supplied document hash with the header's,
-which it does not recompute, and supports a single dependency chain. A document
+the document. The reader supports a single dependency chain. It checks a document's form, not
+the typing of its bodies, which is solcore-rs's: a row with a body and a refusal, a compiler
+primitive with either, a method call not at its evidence's types, an impl without its trait's
+methods or superclass evidence, and a wrong or repeated selector or field name are refused. A document
 is a Lake input only where a project's lakefile names it (solcore-rs's `examples/template`). The loader tests cover the real
 documents and individual refusals. Execution and typing judgments belong to
 the semantics.

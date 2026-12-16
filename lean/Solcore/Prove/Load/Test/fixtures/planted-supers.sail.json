@@ -2,7 +2,7 @@
  "format": "solcore.sail/1",
  "library": "sup",
  "compiler": "planted",
- "hash": "planted-supers",
+ "hash": "ffaa2140d8c6789f16d31e25ff7246488c096834b73b704f4794204bfc36c81c",
  "sources": [],
  "depends": [],
  "adts": [

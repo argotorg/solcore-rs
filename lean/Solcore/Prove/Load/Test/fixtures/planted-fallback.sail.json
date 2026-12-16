@@ -2,7 +2,7 @@
  "format": "solcore.sail/1",
  "library": "main",
  "compiler": "planted",
- "hash": "planted-fallback",
+ "hash": "2b21c8fa51690ea4074acfd3602c5a70224685bfda468af3c4682b445d730061",
  "sources": [],
  "depends": [],
  "adts": [],

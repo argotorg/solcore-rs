@@ -174,9 +174,10 @@ private def checkRefusals (f : Fixtures) : D Unit := do
   expectBad (run (marker.setObjVal! "intrinsic" "other")) [name, "other"]
   expectBad (run declaration) [name, "marker"]
   expectBad (readLibrary (some f.prelude) (document "other" [marker])) [name, "keccakWordLit"]
-  let lib ← run (marker.setObjVal! "body" (json% [$(ret (param word))]))
-  let [.statement _, .expression ref] := (← bodyOf lib name).source.nodes | bad "marked written body"
-  let .reference "s" (.local _) := ref.form | bad "expected the written parameter reference"
+  -- A primitive has neither a body nor a refusal of the writer.
+  expectBad (run (marker.setObjVal! "body" (json% [$(ret (param word))])))
+    [s!"{name} is a compiler primitive and has a body"]
+  expectBad (run (marker.setObjVal! "refused" "a form")) [s!"{name} is a compiler primitive and has a refusal"]
 
 #eval show IO Unit from do
   let f ← readFixtures

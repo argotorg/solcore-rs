@@ -864,6 +864,11 @@ def readCall (context : BodyContext) : Nat → Json → B ExpressionId
           let some method := trait.methods.find? (·.name = methodName)
             | bad s!"the trait {traitName} has no method {methodName}"
           let substitution := trait.parameters.zip (goal.subject :: goal.arguments)
+          -- The method at the evidence's types is of the call's argument and result types.
+          let argumentTypes ← (arguments.mapM context.nodeType : D (List Ty))
+          unless method.parameters.map (ParameterSubstitution.apply substitution ·.type) = argumentTypes ∧
+              method.returnTypes.map (ParameterSubstitution.apply substitution) = [type] do
+            bad s!"a call of {traitName}.{methodName} is not of the method's types at its evidence's"
           let closed := method.wherePredicates.map (ProgramPredicate.applyParameters substitution)
           let written ← (← listField callee "own").mapM fun own =>
             readEvidence context.catalog context.variables context.assumptions context.fuel own
