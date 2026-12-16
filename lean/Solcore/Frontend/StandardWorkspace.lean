@@ -65,10 +65,22 @@ def readProject (sourceRoot entry : FilePath) : IO Workspace.RawWorkspace := do
     return ⟨path, ← IO.FS.readFile (root / path)⟩
   return ⟨entry, files, []⟩
 
-/-- Build the program environment from complete module interfaces before checking imports. -/
+/-- The project's files whose modules `entry` reaches through imports and re-exports, beside
+`others`. The compiler reads only these, so a project file that nothing the entry reaches names is
+neither checked nor published. -/
+private def reached (own others : List Syntax.ParsedFile) (entry : Workspace.ModuleId) :
+    Except (List ProgramLoadError) (List Syntax.ParsedFile) := do
+  let environment ← (buildProgramEnvironment (own ++ others)).mapError (·.map .environment)
+  let reachable := reachableProgramModules environment entry
+  return own.filter fun file =>
+    (workspaceModuleOfSyntaxSource? file.source).any reachable.contains
+
+/-- Build the program environment from complete module interfaces before checking imports. Only
+the project's files that the entry reaches (`reached`) are kept. -/
 def load (raw : Workspace.RawWorkspace) (standard : Standard) : Except (List ProgramLoadError) LoadedProgram := do
   let workspace ← (Workspace.validate raw).mapError (·.map .workspace)
   let own ← (workspace.files.mapM StandardReach.parseFile).mapError ([·])
+  let own ← reached own standard.files workspace.entry.toModuleId
   let sources := own ++ standard.files
   let environment ← (buildProgramEnvironment sources).mapError (·.map .environment)
   match programImportErrors environment workspace.entry.toModuleId with
@@ -76,11 +88,13 @@ def load (raw : Workspace.RawWorkspace) (standard : Standard) : Except (List Pro
   | errors => throw [.imports errors]
 
 /-- The project's own modules and declarations, without std's: the part a project check after a
-checked std adds to std's environment. Its imports are checked with the whole program. -/
+checked std adds to std's environment. Only the files the entry reaches are kept (`reached`). Its
+imports are checked with the whole program. -/
 def loadOwn (raw : Workspace.RawWorkspace) :
     Except (List ProgramLoadError) (Workspace.ValidatedUserWorkspace × ProgramEnvironment) := do
   let workspace ← (Workspace.validate raw).mapError (·.map .workspace)
   let own ← (workspace.files.mapM StandardReach.parseFile).mapError ([·])
+  let own ← reached own [] workspace.entry.toModuleId
   let environment ← (buildProgramEnvironment own).mapError (·.map .environment)
   return (workspace, environment)
 

@@ -29,9 +29,9 @@ the conditions or the place of the implementations it derives.
 A program checked as one with std and as a project after std has the same outcome both ways. A
 data type that contains itself is refused with SC0261, directly, through std's type's stored
 parameter or in a contract; a constructor argument of `comptime` type with SC0258 at the top. A
-written implementation over a function type that requires itself is refused with SC0213, with no
-parameter or two and through an alias. A function type renamed where it is imported keeps its two
-parameters.
+project file that the entry does not import is neither checked nor kept. A written implementation
+over a function type that requires itself is refused with SC0213, with no parameter or two and
+through an alias. A function type renamed where it is imported keeps its two parameters.
 -/
 
 open Solcore Solcore.Frontend Solcore.TypeSystem Solcore.Frontend.SourceInference
@@ -276,6 +276,19 @@ run_cmd if let .error e := writtenChecks then throwError "{e}"
 run_cmd if let .error e := derivedCheck then throwError "{e}"
 run_cmd if let .error e := derivedConditions then throwError "{e}"
 run_cmd if let .error e := routes then throwError "{e}"
+
+/-- A project file that the entry does not import is neither checked nor its functions kept. -/
+private def unreached : Except String Unit := do
+  let main := "pragma solcore;\n import * from std;\n function f() returns (word) { return 1; }"
+  let (whole, project) ← bothWaysIn [⟨"spare.sol", "pragma solcore;\n enum Bad { Bad(Bad) }\n \
+    function unrelated() returns (word) { return 2; }"⟩] main (some [])
+  unless whole == ["f"] && project == ["f"] do throw s!"checked {whole} and {project}, not [f]"
+  let (whole, _) ← bothWaysIn [⟨"spare.sol", "pragma solcore;\n enum Bad { Bad(Bad) }"⟩]
+    ("pragma solcore;\n import spare;\n function f() returns (word) { return 1; }")
+    (some ["SC0261"])
+  unless whole.isEmpty do throw s!"an imported recursive type was accepted: {whole}"
+
+run_cmd if let .error e := unreached then throwError "{e}"
 
 /-- A written implementation over a function type that requires itself is refused (SC0213), with
 any number of parameters and through an alias. -/
