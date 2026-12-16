@@ -8,9 +8,15 @@ Found here: a binding declared `comptime` or at `comptime<T>` (also through an a
 whose type is known only while compiling (`integer`, `string`), written or inferred. Before
 inference only the written declarations are known.
 
-Not found: upstream also refuses an unannotated `let` whose initializer is of `comptime` type
-and a name a pattern binds over a scrutinee of `comptime` type. Inference keeps no `comptime<T>`
-in a binding's type (a `let p: comptime<word>` binder is of type `word`), so neither is seen. -/
+Upstream also refuses an unannotated `let` whose initializer is of `comptime` type and a name a
+pattern binds over a scrutinee of `comptime` type. Inference keeps no `comptime<T>` in a binding's
+type (a `let p: comptime<word>` binder is of type `word`), so the check reads the initializer and
+the scrutinee: a name bound at a `comptime` type, a call whose callee's result is one, or one of
+these in parentheses (`stagedValue`).
+
+Not found: a generic function's result at a `comptime` type argument, such as `same(p)` for
+`function same<t>(x: t) returns (t)` and `p` of `comptime` type, which upstream's instantiation
+makes `comptime<word>`; the callee's written result is `t`. -/
 namespace Solcore.Frontend.SourceChecks.ComptimeAssignment
 open Syntax SourceInference TypeSystem
 
@@ -71,36 +77,99 @@ private def assigned (scope : Scope) (name : Identifier) (span : SourceSpan) : L
       []⟩]
   | _ => []
 
+/-- Whether a callee's result is of `comptime` type: written `comptime`, or one type known only
+while compiling. -/
+private def resultStaged (ctx : Context) (signature : ProgramFunctionSignature) : Bool :=
+  signature.returnComptime || match signature.returnTypes with
+    | [type] => stagedType ctx.environment type
+    | _ => false
+
+/-- The builtins whose result is `integer`. -/
+private def integerResult : BuiltinFunctionId → Bool
+  | .integerAdd | .integerSub | .integerMul | .wordToInteger => true
+  | _ => false
+
+/-- Whether a call's result is of `comptime` type. The callee is the one inference selected when
+the typed body is known; otherwise the functions of that name in the module, or else in its
+imports, when the result of each is, or a builtin whose result is `integer`. -/
+private def callStaged (ctx : Context) (typed : Option TypedSource) (scope : Scope)
+    (span : SourceSpan) (callee : Syntax.Expr) : Bool :=
+  let selected := typed.bind fun body => body.nodes.findSome? fun node =>
+    match node with
+    | .expression n =>
+      if n.span == span then
+        match n.form with
+        | .call _ _ (.declaration i) => some (i.returnComptime ||
+            (ctx.signatures.functions.find? (·.id == i.declaration)).any (resultStaged ctx))
+        | .call _ _ (.builtinFunction f) => some (integerResult f)
+        | _ => none
+      else none
+    | .statement _ => none
+  match selected with
+  | some staged => staged
+  | none =>
+    match callee.value with
+    | .identifier name =>
+      if scope.any (·.1 == name.value) then false else
+      let own := ctx.signatures.functions.filter fun s =>
+        s.name == name.value && decide (s.id.moduleId = ctx.scope.currentModule)
+      let candidates := if !own.isEmpty then own else
+        match ctx.visibility with
+        | .ok visibility => (visibility.valuesNamed name.value).filterMap fun d =>
+            ctx.signatures.functions.find? (·.id == d.id)
+        | .error _ => []
+      match candidates with
+      | [] => (builtinFunctionNamed? name.value).any integerResult
+      | _ => candidates.all (resultStaged ctx)
+    | _ => false
+
+/-- Whether a value is of `comptime` type: a name bound at one, a call whose callee's result is
+one, or one of these in parentheses. -/
+private def stagedValue (ctx : Context) (typed : Option TypedSource) (scope : Scope)
+    (span : SourceSpan) : ExprValue → Bool
+  | .identifier name => (scope.find? (·.1 == name.value)).any (·.2.2)
+  | .group inner => stagedValue ctx typed scope inner.span inner.value
+  | .call callee _ => callStaged ctx typed scope span callee
+  | _ => false
+termination_by v => sizeOf v
+decreasing_by cases inner; simp_wf; omega
+
 private abbrev Visit := Scope → StateM (List Diagnostic) Scope
 
 /-- `yul` holds inside an assembly block, whose writes of source locals are `write` actions
-(`Assembly.accesses`); a source assignment is a `place` action. -/
-private def visit (ctx : Context) (staged : Staged) (yul : Bool)
+(`Assembly.accesses`); a source assignment is a `place` action. `value` says whether a value is
+of `comptime` type in a scope. -/
+private def visit (ctx : Context) (staged : Staged) (value : Scope → Syntax.Expr → Bool) (yul : Bool)
     (assembly : List YulStmt → Scope → StateM (List Diagnostic) Unit) (a : Action) : Visit :=
   match a with
-  | .seq xs => fun scope => xs.foldlM (fun s x => visit ctx staged yul assembly x s) scope
-  | .block b => fun scope => do let _ ← visit ctx staged yul assembly b scope; return scope
+  | .seq xs => fun scope => xs.foldlM (fun s x => visit ctx staged value yul assembly x s) scope
+  | .block b => fun scope => do let _ ← visit ctx staged value yul assembly b scope; return scope
   | .declare _ name type _ => fun scope => pure (bind staged name type false scope)
   | .pattern names => fun scope =>
     pure ((patternBinders ctx names).foldl (fun s n => bind staged n none false s) scope)
-  | .place target value => fun scope => do
+  | .initializes names v => fun scope =>
+    -- The names the action before bound are at the scope's head; the value is read without them.
+    let fresh := scope.takeWhile fun entry => names.any (·.value == entry.1)
+    let outer := scope.drop fresh.length
+    pure (if value outer v then fresh.map (fun (n, i, _) => (n, i, true)) ++ outer else scope)
+  | .place span target _ => fun scope => do
     if let some name := root target.value then
-      modify (· ++ assigned scope name (SourceSpan.cover target.span value.span))
+      modify (· ++ assigned scope name span)
     return scope
   | .write name => fun scope => do
     if yul then modify (· ++ assigned scope name name.span)
     return scope
   | .choice xs => fun scope => do
-    for x in xs do let _ ← visit ctx staged yul assembly x scope
+    for x in xs do let _ ← visit ctx staged value yul assembly x scope
     return scope
   | .loop i c b p => fun scope => do
-    let inner ← visit ctx staged yul assembly i scope
-    let _ ← visit ctx staged yul assembly c inner
-    let _ ← visit ctx staged yul assembly b inner
-    let _ ← visit ctx staged yul assembly p inner
+    let inner ← visit ctx staged value yul assembly i scope
+    let _ ← visit ctx staged value yul assembly c inner
+    let _ ← visit ctx staged value yul assembly b inner
+    let _ ← visit ctx staged value yul assembly p inner
     return scope
   | .lambda _ parameters b => fun scope => do
-    let _ ← visit ctx staged yul assembly b (parameters.foldl (lambdaBinding staged) scope)
+    let _ ← visit ctx staged value yul assembly b (parameters.foldl (lambdaBinding staged) scope)
     return scope
   | .assembly ss => fun scope => do assembly ss scope; return scope
   | _ => pure
@@ -114,12 +183,13 @@ def check (ctx : Context) (source : FunctionDecl) (tree : Action) (typed : Optio
   let staged := match typed with
     | some body => inferred ctx source body
     | none => written ctx source
+  let value := fun (scope : Scope) (e : Syntax.Expr) => stagedValue ctx typed scope e.span e.value
   let parameters := source.value.signature.parameters.elements.foldl (fun scope p =>
     match p.value with
     | .typed marker name type => bind staged name (some type) marker.isSome scope
     | .error => scope) []
   let assembly := fun (ss : List YulStmt) (scope : Scope) => do
-    let _ ← visit ctx staged true (fun _ _ => pure ()) (Assembly.accesses ss) scope
-  ((visit ctx staged false assembly tree parameters).run []).2
+    let _ ← visit ctx staged value true (fun _ _ => pure ()) (Assembly.accesses ss) scope
+  ((visit ctx staged value false assembly tree parameters).run []).2
 
 end Solcore.Frontend.SourceChecks.ComptimeAssignment

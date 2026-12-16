@@ -876,4 +876,252 @@ private def booleanOperands : Except String Unit := do
 
 run_cmd if let .error e := booleanOperands then throwError "{e}"
 
+
+
+/-- A std with `Add` and `Mul` at `word`, std's `string` type and its `strlenLit`. -/
+private def addMulString := "pragma solcore;
+export { Add, Mul, string, strlenLit };
+trait Add<t> {
+    function add(l: t, r: t) returns (t);
+}
+trait Mul<t> {
+    function mul(l: t, r: t) returns (t);
+}
+impl Add<word> {
+    function add(l: word, r: word) returns (word) {
+        return l;
+    }
+}
+impl Mul<word> {
+    function mul(l: word, r: word) returns (word) {
+        return l;
+    }
+}
+enum string {}
+function strlenLit(comptime a: string) returns (word) {
+    return 0;
+}
+"
+
+/-- `typeck/comptime_binding_types`. -/
+private def comptimeBindingTypes := "pragma solcore;
+
+// Bindings of `comptime` type without a `comptime` annotation: a `let` whose
+// initializer is of `comptime` type, a `let` or a parameter of a type known
+// only while compiling (`integer`, `string`), and a name bound by a pattern
+// over a scrutinee of `comptime` type. Every assignment to one is refused
+// (SC0257); reading one, and copying it into a runtime binding, is not.
+import * from std;
+
+struct P {
+    x: word;
+    y: word;
+}
+enum Pair {
+    Pair(word, word)
+}
+enum Box<a> {
+    Box(a)
+}
+type StaticPair = comptime<Pair>;
+
+function takeStatic(comptime s: word) returns (word) {
+    return s;
+}
+
+function makePair() returns (comptime<Pair>) {
+    return Pair(4, 5);
+}
+
+// (a) A `let` without annotation, initialized from a `comptime` value.
+function copies(input: word) returns (word) {
+    let p: comptime<word> = 1;
+    let q = p;
+    q = 3;
+    q += 1;
+    assembly {
+        q := 4
+    }
+    let s: comptime<P> = P(1, 2);
+    let t = s;
+    t.x = 3;
+    let u = makePair();
+    u = Pair(1, 2);
+    let f: function () returns (word) = lam () -> word {
+        q = input;
+        return 0;
+    };
+    return takeStatic(q) + takeStatic(t.y) + f();
+}
+
+// (b) A `let` or a parameter of `integer` or `string` type.
+function comptimeOnly(n: integer, s: string) returns (word) {
+    n = integerAdd(n, 1);
+    s = \"cde\";
+    let i: integer = 3;
+    i = 4;
+    i += 1;
+    let j = integerAdd(i, 1);
+    j = 5;
+    let t: string = \"ab\";
+    t = \"cd\";
+    let g: function (integer) returns (word) = lam (k: integer) -> word {
+        k = 2;
+        i = 7;
+        return wordFromInteger(k);
+    };
+    return wordFromInteger(i) + strlenLit(t) + g(1);
+}
+
+// (c) A name bound by a pattern over a scrutinee of `comptime` type.
+function patterns(input: word, comptime c: Pair, d: StaticPair) returns (word) {
+    let b: comptime<Pair> = Pair(4, 5);
+    match (b) {
+        case (Pair(n, m)) {
+            n = 3;
+            m += input;
+            assembly {
+                n := 5
+            }
+        }
+    }
+    let bb: comptime<Box<P>> = Box(P(1, 2));
+    match (bb) {
+        case (Box(s)) {
+            s.x = input;
+        }
+    }
+    let nested: comptime<Box<Pair>> = Box(Pair(1, 2));
+    match (nested) {
+        case (Box(Pair(x, y))) {
+            y = 3;
+        }
+    }
+    match (makePair()) {
+        case (Pair(n, m)) {
+            n = input;
+        }
+    }
+    match (c) {
+        case (Pair(n, m)) {
+            n = 1;
+        }
+    }
+    match (d) {
+        case (Pair(n, m)) {
+            m = 2;
+        }
+    }
+    let tuple: comptime<(word, word)> = (1, 2);
+    match (tuple) {
+        case ((v, w)) {
+            v = 9;
+        }
+    }
+    return 0;
+}
+
+// Accepted: reads, copies into a runtime binding, `takeStatic` of a pattern
+// name (also nested), a capture, and a runtime binding written as before.
+function accepted(input: word) returns (word) {
+    let p: comptime<word> = 1;
+    let q = p;
+    let r: word = p;
+    r = input;
+    r += 1;
+    let i: integer = 3;
+    let j = integerAdd(i, 1);
+    let total: word = takeStatic(q) + wordFromInteger(j) + r;
+    let b: comptime<Pair> = Pair(4, 5);
+    match (b) {
+        case (Pair(n, m)) {
+            let g: function () returns (word) = lam () -> word {
+                return n;
+            };
+            let copy: word = m;
+            copy = input;
+            total = total + takeStatic(n) + g() + copy;
+        }
+    }
+    let nested: comptime<Box<Pair>> = Box(Pair(1, 2));
+    match (nested) {
+        case (Box(Pair(x, y))) {
+            total = total + takeStatic(x) + takeStatic(y);
+        }
+    }
+    let runtime: Pair = Pair(input, 2);
+    match (runtime) {
+        case (Pair(n, m)) {
+            n = 3;
+            total = total + n + m;
+        }
+    }
+    return total;
+}
+"
+
+/-- A `let` initialized by a generic function that returns its argument. Upstream instantiates
+the type parameter at `comptime<word>`, so `q` is of `comptime` type and `q = 2` is refused
+(`SC0257` at 15:5); the check reads the callee's written result, `t`, and does not see it. -/
+private def genericComptimeResult := "pragma solcore;
+
+// A `let` initialized by a generic function that returns its argument: the
+// compiler instantiates the type parameter at `comptime<word>`, so `q` is of
+// `comptime` type and assigning it is refused (SC0257).
+import * from std;
+
+function same<t>(x: t) returns (t) {
+    return x;
+}
+
+function copied() returns (word) {
+    let p: comptime<word> = 1;
+    let q = same(p);
+    q = 2;
+    return q;
+}
+"
+
+/-- Rule: an unannotated `let` initialized from a value of `comptime` type, and a name a pattern
+binds over a scrutinee of `comptime` type, are of `comptime` type (`SC0257`). -/
+private def comptimeBindings : Except String Unit := do
+  expect "comptime_binding_types" addMulString [("main.sol", comptimeBindingTypes)]
+    ["SC0257 main.sol:34:5", "SC0257 main.sol:35:5", "SC0257 main.sol:37:9",
+      "SC0257 main.sol:41:5", "SC0257 main.sol:43:5", "SC0257 main.sol:45:9",
+      "SC0257 main.sol:53:5", "SC0257 main.sol:54:5", "SC0257 main.sol:56:5",
+      "SC0257 main.sol:57:5", "SC0257 main.sol:59:5", "SC0257 main.sol:61:5",
+      "SC0257 main.sol:63:9", "SC0257 main.sol:64:9", "SC0257 main.sol:75:13",
+      "SC0257 main.sol:76:13", "SC0257 main.sol:78:17", "SC0257 main.sol:85:13",
+      "SC0257 main.sol:91:13", "SC0257 main.sol:96:13", "SC0257 main.sol:101:13",
+      "SC0257 main.sol:106:13", "SC0257 main.sol:112:13"]
+  expect "generic_comptime_result" noStd [("main.sol", genericComptimeResult)] []
+
+run_cmd if let .error e := comptimeBindings then throwError "{e}"
+
+/-- An assignment to a binding of `comptime` type, written as a statement. -/
+private def assignmentStatements := "pragma solcore;
+
+function f() returns (word) {
+    let p: comptime<word> = 1;
+    p = 3;
+    p ~=;
+    return p;
+}
+"
+
+/-- The text a diagnostic's span covers. -/
+private def spanText (text : String) (d : SourceChecks.Diagnostic) : String :=
+  (String.fromUTF8? (text.toUTF8.extract d.span.startByte d.span.endByte)).getD ""
+
+/-- Rule: `SC0257` covers the assignment statement, its `;` included, as the compiler's does. -/
+private def assignmentSpans : Except String Unit := do
+  match FullSourceChecking.checkProgram (← load noStd [("main.sol", assignmentStatements)]) with
+  | .ok _ => throw "assignment_spans: accepted"
+  | .error errors =>
+    let found := errors.flatMap diagnosticsOf |>.map (spanText assignmentStatements)
+    unless found.mergeSort (· ≤ ·) == ["p = 3;", "p ~=;"] do
+      throw s!"assignment_spans: found {found}"
+
+run_cmd if let .error e := assignmentSpans then throwError "{e}"
+
 end Solcore.Test.SourceRules
