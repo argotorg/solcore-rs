@@ -1,0 +1,174 @@
+import Solcore.Frontend.SourceChecks.Bindings
+import Solcore.Frontend.Prepared.Module
+
+/-! A data type must not contain itself (`SC0261`), as upstream's `data_recursion` refuses it.
+
+A position of a field's type is stored when a value of the data type holds a value there: the
+field's type itself, each component of a product, the parameters and result of a function type,
+the type under `comptime`, and the `j`-th argument of a data type that stores its `j`-th
+parameter. Which parameters each data type stores is the least fixed point over the program's
+data types. A data type contains the data types at the stored positions of its fields; one that
+reaches itself through such steps is refused, whether or not it is used. `memory<t>`, `storage<t>`
+and the other types std declares with a `word` or nothing store no parameter, so recursion
+through them stays allowed. -/
+namespace Solcore.Frontend.SourceChecks.DataRecursion
+open Syntax
+
+/-- A data type of the program, `enum` or `struct`, with each field's written type and resolved
+type, constructors and then fields in source order. A field whose type does not resolve is left
+out: the signatures report it. -/
+structure DataType where
+  declaration : ProgramDeclaration
+  fields : List (TypeExpr × TypeSystem.Ty)
+
+/-- The data types among `declarations`, their fields resolved in `environment`. -/
+def dataTypesOf (environment : ProgramEnvironment) (declarations : List ProgramDeclaration) :
+    List DataType :=
+  declarations.filterMap fun declaration =>
+    match declaration.source.value with
+    | .enum e =>
+      let scope := ProgramTypeScope.ofDeclaration declaration
+      some ⟨declaration, e.value.constructors.flatMap fun c =>
+        ((c.value.fields.map (·.elements)).getD []).filterMap fun field =>
+          (resolveProgramTypeExpr environment scope field).toOption.map (field, ·)⟩
+    | _ => none
+
+/-- Each contract's local types and aliases, with the environment its local data types are
+resolved in: the program's with them appended, as `Prepared.Contract.surface` scopes a contract.
+A module that cannot be prepared has none here; the contract checks report it. -/
+def contractScopes (environment : ProgramEnvironment) :
+    List (ProgramEnvironment × List ProgramDeclaration) :=
+  environment.modules.flatMap fun module =>
+    if !module.source.items.any (fun item => match item.value with
+      | .contract _ => true
+      | _ => false) then [] else
+    match Prepared.prepareModule module with
+    | .error _ => []
+    | .ok m =>
+      m.declarations.filterMap fun d => match d.head with
+        | .contract _ _ =>
+          let added := m.declarations.filterMap (m.additionalType? d.origin.key)
+          let ids := added.map (·.id)
+          some ({ environment with declarations :=
+            environment.declarations.filter (fun e => !ids.contains e.id) ++ added }, added)
+        | _ => none
+
+/-- Each data type's stored parameters, by index. -/
+abbrev Stores := List (Resolved.DeclarationId × List Nat)
+
+private def Stores.stores (s : Stores) (id : Resolved.DeclarationId) (index : Nat) : Bool :=
+  match s.find? fun entry => decide (entry.1 = id) with
+  | some entry => entry.2.contains index
+  | none => false
+
+/-- What a stored position holds: a type parameter, or a declared type at its head. -/
+inductive Occurrence where
+  | parameter (id : TypeSystem.TypeParameterId)
+  | declared (id : Resolved.DeclarationId)
+  deriving DecidableEq
+
+/-- A type application's head and how many arguments it has. -/
+private def headOf : TypeSystem.Ty → TypeSystem.Ty × Nat
+  | .application function _ => let (head, count) := headOf function; (head, count + 1)
+  | type => (type, 0)
+
+/-- What the stored positions of `type` hold, outer type first and then its stored arguments left
+to right. A built-in type constructor stores no argument, and a mapping or a proxy nothing. -/
+def stored (s : Stores) : TypeSystem.Ty → List Occurrence
+  | .parameter id => [.parameter id]
+  | .constructor (.declaration id) => [.declared id]
+  | .application function argument =>
+    let keep := match headOf function with
+      | (.constructor (.declaration id), index) => s.stores id index
+      | _ => false
+    stored s function ++ if keep then stored s argument else []
+  | .product first second => stored s first ++ stored s second
+  | .function parameter result => stored s parameter ++ stored s result
+  | .comptime inner => stored s inner
+  | _ => []
+
+/-- The least fixed point over `types`, from "stores nothing", with `base` for the data types
+outside them, which cannot contain these. Each round but the last adds a parameter, so one round
+more than the number of parameters reaches it. -/
+def stores (base : Stores) (types : List DataType) : Stores := Id.run do
+  let parameters := types.foldl (fun n t => n + t.declaration.genericParameters.length) 0
+  let mut current : Stores := types.map fun t => (t.declaration.id, [])
+  for _ in [0:parameters + 1] do
+    let next : Stores := types.map fun t =>
+      let id := t.declaration.id
+      (id, (List.range t.declaration.genericParameters.length).filter fun index =>
+        t.fields.any fun (_, type) =>
+          (stored (current ++ base) type).contains (.parameter ⟨id, index⟩))
+    if next == current then break
+    current := next
+  return current ++ base
+
+/-- The data types at a field's stored positions, in walk order, each once. -/
+private def contained (s : Stores) (isData : Resolved.DeclarationId → Bool)
+    (type : TypeSystem.Ty) : List Resolved.DeclarationId :=
+  (stored s type).foldl (fun found o => match o with
+    | .declared id => if isData id && !found.contains id then found ++ [id] else found
+    | .parameter _ => found) []
+
+/-- The shortest path of "contains" steps from `start` to `goal`, both ends included, taking each
+type's contained types in walk order; breadth first, so each type is visited once. -/
+private def pathTo (edges : Resolved.DeclarationId → List Resolved.DeclarationId)
+    (fuel : Nat) (start goal : Resolved.DeclarationId) : Option (List Resolved.DeclarationId) :=
+  Id.run do
+    -- Each entry is a path, reversed: the last type reached first.
+    let mut frontier : List (List Resolved.DeclarationId) := [[start]]
+    let mut seen : List Resolved.DeclarationId := [start]
+    for _ in [0:fuel] do
+      let mut next := []
+      for path in frontier do
+        let here := path.headD start
+        if decide (here = goal) then return some path.reverse
+        for id in edges here do
+          unless seen.contains id do
+            seen := seen ++ [id]
+            next := next ++ [id :: path]
+      if next.isEmpty then return none
+      frontier := next
+    return none
+
+/-- The span upstream labels: the field's written type, a function type from its parameter
+list on. -/
+private def fieldSpan (field : TypeExpr) : SourceSpan :=
+  match field.value with
+  | .function _ parameters _ => SourceSpan.cover parameters.span field.span
+  | _ => field.span
+
+private def typeName (environment : ProgramEnvironment) (id : Resolved.DeclarationId) : String :=
+  ((environment.declaration? id).bind (·.name)).getD "?"
+
+/-- The stores of `types` over `base`, and a diagnostic for each of `types` that contains itself,
+at the first field, in source order, whose stored positions hold a data type from which it is
+reached again. A cycle runs only through `types`. -/
+def analyze (environment : ProgramEnvironment) (base : Stores) (types : List DataType) :
+    Stores × List Diagnostic :=
+  let ids := types.map (·.declaration.id)
+  let isData (id : Resolved.DeclarationId) := ids.contains id
+  let s := stores base types
+  let edges (id : Resolved.DeclarationId) : List Resolved.DeclarationId :=
+    match types.find? fun t => decide (t.declaration.id = id) with
+    | some t => t.fields.foldl (fun found (_, type) =>
+        found ++ (contained s isData type).filter (!found.contains ·)) []
+    | none => []
+  let fuel := types.length + 1
+  (s, types.filterMap fun t =>
+    let id := t.declaration.id
+    let back := t.fields.findSome? fun (field, type) =>
+      (contained s isData type).findSome? fun first =>
+        (pathTo edges fuel first id).map fun path => (field, path)
+    back.map fun (field, _) =>
+      ⟨"SC0261", fieldSpan field, s!"data type `{typeName environment id}` contains itself", none, []⟩)
+
+/-- `SC0261` over the program's data types, std's, each library's and each contract's local
+ones. A module's data type cannot contain a contract's, so the program's are checked first and
+each contract's over their stores. -/
+def check (environment : ProgramEnvironment) : List Diagnostic :=
+  let (s, program) := analyze environment [] (dataTypesOf environment environment.declarations)
+  program ++ (contractScopes environment).flatMap fun (scope, added) =>
+    (analyze scope s (dataTypesOf scope added)).2
+
+end Solcore.Frontend.SourceChecks.DataRecursion

@@ -1776,4 +1776,269 @@ private def orphanRule : Except String Unit := do
 
 run_cmd if let .error e := orphanRule then throwError "{e}"
 
+/-! ## A data type must not contain itself (`SC0261`) -/
+
+/-- A std with types that hold a `word` and store no parameter, as std's do. -/
+private def recursionStandard : List (String × String) :=
+  [("std.sol", "pragma solcore;
+
+export { memory(*), DynArray(*), uint256(*) };
+
+enum memory<t> {
+    memory(word)
+}
+
+enum DynArray<t> {
+    DynArray(word)
+}
+
+enum uint256 {
+    uint256(word)
+}
+"),
+    ("dispatch.sol", "pragma solcore;
+")]
+
+/-- The `SC0261` diagnostics of `SourceChecks.declarations`, each as
+`code file:line:column message`. -/
+private def recursionsOf (sources : List (String × String)) : Except String (List String) := do
+  let lib ← (StandardWorkspace.prepareStandard
+    (recursionStandard.map fun (path, text) => ⟨path, text⟩)).mapError reprStr
+  let loaded ← (StandardWorkspace.load ⟨"main.sol", sources.map fun (path, text) => ⟨path, text⟩, []⟩
+    lib).mapError reprStr
+  return ((SourceChecks.declarations loaded.environment).filter (·.code == "SC0261")).map
+    fun d => s!"{located sources d} {d.message}"
+
+/-- `typeck/recursive_data_self`, at solcore-rs's rule. -/
+private def recursiveDataSelf : List (String × String) :=
+  [("main.sol", "pragma solcore;
+
+import * from std;
+import * from std.dispatch;
+
+enum List {
+    Nil,
+    Cons(word, List)
+}
+
+struct Node {
+    value: word;
+    next: Node;
+}
+
+// Holds a recursive type without lying on a cycle: no diagnostic of its own.
+enum Holder {
+    Holder(List)
+}
+
+contract Chains {
+    enum Chain {
+        End,
+        Link(word, Chain)
+    }
+}
+")]
+
+/-- `typeck/mutual_recursive_data`, at solcore-rs's rule. -/
+private def mutualRecursiveData : List (String × String) :=
+  [("main.sol", "pragma solcore;
+
+enum A {
+    Nil,
+    A(B)
+}
+enum B {
+    B(A)
+}
+
+enum D {
+    D(C)
+}
+enum C {
+    Nil,
+    C(D)
+}
+
+enum P {
+    P(Q)
+}
+enum Q {
+    Q(word, R)
+}
+enum R {
+    Nil,
+    R(P)
+}
+
+function f(x: A) returns (word) {
+    return 0;
+}
+")]
+
+/-- `typeck/recursive_data_across_modules`, at solcore-rs's rule. -/
+private def recursiveDataAcrossModules : List (String × String) :=
+  [("main.sol", "pragma solcore;
+
+import { Forest } from forest;
+export { Tree };
+
+enum Tree {
+    Leaf,
+    Node(word, Forest)
+}
+"),
+    ("forest.sol", "pragma solcore;
+
+import { Tree } from main;
+export { Forest };
+
+enum Forest {
+    Empty,
+    Trees(Tree)
+}
+")]
+
+/-- `typeck/recursive_data_stored_positions`, at solcore-rs's rule. -/
+private def recursiveDataStoredPositions : List (String × String) :=
+  [("main.sol", "pragma solcore;
+
+// `Box` stores its parameter, so a value of `Box<t>` holds a `t`.
+enum Box<a> {
+    Box(a)
+}
+
+enum Boxed {
+    Empty,
+    Boxed(Box<Boxed>)
+}
+
+enum Paired {
+    Empty,
+    Paired((word, Paired))
+}
+
+enum Called {
+    Called(function (Called) returns (word))
+}
+
+// The argument grows at each step, and `Nest` is stored in itself.
+enum Nest<a> {
+    Done(a),
+    More(Nest<Box<a>>)
+}
+")]
+
+/-- hir-ty's `ok/typeck/recursive_data_unstored`: no diagnostic. -/
+private def recursiveDataUnstored : List (String × String) :=
+  [("main.sol", "pragma solcore;
+
+import * from std;
+
+// `memory<t>`, `DynArray<t>` and `Ptr<t>` hold a word, not a value of `t`, so a
+// data type may name itself through them.
+enum Rose {
+    Rose(uint256, memory<DynArray<memory<Rose>>>)
+}
+
+enum Left {
+    Nil,
+    Left(memory<Right>)
+}
+enum Right {
+    Right(memory<Left>)
+}
+
+enum Ptr<t> {
+    Ptr(word)
+}
+enum Linked {
+    End,
+    Link(word, Ptr<Linked>)
+}
+
+enum Box<a> {
+    Box(a)
+}
+enum Nest<a> {
+    Done(a),
+    More(memory<Nest<Box<a>>>)
+}
+
+// A field may name a type declared after it.
+struct Forward {
+    later: Later;
+}
+struct Later {
+    value: word;
+}
+
+function size(x: Rose, y: Left, z: Linked, n: Nest<word>, f: Forward) returns (word) {
+    return 0;
+}
+")]
+
+/-- A type alias is read as its expansion, and a contract's own data types are checked in the
+contract's scope, through a stored parameter refused and through `memory` accepted. -/
+private def recursionAlias : List (String × String) :=
+  [("main.sol", "pragma solcore;
+enum Box<a> { Box(a) }
+type Boxed = Box<A>;
+enum A { Z, A(Boxed) }
+")]
+
+private def recursionContract : List (String × String) :=
+  [("main.sol", "pragma solcore;
+import * from std;
+enum Box<a> { Box(a) }
+contract C {
+    enum L { Z, L(Box<L>) }
+    enum M { M(memory<M>) }
+    function f() {}
+}
+")]
+
+/-- Rule: a data type that contains itself, through the stored positions of its fields, is refused
+at the first field that leads back to it, one diagnostic for each type on a cycle (`SC0261`).
+A position under `memory<t>` and the other types that hold a `word` is not stored. -/
+private def recursionRule : Except String Unit := do
+  let found ← recursionsOf recursiveDataSelf
+  unless found.mergeSort (· ≤ ·) == ([
+      "SC0261 main.sol:8:16 data type `List` contains itself",
+      "SC0261 main.sol:13:11 data type `Node` contains itself",
+      "SC0261 main.sol:24:20 data type `Chain` contains itself"] : List String).mergeSort (· ≤ ·) do
+    throw s!"recursive_data_self: found {found}"
+  let found ← recursionsOf mutualRecursiveData
+  unless found.mergeSort (· ≤ ·) == ([
+      "SC0261 main.sol:5:7 data type `A` contains itself",
+      "SC0261 main.sol:8:7 data type `B` contains itself",
+      "SC0261 main.sol:12:7 data type `D` contains itself",
+      "SC0261 main.sol:16:7 data type `C` contains itself",
+      "SC0261 main.sol:20:7 data type `P` contains itself",
+      "SC0261 main.sol:23:13 data type `Q` contains itself",
+      "SC0261 main.sol:27:7 data type `R` contains itself"] : List String).mergeSort (· ≤ ·) do
+    throw s!"mutual_recursive_data: found {found}"
+  let found ← recursionsOf recursiveDataAcrossModules
+  unless found.mergeSort (· ≤ ·) == ([
+      "SC0261 forest.sol:8:11 data type `Forest` contains itself",
+      "SC0261 main.sol:8:16 data type `Tree` contains itself"] : List String).mergeSort (· ≤ ·) do
+    throw s!"recursive_data_across_modules: found {found}"
+  let found ← recursionsOf recursiveDataStoredPositions
+  unless found.mergeSort (· ≤ ·) == ([
+      "SC0261 main.sol:10:11 data type `Boxed` contains itself",
+      "SC0261 main.sol:15:12 data type `Paired` contains itself",
+      "SC0261 main.sol:19:21 data type `Called` contains itself",
+      "SC0261 main.sol:25:10 data type `Nest` contains itself"] : List String).mergeSort (· ≤ ·) do
+    throw s!"recursive_data_stored_positions: found {found}"
+  let found ← recursionsOf recursiveDataUnstored
+  unless found.isEmpty do
+    throw s!"recursive_data_unstored: found {found}"
+  let found ← recursionsOf recursionAlias
+  unless found == ["SC0261 main.sol:4:15 data type `A` contains itself"] do
+    throw s!"alias: found {found}"
+  let found ← recursionsOf recursionContract
+  unless found == ["SC0261 main.sol:5:19 data type `L` contains itself"] do
+    throw s!"contract scope: found {found}"
+
+run_cmd if let .error e := recursionRule then throwError "{e}"
+
 end Solcore.Test.SourceRules

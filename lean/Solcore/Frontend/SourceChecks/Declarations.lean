@@ -1,4 +1,5 @@
 import Solcore.Frontend.SourceChecks.Bindings
+import Solcore.Frontend.SourceChecks.DataRecursion
 
 /-! Checks of a declaration as written, before its signature is formed: the lists that bind
 names in it and in its methods and members. -/
@@ -173,14 +174,16 @@ def checkComptimeFields (environment : ProgramEnvironment) (declaration : Progra
   | _ => []
 
 /-- The checks of the program's declarations and export lists as written, before signatures are
-formed: `checkDeclarationParameters` on each declaration, each module's export lists, and the
-fields of `comptime` type, which need the environment to read an alias. -/
+formed: `checkDeclarationParameters` on each declaration, each module's export lists, the
+fields of `comptime` type, which need the environment to read an alias, and the data types that
+contain themselves (`DataRecursion.check`). -/
 def declarations (environment : ProgramEnvironment) : List Diagnostic :=
   environment.declarations.flatMap (fun d => checkDeclarationParameters d.source) ++
     environment.modules.flatMap (fun m => m.source.items.flatMap fun item =>
       match item.value with
       | .exportDecl e => checkExportList e
       | _ => []) ++
-    environment.declarations.flatMap (checkComptimeFields environment)
+    environment.declarations.flatMap (checkComptimeFields environment) ++
+    DataRecursion.check environment
 
 end Solcore.Frontend.SourceChecks
