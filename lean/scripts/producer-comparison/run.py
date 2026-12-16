@@ -438,6 +438,8 @@ def main():
         if not std:
             raise ValueError("empty std source directory")
         if args.structure_std or args.project:
+            if args.native_profile == "fullSource":
+                build_checked_std()
             src = {"main.sol": "pragma solcore;\n"} if args.structure_std else inventory(args.project)
             pair = Pair(tmp, src, args.source_entry, std, compiler, args.native_profile)
             rows, summary = pair.structure(out, args.structure_std)
