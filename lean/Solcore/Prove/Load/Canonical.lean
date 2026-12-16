@@ -221,7 +221,8 @@ private def visits (n : Node) : List Visit :=
       body.map (fun s => .node (.statement s))
   | _ => n.primaryRequirementIds.map Visit.requirement ++ n.references.map Visit.node
 
-private def preorder (b : BodyDefinition) : Except String (Array Node × Array RequirementId) := do
+/-- A body's nodes and requirement rows in the order a reader meets them. -/
+def preorder (b : BodyDefinition) : Except String (Array Node × Array RequirementId) := do
   let mut todo := b.source.roots.map Visit.node
   let mut ordered := #[]
   let mut rows := #[]

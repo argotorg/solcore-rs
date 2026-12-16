@@ -3,6 +3,7 @@ import Solcore.Prove.Load.SourcePrelude.Data
 import Solcore.Prove.Load.NativeNames
 import Solcore.Frontend.StandardSources
 import Solcore.Frontend.StandardWorkspace.Command
+import Solcore.Prove.Load.SourcePrelude.Labels
 
 namespace Solcore.Prove.Load.SourcePrelude
 open Lean Elab Command Frontend
@@ -62,6 +63,69 @@ def derivedNames (checked : CheckedProgram) (own : Resolved.DeclarationId → Bo
       | .error _ => []
       | .ok prepared => (NativeNames.generatedImpls prepared).filter (own ·.id)
 
+/-- The labels and literal constants of the bodies of `checked` that `own` accepts, resolved as
+the SAIL reader resolves them (`Labels.resolveBody`), by published name: the resolved body, or the
+reason it is left out. A body with neither is not listed. As the reader's first reading, a label
+runs in the program without the bodies that have one (`Labels.asks`), and the labels and constants
+of the published bodies are checked on the published program (`Labels.check`). -/
+def resolveLabels (checked : CheckedProgram) (own : Resolved.DeclarationId → Bool)
+    (names : PublicNames) (inherited : Array NamedEntries) :
+    CommandElabM (Std.HashMap String (Except String SourceSemantics.BodyDefinition)) := do
+  let program := SourceSemantics.Program.ofChecked checked
+  let dataName : Std.HashMap Name String :=
+    (inherited.toList.flatMap (·.ids.toList) ++ names.declarations.toList).foldl
+      (fun m (name, kind, id) => if kind == .data then m.insert (idPlaceholder id) name else m) {}
+  let first : SourceSemantics.Program := { program with
+    functions := program.functions.filter (!Labels.asks ·.body)
+    methods := program.methods.filter (!Labels.asks ·.body) }
+  let context : Labels.Context := {
+    run := SourceSemantics.Dynamic.comptimeProgram first
+    dataTypes := program.signatures.dataTypes
+    dataName := fun id => dataName[idPlaceholder id]? }
+  let functionName : Std.HashMap Name String := names.declarations.foldl
+    (fun m (name, kind, id) => if kind == .function then m.insert (idPlaceholder id) name else m) {}
+  let ordinal (body : SourceSemantics.BodyDefinition) : SourceInference.StatementId → Option Nat :=
+    match preorder body with
+    | .ok (nodes, _) =>
+        let statements := nodes.toList.filterMap fun
+          | .statement { id, form := .matchWith _, .. } => some id
+          | _ => none
+        fun id => statements.idxOf? id
+    | .error _ => fun _ => none
+  let mut results : Std.HashMap String (Except String SourceSemantics.BodyDefinition) := {}
+  let mut resolved : Array (String × SourceSemantics.BodyDefinition × Labels.Uses) := #[]
+  let bodies := (program.functions.filter (own ·.body.owner)).filterMap (fun fn =>
+      (functionName[idPlaceholder fn.body.owner]?).map (·, fn.body)) ++
+    (program.methods.filter (own ·.id.implementation)).filterMap fun m =>
+      (names.methods.find? (·.2 == m.id)).map (·.1, m.body)
+  for (name, body) in bodies do
+    unless Labels.asks body do continue
+    match Labels.resolveBody context body (ordinal body) with
+    | .ok (body, uses) =>
+        results := results.insert name (.ok body)
+        resolved := resolved.push (name, body, uses)
+    | .error (.leftOut reason) => results := results.insert name (.error reason)
+    | .error (.bad message) => throwError "{name}: {message}"
+  let replace (owner : String) (body : SourceSemantics.BodyDefinition) : Option SourceSemantics.BodyDefinition :=
+    match results[owner]? with
+    | some (.ok body) => some body
+    | some (.error _) => none
+    | none => some body
+  let loaded : SourceSemantics.Program := { program with
+    functions := program.functions.filterMap fun fn =>
+      match functionName[idPlaceholder fn.body.owner]? with
+      | some name => (replace name fn.body).map ({ fn with body := · })
+      | none => some fn
+    methods := program.methods.filterMap fun m =>
+      match names.methods.find? (·.2 == m.id) with
+      | some (name, _) => (replace name m.body).map ({ m with body := · })
+      | none => some m }
+  let loadedRun := SourceSemantics.Dynamic.comptimeProgram loaded
+  for (name, body, uses) in resolved do
+    if let some reason := Labels.check loaded loadedRun body uses then
+      throwError "{name}: {reason}"
+  return results
+
 /-- Publish a checked source library under `id`, on `base`. The library is every declaration of
 `checked` that `base` and the libraries under it do not hold. Names are the compiler's
 (`NativeNames.publicNames`, with `generated` for impls the checked program does not name by a
@@ -100,9 +164,13 @@ def publishSource (id : Ident) (checked : CheckedProgram) (base : Loaded)
       if let some o := origin impl.id m.source.span name then origins := origins.insert name o
   let info : FragmentInfo := { identity, dependency := some base.library.identity, module, names,
                                origins, leftOut }
-  Load.publishChecked id info checked (some base) directory fun fragment inherited =>
-    withOwnModules (extendFragment fragment (inherited.toList.flatMap (·.ids.toList)))
-      (inherited.toList.flatMap fun lib => lib.ids.toList.map (·.2.2.moduleId))
+  let resolved ← resolveLabels checked own names inherited
+  let resolve := fun (name : String) (body : SourceSemantics.BodyDefinition) =>
+    (.ok (resolved[name]?.getD (.ok body)) : Except String (Except String SourceSemantics.BodyDefinition))
+  Load.publishChecked id info checked (some base) directory (resolve := resolve)
+    fun fragment inherited =>
+      withOwnModules (extendFragment fragment (inherited.toList.flatMap (·.ids.toList)))
+        (inherited.toList.flatMap fun lib => lib.ids.toList.map (·.2.2.moduleId))
 
 /-- Publish the std that `SolcoreSource.Checked` checked (`StandardWorkspace.checkedStandard?`) as
 `id` over the source prelude `base`, without checking it again. Origins hash the bytes that check

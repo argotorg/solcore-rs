@@ -31,7 +31,9 @@ from the caller's, as a SAIL reading's does (`.primarySuffix`), and an instantia
 substitution in its function's parameter order, as a SAIL document does (`declaredOrder`). The prefix supplies the
 identities and spellings already in the loaded program. -/
 def Fragment.ofChecked (info : FragmentInfo) (checked : CheckedProgram)
-    (prefixEntries : Array NamedEntries := #[]) : Except String Fragment := do
+    (prefixEntries : Array NamedEntries := #[])
+    (resolve : String → BodyDefinition → Except String (Except String BodyDefinition) :=
+      fun _ body => .ok (.ok body)) : Except String Fragment := do
   let mut importedIds := {}
   let mut importedFunctions := #[]
   for lib in prefixEntries do
@@ -51,15 +53,22 @@ def Fragment.ofChecked (info : FragmentInfo) (checked : CheckedProgram)
   let mut positions := {}
   let mut definitions := #[]
   let mut methods := #[]
+  let mut leftOut := f.leftOut
   for (name, fn) in entries.definitions do
-    let canonical ← prepare name fn.body
-    definitions := definitions.push { fn with body := canonical.body }
-    positions := positions.insert name canonical.positions
+    match ← resolve name fn.body with
+    | .error reason => leftOut := leftOut.push { name, what := "body", reason }
+    | .ok body =>
+      let canonical ← prepare name body
+      definitions := definitions.push { fn with body := canonical.body }
+      positions := positions.insert name canonical.positions
   for (name, m) in entries.methods do
-    let canonical ← prepare name m.body
-    methods := methods.push { m with body := canonical.body, headerRecipe := .primarySuffix }
-    positions := positions.insert name canonical.positions
-  return { f with positions, program := { f.program with
+    match ← resolve name m.body with
+    | .error reason => leftOut := leftOut.push { name, what := "body", reason }
+    | .ok body =>
+      let canonical ← prepare name body
+      methods := methods.push { m with body := canonical.body, headerRecipe := .primarySuffix }
+      positions := positions.insert name canonical.positions
+  return { f with positions, leftOut, program := { f.program with
     functions := definitions.toList, methods := methods.toList } }
 
 /-- The native producer's prefix manifests in published order, from the first library to the base. -/
@@ -76,9 +85,11 @@ def prefixEntries (base : Option Loaded) : CommandElabM (Array NamedEntries) := 
 certificate or diagnostic. The caller supplies the checked suffix and its dependency pin. -/
 def publishChecked (id : Ident) (info : FragmentInfo) (checked : CheckedProgram)
     (base : Option Loaded := none) (directory : Option System.FilePath := none)
-    (complete : Fragment → Array NamedEntries → Fragment := fun fragment _ => fragment) : CommandElabM Unit := do
+    (complete : Fragment → Array NamedEntries → Fragment := fun fragment _ => fragment)
+    (resolve : String → BodyDefinition → Except String (Except String BodyDefinition) :=
+      fun _ body => .ok (.ok body)) : CommandElabM Unit := do
   let imported ← prefixEntries base
-  let fragment ← ofExcept (Fragment.ofChecked info checked imported)
+  let fragment ← ofExcept (Fragment.ofChecked info checked imported resolve)
   publish id (complete fragment imported) base directory
   certify id
 
