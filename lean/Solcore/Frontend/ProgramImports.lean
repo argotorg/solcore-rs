@@ -514,6 +514,50 @@ def buildProgramImports
             (importsInModule module)
           if result.1.isEmpty then .ok (withPreludeTraits environment result.2) else .error result.1
 
+/-- Each module's import visibility, as `buildProgramImports` gives it: built once for a program
+check (`ImportTable.build`) instead of at each name lookup. -/
+structure ImportTable where
+  entries : List (Workspace.ModuleId × Except (List ProgramImportError) ProgramImports) := []
+
+namespace ImportTable
+
+/-- One entry for each of the environment's modules. -/
+def build (environment : ProgramEnvironment) : ImportTable :=
+  ⟨environment.modules.map fun module => (module.id, buildProgramImports environment module.id)⟩
+
+/-- Every entry is what `buildProgramImports` gives for its module. -/
+def Sound (environment : ProgramEnvironment) (table : ImportTable) : Prop :=
+  ∀ entry ∈ table.entries, entry.2 = buildProgramImports environment entry.1
+
+theorem sound_empty {environment : ProgramEnvironment} : Sound environment {} := by
+  intro entry member
+  cases member
+
+theorem sound_build (environment : ProgramEnvironment) : Sound environment (build environment) := by
+  intro entry member
+  rcases List.mem_map.mp member with ⟨module, _, rfl⟩
+  rfl
+
+/-- A module's import visibility: its entry, or else built. -/
+def lookup (table : ImportTable) (environment : ProgramEnvironment)
+    (module : Workspace.ModuleId) : Except (List ProgramImportError) ProgramImports :=
+  match table.entries.find? fun entry => decide (entry.1 = module) with
+  | some entry => entry.2
+  | none => buildProgramImports environment module
+
+/-- A sound table's lookup is the build. -/
+theorem lookup_eq {environment : ProgramEnvironment} {table : ImportTable}
+    (sound : Sound environment table) (module : Workspace.ModuleId) :
+    table.lookup environment module = buildProgramImports environment module := by
+  unfold lookup
+  split
+  · rename_i entry found
+    have chosen : entry.1 = module := by simpa using List.find?_some found
+    rw [sound entry (List.mem_of_find?_eq_some found), chosen]
+  · rfl
+
+end ImportTable
+
 namespace ProgramImports
 
 private def deduplicateDeclarationsAux

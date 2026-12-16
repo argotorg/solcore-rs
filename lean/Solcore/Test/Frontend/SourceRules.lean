@@ -840,4 +840,40 @@ private def generatedNames : Except String Unit := do
 
 run_cmd if let .error e := generatedNames then throwError "{e}"
 
+/-- `typeck/ok_and_or_bool_operands`. -/
+private def andOrBoolOperands := "pragma solcore;
+
+function and(x: word, y: word) returns (bool) {
+    return true;
+}
+
+function or(x: word, y: word) returns (bool) {
+    return true;
+}
+
+function conjunction(x: bool) returns (bool) {
+    let lhs = .true && x;
+    let rhs = x && .false;
+    return lhs || rhs;
+}
+
+function disjunction(x: bool) returns (bool) {
+    let lhs = .false || x;
+    let rhs = x || .true;
+    return lhs && rhs;
+}
+
+contract C {
+    function main() public returns (bool) {
+        return (.true && .false) || disjunction(conjunction(.true));
+    }
+}
+"
+
+/-- Rule: `.true` and `.false` as operands of `&&` and `||` are the booleans. -/
+private def booleanOperands : Except String Unit := do
+  expect "ok_and_or_bool_operands" noStd [("main.sol", andOrBoolOperands)] []
+
+run_cmd if let .error e := booleanOperands then throwError "{e}"
+
 end Solcore.Test.SourceRules
