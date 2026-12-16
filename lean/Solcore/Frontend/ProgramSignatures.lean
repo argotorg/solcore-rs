@@ -3447,12 +3447,21 @@ private def coherenceOwnerDeclarations (wrappers : List Resolved.DeclarationId) 
   | .application function _ => coherenceOwnerDeclarations wrappers function
   | _ => []
 
+/-- Whether a declaration is one its module derives: preparation adds those after the module's
+written items, so its index is past them. -/
+def derivedDeclaration (environment : ProgramEnvironment) (id : Resolved.DeclarationId) : Bool :=
+  match environment.modules.find? fun module => decide (module.id = id.moduleId) with
+  | some module => module.source.items.length ≤ id.declarationIndex
+  | none => false
+
 /-- Upstream's `SC0246` (`check_instance_locality`): an implementation must sit
 next to one of its owners, its trait unless the trait is built in, or a type
 `coherenceOwnerDeclarations` gives for its subject. It is next to an owner in
 the owner's module, or in a module that sees the owner's module and is seen by
 it, so every module that can state a goal sees every implementation that could
-decide it. -/
+decide it. A derived implementation (`derivedDeclaration`) is left out: upstream
+derives its implementations as solver clauses, which the locality check never
+sees. -/
 private def orphanImplementationErrors (environment : ProgramEnvironment)
     (implementations : List ProgramImplementationSignature) :
     List ProgramSignatureError :=
@@ -3471,6 +3480,7 @@ private def orphanImplementationErrors (environment : ProgramEnvironment)
     decide (module = owner) || (sees module owner && sees owner module)
   let wrappers := coherenceWrappers environment
   implementations.filterMap fun implementation =>
+    if derivedDeclaration environment implementation.id then none else
     let owners := implementation.head.trait.declaration?.toList ++
       coherenceOwnerDeclarations wrappers implementation.head.subject
     if owners.any fun owner => nextTo implementation.id.moduleId owner.moduleId then none
@@ -3520,12 +3530,67 @@ private def pragmaLifts (environment : ProgramEnvironment) (module : Workspace.M
               declaration.value.items.any fun named => named.value == trait)
       | _ => false
 
-/-- Whether a declaration is one its module derives: preparation adds those after the module's
-written items, so its index is past them. -/
-def derivedDeclaration (environment : ProgramEnvironment) (id : Resolved.DeclarationId) : Bool :=
-  match environment.modules.find? fun module => decide (module.id = id.moduleId) with
-  | some module => module.source.items.length ≤ id.declarationIndex
-  | none => false
+/-- The type alias a written name stands for in `owner`: unqualified, the module's own or else the
+one its imports select under that name, a renamed one included; qualified, the one of the module
+path it imports. Its declaring module, its parameters and its written body. -/
+private def writtenTypeAlias (environment : ProgramEnvironment) (owner : Workspace.ModuleId)
+    (name : List String) : Option (Workspace.ModuleId × List String × Syntax.TypeExpr) := do
+  let key ← name.getLast?
+  let candidates := match name with
+    | [_] =>
+      let locals := environment.localTypesNamed owner key
+      if !locals.isEmpty then locals else
+        match buildProgramImports environment owner with
+        | .ok visible => visible.typesNamed key
+        | .error _ => []
+    | _ => match buildProgramImports environment owner with
+      | .ok visible => visible.typesInNamespacePathNamed name.dropLast key
+      | .error _ => []
+  let [d] := candidates | none
+  let .typeAlias a := d.source.value | none
+  return (d.id.moduleId, (a.value.parameters.map fun g => g.elements.map (·.value)).getD [],
+    a.value.value)
+
+/-- A written type's size as upstream's `Ty::measure` counts it (`pattersonTypeMeasure`), read
+from the written type, so a function type keeps its parameter list: each written parameter
+counts, `()` among them as one. An alias, written in `owner`, stands for its body, read in its own
+module with its parameters bound to the sizes of the written arguments; `bound` gives the size of
+each type parameter in scope. Any other name counts one, and its arguments. -/
+def writtenPattersonMeasure (environment : ProgramEnvironment) (owner : Workspace.ModuleId)
+    (bound : List (String × Nat)) : Nat → Syntax.TypeExpr → Nat
+  | 0, _ => 1
+  | fuel + 1, ⟨_, t⟩ =>
+    let measure := writtenPattersonMeasure environment owner bound fuel
+    let tuple : List Syntax.TypeExpr → Nat := fun elements =>
+      match elements with
+      | [] => 1
+      | [one] => measure one
+      | _ => elements.length - 1 + (elements.map measure).sum
+    match t with
+    | .named name arguments =>
+      let args := match arguments with
+        | some ⟨_, ⟨first, rest⟩⟩ => first :: rest
+        | none => []
+      let components := name.value.components.toList.map (·.value)
+      let sizes := args.map measure
+      match components, bound.lookup (components.headD "") with
+      | [_], some size => size + sizes.sum
+      | _, _ => match writtenTypeAlias environment owner components with
+        | some (module, parameters, body) =>
+          writtenPattersonMeasure environment module (parameters.zip sizes) fuel body
+        | none => 1 + sizes.sum
+    | .function _ ⟨_, parameters⟩ results =>
+      1 + (parameters.map measure).sum + tuple ((results.map (·.elements)).getD [])
+    | .tuple elements => tuple elements
+    | .array element _ => 2 + measure element
+    | .mapping _ _ key value => 1 + measure key + measure value
+    | .proxy _ inner | .comptime _ _ inner => 1 + measure inner
+    | .error => 1
+
+/-- A written predicate's size, its subject's and its arguments' (`writtenPattersonMeasure`). -/
+private def writtenPredicateMeasure (environment : ProgramEnvironment) (owner : Workspace.ModuleId)
+    (bound : List (String × Nat)) (types : List Syntax.TypeExpr) : Nat :=
+  (types.map (writtenPattersonMeasure environment owner bound 64)).sum
 
 /-- Upstream's checks of an implementation's head and declared conditions
 (`check_instance_soundness`), on the resolved types, so aliases are expanded:
@@ -3536,10 +3601,11 @@ def derivedDeclaration (environment : ProgramEnvironment) (id : Resolved.Declara
   pragma lifts it for the trait;
 - `SC0213`, the Patterson condition: each declared condition, without the
   trait's where predicates that it implies, is smaller than the head, unless the
-  module's `no-patterson-condition` pragma lifts it for the trait. A condition
-  is measured with the fewest parameters and the head with the most
-  (`pattersonTypeMeasure`), so a function type there never refuses what
-  upstream accepts.
+  module's `no-patterson-condition` pragma lifts it for the trait. A resolved
+  function type does not keep its parameter list (`pattersonTypeMeasure`): a
+  condition whose least size is at least the head's most is too large, one
+  whose most is below the head's least is not, and otherwise the written
+  types decide (`writtenPattersonMeasure`).
 
 A derived implementation (`derivedDeclaration`) is left out: upstream derives its
 implementations as solver clauses, which `check_instance_soundness` never sees. -/
@@ -3557,8 +3623,23 @@ private def implementationConditionErrors (environment : ProgramEnvironment)
     let undetermined := (TypedTraitResolution.predicateParameters head).filter
       fun parameter => !subjectParameters.contains parameter
     let headMeasure := pattersonPredicateMeasure false head
-    let tooLarge := implementation.declaredWherePredicates.any fun condition =>
-      headMeasure ≤ pattersonPredicateMeasure true condition
+    let headLeast := pattersonPredicateMeasure true head
+    let written := (implementation.source.value.whereClause.map
+      fun clause => clause.predicates.head :: clause.predicates.tail).getD []
+    let bound := (implementation.source.value.genericParameters.map
+      (·.elements.toList.map fun p => (p.value, 1))).getD []
+    let writtenMeasure := writtenPredicateMeasure environment implementation.id.moduleId bound
+    let writtenHead := writtenMeasure implementation.source.value.headArguments.elements.toList
+    let declared := implementation.declaredWherePredicates
+    let tooLarge := declared.zipIdx.any fun (condition, index) =>
+      if headMeasure ≤ pattersonPredicateMeasure true condition then true
+      else if pattersonPredicateMeasure false condition < headLeast then false
+      else match written[index]? with
+        | some predicate =>
+          written.length == declared.length &&
+            writtenHead ≤ writtenMeasure (predicate.subject ::
+              (predicate.arguments.map (·.elements.toList)).getD [])
+        | none => false
     (if implementation.isDefault && subjectParameters.isEmpty then
         [ProgramSignatureError.invalidDefaultImplementation implementation.id]
       else []) ++

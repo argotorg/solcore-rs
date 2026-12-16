@@ -19,11 +19,24 @@ std's, and calls select them.
 
 A project's export list that writes a name twice is refused at its headers with SC0124, as the
 whole program's; a contract whose generated code finds a project's definition under one of std's
-names is refused with SC0239, with its other refusals.
+names is refused with SC0239, with its other refusals, and the report gives its place.
 
 An implementation whose condition is not smaller than its head is refused with SC0213 as written,
-and formed as a derived declaration, one past its module's written items: the compiler never
-checks the conditions of the implementations it derives.
+and one of std's trait for std's type with SC0246; each is formed as a derived declaration, one
+past its module's written items, which is not listed as a `Generic` one: the compiler never checks
+the conditions or the place of the implementations it derives.
+
+A program checked as one with std and as a project after std has the same outcome both ways. A
+data type that contains itself is refused with SC0261, directly, through std's type's stored
+parameter or in a contract; a constructor argument of `comptime` type with SC0258 at the top. A
+superclass that two givens reach is accepted, and a premise that two givens solve with different
+arguments refused. A default that an open goal takes is refused when another default could take
+it over once the type parameters are instantiated, and not when that default's condition cannot
+hold. A project file that the entry does not import is neither checked nor kept. Two public
+methods whose selectors collide are refused with SC0235 at the second, related to the first. A
+written implementation over a function type that requires itself is refused with SC0213, with no
+parameter or two and through an alias. A function type renamed where it is imported keeps its two
+parameters.
 -/
 
 open Solcore Solcore.Frontend Solcore.TypeSystem Solcore.Frontend.SourceInference
@@ -75,7 +88,7 @@ private def check : Except String Unit := do
   let (std, own, entry, environment) ← setup project
   let whole ← (FullSourceChecking.headers environment entry).mapError reprStr
   let appended ← (FullSourceChecking.appendedHeaders environment entry std.signatures
-    own.modules own.declarations).mapError reprStr
+    own.declarations).mapError reprStr
   unless reprStr appended == reprStr whole do throw "the appended headers differ from the whole's"
   let part ← (FullSourceChecking.checkProject std own entry).mapError reprStr
   unless part.functions.length == 4 && part.methods.length == 3 do
@@ -85,7 +98,7 @@ private def check : Except String Unit := do
   -- An overlap with std's implementation is refused as the whole program refuses it.
   let (std, own, entry, environment) ← setup overlapping
   let whole := FullSourceChecking.headers environment entry
-  let appended := FullSourceChecking.appendedHeaders environment entry std.signatures own.modules
+  let appended := FullSourceChecking.appendedHeaders environment entry std.signatures
     own.declarations
   match whole, appended with
   | .error (.signatures w), .error (.signatures a) =>
@@ -153,53 +166,211 @@ private def writtenChecks : Except String Unit := do
     unless codes whole == ["SC0124"] && reprStr whole == reprStr part do
       throw s!"export list: {reprStr part} against {reprStr whole}"
   | _, part => throw s!"export list not refused: {reprStr part}"
-  let (std, own, entry, _) ← setup "pragma solcore;
+  let source := "pragma solcore;
  import * from std;
  function fallback_default_implementation() {}
  contract C {}"
+  let (std, own, entry, _) ← setup source
   match FullSourceChecking.checkProject std own entry with
   | .error errors =>
     unless errors.any (fun | .generatedNames ds => codes ds == ["SC0239"] | _ => false) do
       throw s!"generated names: {reprStr errors}"
+    -- The project command's report gives the code and where it points.
+    let report := FullSourceChecking.report [⟨"main.sol", source⟩] errors
+    unless (report.splitOn "\n").any (·.startsWith "SC0239 main.sol:4:") do
+      throw s!"generated names report: {report}"
   | .ok _ => throw "generated names: accepted"
 
-/-- SC0213 for a written implementation, none for the same implementation derived. -/
-private def derivedConditions : Except String Unit := do
-  let big := "pragma solcore;
- import * from std;
- trait Big<a> { function big(x: a) returns (word); }"
-  let implementation := "
- impl<t> Big<Box<t>> where Box<t>: Big { function big(x: Box<t>) returns (word) { return 0; } }"
-  let isPatterson : ProgramSignatureError → Bool
-    | .pattersonCondition _ => true
-    | _ => false
-  let (std, own, entry, _) ← setup (big ++ implementation)
+/-- `implementation` after `base` refused as written with an error `refused` holds of, and formed
+as a declaration the module derives. -/
+private def writtenVersusDerived (base implementation : String)
+    (refused : ProgramSignatureError → Bool) : Except String Unit := do
+  let (std, own, entry, _) ← setup (base ++ implementation)
   match FullSourceChecking.checkProject std own entry with
   | .error [.signatures errors] =>
-    unless errors.any isPatterson do throw s!"written: {reprStr errors}"
+    unless errors.any refused do throw s!"written: {reprStr errors}"
   | .error errors => throw s!"written: {reprStr errors}"
   | .ok _ => throw "written: accepted"
   let (_, written) ← (StandardWorkspace.loadOwn
-    ⟨"main.sol", [⟨"main.sol", big ++ implementation⟩], []⟩).mapError reprStr
+    ⟨"main.sol", [⟨"main.sol", base ++ implementation⟩], []⟩).mapError reprStr
   let some item := (written.declarations.find? fun d => match d.source.value with
       | .impl _ => true
       | _ => false).map (·.source)
     | throw "no implementation"
-  let (std, own, entry, environment) ← setup big
+  let (std, own, entry, environment) ← setup base
   let some module := own.modules.head? | throw "no module"
   let some derived := programDeclarationOfTopItem? module.id module.source.items.length item
     | throw "not a declaration"
-  let headers ← (FullSourceChecking.appendedHeaders environment entry std.signatures own.modules
+  let headers ← (FullSourceChecking.appendedHeaders environment entry std.signatures
     own.declarations).mapError reprStr
   let environment := { environment with declarations := environment.declarations ++ [derived] }
   match appendSourceProfileSignatures environment headers [derived] with
   | .ok signatures =>
     unless signatures.implementations.any (·.id == derived.id) do throw "derived: not formed"
+    -- A derived implementation of a trait other than `Generic` is not a `Generic` one.
+    unless (FullSourceChecking.derivedGenericPaths environment signatures).isEmpty do
+      throw "derived: listed as Generic"
   | .error errors => throw s!"derived: {reprStr errors}"
+
+/-- SC0213 and SC0246 for a written implementation, neither for the same implementation derived. -/
+private def derivedConditions : Except String Unit := do
+  let pragma := "pragma solcore;
+ import * from std;"
+  writtenVersusDerived (pragma ++ "
+ trait Big<a> { function big(x: a) returns (word); }") "
+ impl<t> Big<Box<t>> where Box<t>: Big { function big(x: Box<t>) returns (word) { return 0; } }"
+    fun | .pattersonCondition _ => true | _ => false
+  writtenVersusDerived pragma "
+ impl Ord<Box<word>> { function gt(x: Box<word>, y: Box<word>) returns (word) { return 0; } }"
+    fun | .orphanImplementation _ => true | _ => false
+
+/-- A refusal's coded diagnostics and its other errors by stage, sorted; none when accepted. -/
+private def outcome {α : Type} : Except (List FullSourceChecking.Error) α → List String
+  | .ok _ => []
+  | .error errors => (errors.flatMap fun e => match e.diagnostics, e with
+      | ds@(_ :: _), _ => ds.map (·.code)
+      | [], .prelude _ => ["prelude"] | [], .imports _ => ["imports"]
+      | [], .signatures _ => ["signatures"] | [], .formation _ => ["formation"]
+      | [], .program _ => ["program"] | [], .derive .. => ["derive"]
+      | [], .function .. => ["function"] | [], .method .. => ["method"]
+      | [], .contract .. => ["contract"] | [], _ => ["member"]).mergeSort (· ≤ ·)
+
+/-- `source` checked as one program with std and as a project after std checked alone, beside the
+project's other files `siblings`: the same outcome both ways, `expected` when it is given. The
+project's functions checked each way, by name. -/
+private def bothWaysIn (siblings : List Workspace.RawSourceFile) (source : String)
+    (expected : Option (List String) := none) : Except String (List String × List String) := do
+  let lib ← (StandardWorkspace.prepareStandard [⟨"std.sol", standard⟩]).mapError reprStr
+  let raw : Workspace.RawWorkspace := ⟨"main.sol", ⟨"main.sol", source⟩ :: siblings, []⟩
+  let loaded ← (StandardWorkspace.load raw lib).mapError reprStr
+  let whole := FullSourceChecking.checkProgram loaded
+  let (env, root) ← lib.environment
+  let std ← (FullSourceChecking.checkEnvironment env root).mapError reprStr
+  let (workspace, own) ← (StandardWorkspace.loadOwn raw).mapError reprStr
+  let project := FullSourceChecking.checkProject std own workspace.entry.toModuleId
+  unless outcome whole == outcome project do
+    throw s!"{source}\n  whole {outcome whole}, project {outcome project}"
+  if let some expected := expected then
+    unless outcome whole == expected do throw s!"{source}\n  {outcome whole}, not {expected}"
+  let names (functions : List SourceInference.CheckedFunction) (signatures : ProgramSignatures) :=
+    functions.filterMap fun f => do
+      guard (f.declaration.moduleId.library != .standard)
+      (signatures.functions.find? (·.id == f.declaration)).map (·.name)
+  match whole, project with
+  | .ok whole, .ok project =>
+    return (names whole.functions whole.signatures, names project.functions project.signatures)
+  | _, _ => return ([], [])
+
+private def bothWays (source : String) (expected : Option (List String) := none) :
+    Except String Unit := do
+  discard <| bothWaysIn [] source expected
+
+private def routes : Except String Unit := do
+  let pragma := "pragma solcore;\n import * from std;\n "
+  bothWays (pragma ++ "enum Loop { Last, Next(Loop) }") (some ["SC0261"])
+  bothWays (pragma ++ "enum Wrap { Wrap(Box<Wrap>) }") (some ["SC0261"])
+  bothWays (pragma ++ "contract C { enum E { Last, Next(E) } function main() {} }")
+    (some ["SC0261"])
+  bothWays (pragma ++ "enum E { E(comptime<word>) }") (some ["SC0258"])
+  bothWays (pragma ++ "contract C { enum E { E(comptime<word>) } function main() {} }")
+  bothWays "pragma solcore; contract C {}"
+  bothWays (pragma ++ "contract C { function f(x: word) public {} }")
+  -- A superclass two givens reach takes the first one's proof; a premise two givens solve with
+  -- different arguments is ambiguous.
+  bothWays "pragma solcore;
+ trait Parent<a> { function m(x: a) returns (a); }
+ trait Left<a> where a: Parent {}
+ trait Right<a> where a: Parent {}
+ function want<a>(x: a) returns (a) where a: Parent { return Parent.m(x); }
+ function use<a>(x: a) returns (a) where a: Left, a: Right { return Parent.m(want(x)); }" (some [])
+  bothWays "pragma solcore; pragma no-bounded-variable-condition; pragma no-patterson-condition;
+ trait P<a,b> {} trait Q<a> {} impl<a,b> Q<a> where a: P<b> {}
+ function f<a>(x: a) returns (a) where a: Q { return x; }
+ function use<a>(x: a) returns (a) where a: P<word>, a: P<bool> { return f(x); }"
+    (some ["function"])
+  -- A default chosen for an open goal that another default could take over once the type
+  -- parameters are instantiated is undecided; one whose rival's condition fails is not.
+  let defaults := "pragma solcore; pragma no-patterson-condition;
+ enum Wrap<a> { Wrap(a) }
+ trait Q<a> {} trait R<a> {} trait S<a> {}
+ trait T<a> { function f(x: a) returns (bool); }
+ impl<a> R<a> {} impl Q<word> {}
+ default impl<a> T<a> where a: R { function f(x: a) returns (bool) { return false; } }"
+  let rival := "
+ default impl<a> T<Wrap<a>> where a: Q { function f(x: Wrap<a>) returns (bool) { return true; } }"
+  bothWays (defaults ++ rival ++ "
+ function generic<a>(x: Wrap<a>) returns (bool) { return T.f(x); }") (some ["function"])
+  bothWays (defaults ++ rival ++ "
+ function closed(x: Wrap<bool>) returns (bool) { return T.f(x); }") (some [])
+  bothWays (defaults ++ "
+ default impl<a> T<Wrap<a>> where Wrap<a>: S { function f(x: Wrap<a>) returns (bool) { return true; } }
+ function generic<a>(x: Wrap<a>) returns (bool) { return T.f(x); }") (some [])
 
 run_cmd if let .error e := check then throwError "{e}"
 run_cmd if let .error e := writtenChecks then throwError "{e}"
 run_cmd if let .error e := derivedCheck then throwError "{e}"
 run_cmd if let .error e := derivedConditions then throwError "{e}"
+run_cmd if let .error e := routes then throwError "{e}"
+
+/-- A project file that the entry does not import is neither checked nor its functions kept. -/
+private def unreached : Except String Unit := do
+  let main := "pragma solcore;\n import * from std;\n function f() returns (word) { return 1; }"
+  let (whole, project) ← bothWaysIn [⟨"spare.sol", "pragma solcore;\n enum Bad { Bad(Bad) }\n \
+    function unrelated() returns (word) { return 2; }"⟩] main (some [])
+  unless whole == ["f"] && project == ["f"] do throw s!"checked {whole} and {project}, not [f]"
+  let (whole, _) ← bothWaysIn [⟨"spare.sol", "pragma solcore;\n enum Bad { Bad(Bad) }"⟩]
+    ("pragma solcore;\n import spare;\n function f() returns (word) { return 1; }")
+    (some ["SC0261"])
+  unless whole.isEmpty do throw s!"an imported recursive type was accepted: {whole}"
+
+run_cmd if let .error e := unreached then throwError "{e}"
+
+/-- Two public methods whose selectors collide: `SC0235` at the second, related to the first. -/
+private def collision : Except String Unit := do
+  let source := "pragma solcore;\n import * from std;\n contract C {\n \
+    function collision_8764(x: word) public {}\n function collision_99992(x: word) public {} }"
+  bothWays source
+  let (std, own, entry, _) ← setup source
+  let second := ((source.splitOn "function collision_99992").headD "").utf8ByteSize
+  let first := ((source.splitOn "function collision_8764").headD "").utf8ByteSize
+  match FullSourceChecking.checkProject std own entry with
+  | .ok _ => throw "a selector collision was accepted"
+  | .error errors =>
+    unless errors.any (fun
+        | .selectors _ [d] => d.code == "SC0235" && d.span.startByte == second &&
+            (d.related.map (·.startByte)) == some first
+        | _ => false) do
+      throw s!"a selector collision had the wrong failure: {reprStr errors}"
+
+run_cmd if let .error e := collision then throwError "{e}"
+
+/-- A written implementation over a function type that requires itself is refused (SC0213), with
+any number of parameters and through an alias. -/
+private def selfRequiring : Except String Unit := do
+  bothWays "pragma solcore;\n trait P<t> {}\n \
+    impl P<function() returns (word)> where function() returns (word): P {}" (some ["signatures"])
+  bothWays "pragma solcore;\n trait P<t> {}\n \
+    impl<t> P<function(t, t) returns (t)> where function(t, t) returns (t): P {}"
+    (some ["signatures"])
+  bothWays "pragma solcore;\n type F = function(word, word) returns (word);\n trait P<t> {}\n \
+    impl P<F> where F: P {}" (some ["signatures"])
+
+run_cmd if let .error e := selfRequiring then throwError "{e}"
+
+/-- A function type renamed where it is imported keeps its two parameters: a function of one pair
+does not take its place, and a value of it is called with two arguments. -/
+private def renamedCallable : Except String Unit := do
+  let lib : Workspace.RawSourceFile := ⟨"lib.sol", "pragma solcore;\n export { Binary, Unary };\n \
+    type Binary = function(word, word) returns (word);\n \
+    type Unary = function((word, word)) returns (word);"⟩
+  let header := "pragma solcore;\n import * from std;\n import { Binary as OpB } from lib;\n "
+  discard <| bothWaysIn [lib] (header ++ "function f() returns (OpB) { \
+    return lam (p: (word, word)) -> word { return 0; }; }") (some ["function"])
+  discard <| bothWaysIn [lib] (header ++ "function single(p: (word, word)) returns (word) \
+    { return 0; }\n function f() returns (OpB) { return single; }") (some ["function"])
+  discard <| bothWaysIn [lib] (header ++ "function f(g: OpB, x: word) returns (word) \
+    { return g(x, x); }") (some [])
+
+run_cmd if let .error e := renamedCallable then throwError "{e}"
 
 end Solcore.Test.SourceProjectChecks

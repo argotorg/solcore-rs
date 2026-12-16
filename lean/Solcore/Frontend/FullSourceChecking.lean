@@ -15,10 +15,13 @@ declarations each module derives (`FullSource.Derived`: dispatch name types and 
 implementations) after them, each implementation's superclasses where it is declared; then,
 reported together, the names each contract's generated code spells
 (`SourceChecks.GeneratedNames`), every function and implementation method body with the
-written-source checks before and after inference, and each contract's members; last the goals
-that two declared givens reach. The bodies read each module's import visibility from one table,
-built once per check after the derived declarations: every module's for a whole program
-(`ImportTable.build`), the project's own for a project after std (`importsOf`).
+written-source checks before and after inference, and each contract's members. A goal that two
+declared givens reach, directly or through their superclasses, takes the first one's proof, as the
+compiler's solver does: a coherent program gives each the same dictionary. The function and
+implementation method bodies read each module's import visibility from one table, built once per
+check after the derived declarations: every module's for a whole program (`ImportTable.build`),
+the project's own for a project after std (`importsOf`). A contract's members are checked in the
+contract's scope, another environment, and build a module's visibility where they read it.
 
 A contract's members are checked in the contract's scope (`Prepared.Contract.surface`), a delta
 over the program's environment, against its catalog (`Prepared.Contract.Surface.catalog`): the
@@ -31,10 +34,12 @@ inference.
 
 std can be checked once on its own (`checkEnvironment`) and a project after it (`checkProject`):
 the project's modules follow std's, and only the project's headers are formed and only its bodies
-and contracts checked.
+and contracts checked. The declarations as written are checked by the same checks over the whole
+program on both routes.
 
 Main declarations: `checkProgram`, `checkEnvironment`, `checkProject`, `CheckedPart`,
-`CheckedContract`, `checkBody`, `checkContracts`, `headers`, `appendedHeaders`, `Error`.
+`CheckedContract`, `checkBody`, `checkContracts`, `headers`, `appendedHeaders`, `Error`,
+`Error.diagnostics`, `report`.
 -/
 
 namespace Solcore.Frontend.FullSourceChecking
@@ -60,12 +65,12 @@ inductive Error where
   | prelude (message : String)
   | imports (errors : List ProgramInterfaceError)
   /-- The checks of the declarations and export lists as written (`SourceChecks.declarations`):
-  parameter lists, names written twice, fields of `comptime` type. -/
+  parameter lists, names written twice, fields of `comptime` type, data types that contain
+  themselves. -/
   | parameters (diagnostics : List Diagnostic)
   | signatures (errors : List ProgramSignatureError)
   | formation (errors : List ProgramSignatureFormationError)
-  /-- A superclass not provided where its implementation is declared, or a goal that two
-  declared givens reach. -/
+  /-- A superclass not provided where its implementation is declared. -/
   | program (errors : List ProgramCheckError)
   /-- A module could not be prepared with its dispatch adapters, or the declarations it derives
   could not be formed. -/
@@ -79,7 +84,35 @@ inductive Error where
   /-- Names a contract's generated code spells that resolve to a definition other than std's
   (`SourceChecks.GeneratedNames.program`). -/
   | generatedNames (diagnostics : List Diagnostic)
+  /-- Two public methods of the contract `contract` whose selectors collide (`selectorCollisions`). -/
+  | selectors (contract : String) (diagnostics : List Diagnostic)
   deriving Repr
+
+/-- The coded diagnostics an error carries: the declarations' checks, the generated names' check,
+and the written-source checks of a body or a member. -/
+def Error.diagnostics : Error → List Diagnostic
+  | .parameters ds | .generatedNames ds | .selectors _ ds => ds
+  | .function _ _ (.beforeInference ds) | .function _ _ (.afterInference ds)
+  | .method _ _ (.beforeInference ds) | .method _ _ (.afterInference ds)
+  | .member _ _ _ (.beforeInference ds) | .member _ _ _ (.afterInference ds) => ds
+  | _ => []
+
+/-- A coded diagnostic as `code path:line:column: message`, its line and column counted in bytes
+in the source it points into, among `sources`. -/
+def located (sources : List Workspace.RawSourceFile) (d : Diagnostic) : String :=
+  let path := d.span.source.path
+  let bytes := ((sources.find? (·.path == path)).map (·.content.toUTF8.toList)).getD []
+  let before := bytes.take d.span.startByte
+  let line := (before.filter (· == 10)).length + 1
+  let column := (before.reverse.takeWhile (· != 10)).length + 1
+  s!"{d.code} {path}:{line}:{column}: {d.message}"
+
+/-- A refusal as the project command reports it: each coded diagnostic located in `sources`, and
+each error without a code as it is. -/
+def report (sources : List Workspace.RawSourceFile) (errors : List Error) : String :=
+  String.intercalate "\n" <| errors.flatMap fun e => match e.diagnostics with
+    | [] => [reprStr e]
+    | ds => ds.map (located sources)
 
 /-- The program's environment in the full-source profile, with the prelude's declarations. -/
 def environment (loaded : LoadedProgram) : Except Error ProgramEnvironment :=
@@ -112,26 +145,15 @@ def headers (environment : ProgramEnvironment) (entry : Workspace.ModuleId)
   headersOf environment entry (fun _ => SourceChecks.declarations environment)
     (fun _ => buildSourceProfileSignatures environment) prepare
 
-/-- `SourceChecks.declarations` restricted to `declarations` and `modules`, the part a project
-adds: their parameter lists and names, the modules' export lists, and their fields of `comptime`
-type, whose aliases are read in the whole `environment`. -/
-def addedDeclarationChecks (environment : ProgramEnvironment) (modules : List ProgramModule)
-    (declarations : List ProgramDeclaration) : List Diagnostic :=
-  declarations.flatMap (fun d => SourceChecks.checkDeclarationParameters d.source) ++
-    modules.flatMap (fun m => m.source.items.flatMap fun item =>
-      match item.value with
-      | .exportDecl e => SourceChecks.checkExportList e
-      | _ => []) ++
-    declarations.flatMap (SourceChecks.checkComptimeFields environment)
-
 /-- The checked headers of a full-source environment whose catalog begins with `catalog`, the
 strict headers of the declarations before `declarations`: only `declarations`' signatures are
-formed (`appendSourceProfileSignatures`), and only they and `modules`, the modules that hold
-them, are checked as written (`addedDeclarationChecks`). -/
+formed (`appendSourceProfileSignatures`). The declarations as written are checked by the whole
+program's checks over all of `environment` (`SourceChecks.declarations`), as `headers` checks
+them, so the two refuse the same declarations. -/
 def appendedHeaders (environment : ProgramEnvironment) (entry : Workspace.ModuleId)
-    (catalog : ProgramSignatures) (modules : List ProgramModule)
-    (declarations : List ProgramDeclaration) : Except Error ProgramSignatures :=
-  headersOf environment entry (fun _ => addedDeclarationChecks environment modules declarations)
+    (catalog : ProgramSignatures) (declarations : List ProgramDeclaration) :
+    Except Error ProgramSignatures :=
+  headersOf environment entry (fun _ => SourceChecks.declarations environment)
     (fun _ => appendSourceProfileSignatures environment catalog declarations)
 
 /-- `signatures`, the strict headers of `environment`, followed by the declarations `modules`
@@ -157,11 +179,14 @@ def withDerived (environment : ProgramEnvironment) (signatures : ProgramSignatur
 
 /-- The derived `Generic` implementations of a checked program, each with the path the compiler
 names it by in its module: its data type's name, then `impl#Generic`. A derived declaration's
-index is past its module's written items (`derivedDeclaration`). -/
+index is past its module's written items (`derivedDeclaration`), and its trait is `Generic`; a
+module derives implementations of other traits too. -/
 def derivedGenericPaths (environment : ProgramEnvironment) (signatures : ProgramSignatures) :
     List (Resolved.DeclarationId × List String) :=
   signatures.implementations.filterMap fun impl => do
     guard (derivedDeclaration environment impl.id)
+    let .declaration trait := impl.head.trait | none
+    guard ((signatures.traits.find? (·.id == trait)).any (·.name == "Generic"))
     let rec head : TypeSystem.Ty → Option Resolved.DeclarationId
       | .application f _ => head f
       | .constructor (.declaration id) => some id
@@ -280,10 +305,35 @@ def checkContractMember (c : Prepared.Contract.Surface) (signatures : ProgramSig
     unless after.isEmpty do throw (.afterInference after)
   return checked
 
+/-- The compiler's `SC0235`: a public method whose selector an earlier public method of the
+contract uses, at the later method and related to the earlier, as the dispatch surface
+(`Prepared.Dispatch.surface`) finds it. The surface stops at the first method whose ABI it cannot
+write without the derived ABI plans, which it is not given here, so a collision after such a method
+is not found; nothing else the surface refuses is reported. -/
+def selectorCollisions (prepared : Prepared.Module) (environment : ProgramEnvironment)
+    (contract : Syntax.ContractDecl) (key : Prepared.Key) : List Diagnostic :=
+  let method (signature : String) : Option Syntax.SourceSpan :=
+    let name := (signature.splitOn "(").headD ""
+    contract.value.members.findSome? fun member => match member.value with
+      | .function f => if f.value.signature.name.value == name then some f.span else none
+      | _ => none
+  match Prepared.Dispatch.Bindings.native prepared (fun _ => environment) key with
+  | .error _ => []
+  | .ok bindings => match Prepared.Dispatch.surface prepared bindings key with
+    | .error (.selectorCollision selector first second) =>
+      match method second with
+      | some span =>
+        let message := s!"public ABI selector collision in contract \
+          `{contract.value.name.value}`: `{first}` and `{second}` both use {selector}"
+        [{ code := "SC0235", span := span, related := method first, message := message }]
+      | none => []
+    | _ => []
+
 /-- Check the members of every contract of `modules`, in module and declaration order, against
 `signatures`, the program's catalog over `environment`. Each module is prepared with its contracts'
 dispatch adapters (`Prepared.Dispatch.withAdapters`), as `FullSource.Derived` prepares it. A
-contract's catalog is `Prepared.Contract.Surface.catalog`. Every refused member is reported. -/
+contract's catalog is `Prepared.Contract.Surface.catalog`. Every refused member is reported, and
+the contract's selector collisions (`selectorCollisions`). -/
 def checkContracts (environment : ProgramEnvironment) (signatures : ProgramSignatures)
     (modules : List ProgramModule) (fuel : Nat := 1024) :
     Except (List Error) (List CheckedContract) := Id.run do
@@ -309,6 +359,8 @@ def checkContracts (environment : ProgramEnvironment) (signatures : ProgramSigna
         match scope with
         | .error e => errors := errors.push (.contract name id e)
         | .ok (c, catalog) =>
+          let collisions := selectorCollisions prepared environment source d.origin.key
+          unless collisions.isEmpty do errors := errors.push (.selectors name collisions)
           let mut members := #[]
           for member in c.members do
             match checkContractMember c catalog member fuel with
@@ -353,8 +405,6 @@ def checkEnvironmentWithContracts (environment : ProgramEnvironment) (entry : Wo
   let ((functions, methods), contracts) ← match generated, bodies, contracts with
     | [], .ok bodies, .ok contracts => pure (bodies, contracts)
     | generated, bodies, contracts => throw (generated ++ errorsOf bodies ++ errorsOf contracts)
-  let ambiguous := ambiguousGivenErrors signatures functions methods
-  unless ambiguous.isEmpty do throw [.program ambiguous]
   return (⟨environment, signatures, functions, methods⟩, contracts)
 
 /-- `checkEnvironmentWithContracts` without the checked members. -/
@@ -406,10 +456,10 @@ def CheckedPart.extend (std : CheckedProgram) (part : CheckedPart) : CheckedProg
 
 /-- Check a project after a std checked alone (`checkEnvironment`). `project` holds only the
 project's modules and declarations; std's come from `std`, first. Only the project's headers are
-formed, after std's (`appendedHeaders`), followed by what the project's modules derive. Only the
-project's bodies and contracts are checked, and only its bodies are checked for goals that two
-declared givens reach: std's bodies keep the meaning they were checked with, against std's
-catalog. -/
+formed, after std's (`appendedHeaders`), followed by what the project's modules derive; the
+declarations as written are checked over the whole program, as `checkEnvironment` checks them.
+Only the project's bodies and contracts are checked: std's bodies keep the meaning they were
+checked with, against std's catalog. -/
 def checkProject (std : CheckedProgram) (project : ProgramEnvironment)
     (entry : Workspace.ModuleId) (fuel : Nat := 1024) : Except (List Error) CheckedPart := do
   let part : CheckedPart := {
@@ -421,8 +471,8 @@ def checkProject (std : CheckedProgram) (project : ProgramEnvironment)
     methods := [] }
   let environment := part.environment std.environment
   let before := std.signatures
-  let signatures ← (appendedHeaders environment entry before project.modules
-    project.declarations).mapError ([·])
+  let signatures ← (appendedHeaders environment entry before project.declarations).mapError
+    ([·])
   let generated := generatedNameErrors environment project.modules
   let (environment, signatures, derived) ←
     (withDerived environment signatures project.modules).mapError ([·])
@@ -439,8 +489,6 @@ def checkProject (std : CheckedProgram) (project : ProgramEnvironment)
   let ((functions, methods), contracts) ← match generated, bodies, contracts with
     | [], .ok bodies, .ok contracts => pure (bodies, contracts)
     | generated, bodies, contracts => throw (generated ++ errorsOf bodies ++ errorsOf contracts)
-  let ambiguous := ambiguousGivenErrors signatures functions methods
-  unless ambiguous.isEmpty do throw [.program ambiguous]
   return { part with
     declarations := project.declarations ++ derived
     signatures := own

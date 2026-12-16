@@ -1,4 +1,6 @@
 import Solcore.Frontend.StandardWorkspace.Command
+import Solcore.Prove.Load.SourcePrelude
+import Solcore.Prove.Load.SourcePrelude.Native
 
 open Lean Elab Command Solcore.Frontend.StandardWorkspace
 
@@ -11,3 +13,8 @@ run_cmd do
   modifyEnv fun env => standardLibraries.addEntry env standard
 
 solcore_check_source_std
+
+-- Published over the source prelude, as `SolcoreSource.Published` publishes the shipped std, so
+-- the template's `solcore_publish_project_source` publishes the project over it.
+solcore_load_source_prelude Sol.Prelude
+solcore_publish_source_std Sol.Std

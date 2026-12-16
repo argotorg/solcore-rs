@@ -96,6 +96,6 @@ elab "solcore_load_project_source " name:ident " from " entry:str : command => d
   let (workspace, project) ← IO.ofExcept ((loadOwn raw).mapError reprStr)
   match FullSourceChecking.checkProject std project workspace.entry.toModuleId with
   | .ok part => registerCheckedProject name.getId { part with sources := raw.mainSources }
-  | .error errors => throwError (String.intercalate "\n" (errors.map reprStr))
+  | .error errors => throwError (FullSourceChecking.report raw.mainSources errors)
 
 end Solcore.Frontend.StandardWorkspace
