@@ -15,12 +15,13 @@ declarations each module derives (`FullSource.Derived`: dispatch name types and 
 implementations) after them, each implementation's superclasses where it is declared; then,
 reported together, the names each contract's generated code spells
 (`SourceChecks.GeneratedNames`), every function and implementation method body with the
-written-source checks before and after inference, and each contract's members; last the goals
-that two declared givens reach. The function and implementation method bodies read each
-module's import visibility from one table, built once per check after the derived declarations:
-every module's for a whole program (`ImportTable.build`), the project's own for a project after
-std (`importsOf`). A contract's members are checked in the contract's scope, another environment,
-and build a module's visibility where they read it.
+written-source checks before and after inference, and each contract's members. A goal that two
+declared givens reach, directly or through their superclasses, takes the first one's proof, as the
+compiler's solver does: a coherent program gives each the same dictionary. The function and
+implementation method bodies read each module's import visibility from one table, built once per
+check after the derived declarations: every module's for a whole program (`ImportTable.build`),
+the project's own for a project after std (`importsOf`). A contract's members are checked in the
+contract's scope, another environment, and build a module's visibility where they read it.
 
 A contract's members are checked in the contract's scope (`Prepared.Contract.surface`), a delta
 over the program's environment, against its catalog (`Prepared.Contract.Surface.catalog`): the
@@ -69,8 +70,7 @@ inductive Error where
   | parameters (diagnostics : List Diagnostic)
   | signatures (errors : List ProgramSignatureError)
   | formation (errors : List ProgramSignatureFormationError)
-  /-- A superclass not provided where its implementation is declared, or a goal that two
-  declared givens reach. -/
+  /-- A superclass not provided where its implementation is declared. -/
   | program (errors : List ProgramCheckError)
   /-- A module could not be prepared with its dispatch adapters, or the declarations it derives
   could not be formed. -/
@@ -376,8 +376,6 @@ def checkEnvironmentWithContracts (environment : ProgramEnvironment) (entry : Wo
   let ((functions, methods), contracts) ← match generated, bodies, contracts with
     | [], .ok bodies, .ok contracts => pure (bodies, contracts)
     | generated, bodies, contracts => throw (generated ++ errorsOf bodies ++ errorsOf contracts)
-  let ambiguous := ambiguousGivenErrors signatures functions methods
-  unless ambiguous.isEmpty do throw [.program ambiguous]
   return (⟨environment, signatures, functions, methods⟩, contracts)
 
 /-- `checkEnvironmentWithContracts` without the checked members. -/
@@ -431,9 +429,8 @@ def CheckedPart.extend (std : CheckedProgram) (part : CheckedPart) : CheckedProg
 project's modules and declarations; std's come from `std`, first. Only the project's headers are
 formed, after std's (`appendedHeaders`), followed by what the project's modules derive; the
 declarations as written are checked over the whole program, as `checkEnvironment` checks them.
-Only the project's bodies and contracts are checked, and only its bodies are checked for goals
-that two declared givens reach: std's bodies keep the meaning they were checked with, against
-std's catalog. -/
+Only the project's bodies and contracts are checked: std's bodies keep the meaning they were
+checked with, against std's catalog. -/
 def checkProject (std : CheckedProgram) (project : ProgramEnvironment)
     (entry : Workspace.ModuleId) (fuel : Nat := 1024) : Except (List Error) CheckedPart := do
   let part : CheckedPart := {
@@ -463,8 +460,6 @@ def checkProject (std : CheckedProgram) (project : ProgramEnvironment)
   let ((functions, methods), contracts) ← match generated, bodies, contracts with
     | [], .ok bodies, .ok contracts => pure (bodies, contracts)
     | generated, bodies, contracts => throw (generated ++ errorsOf bodies ++ errorsOf contracts)
-  let ambiguous := ambiguousGivenErrors signatures functions methods
-  unless ambiguous.isEmpty do throw [.program ambiguous]
   return { part with
     declarations := project.declarations ++ derived
     signatures := own

@@ -24,8 +24,6 @@ private def check (raw : Workspace.RawWorkspace) (base : Option CheckedProgram) 
   let methods ← (implementationMethodCheckTargets s).mapM fun t => do
     if let some old := base.bind (fun prev => prev.methods.find? (·.id == t.method.id)) then return old
     (FullSourceEvidence.checkMethodBody env s t).mapError reprStr
-  let ambiguous := ambiguousGivenErrors s functions methods
-  unless ambiguous.isEmpty do throw (reprStr ambiguous)
   return ⟨env, s, functions, methods⟩
 
 /-- The optional dependency is checked in a separate workspace before its new

@@ -29,9 +29,11 @@ the conditions or the place of the implementations it derives.
 A program checked as one with std and as a project after std has the same outcome both ways. A
 data type that contains itself is refused with SC0261, directly, through std's type's stored
 parameter or in a contract; a constructor argument of `comptime` type with SC0258 at the top. A
-project file that the entry does not import is neither checked nor kept. A written implementation
-over a function type that requires itself is refused with SC0213, with no parameter or two and
-through an alias. A function type renamed where it is imported keeps its two parameters.
+superclass that two givens reach is accepted, and a premise that two givens solve with different
+arguments refused. A project file that the entry does not import is neither checked nor kept. A
+written implementation over a function type that requires itself is refused with SC0213, with no
+parameter or two and through an alias. A function type renamed where it is imported keeps its two
+parameters.
 -/
 
 open Solcore Solcore.Frontend Solcore.TypeSystem Solcore.Frontend.SourceInference
@@ -270,6 +272,19 @@ private def routes : Except String Unit := do
   bothWays (pragma ++ "contract C { enum E { E(comptime<word>) } function main() {} }")
   bothWays "pragma solcore; contract C {}"
   bothWays (pragma ++ "contract C { function f(x: word) public {} }")
+  -- A superclass two givens reach takes the first one's proof; a premise two givens solve with
+  -- different arguments is ambiguous.
+  bothWays "pragma solcore;
+ trait Parent<a> { function m(x: a) returns (a); }
+ trait Left<a> where a: Parent {}
+ trait Right<a> where a: Parent {}
+ function want<a>(x: a) returns (a) where a: Parent { return Parent.m(x); }
+ function use<a>(x: a) returns (a) where a: Left, a: Right { return Parent.m(want(x)); }" (some [])
+  bothWays "pragma solcore; pragma no-bounded-variable-condition; pragma no-patterson-condition;
+ trait P<a,b> {} trait Q<a> {} impl<a,b> Q<a> where a: P<b> {}
+ function f<a>(x: a) returns (a) where a: Q { return x; }
+ function use<a>(x: a) returns (a) where a: P<word>, a: P<bool> { return f(x); }"
+    (some ["function"])
 
 run_cmd if let .error e := check then throwError "{e}"
 run_cmd if let .error e := writtenChecks then throwError "{e}"
