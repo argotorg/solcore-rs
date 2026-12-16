@@ -67,7 +67,8 @@ inductive Error where
   /-- A superclass not provided where its implementation is declared, or a goal that two
   declared givens reach. -/
   | program (errors : List ProgramCheckError)
-  /-- The declarations a module derives could not be formed. -/
+  /-- A module could not be prepared with its dispatch adapters, or the declarations it derives
+  could not be formed. -/
   | derive (module : Workspace.ModuleId) (error : FullSource.Derived.Error)
   | function (name : String) (id : Resolved.DeclarationId) (failure : BodyFailure)
   | method (name : String) (id : ProgramImplMethodId) (failure : BodyFailure)
@@ -281,8 +282,9 @@ def checkContractMember (c : Prepared.Contract.Surface) (signatures : ProgramSig
   return checked
 
 /-- Check the members of every contract of `modules`, in module and declaration order, against
-`signatures`, the program's catalog over `environment`. A contract's catalog is
-`Prepared.Contract.Surface.catalog`. Every refused member is reported. -/
+`signatures`, the program's catalog over `environment`. Each module is prepared with its contracts'
+dispatch adapters (`Prepared.Dispatch.withAdapters`), as `FullSource.Derived` prepares it. A
+contract's catalog is `Prepared.Contract.Surface.catalog`. Every refused member is reported. -/
 def checkContracts (environment : ProgramEnvironment) (signatures : ProgramSignatures)
     (modules : List ProgramModule) (fuel : Nat := 1024) :
     Except (List Error) (List CheckedContract) := Id.run do
@@ -292,8 +294,11 @@ def checkContracts (environment : ProgramEnvironment) (signatures : ProgramSigna
     unless module.source.items.any (fun item => match item.value with
       | .contract _ => true
       | _ => false) do continue
-    match Prepared.prepareModule module with
-    | .error e => errors := errors.push (.derive module.id (.preparation e))
+    let prepared : Except FullSource.Derived.Error Prepared.Module := do
+      let prepared ← (Prepared.prepareModule module).mapError .preparation
+      (Prepared.Dispatch.withAdapters prepared environment).mapError .adapters
+    match prepared with
+    | .error e => errors := errors.push (.derive module.id e)
     | .ok prepared =>
       for d in prepared.declarations do
         let .contract source _ := d.head | continue

@@ -1,4 +1,5 @@
 import Solcore.Frontend.Prepared
+import Solcore.Frontend.Prepared.Dispatch.Adapter
 
 /-!
 # Declarations a module derives
@@ -8,7 +9,8 @@ The compiler adds declarations of its own to a module before its bodies are chec
 - each contract's dispatch name types (`Prepared.prepareModule`).
 
 `derived` gives them as declarations of the program, under the identities preparation allocates
-(`Prepared.Module.declarationId?`). A derived implementation is written as the compiler writes it:
+(`Prepared.Module.declarationId?`) once each contract's dispatch adapters are in place
+(`Prepared.Dispatch.withAdapters`), as the contract checks place them. A derived implementation is written as the compiler writes it:
 `impl<ps> Generic<T<ps>, rep> { function from(x: T<ps>) returns (rep) {…} function to(x: rep)
 returns (T<ps>) {…} }`. Each body matches on `x` with one arm per constructor. A constructor is
 written qualified by its type (`T.C`), and its fields are bound as `f0`, `f1`, … across the arms,
@@ -123,6 +125,7 @@ def genericImpl (s : SourceSpan) (plan : Generic.Plan) : ImplDecl :=
 /-- Why a module's derived declarations could not be formed. -/
 inductive Error where
   | preparation (error : Prepared.Error)
+  | adapters (error : Prepared.Dispatch.AdapterError)
   | derive (error : DeriveError)
   | missingSum
   deriving Repr
@@ -140,6 +143,7 @@ def derived (environment : ProgramEnvironment) (signatures : ProgramSignatures)
     (module : ProgramModule) : Except Error (List ProgramDeclaration) := do
   unless derives module do return []
   let prepared ← (prepareModule module).mapError .preparation
+  let prepared ← (Prepared.Dispatch.withAdapters prepared environment).mapError .adapters
   let some sum := (environment.builtinTypesNamed "sum").head? | throw .missingSum
   let prepared ← (prepared.withGenerics environment signatures sum.id).mapError .derive
   return prepared.declarations.filterMap fun d => do
