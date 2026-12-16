@@ -84,12 +84,14 @@ inductive Error where
   /-- Names a contract's generated code spells that resolve to a definition other than std's
   (`SourceChecks.GeneratedNames.program`). -/
   | generatedNames (diagnostics : List Diagnostic)
+  /-- Two public methods of the contract `contract` whose selectors collide (`selectorCollisions`). -/
+  | selectors (contract : String) (diagnostics : List Diagnostic)
   deriving Repr
 
 /-- The coded diagnostics an error carries: the declarations' checks, the generated names' check,
 and the written-source checks of a body or a member. -/
 def Error.diagnostics : Error → List Diagnostic
-  | .parameters ds | .generatedNames ds => ds
+  | .parameters ds | .generatedNames ds | .selectors _ ds => ds
   | .function _ _ (.beforeInference ds) | .function _ _ (.afterInference ds)
   | .method _ _ (.beforeInference ds) | .method _ _ (.afterInference ds)
   | .member _ _ _ (.beforeInference ds) | .member _ _ _ (.afterInference ds) => ds
@@ -303,10 +305,35 @@ def checkContractMember (c : Prepared.Contract.Surface) (signatures : ProgramSig
     unless after.isEmpty do throw (.afterInference after)
   return checked
 
+/-- The compiler's `SC0235`: a public method whose selector an earlier public method of the
+contract uses, at the later method and related to the earlier, as the dispatch surface
+(`Prepared.Dispatch.surface`) finds it. The surface stops at the first method whose ABI it cannot
+write without the derived ABI plans, which it is not given here, so a collision after such a method
+is not found; nothing else the surface refuses is reported. -/
+def selectorCollisions (prepared : Prepared.Module) (environment : ProgramEnvironment)
+    (contract : Syntax.ContractDecl) (key : Prepared.Key) : List Diagnostic :=
+  let method (signature : String) : Option Syntax.SourceSpan :=
+    let name := (signature.splitOn "(").headD ""
+    contract.value.members.findSome? fun member => match member.value with
+      | .function f => if f.value.signature.name.value == name then some f.span else none
+      | _ => none
+  match Prepared.Dispatch.Bindings.native prepared (fun _ => environment) key with
+  | .error _ => []
+  | .ok bindings => match Prepared.Dispatch.surface prepared bindings key with
+    | .error (.selectorCollision selector first second) =>
+      match method second with
+      | some span =>
+        let message := s!"public ABI selector collision in contract \
+          `{contract.value.name.value}`: `{first}` and `{second}` both use {selector}"
+        [{ code := "SC0235", span := span, related := method first, message := message }]
+      | none => []
+    | _ => []
+
 /-- Check the members of every contract of `modules`, in module and declaration order, against
 `signatures`, the program's catalog over `environment`. Each module is prepared with its contracts'
 dispatch adapters (`Prepared.Dispatch.withAdapters`), as `FullSource.Derived` prepares it. A
-contract's catalog is `Prepared.Contract.Surface.catalog`. Every refused member is reported. -/
+contract's catalog is `Prepared.Contract.Surface.catalog`. Every refused member is reported, and
+the contract's selector collisions (`selectorCollisions`). -/
 def checkContracts (environment : ProgramEnvironment) (signatures : ProgramSignatures)
     (modules : List ProgramModule) (fuel : Nat := 1024) :
     Except (List Error) (List CheckedContract) := Id.run do
@@ -332,6 +359,8 @@ def checkContracts (environment : ProgramEnvironment) (signatures : ProgramSigna
         match scope with
         | .error e => errors := errors.push (.contract name id e)
         | .ok (c, catalog) =>
+          let collisions := selectorCollisions prepared environment source d.origin.key
+          unless collisions.isEmpty do errors := errors.push (.selectors name collisions)
           let mut members := #[]
           for member in c.members do
             match checkContractMember c catalog member fuel with

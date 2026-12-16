@@ -32,8 +32,9 @@ parameter or in a contract; a constructor argument of `comptime` type with SC025
 superclass that two givens reach is accepted, and a premise that two givens solve with different
 arguments refused. A default that an open goal takes is refused when another default could take
 it over once the type parameters are instantiated, and not when that default's condition cannot
-hold. A project file that the entry does not import is neither checked nor kept. A written
-implementation over a function type that requires itself is refused with SC0213, with no
+hold. A project file that the entry does not import is neither checked nor kept. Two public
+methods whose selectors collide are refused with SC0235 at the second, related to the first. A
+written implementation over a function type that requires itself is refused with SC0213, with no
 parameter or two and through an alias. A function type renamed where it is imported keeps its two
 parameters.
 -/
@@ -323,6 +324,25 @@ private def unreached : Except String Unit := do
   unless whole.isEmpty do throw s!"an imported recursive type was accepted: {whole}"
 
 run_cmd if let .error e := unreached then throwError "{e}"
+
+/-- Two public methods whose selectors collide: `SC0235` at the second, related to the first. -/
+private def collision : Except String Unit := do
+  let source := "pragma solcore;\n import * from std;\n contract C {\n \
+    function collision_8764(x: word) public {}\n function collision_99992(x: word) public {} }"
+  bothWays source
+  let (std, own, entry, _) ← setup source
+  let second := ((source.splitOn "function collision_99992").headD "").utf8ByteSize
+  let first := ((source.splitOn "function collision_8764").headD "").utf8ByteSize
+  match FullSourceChecking.checkProject std own entry with
+  | .ok _ => throw "a selector collision was accepted"
+  | .error errors =>
+    unless errors.any (fun
+        | .selectors _ [d] => d.code == "SC0235" && d.span.startByte == second &&
+            (d.related.map (·.startByte)) == some first
+        | _ => false) do
+      throw s!"a selector collision had the wrong failure: {reprStr errors}"
+
+run_cmd if let .error e := collision then throwError "{e}"
 
 /-- A written implementation over a function type that requires itself is refused (SC0213), with
 any number of parameters and through an alias. -/
