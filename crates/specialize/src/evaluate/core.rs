@@ -197,6 +197,9 @@ pub(super) struct Evaluator<'db> {
     pending_clones: VecDeque<PendingClone<'db>>,
     next_clone_id: usize,
     closure_clone_names: FxHashMap<ClosureCloneKey<'db>, String>,
+    // The callable bindings that each closure clone fixes. Its registered body
+    // still names them as free variables until the clone is evaluated.
+    closure_clone_envs: FxHashMap<String, VEnv<'db>>,
     closure_factories: FxHashMap<String, ClosureFactory<'db>>,
     lifted_closures: Vec<LiftedClosure<'db>>,
     capture_types: TypeReg<'db>,
@@ -367,6 +370,7 @@ impl<'db> Evaluator<'db> {
             pending_clones: VecDeque::new(),
             next_clone_id: 0,
             closure_clone_names: FxHashMap::default(),
+            closure_clone_envs: FxHashMap::default(),
             closure_factories: FxHashMap::default(),
             lifted_closures: Vec::new(),
             capture_types: TypeReg::default(),

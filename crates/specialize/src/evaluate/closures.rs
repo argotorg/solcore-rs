@@ -517,6 +517,7 @@ impl<'db> Evaluator<'db> {
             // Register before evaluating the body so recursive combinators reuse
             // their specialization instead of creating an unbounded clone chain.
             self.closure_clone_names.insert(key, name.clone());
+            self.closure_clone_envs.insert(name.clone(), env.clone());
             self.register_closure_function(clone, env);
             name
         };
