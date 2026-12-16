@@ -10,12 +10,15 @@
 # The compiler is the argument, else `SOLCORE`, else this checkout's `target/debug/solcore`.
 # Every project reads std from this checkout's `std/`.
 # First it says whether `SOLCORE_LEAN` is a clean checkout at the commit in
-# `std/proofs/solcore-lean.commit`. With `--pinned`, anything else is an error before any build.
+# `std/proofs/solcore-lean.commit`. With `--pinned`, anything else is an error before any build;
+# without it, every `solcore prove` runs with `--allow-unpinned-solcore-lean`.
 set -euo pipefail
 
 usage='Usage: SOLCORE_LEAN=<solcore-lean checkout> scripts/check-proofs.sh [--pinned] [solcore]'
 pinned=false
 if [[ ${1:-} == --pinned ]]; then pinned=true; shift; fi
+unpinned=--allow-unpinned-solcore-lean
+if $pinned; then unpinned=; fi
 [[ $# -le 1 && ${1:-} != -* ]] || { echo "$usage" >&2; exit 1; }
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 compiler=${1:-${SOLCORE:-$root/target/debug/solcore}}
@@ -80,7 +83,7 @@ check_std() (
     export_clean "$root/std" "$std_root"
     log="$work/std.log"
     TIMEFORMAT='clean solcore prove in std/proofs: %3R s'
-    time { (cd "$std_root/proofs" && "$compiler" prove) >"$log" 2>&1 || unexpected "std's proofs failed"; }
+    time { (cd "$std_root/proofs" && "$compiler" prove ${unpinned:+"$unpinned"}) >"$log" 2>&1 || unexpected "std's proofs failed"; }
     test -s "$std_generated/Std.lean"
     test -s "$std_generated/std.sail.json"
     test -s "$std_root/proofs/.lake/build/lib/lean/SolStd/Std.olean"
@@ -94,7 +97,7 @@ check_std() (
     tail -1 "$log"
 )
 
-prove() { (cd "$scratch" && "$compiler" prove --std-root "$std_root") >"$log" 2>&1; }
+prove() { (cd "$scratch" && "$compiler" prove --std-root "$std_root" ${unpinned:+"$unpinned"}) >"$log" 2>&1; }
 
 check_theorems() {
     local -a results theorems

@@ -18,6 +18,7 @@ use crate::{
 pub(crate) struct ProofBuild {
     dir: PathBuf,
     no_build: bool,
+    allow_unpinned: bool,
 }
 
 /// The copy of `<std_root>/proofs` in a project's `.solcore`, required as the Lake package
@@ -72,6 +73,7 @@ impl ProofBuild {
         let build = Self {
             dir: manifest.proof_dir,
             no_build: options.no_build,
+            allow_unpinned: options.allow_unpinned,
         };
         match manifest.package {
             Package::Main { entry, libraries } => {
@@ -144,21 +146,13 @@ impl ProofBuild {
         self.check(Generated::Project)
     }
 
-    /// Build with Lake unless `--no-build` was given, and say what was checked.
+    /// Build with Lake unless `--no-build` was given, and say what was checked: first the
+    /// solcore-lean checkout Lake resolved, against the commit std's proofs name.
     fn check(&self, generated: Generated) -> Result<i32, String> {
         if self.no_build {
             eprintln!("solcore prove: nothing was checked (--no-build)");
             return Ok(0);
         }
-        self.lake_build(generated)
-    }
-
-    /// Run `lake build` on the lakefile's default targets and on every file of `ProofFiles`,
-    /// each named by its path, so that Lake checks each file whether or not a default target or
-    /// an import reaches it. Lake succeeds only if it built every target it was given, so its
-    /// success is the run's. After a failure Lake is asked, without building, which files are
-    /// not up to date, and the run names them.
-    fn lake_build(&self, generated: Generated) -> Result<i32, String> {
         if !["lakefile.toml", "lakefile.lean"]
             .iter()
             .any(|file| self.dir.join(file).is_file())
@@ -168,6 +162,157 @@ impl ProofBuild {
                 self.dir.display()
             ));
         }
+        // std's proofs, whose `solcore-lean.commit` names the commit they were written for.
+        let std_proofs = match generated {
+            Generated::Project => self.dir.join(".solcore").join(STD_PROOFS),
+            Generated::Std => self.dir.clone(),
+        };
+        let pinned = self.check_solcore_lean(&std_proofs)?;
+        self.lake_build(generated, pinned)
+    }
+
+    /// Have Lake configure the proofs (`lake resolve-deps`), then read from `lake-manifest.json`
+    /// the solcore-lean checkout it resolved, print it with its commit, and compare it with the
+    /// commit in `std_proofs`' `solcore-lean.commit`. The result says whether the checkout is a
+    /// clean one at that commit; when it is not, the run fails unless
+    /// `--allow-unpinned-solcore-lean` was given.
+    fn check_solcore_lean(&self, std_proofs: &Path) -> Result<bool, String> {
+        let pin_file = std_proofs.join(PIN_FILE);
+        let pin = fs::read_to_string(&pin_file)
+            .map(|text| text.trim().to_owned())
+            .map_err(|err| format!("failed to read `{}`: {err}", pin_file.display()))?;
+        let status = Command::new("lake")
+            .arg("resolve-deps")
+            .current_dir(&self.dir)
+            .status()
+            .map_err(|err| self.lake_error(err))?;
+        if !status.success() {
+            return Err(format!(
+                "`lake resolve-deps` in `{}` failed, so the solcore-lean checkout is not known",
+                self.dir.display()
+            ));
+        }
+        let checkout = self.resolved_solcore_lean()?;
+        let shown = checkout.display();
+        let state = CheckoutState::read(&checkout);
+        let commit = state.commit.as_deref().unwrap_or("of unknown commit");
+        eprintln!("solcore prove: solcore-lean {commit} at {shown}");
+
+        let mut problems = Vec::new();
+        match &state.commit {
+            None => problems.push(format!(
+                "the commit of solcore-lean at `{shown}` cannot be determined: {}; use a git \
+                 checkout of solcore-lean at {pin}",
+                state
+                    .unknown
+                    .as_deref()
+                    .unwrap_or("it is not a git checkout")
+            )),
+            Some(commit) if *commit != pin => problems.push(format!(
+                "solcore-lean at `{shown}` is at commit {commit}, but std's proofs were written \
+                 for commit {pin} (`{}`): check out {pin} there",
+                pin_file.display()
+            )),
+            Some(_) => {}
+        }
+        if !state.changes.is_empty() {
+            let mut problem = format!(
+                "solcore-lean at `{shown}` has changes over its commit: commit or remove them"
+            );
+            for line in state.changes.iter().take(10) {
+                problem.push_str(&format!("\n  {line}"));
+            }
+            if state.changes.len() > 10 {
+                problem.push_str(&format!("\n  ({} more)", state.changes.len() - 10));
+            }
+            problems.push(problem);
+        }
+        if problems.is_empty() {
+            return Ok(true);
+        }
+        if self.allow_unpinned {
+            eprintln!(
+                "solcore prove: the proofs are checked against an unpinned solcore-lean ({UNPINNED_FLAG}): std's proofs name {pin}"
+            );
+            for problem in &problems {
+                eprintln!("solcore prove: {problem}");
+            }
+            return Ok(false);
+        }
+        problems.push(format!(
+            "to check the proofs against this checkout all the same, pass {UNPINNED_FLAG}"
+        ));
+        Err(problems.join("\n"))
+    }
+
+    /// The solcore-lean checkout `lake-manifest.json` names. A path that differs from the
+    /// `SOLCORE_LEAN` the lakefiles read is a manifest from before the variable changed: Lake
+    /// keeps a path dependency's manifest entry over the lakefile's.
+    fn resolved_solcore_lean(&self) -> Result<PathBuf, String> {
+        let manifest_file = self.dir.join("lake-manifest.json");
+        let manifest: Value = fs::read(&manifest_file)
+            .map_err(|err| err.to_string())
+            .and_then(|bytes| serde_json::from_slice(&bytes).map_err(|err| err.to_string()))
+            .map_err(|err| format!("failed to read `{}`: {err}", manifest_file.display()))?;
+        let entry = manifest["packages"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|entry| entry["name"] == SOLCORE_LEAN_PACKAGE)
+            .ok_or_else(|| {
+                format!(
+                    "`{}` has no package `{SOLCORE_LEAN_PACKAGE}`: the lakefile must require solcore-lean",
+                    manifest_file.display()
+                )
+            })?;
+        let field = |name: &str| {
+            entry[name].as_str().ok_or_else(|| {
+                format!(
+                    "`{}`: package `{SOLCORE_LEAN_PACKAGE}` has no `{name}`",
+                    manifest_file.display()
+                )
+            })
+        };
+        let checkout = match field("type")? {
+            "path" => self.dir.join(field("dir")?),
+            "git" => self
+                .dir
+                .join(manifest["packagesDir"].as_str().unwrap_or(".lake/packages"))
+                .join(SOLCORE_LEAN_PACKAGE),
+            other => {
+                return Err(format!(
+                    "`{}`: package `{SOLCORE_LEAN_PACKAGE}` has the unknown type `{other}`",
+                    manifest_file.display()
+                ));
+            }
+        };
+        let checkout = fs::canonicalize(&checkout).unwrap_or(checkout);
+        if field("type")? == "path"
+            && let Some(named) = std::env::var_os("SOLCORE_LEAN").filter(|named| !named.is_empty())
+        {
+            let named = self.dir.join(named);
+            let named = fs::canonicalize(&named).unwrap_or(named);
+            if named != checkout {
+                return Err(format!(
+                    "`{}` names solcore-lean at `{}`, but `SOLCORE_LEAN` names `{}`: Lake keeps \
+                     the manifest's path, so remove `{}` and run `lake build -R` once in `{}`",
+                    manifest_file.display(),
+                    checkout.display(),
+                    named.display(),
+                    manifest_file.display(),
+                    self.dir.display()
+                ));
+            }
+        }
+        Ok(checkout)
+    }
+
+    /// Run `lake build` on the lakefile's default targets and on every file of `ProofFiles`,
+    /// each named by its path, so that Lake checks each file whether or not a default target or
+    /// an import reaches it. Lake succeeds only if it built every target it was given, so its
+    /// success is the run's. After a failure Lake is asked, without building, which files are
+    /// not up to date, and the run names them.
+    fn lake_build(&self, generated: Generated, pinned: bool) -> Result<i32, String> {
         let files = ProofFiles::collect(&self.dir, generated).map_err(|err| {
             format!(
                 "failed to list the proofs' files in `{}`: {err}",
@@ -182,7 +327,12 @@ impl ProofBuild {
             .map_err(|err| self.lake_error(err))?;
         let code = exit_code(status);
         if code == 0 {
-            eprintln!("solcore prove: checked {}", files.describe());
+            let against = if pinned {
+                ""
+            } else {
+                " against an unpinned solcore-lean"
+            };
+            eprintln!("solcore prove: checked {}{against}", files.describe());
             return Ok(0);
         }
         let unchecked = files.unchecked(|paths| self.probe(paths))?;
@@ -245,6 +395,79 @@ impl ProofBuild {
             "could not find `lake` on PATH".to_owned()
         } else {
             format!("failed to run `lake` in `{}`: {err}", self.dir.display())
+        }
+    }
+}
+
+/// The file of std's proofs that names the solcore-lean commit they were written for.
+const PIN_FILE: &str = "solcore-lean.commit";
+
+/// The Lake package name of solcore-lean, as the lakefiles require it.
+const SOLCORE_LEAN_PACKAGE: &str = "solcore-lean";
+
+/// The flag that lets a run check the proofs against an unpinned solcore-lean.
+const UNPINNED_FLAG: &str = "--allow-unpinned-solcore-lean";
+
+/// What git says of a checkout.
+struct CheckoutState {
+    /// `HEAD`, if the directory is a git checkout of its own.
+    commit: Option<String>,
+    /// Why the commit is not known.
+    unknown: Option<String>,
+    /// `git status --porcelain`: changed and untracked files.
+    changes: Vec<String>,
+}
+
+impl CheckoutState {
+    /// A directory inside another checkout has no commit of its own; reading the status does
+    /// not refresh the checkout's index.
+    fn read(dir: &Path) -> Self {
+        let git = |args: &[&str]| -> Result<Option<String>, String> {
+            let output = Command::new("git")
+                .arg("--no-optional-locks")
+                .arg("-C")
+                .arg(dir)
+                .args(args)
+                .output()
+                .map_err(|err| format!("git could not be run: {err}"))?;
+            Ok(output
+                .status
+                .success()
+                .then(|| String::from_utf8_lossy(&output.stdout).into_owned()))
+        };
+        let unknown = |reason: String| Self {
+            commit: None,
+            unknown: Some(reason),
+            changes: Vec::new(),
+        };
+        if !dir.is_dir() {
+            return unknown("it is not a directory".to_owned());
+        }
+        let top = match git(&["rev-parse", "--show-toplevel"]) {
+            Ok(top) => top,
+            Err(reason) => return unknown(reason),
+        };
+        let own = top.is_some_and(|top| {
+            let top = PathBuf::from(top.trim_end_matches(['\n', '\r']));
+            fs::canonicalize(&top).unwrap_or(top) == dir
+        });
+        if !own {
+            return unknown("it is not the top of a git checkout".to_owned());
+        }
+        let commit = match git(&["rev-parse", "--verify", "--quiet", "HEAD"]) {
+            Ok(Some(commit)) => commit.trim().to_owned(),
+            Ok(None) => return unknown("its git checkout has no commit".to_owned()),
+            Err(reason) => return unknown(reason),
+        };
+        let changes = match git(&["status", "--porcelain", "--untracked-files=normal"]) {
+            Ok(Some(status)) => status.lines().map(str::to_owned).collect(),
+            Ok(None) => vec!["(git status failed)".to_owned()],
+            Err(reason) => vec![format!("({reason})")],
+        };
+        Self {
+            commit: Some(commit),
+            unknown: None,
+            changes,
         }
     }
 }

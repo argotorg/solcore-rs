@@ -11,7 +11,8 @@ solcore prove
 loader `SolStd.Std` to `.solcore/SolStd/`, and runs `lake build`. It succeeds only when Lake
 has checked the loader and every `.lean` file here outside `.lake` and `.solcore`. The loader
 loads std as the namespace `Sol.Std`. solcore-lean is the sibling checkout `../solcore-lean` of this
-repository, or the directory `SOLCORE_LEAN` names.
+repository, or the directory `SOLCORE_LEAN` names; `solcore prove` fails unless it is a clean git
+checkout at the commit in `solcore-lean.commit`, or `--allow-unpinned-solcore-lean` is given.
 
 In a user's project, `solcore prove` copies this directory to `proofs/.solcore/StdProofs/`
 (without `.lake`, `.solcore` and `lake-manifest.json`) and writes the copy's loader the same

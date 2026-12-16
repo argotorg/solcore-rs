@@ -4,7 +4,8 @@
    walks through one.
 2. Set `SOLCORE_LEAN` to your solcore-lean checkout (an absolute path), at the commit in the
    compiler's `std/proofs/solcore-lean.commit`. `proofs/lean-toolchain` must be the compiler's
-   `std/proofs/lean-toolchain`; `solcore prove` checks it.
+   `std/proofs/lean-toolchain`. `solcore prove` checks both: it fails unless the checkout is a
+   clean git checkout at that commit, or `--allow-unpinned-solcore-lean` is given.
 3. Run `solcore prove` from the project root.
 
 `solcore prove` writes the project's loaders to `proofs/.solcore/Sol/`, copies the compiler's

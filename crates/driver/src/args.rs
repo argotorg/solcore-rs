@@ -20,6 +20,9 @@ pub(crate) struct ProveArgs {
     pub(crate) manifest_path: Option<PathBuf>,
     pub(crate) std_root: Option<PathBuf>,
     pub(crate) no_build: bool,
+    /// Check the proofs against a solcore-lean other than the clean checkout at the commit std's
+    /// proofs name.
+    pub(crate) allow_unpinned: bool,
 }
 
 /// Parsed command-line arguments for a compiler run.
@@ -553,6 +556,10 @@ fn parse_prove_args(mut iter: impl Iterator<Item = OsString>) -> Result<ParsedAr
                 args.no_build = true;
                 continue;
             }
+            Some("--allow-unpinned-solcore-lean") => {
+                args.allow_unpinned = true;
+                continue;
+            }
             Some("--manifest-path") => (&mut args.manifest_path, None, "--manifest-path", "PATH"),
             Some("--std-root") => (&mut args.std_root, None, "--std-root", "DIR"),
             _ => {
@@ -907,10 +914,18 @@ directory (outside .lake and .solcore), the loaders and the copy, each by its
 path, so each must be a module of one of the lakefile's libraries. The run
 succeeds only if Lake checked them all; otherwise it names each file it did not.
 
+Before building, the run prints the solcore-lean checkout Lake resolved (from
+lake-manifest.json) and its commit. It fails unless that checkout is a clean git
+checkout at the commit in solcore-lean.commit of std's proofs, or --allow-unpinned-solcore-lean
+is given.
+
 Options:
   --manifest-path PATH   Use PATH instead of searching for solcore.toml from the current directory up
   --std-root DIR        Set the std library root
   --no-build            Write the files without running Lake; nothing is checked
+  --allow-unpinned-solcore-lean
+                        Check against a solcore-lean checkout other than the
+                        clean one at std/proofs/solcore-lean.commit
   -h, --help            Show this help text
   -V, --version         Show version information
 "

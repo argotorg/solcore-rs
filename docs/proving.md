@@ -53,6 +53,12 @@ Lake records the solcore-lean path in `proofs/lake-manifest.json` at the first b
 pointing `SOLCORE_LEAN` elsewhere, remove that file and run `lake build -R` once in `proofs/`;
 otherwise the old checkout stays in use.
 
+Before it builds, `solcore prove` prints the solcore-lean checkout that the manifest names and its
+commit. It fails, saying why, when the manifest names another directory than `SOLCORE_LEAN`, and
+unless the checkout is a clean git checkout at the commit in std's `solcore-lean.commit`.
+`--allow-unpinned-solcore-lean` checks the proofs against such a checkout all the same, and the
+run then says that they were checked against an unpinned solcore-lean.
+
 `solcore prove` compiles `src/main.sol`, writes `proofs/.solcore/Sol/main.sail.json` and its
 loader `proofs/.solcore/Sol/Main.lean`, copies std's proofs to `proofs/.solcore/StdProofs/`, and
 runs `lake build` in `proofs/`. The first build compiles std's proofs and takes a while. After
