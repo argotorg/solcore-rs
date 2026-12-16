@@ -88,6 +88,8 @@ def check(tmp):
     shutil.copyfile(FIXTURES / "Checked.lean", proofs / "Main.lean")
     entry.write_text(entry.read_text().replace("return x;", "return id(x);"))
 
+    # main.sol imports neither this helper nor the files added below, so the checked project keeps
+    # only main's bodies; an edit of any of the project's files still rebuilds the downstream module.
     helper = src / "lib" / "base.sol"
     helper.parent.mkdir()
     helper.write_text("pragma solcore; function first(x: word) returns (word) { return x; }\n")
@@ -95,7 +97,7 @@ def check(tmp):
     local_std = proofs / ".lake/build/lib/lean/Sol/Std.olean"
     local_stamp = local_std.stat().st_mtime_ns
     stamp = proof.stat().st_mtime_ns
-    observe(proofs, "lib/base.first,main.identity")
+    observe(proofs, "main.identity")
     build(proofs, "warm checked project")
     assert proof.stat().st_mtime_ns == stamp, "warm build re-elaborated the proof"
 
@@ -109,21 +111,21 @@ def check(tmp):
         observe(proofs, names)
 
     helper.write_text(helper.read_text().replace("first(", "second("))
-    changed("edit", "lib/base.second,main.identity")
+    changed("edit", "main.identity")
     helper.write_text(helper.read_text().replace(" function ", "\tfunction "))
-    changed("whitespace edit", "lib/base.second,main.identity")
+    changed("whitespace edit", "main.identity")
     extra = src / "z.sol"
     extra.write_text("pragma solcore; function extra() returns (word) { return 1; }\n")
-    changed("add", "lib/base.second,main.identity,z.extra")
+    changed("add", "main.identity")
     # Both names sort last. A directory trace containing only the bytes misses this.
     renamed = src / "zz.sol"
     extra.rename(renamed)
-    changed("rename", "lib/base.second,main.identity,zz.extra")
+    changed("rename", "main.identity")
     renamed.unlink()
-    changed("delete", "lib/base.second,main.identity")
+    changed("delete", "main.identity")
     manifest = proofs.parent / "solcore.toml"
     manifest.write_text(manifest.read_text() + "\n# amended\n")
-    changed("project manifest edit", "lib/base.second,main.identity")
+    changed("project manifest edit", "main.identity")
 
     entry.write_text(entry.read_text().replace("return id(x);", "return missing(x);"))
     build(proofs, "bad body", expected_error="missing")
