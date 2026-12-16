@@ -100,9 +100,11 @@ def checkDispatcher (scope : ProgramEnvironment) (sigs : ProgramSignatures) (m :
   let dictionary := fun (n : Nat) =>
     let id := SourcePrelude.Callable.dictionaryId invokable.id n
     (⟨.declaration id, SourcePrelude.Callable.head invokable.id id n, [], false⟩ : ProgramImplRule)
+  -- The descriptors nest one level per method, and the goal's depth grows with them.
   let ctx : Context := { environment := scope, signatures := { catalog with
                            implRules := catalog.implRules ++ arities.map dictionary },
-                         scope := ⟨m.written.id, runtimeSig.id, []⟩ }
+                         scope := ⟨m.written.id, runtimeSig.id, []⟩
+                         traitDepth := 32 + 4 * (surface.methods.length + 1) }
   let select := Dispatch.selectRuntime ctx invokable.id fun arity =>
     some (.declaration (SourcePrelude.Callable.dictionaryId invokable.id arity))
   Dispatch.runtimeBody std surface runtimeSig (fun id => catalog.functions.find? (·.id == id)) select
