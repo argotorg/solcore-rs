@@ -3423,6 +3423,11 @@ collection reads via RValueIdxAccess and passes its saved LValueIdxAccess refere
 theorem compiler_sourceUpdateCall (context state callee args) :
     @sourceUpdateCall compilerStatements context state callee args = (callee, args) := rfl
 
+/-- The element type of std's memory array `memory<DynArray<t>>`, `t`. -/
+private def memoryArrayElement? (context : Context) (type : Ty) : Option Ty :=
+  ((sourceTypeArgs? context .memory type).bind List.head?).bind fun t =>
+    (sourceTypeArgs? context .dynArray t).bind List.head?
+
 /-- A generated indexed access uses the actual std helper, even under selective imports.
 The reference result of a storage index is fixed by its collection. Its loaded value
 is independently determined by CanStore. -/
@@ -3445,7 +3450,14 @@ private def sourceIndexCall (context : Context) (source callee : Syntax.Expr) (i
   let some decl := context.environment.standardFunction? ["std"] name | throw (.noMatchingOverload name [])
   let candidates := signaturesForDeclarations context [decl]
   let (callId, state) := if load then state.allocateExpressionId else (id, state)
-  let hint := (storageElement.map Prod.snd).orElse fun _ => expected
+  -- A memory array's element is its index's result, as upstream types it from the array's type
+  -- (`infer_memory_array_index_read`), before any literal index defaults: a reference to it
+  -- (`memref<t>`) where the place is written, the element itself where it is read.
+  let memoryResult := (memoryArrayElement? context baseType).bind fun element =>
+    if reference then (SourceTypeItem.memref.declaration? context.environment).map fun d =>
+      Ty.nominal d.id [element]
+    else some element
+  let hint := ((storageElement.map Prod.snd).orElse fun _ => memoryResult).orElse fun _ => expected
   let attempt ← selectFunctionCandidateFrom context name candidates args
     (relevantIntegerLiterals state 0 args) callId hint state
   let (ref, state) := recordSelectedCall source callee name args attempt

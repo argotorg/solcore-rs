@@ -48,6 +48,21 @@ private def binary (span : SourceSpan) (op : Located BinaryOp) (l r : Expr) : Ex
     | .function _ => ⟨span, .binary l op r⟩
     | target => dispatch span op.span target [l, r]
 
+/-- A call of std's function `name` by identity, whatever the module imports or declares. -/
+private def stdCall (span token : SourceSpan) (name : String) (args : List Expr) : Expr :=
+  call span ⟨token, .field (ident token "$std") token ⟨token, name⟩⟩ args
+
+private def decimal (span : SourceSpan) (n : Nat) : Expr :=
+  ⟨span, .literal ⟨span, .decimal (toString n)⟩⟩
+
+/-- An array literal is std's memory array, as upstream lowers it: `arrayLitNew(n)`, then each
+element stored at its index by `arrayLitInit`, which returns the array, in order. The allocation
+comes first and the elements are evaluated left to right, each before it is stored. -/
+private def arrayLiteral (span brackets : SourceSpan) (elements : List Expr) : Expr :=
+  elements.zipIdx.foldl (fun array (element, index) =>
+      stdCall span brackets "arrayLitInit" [array, decimal brackets index, element])
+    (stdCall span brackets "arrayLitNew" [decimal brackets elements.length])
+
 private def compound : ValueAssignOp → Option BinaryOp
   | .equal => none
   | .add => some .add | .subtract => some .subtract | .multiply => some .multiply
@@ -122,7 +137,7 @@ def expression : Nat → Expr → Except Error Expr
       | .call c args => pure (.call (← go c) {args with elements := ← args.elements.mapM go})
       | .conditional c q t s x => pure (.conditional (← go c) q (← go t) s (← go x))
       | .tuple xs => pure (.tuple {xs with elements := ← xs.elements.mapM go})
-      | .array xs => pure (.array {xs with elements := ← xs.elements.mapM go})
+      | .array xs => return arrayLiteral e.span xs.span (← xs.elements.mapM go)
       | .newArray k t x => pure (.newArray k t (← go x))
       | .slice b s l _ r =>
         let name := match l, r with
