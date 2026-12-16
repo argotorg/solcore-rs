@@ -1124,4 +1124,656 @@ private def assignmentSpans : Except String Unit := do
 
 run_cmd if let .error e := assignmentSpans then throwError "{e}"
 
+/-! ## The orphan rule (`SC0246`) -/
+
+/-- A std with the declarations the orphan rule's fixtures and probes name, std's
+`pragma coherence-wrapper` among them. -/
+private def orphanStandard : List (String × String) :=
+  [("std.sol", "pragma solcore;
+
+pragma coherence-wrapper ABIDecoder, storage;
+
+export { uint256(*), Proxy(*), storage(*), mapping(*), array(*), CalldataWordReader(*),
+    ABIDecoder(*), ABIAttribs, ABIEncode, ABIDecode, StorageSize, CanWrite, CanStore, Typedef,
+    LValueIdxAccess, Assign, ArrayPush, assignRef };
+
+enum uint256 {
+    uint256(word)
+}
+
+enum Proxy<t> {
+    Proxy
+}
+
+enum storage<t> {
+    storage(word)
+}
+
+enum mapping<member, index> {
+    mapping(word)
+}
+
+enum array<member> {
+    array(word)
+}
+
+enum CalldataWordReader {
+    CalldataWordReader(word)
+}
+
+enum ABIDecoder<ty, reader> {
+    ABIDecoder(reader)
+}
+
+trait Typedef<abs, rep> {
+    function abs(x: rep) returns (abs);
+    function rep(x: abs) returns (rep);
+}
+
+trait ABIAttribs<self> {
+    function headSize(ty: Proxy<self>) returns (word);
+    function isStatic(ty: Proxy<self>) returns (bool);
+}
+
+trait ABIEncode<self> {
+    function encodeInto(x: self, basePtr: word, offset: word, tail: word) returns (word);
+}
+
+trait ABIDecode<decoder, decoded> {
+    function decode(ptr: decoder, currentHeadOffset: word) returns (decoded);
+}
+
+trait StorageSize<self> {
+    function size(x: Proxy<self>) returns (word);
+}
+
+trait CanWrite<a, b> {
+    function write(r: a, v: b) returns (());
+}
+
+trait CanStore<a, b> {
+    function store(r: a, v: b) returns (()) where a: CanWrite<b>;
+    function load(r: a) returns (b);
+}
+
+trait LValueIdxAccess<col_idx, ref> {
+    function lookup(ci: col_idx) returns (ref);
+}
+
+trait Assign<lhs, rhs> {
+    function assign(l: lhs, r: rhs) returns (());
+}
+
+trait ArrayPush<self, elem> {
+    function push(arr: self, val: elem) returns (());
+}
+
+function assignRef<r, v>(ref: r, val: v) returns (()) where r: Assign<v> {
+    Assign.assign(ref, val);
+}
+"),
+    ("dispatch.sol", "pragma solcore;
+
+import * from std;
+"),
+    ("opcodes.sol", "pragma solcore;
+
+export { sload, sstore };
+
+function sload(a: word) returns (word) {
+    return a;
+}
+
+function sstore(a: word, b: word) returns (()) {
+    return ();
+}
+"),
+    ("Generic.sol", "pragma solcore;
+"),
+    ("StorageGeneric.sol", "pragma solcore;
+")]
+
+/-- The implementations `checkProgram`'s headers refuse as orphans, each as `file:line` of its
+declaration. An error of an earlier header stage, or another signature error, fails the test. -/
+private def orphansWith (standard sources : List (String × String)) :
+    Except String (List String) := do
+  let lib ← (StandardWorkspace.prepareStandard
+    (standard.map fun (path, text) => ⟨path, text⟩)).mapError reprStr
+  let loaded ← (StandardWorkspace.load ⟨"main.sol", sources.map fun (path, text) => ⟨path, text⟩, []⟩
+    lib).mapError reprStr
+  match FullSourceChecking.checkProgram loaded with
+  | .ok _ => return []
+  | .error errors =>
+    let mut found := []
+    for error in errors do
+      match error with
+      | .prelude _ | .imports _ | .parameters _ | .formation _ =>
+        throw s!"refused at headers: {reprStr error}"
+      | .signatures es =>
+        for e in es do
+          match e with
+          | .orphanImplementation id =>
+            let some d := loaded.environment.declaration? id | throw s!"no declaration {reprStr id}"
+            let path := d.source.span.source.path
+            let text := (((sources ++ standard).find? (·.1 == path)).map (·.2)).getD ""
+            found := found ++ [s!"{path}:{(position text d.source.span.startByte).1}"]
+          | _ => throw s!"signature error: {reprStr e}"
+      | _ => pure ()
+    return found
+
+private def orphansOf (sources : List (String × String)) : Except String (List String) :=
+  orphansWith orphanStandard sources
+
+/-- `typeck/ok_manual_abi_decode_unrelated`. -/
+private def orphanOkManualAbiDecodeUnrelated : List (String × String) :=
+  [("main.sol", "pragma solcore;
+
+import * from std;
+import * from std.dispatch;
+
+enum X {
+    X(uint256)
+}
+
+impl ABIDecode<ABIDecoder<X, CalldataWordReader>, X> {
+    function decode(d: ABIDecoder<X, CalldataWordReader>, offset: word) returns (X) {
+        return X(uint256(42));
+    }
+}
+
+contract C {
+    constructor(value: uint256) {}
+
+    function hello() public returns (uint256) {
+        return uint256(7);
+    }
+}
+")]
+
+/-- `typeck/ok_manual_abi_unrelated_imported`. -/
+private def orphanOkManualAbiUnrelatedImported : List (String × String) :=
+  [("lib.sol", "pragma solcore;
+
+import * from std;
+import * from std.dispatch;
+
+export { unrelated };
+
+enum Encoded {
+    Encoded(uint256)
+}
+enum Decoded {
+    Decoded(uint256)
+}
+enum Layout {
+    Layout(uint256)
+}
+
+impl ABIEncode<Encoded> {
+    function encodeInto(value: Encoded, base: word, offset: word, tail: word) returns (word) {
+        return tail;
+    }
+}
+
+impl ABIDecode<ABIDecoder<Decoded, CalldataWordReader>, Decoded> {
+    function decode(d: ABIDecoder<Decoded, CalldataWordReader>, offset: word) returns (Decoded) {
+        return Decoded(uint256(42));
+    }
+}
+
+impl ABIAttribs<Layout> {
+    function headSize(p: Proxy<Layout>) returns (word) {
+        return 64;
+    }
+    function isStatic(p: Proxy<Layout>) returns (bool) {
+        return false;
+    }
+}
+
+function unrelated() {}
+"),
+    ("main.sol", "pragma solcore;
+
+import * from std;
+import * from std.dispatch;
+import { unrelated } from lib;
+
+contract C {
+    constructor(value: uint256) {}
+
+    function hello() public returns (uint256) {
+        return uint256(7);
+    }
+
+    fallback() {
+        unrelated();
+    }
+}
+")]
+
+/-- `typeck/whole_mapping_write`. -/
+private def orphanWholeMappingWrite : List (String × String) :=
+  [("main.sol", "pragma solcore;
+
+import * from std;
+import * from std.dispatch;
+import { sload, sstore } from std.opcodes;
+
+type Map = mapping(uint256 => uint256);
+
+enum ByIndex {
+    ByIndex(storage<Map>)
+}
+impl LValueIdxAccess<(ByIndex, uint256), storage<Map>> {
+    function lookup(pair: (ByIndex, uint256)) returns (storage<Map>) {
+        match (pair) {
+            case (ByIndex(ref), k) {
+                return ref;
+            }
+        }
+    }
+}
+
+struct Record {
+    entries: Map;
+}
+impl StorageSize<Record> {
+    function size(p: Proxy<Record>) returns (word) {
+        return 1;
+    }
+}
+impl CanStore<storage<Record>, Record> {
+    function load(p: storage<Record>) returns (Record) {
+        return Record(mapping(sload(Typedef.rep(p))));
+    }
+    function store(p: storage<Record>, v: Record) where storage<Record>: CanWrite<Record> {
+        CanWrite.write(p, v);
+    }
+}
+impl CanWrite<storage<Record>, Record> {
+    function write(p: storage<Record>, v: Record) {
+        sstore(Typedef.rep(p), Typedef.rep(v.entries));
+    }
+}
+
+function put<a, b>(p: a, v: b) where a: CanStore<b>, a: CanWrite<b> {
+    CanStore.store(p, v);
+}
+
+function missingWrite<a, b>(p: a, v: b) where a: CanStore<b> {
+    CanStore.store(p, v);
+}
+
+contract C {
+    m: Map;
+    n: Map;
+    nested: mapping(uint256 => Map);
+    record: Record;
+
+    constructor() {
+        m = n;
+    }
+
+    function unused() {
+        m = n;
+    }
+    function claimed() where storage<Map>: CanWrite<storage<Map>> {
+        m = n;
+    }
+    function claimedCall() where storage<Map>: CanWrite<storage<Map>> {
+        put(m, n);
+    }
+    function conditional() public {
+        if (false) {
+            m = n;
+        }
+    }
+    function element(k: uint256) public {
+        nested[k] = n;
+    }
+    function alias(k: uint256) public {
+        let ref = nested;
+        ref[k] = n;
+    }
+    function custom(k: uint256) public {
+        let x = ByIndex(m);
+        x[k] = n;
+    }
+
+    function member() public {
+        record.entries = mapping(7);
+    }
+    function localMember() public {
+        let rec: Record = record;
+        rec.entries = mapping(7);
+    }
+    function memberRef() public {
+        record.entries = n;
+    }
+    function store() public {
+        CanStore.store(m, n);
+    }
+    function write() public {
+        CanWrite.write(m, n);
+    }
+    function assign() public {
+        Assign.assign(m, n);
+    }
+    function helper() public {
+        assignRef(m, n);
+    }
+    function generic() public {
+        put(m, n);
+    }
+    function methodValue() public {
+        let f: function (storage<Map>, storage<Map>) returns (()) = CanStore.store;
+        f(m, n);
+    }
+    function push() public {
+        let a: storage<array<Map>> = storage(7);
+        ArrayPush.push(a, m);
+    }
+}
+")]
+
+/-- `typeck/derived_write_readonly_leaf`. -/
+private def orphanDerivedWriteReadonlyLeaf : List (String × String) :=
+  [("main.sol", "pragma solcore;
+pragma no-generic-instance-for ReadOnly;
+
+import * from std;
+import * from std.Generic;
+import * from std.StorageGeneric;
+
+struct ReadOnly {
+    value: word;
+}
+impl StorageSize<ReadOnly> {
+    function size(p: Proxy<ReadOnly>) returns (word) {
+        return 1;
+    }
+}
+impl CanStore<storage<ReadOnly>, ReadOnly> {
+    function load(p: storage<ReadOnly>) returns (ReadOnly) {
+        return ReadOnly(0);
+    }
+    function store(p: storage<ReadOnly>, v: ReadOnly) where storage<ReadOnly>: CanWrite<ReadOnly> {
+        CanWrite.write(p, v);
+    }
+}
+
+struct Wrapper {
+    item: ReadOnly;
+}
+
+function read(p: storage<Wrapper>) returns (Wrapper) {
+    return CanStore.load(p);
+}
+function unused(p: storage<Wrapper>, v: Wrapper) {
+    CanWrite.write(p, v);
+}
+")]
+
+/-- `typeck/manual_abi_missing_dispatch_import`. -/
+private def orphanManualAbiMissingDispatchImport : List (String × String) :=
+  [("main.sol", "pragma solcore;
+
+import * from std;
+
+impl ABIAttribs<word> {
+    function headSize(p: Proxy<word>) returns (word) {
+        return 32;
+    }
+    function isStatic(p: Proxy<word>) returns (bool) {
+        return true;
+    }
+}
+
+impl ABIEncode<word> {
+    function encodeInto(x: word, base: word, offset: word, tail: word) returns (word) {
+        return tail;
+    }
+}
+
+impl ABIDecode<ABIDecoder<word, CalldataWordReader>, word> {
+    function decode(d: ABIDecoder<word, CalldataWordReader>, offset: word) returns (word) {
+        return 0;
+    }
+}
+
+contract C {
+    function echo(value: word) public returns (word) {
+        return value;
+    }
+}
+")]
+
+/-- An implementation for std's wrapper `ABIDecoder` around a type of `main`. -/
+private def orphanAbidecoder : List (String × String) :=
+  [("main.sol", "pragma solcore;
+import * from std;
+import * from std.dispatch;
+enum X {
+    X(uint256)
+}
+impl ABIDecode<ABIDecoder<X, CalldataWordReader>, X> {
+    function decode(d: ABIDecoder<X, CalldataWordReader>, offset: word) returns (X) {
+        return X(uint256(42));
+    }
+}
+")]
+
+/-- An implementation for std's wrapper `storage` around a type of `main`. -/
+private def orphanStorage : List (String × String) :=
+  [("main.sol", "pragma solcore;
+import * from std;
+struct Record {
+    value: word;
+}
+impl StorageSize<Record> {
+    function size(p: Proxy<Record>) returns (word) {
+        return 1;
+    }
+}
+impl CanStore<storage<Record>, Record> {
+    function load(p: storage<Record>) returns (Record) {
+        return Record(0);
+    }
+    function store(p: storage<Record>, v: Record) where storage<Record>: CanWrite<Record> {
+        CanWrite.write(p, v);
+    }
+}
+")]
+
+/-- A wrapper `lib` declares, around a type of `main`. -/
+private def orphanUserwrapper : List (String × String) :=
+  [("lib.sol", "pragma solcore;
+export { Describe, Box };
+pragma coherence-wrapper Box;
+enum Box<t> {
+    Box(t)
+}
+trait Describe<a> {
+    function describe(x: a) returns (word);
+}
+"),
+    ("main.sol", "pragma solcore;
+import { Describe, Box } from lib;
+enum X {
+    X
+}
+impl Describe<Box<X>> {
+    function describe(x: Box<X>) returns (word) {
+        return 1;
+    }
+}
+")]
+
+/-- A tuple whose first element is a type of `main`. -/
+private def orphanTuple : List (String × String) :=
+  [("lib.sol", "pragma solcore;
+export { Describe };
+trait Describe<a> {
+    function describe(x: a) returns (word);
+}
+"),
+    ("main.sol", "pragma solcore;
+import { Describe } from lib;
+enum X {
+    X
+}
+impl Describe<(X, word)> {
+    function describe(x: (X, word)) returns (word) {
+        return 1;
+    }
+}
+")]
+
+/-- std's trait at `word`, away from std. -/
+private def orphanBuiltin : List (String × String) :=
+  [("main.sol", "pragma solcore;
+import * from std;
+impl ABIAttribs<word> {
+    function headSize(p: Proxy<word>) returns (word) {
+        return 32;
+    }
+    function isStatic(p: Proxy<word>) returns (bool) {
+        return true;
+    }
+}
+")]
+
+/-- A trait and two types of another module: `Box` is a coherence wrapper there, `Plain` is not. -/
+private def orphanLib := "pragma solcore;
+export { Describe, Mark, Box, Plain };
+pragma coherence-wrapper Box;
+enum Box<t> {
+    Box(t)
+}
+enum Plain<t> {
+    Plain(t)
+}
+trait Describe<a> {
+    function describe(x: a) returns (word);
+}
+trait Mark<a> {}
+"
+
+/-- Implementations in `main` of `lib`'s `Describe`: the walk's owners decide each. -/
+private def orphanWalk := "pragma solcore;
+import { Describe, Mark, Box, Plain } from lib;
+enum X {
+    X
+}
+impl Describe<Box<Box<X>>> {
+    function describe(x: Box<Box<X>>) returns (word) {
+        return 1;
+    }
+}
+impl Describe<(Box<X>, word)> {
+    function describe(x: (Box<X>, word)) returns (word) {
+        return 1;
+    }
+}
+impl Mark<comptime<X>> {}
+impl Describe<Box<word>> {
+    function describe(x: Box<word>) returns (word) {
+        return 1;
+    }
+}
+impl Describe<Plain<X>> {
+    function describe(x: Plain<X>) returns (word) {
+        return 1;
+    }
+}
+impl Describe<(word, X)> {
+    function describe(x: (word, X)) returns (word) {
+        return 1;
+    }
+}
+"
+
+/-- `main` names `lib`'s `Plain` a coherence wrapper: only the defining module's pragma counts. -/
+private def orphanForeignPragma := "pragma solcore;
+pragma coherence-wrapper Plain;
+import { Describe, Plain } from lib;
+enum X {
+    X
+}
+impl Describe<Plain<X>> {
+    function describe(x: Plain<X>) returns (word) {
+        return 1;
+    }
+}
+"
+
+/-- std's modules: a trait in the root, a type in `Shown`, an implementation in `Shows`, which
+the root imports, and one in `Far`, which no module imports. -/
+private def stdSplit : List (String × String) :=
+  [("std.sol", "pragma solcore;
+export { Show };
+import * from std.Shown;
+import * from std.Shows;
+trait Show<a> {
+    function show(x: a) returns (word);
+}
+"), ("Shown.sol", "pragma solcore;
+export { Y };
+enum Y {
+    Y
+}
+"), ("Shows.sol", "pragma solcore;
+import { Show } from std;
+import { Y } from std.Shown;
+impl Show<Y> {
+    function show(x: Y) returns (word) {
+        return 1;
+    }
+}
+"), ("Far.sol", "pragma solcore;
+import { Show } from std;
+import { Y } from std.Shown;
+impl Show<(Y, word)> {
+    function show(x: (Y, word)) returns (word) {
+        return 1;
+    }
+}
+")]
+
+/-- Rule: an implementation sits next to one of its owners, its trait unless built in and each
+user-defined type the coherence walk meets on its subject (through a type its own module names in
+`pragma coherence-wrapper`, to its first type argument; a tuple, to its first element;
+`comptime<t>`, to `t`), and std's modules are not one unit. The compiler gives no `SC0246` in
+`manual_abi_missing_dispatch_import` only because its module has name resolution diagnostics, which
+skip the check there. -/
+private def orphanRule : Except String Unit := do
+  let found ← orphansOf orphanOkManualAbiDecodeUnrelated
+  unless found == [] do throw s!"typeck/ok_manual_abi_decode_unrelated: orphans at {found}"
+  let found ← orphansOf orphanOkManualAbiUnrelatedImported
+  unless found == [] do throw s!"typeck/ok_manual_abi_unrelated_imported: orphans at {found}"
+  let found ← orphansOf orphanWholeMappingWrite
+  unless found == [] do throw s!"typeck/whole_mapping_write: orphans at {found}"
+  let found ← orphansOf orphanDerivedWriteReadonlyLeaf
+  unless found == [] do throw s!"typeck/derived_write_readonly_leaf: orphans at {found}"
+  let found ← orphansOf orphanManualAbiMissingDispatchImport
+  unless found == ["main.sol:5", "main.sol:14", "main.sol:20"] do throw s!"typeck/manual_abi_missing_dispatch_import: orphans at {found}"
+  let found ← orphansOf orphanAbidecoder
+  unless found == [] do throw s!"abidecoder: orphans at {found}"
+  let found ← orphansOf orphanStorage
+  unless found == [] do throw s!"storage: orphans at {found}"
+  let found ← orphansOf orphanUserwrapper
+  unless found == [] do throw s!"userwrapper: orphans at {found}"
+  let found ← orphansOf orphanTuple
+  unless found == [] do throw s!"tuple: orphans at {found}"
+  let found ← orphansOf orphanBuiltin
+  unless found == ["main.sol:3"] do throw s!"builtin: orphans at {found}"
+  let found ← orphansOf [("lib.sol", orphanLib), ("main.sol", orphanWalk)]
+  unless found == ["main.sol:17", "main.sol:22", "main.sol:27"] do throw s!"walk: orphans at {found}"
+  let found ← orphansOf [("lib.sol", orphanLib), ("main.sol", orphanForeignPragma)]
+  unless found == ["main.sol:7"] do throw s!"foreign pragma: orphans at {found}"
+  let found ← orphansWith stdSplit [("main.sol", "pragma solcore;")]
+  unless found == ["Far.sol:4"] do throw s!"std's modules: orphans at {found}"
+
+run_cmd if let .error e := orphanRule then throwError "{e}"
+
 end Solcore.Test.SourceRules
