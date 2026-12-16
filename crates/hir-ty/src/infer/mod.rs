@@ -50,6 +50,7 @@ use crate::{
 mod comptime;
 mod coverage_adapter;
 mod ctx;
+mod data_recursion;
 mod definite_assignment;
 mod desugar_view;
 mod diagnostics;
@@ -70,8 +71,8 @@ mod yul;
 mod tests;
 
 use self::{
-    comptime::*, ctx::*, desugar_view::*, diagnostics::*, lookup::*, obligations::*, origin::*,
-    schemes::*,
+    comptime::*, ctx::*, data_recursion::*, desugar_view::*, diagnostics::*, lookup::*,
+    obligations::*, origin::*, schemes::*,
 };
 pub use member_write::{MemberProjection, MemberWrite, MemberWriteValue};
 

@@ -14,11 +14,14 @@ enum storage<ty> {
 }
 
 impl StorageSize<word> {}
+impl<t> StorageSize<storage<t>> {}
 impl CanStore<storage<word>, word> {}
 
 enum Point {
     Point(word, word)
 }
+// `storage<t>` holds a word, so `Recursive` names itself without containing
+// itself; its Generic representation still mentions it.
 enum Recursive {
-    Recursive(Recursive)
+    Recursive(storage<Recursive>)
 }

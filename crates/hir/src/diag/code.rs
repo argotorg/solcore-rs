@@ -88,7 +88,6 @@ impl DiagnosticCode {
     pub const TYPECK_MISMATCH: &'static str = "SC0201";
     pub const TYPECK_RECURSIVE_TYPE_OR_UNKNOWN_INSTANCE_METHOD: &'static str = "SC0202";
     pub const TYPECK_WRONG_ARITY: &'static str = "SC0203";
-    pub const TYPECK_MUTUAL_RECURSIVE_DATA: &'static str = "SC0203";
     pub const TYPECK_NON_WORD_YUL_VAR: &'static str = "SC0204";
     pub const TYPECK_UNKNOWN_FIELD: &'static str = "SC0205";
     pub const TYPECK_NON_CALLABLE: &'static str = "SC0206";
@@ -141,6 +140,7 @@ impl DiagnosticCode {
     pub const TYPECK_COMPTIME_FIELD: &'static str = "SC0258";
     pub const TYPECK_CONTRACT_FLAT_LAST_GROUP: &'static str = "SC0259";
     pub const TYPECK_INTEGER_PATTERN_AT_TYPE_PARAMETER: &'static str = "SC0260";
+    pub const TYPECK_RECURSIVE_DATA_TYPE: &'static str = "SC0261";
     pub const TYPECK_AMBIGUOUS_INFERENCE_OR_TYPE_CONSTRUCTOR_ARITY: &'static str = "SC0299";
     pub const TYPECK_NON_EXHAUSTIVE_MATCH: &'static str = "SC0302";
     pub const EMIT_NON_EXHAUSTIVE_MATCH: &'static str = "SC0302";
@@ -293,10 +293,6 @@ impl DiagnosticCode {
             Self::TYPECK_RECURSIVE_TYPE_OR_UNKNOWN_INSTANCE_METHOD,
         ),
         DiagnosticCodeEntry::new("TYPECK_WRONG_ARITY", Self::TYPECK_WRONG_ARITY),
-        DiagnosticCodeEntry::new(
-            "TYPECK_MUTUAL_RECURSIVE_DATA",
-            Self::TYPECK_MUTUAL_RECURSIVE_DATA,
-        ),
         DiagnosticCodeEntry::new("TYPECK_NON_WORD_YUL_VAR", Self::TYPECK_NON_WORD_YUL_VAR),
         DiagnosticCodeEntry::new("TYPECK_UNKNOWN_FIELD", Self::TYPECK_UNKNOWN_FIELD),
         DiagnosticCodeEntry::new("TYPECK_NON_CALLABLE", Self::TYPECK_NON_CALLABLE),
@@ -458,6 +454,10 @@ impl DiagnosticCode {
             Self::TYPECK_INTEGER_PATTERN_AT_TYPE_PARAMETER,
         ),
         DiagnosticCodeEntry::new(
+            "TYPECK_RECURSIVE_DATA_TYPE",
+            Self::TYPECK_RECURSIVE_DATA_TYPE,
+        ),
+        DiagnosticCodeEntry::new(
             "TYPECK_AMBIGUOUS_INFERENCE_OR_TYPE_CONSTRUCTOR_ARITY",
             Self::TYPECK_AMBIGUOUS_INFERENCE_OR_TYPE_CONSTRUCTOR_ARITY,
         ),
@@ -615,10 +615,6 @@ impl DiagnosticCode {
         DiagnosticCodeAlias::new(
             Self::MODULE_UNKNOWN_REEXPORT,
             "SC0115 covers both missing re-exported names and missing re-exported constructors.",
-        ),
-        DiagnosticCodeAlias::new(
-            Self::TYPECK_WRONG_ARITY,
-            "SC0203 covers ordinary arity mismatches and mutually recursive data errors.",
         ),
         DiagnosticCodeAlias::new(
             Self::TYPECK_INCOMPLETE_METHOD_SIGNATURE,

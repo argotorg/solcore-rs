@@ -1,6 +1,6 @@
 pragma solcore;
 
-//~ layout: finite
+//~ layout: refused
 enum Box<a> {
     Box(a)
 }

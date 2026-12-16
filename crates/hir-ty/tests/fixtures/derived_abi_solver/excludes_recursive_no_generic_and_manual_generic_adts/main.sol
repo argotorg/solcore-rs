@@ -16,9 +16,13 @@ enum ABIDecoder<ty, reader> {
 enum Reader {
     Reader
 }
+enum Ptr<t> {
+    Ptr(word)
+}
 
 impl WordReader<Reader> {}
 impl ABIAttribs<word> {}
+impl<t> ABIAttribs<Ptr<t>> {}
 impl ABIDecode<ABIDecoder<word, Reader>, word> {}
 
 pragma no-generic-instance-for Excluded;
@@ -31,7 +35,9 @@ enum Excluded {
 enum Manual {
     Manual(word)
 }
+// `Ptr<t>` holds a word, so `Recursive` names itself without containing
+// itself; its Generic representation still mentions it.
 enum Recursive {
-    Recursive(Recursive)
+    Recursive(Ptr<Recursive>)
 }
 impl Generic<Manual, word> {}

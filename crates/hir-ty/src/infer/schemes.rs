@@ -694,7 +694,7 @@ pub fn check_module_types<'db>(db: &'db dyn Db, module: ModuleId<'db>) -> Vec<An
             .map(|diagnostic| AnyDiagnostic::Typeck(diagnostic.lower())),
     );
     diagnostics.extend(
-        mutual_data_diagnostics(db, hir_module, &item_resolutions)
+        recursive_data_diagnostics(db, module)
             .into_iter()
             .map(|diagnostic| AnyDiagnostic::Typeck(diagnostic.lower())),
     );

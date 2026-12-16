@@ -116,12 +116,15 @@ pub enum TypeckDiagnostic {
         /// Callee information for call-like arity errors.
         callee: Option<CalleeDiagnostic>,
     },
-    /// `SC0203`: mutually recursive data declarations are rejected.
-    MutualRecursiveData {
-        /// Source span for one cross-recursive type reference.
+    /// `SC0261`: a data type contains itself at a stored position.
+    RecursiveDataType {
+        /// Source span of the first field whose type leads back to the type.
         span: LabelSpan,
-        /// Referenced type that is unavailable in declaration order.
+        /// The data type that contains itself.
         ty: String,
+        /// The data types from the one the field contains back to `ty`, each
+        /// containing the next.
+        path: Vec<String>,
     },
     /// `SC0204`: a SAIL variable referenced by Yul is not word-typed.
     NonWordYulVar {
@@ -805,10 +808,31 @@ impl TypeckDiagnostic {
                 }
                 diagnostic
             }
-            TypeckDiagnostic::MutualRecursiveData { span, ty } => {
-                Diagnostic::error(format!("undefined type: {ty}"))
-                    .with_code(DiagnosticCode::TYPECK_MUTUAL_RECURSIVE_DATA)
-                    .with_primary_label_span(span.clone(), Some("undefined type"))
+            TypeckDiagnostic::RecursiveDataType { span, ty, path } => {
+                let contained = path.first().unwrap_or(ty);
+                let mut diagnostic = Diagnostic::error(format!("data type `{ty}` contains itself"))
+                    .with_code(DiagnosticCode::TYPECK_RECURSIVE_DATA_TYPE)
+                    .with_primary_label_span(
+                        span.clone(),
+                        Some(format!("this field contains `{contained}`")),
+                    );
+                if path.len() > 1 {
+                    let cycle = std::iter::once(ty).chain(path).collect::<Vec<_>>();
+                    let steps = cycle
+                        .windows(2)
+                        .map(|step| format!("`{}` contains `{}`", step[0], step[1]))
+                        .collect::<Vec<_>>();
+                    let note = match steps.split_last() {
+                        Some((last, rest)) if !rest.is_empty() => {
+                            format!("{}, and {last}", rest.join(", "))
+                        }
+                        _ => steps.join(""),
+                    };
+                    diagnostic = diagnostic.with_note(note);
+                }
+                diagnostic.with_help(format!(
+                    "hold `{contained}` behind a type that does not store its parameter, such as `memory`"
+                ))
             }
             TypeckDiagnostic::NonWordYulVar { span, name, actual } => Diagnostic::error(format!(
                 "Yul reference `{name}` requires word type, got {actual}"
@@ -2270,99 +2294,6 @@ fn type_ref_constructor_name<'db>(db: &'db dyn HirDb, ty: TypeRef<'db>) -> Strin
     }
 }
 
-#[derive(Clone)]
-struct DataCycleNode<'db> {
-    adt: AdtDef<'db>,
-    name: String,
-}
-
-#[derive(Clone)]
-struct DataCycleEdge<'db> {
-    from: DefId<'db>,
-    to: DefId<'db>,
-    span: LabelSpan,
-    ty: String,
-}
-
-pub(super) fn mutual_data_diagnostics<'db>(
-    db: &'db dyn Db,
-    module: Module<'db>,
-    resolutions: &hir_nameres::ItemResolutionFacts<'db>,
-) -> Vec<TypeckDiagnostic> {
-    let nodes = local_data_cycle_nodes(db, module);
-    if nodes.len() < 2 {
-        return Vec::new();
-    }
-    let local_defs = nodes
-        .iter()
-        .map(|node| node.adt.def_id_value(db))
-        .collect::<FxHashSet<_>>();
-    let names = nodes
-        .iter()
-        .map(|node| (node.adt.def_id_value(db), node.name.clone()))
-        .collect::<FxHashMap<_, _>>();
-    let type_resolutions = resolutions
-        .types
-        .iter()
-        .map(|resolution| (resolution.ty, resolution.resolution.clone()))
-        .collect::<FxHashMap<_, _>>();
-    let mut edges = Vec::new();
-    for node in &nodes {
-        let from = node.adt.def_id_value(db);
-        for ctor in node.adt.ctors(db) {
-            collect_data_cycle_edges(
-                db,
-                from,
-                *ctor.fields.atom(),
-                &type_resolutions,
-                &local_defs,
-                &names,
-                &mut edges,
-            );
-        }
-    }
-    if edges.is_empty() {
-        return Vec::new();
-    }
-    let adjacency = data_cycle_adjacency(&edges);
-    let mut reported = FxHashSet::default();
-    let mut diagnostics = Vec::new();
-    for edge in &edges {
-        if edge.from == edge.to || !data_path_exists(edge.to, edge.from, &adjacency) {
-            continue;
-        }
-        let mut component = local_defs
-            .iter()
-            .copied()
-            .filter(|def| {
-                data_path_exists(edge.from, *def, &adjacency)
-                    && data_path_exists(*def, edge.from, &adjacency)
-            })
-            .collect::<Vec<_>>();
-        if component.len() < 2 {
-            continue;
-        }
-        component.sort_by(|lhs, rhs| names[lhs].cmp(&names[rhs]));
-        let key = component
-            .iter()
-            .map(|def| names[def].as_str())
-            .collect::<Vec<_>>()
-            .join("\0");
-        if !reported.insert(key) {
-            continue;
-        }
-        let component_defs = component.iter().copied().collect::<FxHashSet<_>>();
-        let Some(chosen) = choose_data_cycle_edge(&edges, &component_defs, &names) else {
-            continue;
-        };
-        diagnostics.push(TypeckDiagnostic::MutualRecursiveData {
-            span: chosen.span.clone(),
-            ty: chosen.ty.clone(),
-        });
-    }
-    diagnostics
-}
-
 pub(super) fn dispatch_name_collision_diagnostics<'db>(
     db: &'db dyn Db,
     module: Module<'db>,
@@ -2495,141 +2426,6 @@ fn collect_dispatch_name_collisions<'db>(
         | Item::Pragma(_)
         | Item::Error { .. } => {}
     }
-}
-
-fn local_data_cycle_nodes<'db>(db: &'db dyn HirDb, module: Module<'db>) -> Vec<DataCycleNode<'db>> {
-    let mut nodes = Vec::new();
-    for item in module.items(db) {
-        collect_data_cycle_nodes_from_item(db, *item, &mut nodes);
-    }
-    nodes
-}
-
-fn collect_data_cycle_nodes_from_item<'db>(
-    db: &'db dyn HirDb,
-    item: Item<'db>,
-    nodes: &mut Vec<DataCycleNode<'db>>,
-) {
-    match item {
-        Item::AdtDef(adt) => nodes.push(DataCycleNode {
-            adt,
-            name: ident_text(db, &adt.name_elem(db)),
-        }),
-        Item::ContractDef(contract) => {
-            for item in contract.items(db) {
-                if let ContractItem::AdtDef(adt) = *item {
-                    collect_data_cycle_nodes_from_item(db, Item::AdtDef(adt), nodes);
-                }
-            }
-        }
-        _ => {}
-    }
-}
-
-fn collect_data_cycle_edges<'db>(
-    db: &'db dyn Db,
-    from: DefId<'db>,
-    ty: TypeRef<'db>,
-    resolutions: &FxHashMap<TypeRef<'db>, hir_nameres::Resolution<'db>>,
-    local_defs: &FxHashSet<DefId<'db>>,
-    names: &FxHashMap<DefId<'db>, String>,
-    edges: &mut Vec<DataCycleEdge<'db>>,
-) {
-    if let Some(hir_nameres::Resolution::Def {
-        def,
-        kind: hir_nameres::DefResolutionKind::Adt,
-    }) = resolutions.get(&ty)
-        && local_defs.contains(def)
-        && *def != from
-    {
-        edges.push(DataCycleEdge {
-            from,
-            to: *def,
-            span: LabelSpan::from_span(db, ty.span(db)),
-            ty: names
-                .get(def)
-                .cloned()
-                .unwrap_or_else(|| format_type_ref(db, ty)),
-        });
-    }
-    match ty.kind(db) {
-        TypeRefKind::Named { args, .. } => {
-            for arg in args.atom() {
-                collect_data_cycle_edges(db, from, *arg, resolutions, local_defs, names, edges);
-            }
-        }
-        TypeRefKind::Fn { params, ret } => {
-            for param in params.atom() {
-                collect_data_cycle_edges(db, from, *param, resolutions, local_defs, names, edges);
-            }
-            collect_data_cycle_edges(db, from, *ret, resolutions, local_defs, names, edges);
-        }
-        TypeRefKind::Comptime { inner, .. } | TypeRefKind::Array { elem: inner, .. } => {
-            collect_data_cycle_edges(db, from, *inner, resolutions, local_defs, names, edges);
-        }
-        TypeRefKind::Tuple { elems } => {
-            for elem in elems.atom() {
-                collect_data_cycle_edges(db, from, *elem, resolutions, local_defs, names, edges);
-            }
-        }
-        TypeRefKind::Resolved { .. } | TypeRefKind::Error { .. } => {}
-    }
-}
-
-fn data_cycle_adjacency<'db>(
-    edges: &[DataCycleEdge<'db>],
-) -> FxHashMap<DefId<'db>, Vec<DefId<'db>>> {
-    let mut adjacency = FxHashMap::default();
-    for edge in edges {
-        adjacency
-            .entry(edge.from)
-            .or_insert_with(Vec::new)
-            .push(edge.to);
-    }
-    adjacency
-}
-
-fn data_path_exists<'db>(
-    start: DefId<'db>,
-    goal: DefId<'db>,
-    adjacency: &FxHashMap<DefId<'db>, Vec<DefId<'db>>>,
-) -> bool {
-    if start == goal {
-        return true;
-    }
-    let mut seen = FxHashSet::default();
-    let mut stack = vec![start];
-    while let Some(current) = stack.pop() {
-        if !seen.insert(current) {
-            continue;
-        }
-        let Some(next) = adjacency.get(&current) else {
-            continue;
-        };
-        if next.contains(&goal) {
-            return true;
-        }
-        stack.extend(next.iter().copied());
-    }
-    false
-}
-
-fn choose_data_cycle_edge<'db>(
-    edges: &[DataCycleEdge<'db>],
-    component: &FxHashSet<DefId<'db>>,
-    names: &FxHashMap<DefId<'db>, String>,
-) -> Option<DataCycleEdge<'db>> {
-    let mut candidates = edges
-        .iter()
-        .filter(|edge| component.contains(&edge.from) && component.contains(&edge.to))
-        .cloned()
-        .collect::<Vec<_>>();
-    candidates.sort_by(|lhs, rhs| {
-        names[&rhs.from]
-            .cmp(&names[&lhs.from])
-            .then_with(|| names[&lhs.to].cmp(&names[&rhs.to]))
-    });
-    candidates.into_iter().next()
 }
 
 pub(super) fn infer_ty_mentions_alias<'db>(ty: &InferTy<'db>) -> bool {

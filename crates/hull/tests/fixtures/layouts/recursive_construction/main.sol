@@ -1,6 +1,6 @@
 pragma solcore;
 
-//~ layout: unsupported-recursive
+//~ layout: refused
 enum Chain {
     End(word),
     Link(word, Chain)

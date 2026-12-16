@@ -5,7 +5,7 @@ use std::{
 };
 
 #[test]
-fn recursive_runtime_layouts_are_rejected_before_backend_emission() {
+fn data_types_that_contain_themselves_are_refused_before_backend_emission() {
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
@@ -31,13 +31,9 @@ fn recursive_runtime_layouts_are_rejected_before_backend_emission() {
                 .expect("run driver");
             let stderr = String::from_utf8_lossy(&output.stderr);
             assert_eq!(output.status.code(), Some(1), "{backend}: {stderr}");
-            assert!(stderr.contains("error[SC0420]"), "{backend}: {stderr}");
+            assert!(stderr.contains("error[SC0261]"), "{backend}: {stderr}");
             assert!(
-                stderr.contains("cannot lower recursive type `Chain`"),
-                "{backend}: {stderr}"
-            );
-            assert!(
-                stderr.contains("recursive runtime values are not supported"),
+                stderr.contains("data type `Chain` contains itself"),
                 "{backend}: {stderr}"
             );
             assert!(
