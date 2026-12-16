@@ -2041,4 +2041,129 @@ private def recursionRule : Except String Unit := do
 
 run_cmd if let .error e := recursionRule then throwError "{e}"
 
+/-- `typeck/yul_word_validity`. -/
+private def yulWordValidity := "pragma solcore;
+
+function cases(n: word) {
+    assembly {
+        switch n
+        case 1 {}
+        case 0x01 {}
+        case true {}
+        switch n
+        case false {}
+        case \"\" {}
+        switch n
+        case \"A\" {}
+        case 0x4100000000000000000000000000000000000000000000000000000000000000 {}
+    }
+}
+
+function initializer() {
+    assembly {
+        for {
+            function f() {}
+            if 1 {
+                function g() {}
+            }
+        } 0 {} {}
+    }
+}
+
+function guards(n: word) {
+    assembly {
+        pop(memoryguard(n))
+        pop(memoryguard(true))
+        pop(memoryguard(add(1, 2)))
+    }
+}
+
+function words(n: word) {
+    assembly {
+        pop(115792089237316195423570985008687907853269984665640564039457584007913129639936)
+        switch n
+        case 0x10000000000000000000000000000000000000000000000000000000000000000 {}
+        case \"123456789012345678901234567890123\" {}
+        let live := \"1234567890123456789012345678901é\"
+        setimmutable(0, \"id\", \"123456789012345678901234567890123\")
+        stop()
+        let dead := \"123456789012345678901234567890123\"
+    }
+}
+"
+
+/-- A string literal of 33 bytes at each operand that names an object, an immutable, a library or
+verbatim bytecode, and at operands that take a word. The compiler gives the `SC0255` and `SC0256`
+`objectNameRule` expects, `SC0211` at 22:9, 31:9 and 32:9, and `SC0245` at 39:18. -/
+private def objectNames := "pragma solcore;
+
+function sizes() {
+    assembly {
+        pop(datasize(\"123456789012345678901234567890123\"))
+        pop(dataoffset(\"123456789012345678901234567890123\"))
+        stop()
+        pop(datasize(\"123456789012345678901234567890123\"))
+    }
+}
+
+function immutables() {
+    assembly {
+        pop(loadimmutable(\"123456789012345678901234567890123\"))
+        pop(linkersymbol(\"123456789012345678901234567890123\"))
+        setimmutable(0, \"123456789012345678901234567890123\", 0)
+    }
+}
+
+function verbatim() {
+    assembly {
+        verbatim_1i_0o(\"123456789012345678901234567890123\", 0)
+    }
+}
+
+function elsewhere() {
+    assembly {
+        setimmutable(0, \"id\", \"123456789012345678901234567890123\")
+        setimmutable(\"123456789012345678901234567890123\", \"id\", 0)
+        pop(add(\"123456789012345678901234567890123\", 1))
+        verbatim_1i_0o(0, \"123456789012345678901234567890123\")
+        verbatim_01i_0o(\"123456789012345678901234567890123\", 0)
+        pop(datasize(0x10000000000000000000000000000000000000000000000000000000000000000))
+    }
+}
+
+function shadowed() {
+    assembly {
+        function datasize(x) -> y { y := x }
+        pop(datasize(\"123456789012345678901234567890123\"))
+    }
+}
+"
+
+/-- Rule: a string literal at an operand that names an object, an immutable, a library or
+verbatim bytecode is a name, not a word, so it may exceed 32 bytes; anywhere else it may not
+(`SC0256`). -/
+private def objectNameRule : Except String Unit := do
+  expect "yul_word_validity" noStd [("main.sol", yulWordValidity)]
+    ["SC0252 main.sol:7:14", "SC0252 main.sol:8:14", "SC0252 main.sol:11:14",
+     "SC0252 main.sol:14:14", "SC0253 main.sol:21:22", "SC0253 main.sol:23:26",
+     "SC0254 main.sol:31:25", "SC0254 main.sol:32:25", "SC0254 main.sol:33:25",
+     "SC0255 main.sol:39:13", "SC0255 main.sol:41:14", "SC0256 main.sol:42:14",
+     "SC0256 main.sol:43:21", "SC0256 main.sol:44:31", "SC0256 main.sol:46:21"]
+  let (found, others) ← check noStd [("main.sol", objectNames)]
+  unless found == (["SC0256 main.sol:28:31", "SC0256 main.sol:29:22", "SC0256 main.sol:30:17",
+      "SC0256 main.sol:31:27", "SC0256 main.sol:32:25", "SC0255 main.sol:33:22",
+      "SC0256 main.sol:40:22"] : List String).mergeSort (· ≤ ·) do
+    throw s!"object names: found {found}"
+  -- Of the bodies the check passes, inference refuses two: it has no `loadimmutable`,
+  -- `linkersymbol` or `setimmutable`, which the compiler accepts, and no `verbatim` builtin,
+  -- which the compiler refuses too (`SC0211`).
+  let refused := others.filterMap fun
+    | .function name _ (.inference _) => some name
+    | _ => none
+  unless refused.length == others.length &&
+      refused.mergeSort (· ≤ ·) == ["immutables", "verbatim"] do
+    throw s!"object names: refused without a code: {reprStr others}"
+
+run_cmd if let .error e := objectNameRule then throwError "{e}"
+
 end Solcore.Test.SourceRules
