@@ -62,10 +62,10 @@ fn data_types_that_contain_themselves_are_refused_in_std_and_libraries() {
     let library = format!("chains={}", fixtures.join("chains").display());
     let library = library.as_str();
     for (entry, roots, declared) in [
-        ("std_uses.sol", ["--std-root", std_root], "std.sol:3:36"),
-        ("std_imports.sol", ["--std-root", std_root], "std.sol:3:36"),
-        ("library_uses.sol", ["--lib", library], "chain.sol:3:36"),
-        ("library_imports.sol", ["--lib", library], "chain.sol:3:36"),
+        ("std_uses.sol", ["--std-root", std_root], "std.sol:5:16"),
+        ("std_imports.sol", ["--std-root", std_root], "std.sol:5:16"),
+        ("library_uses.sol", ["--lib", library], "chain.sol:5:16"),
+        ("library_imports.sol", ["--lib", library], "chain.sol:5:16"),
     ] {
         let input = fixtures.join("main").join(entry);
         for outputs in [
