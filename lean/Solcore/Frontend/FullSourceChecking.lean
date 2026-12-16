@@ -16,7 +16,9 @@ implementations) after them, each implementation's superclasses where it is decl
 reported together, the names each contract's generated code spells
 (`SourceChecks.GeneratedNames`), every function and implementation method body with the
 written-source checks before and after inference, and each contract's members; last the goals
-that two declared givens reach.
+that two declared givens reach. The bodies read each module's import visibility from one table,
+built once per check after the derived declarations: every module's for a whole program
+(`ImportTable.build`), the project's own for a project after std (`importsOf`).
 
 A contract's members are checked in the contract's scope (`Prepared.Contract.surface`), a delta
 over the program's environment, against its catalog (`Prepared.Contract.Surface.catalog`): the
@@ -182,32 +184,38 @@ def methodSignature (signatures : ProgramSignatures) (target : ImplementationMet
 
 /-- One written body: the written-source checks on the body as written, the body through the
 prelude's entry (source checks, operators, string literals, callable values), and the
-written-source checks on the typed body. -/
+written-source checks on the typed body. Both read the modules' import visibility from
+`imports`. -/
 def checkBody (environment : ProgramEnvironment) (signatures : ProgramSignatures)
-    (signature : ProgramFunctionSignature) (fuel : Nat := 1024) :
+    (signature : ProgramFunctionSignature) (fuel : Nat := 1024) (imports : ImportTable := {})
+    (importsSound : ImportTable.Sound environment imports := by exact ImportTable.sound_empty) :
     Except BodyFailure CheckedFunction := do
   let some declaration := environment.declaration? signature.id | throw .missingDeclaration
-  let context := contextFor environment signatures signature declaration
+  let context := { contextFor environment signatures signature declaration with
+    imports, importsSound }
   let tree := actions signature.source
   let before := beforeInference context signature.source tree
   unless before.isEmpty do throw (.beforeInference before)
-  let body ← (SourcePrelude.checkFunctionBody environment signatures signature fuel).mapError
-    .inference
+  let body ← (SourcePrelude.checkFunctionBody environment signatures signature fuel
+    (imports := imports) (importsSound := importsSound)).mapError .inference
   let after := afterInference context signature.source tree body.typedBody
   unless after.isEmpty do throw (.afterInference after)
   return body
 
 /-- Check the bodies of `functions` and of the methods of `implementations`, all of them in
 `signatures`, against `signatures`, in catalog order. A method keeps the rule list it was checked
-with for the native header resolver. -/
+with for the native header resolver. Every body reads the modules' import visibility from
+`imports`. -/
 def checkBodiesOf (environment : ProgramEnvironment) (signatures : ProgramSignatures)
     (functions : List ProgramFunctionSignature)
-    (implementations : List ProgramImplementationSignature) (fuel : Nat := 1024) :
+    (implementations : List ProgramImplementationSignature) (fuel : Nat := 1024)
+    (imports : ImportTable := {})
+    (importsSound : ImportTable.Sound environment imports := by exact ImportTable.sound_empty) :
     Except (List Error) (List CheckedFunction × List CheckedImplementationMethod) := Id.run do
   let mut errors : Array Error := #[]
   let mut checkedFunctions : Array CheckedFunction := #[]
   for f in functions do
-    match checkBody environment signatures f fuel with
+    match checkBody environment signatures f fuel imports importsSound with
     | .ok body => checkedFunctions := checkedFunctions.push body
     | .error failure => errors := errors.push (.function f.name f.id failure)
   let mut methods : Array CheckedImplementationMethod := #[]
@@ -216,18 +224,32 @@ def checkBodiesOf (environment : ProgramEnvironment) (signatures : ProgramSignat
     match methodSignature signatures target with
     | .error e => errors := errors.push e
     | .ok f =>
-      match checkBody environment signatures f fuel with
+      match checkBody environment signatures f fuel imports importsSound with
       | .ok checked =>
         methods := methods.push {id := target.method.id, checked, headerRules := signatures.resolutionRules}
       | .error failure => errors := errors.push (.method f.name target.method.id failure)
   if errors.isEmpty then return .ok (checkedFunctions.toList, methods.toList)
   else return .error errors.toList
 
-/-- Check every function and implementation method body against `signatures`, in catalog order. -/
+/-- The import visibility of `modules`, each built once in `environment`. Another module's is
+built where a body reads it (`ImportTable.lookup`). -/
+def importsOf (environment : ProgramEnvironment) (modules : List ProgramModule) : ImportTable :=
+  ⟨modules.map fun module => (module.id, buildProgramImports environment module.id)⟩
+
+theorem importsOf_sound (environment : ProgramEnvironment) (modules : List ProgramModule) :
+    ImportTable.Sound environment (importsOf environment modules) := by
+  intro entry member
+  rcases List.mem_map.mp member with ⟨module, _, rfl⟩
+  rfl
+
+/-- Check every function and implementation method body against `signatures`, in catalog order,
+with the import visibility of every module of `environment` built once
+(`ImportTable.build`). -/
 def checkBodies (environment : ProgramEnvironment) (signatures : ProgramSignatures)
     (fuel : Nat := 1024) :
     Except (List Error) (List CheckedFunction × List CheckedImplementationMethod) :=
   checkBodiesOf environment signatures signatures.functions signatures.implementations fuel
+    (ImportTable.build environment) (ImportTable.sound_build environment)
 
 /-- A contract's checked members, with the contract's scope as a delta over the program's
 environment: `hidden` removed and `added` appended (`Prepared.Contract.Surface.over`). -/
@@ -408,6 +430,7 @@ def checkProject (std : CheckedProgram) (project : ProgramEnvironment)
     dataTypes := signatures.dataTypes.drop before.dataTypes.length
     contracts := signatures.contracts.drop before.contracts.length }
   let bodies := checkBodiesOf environment signatures own.functions own.implementations fuel
+    (importsOf environment project.modules) (importsOf_sound environment project.modules)
   let contracts := checkContracts environment signatures project.modules fuel
   let ((functions, methods), contracts) ← match generated, bodies, contracts with
     | [], .ok bodies, .ok contracts => pure (bodies, contracts)

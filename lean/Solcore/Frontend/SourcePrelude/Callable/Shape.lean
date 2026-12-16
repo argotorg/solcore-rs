@@ -32,8 +32,9 @@ its type parameters and its written body. -/
 abbrev Aliases :=
   Workspace.ModuleId → String → Option (Workspace.ModuleId × List String × Syntax.TypeExpr)
 
-/-- A module sees its own type aliases, or else those its imports select. -/
-def aliases (environment : ProgramEnvironment) : Aliases :=
+/-- A module sees its own type aliases, or else those its imports select, read from `imports`
+(`ImportTable.lookup`). -/
+def aliases (environment : ProgramEnvironment) (imports : ImportTable := {}) : Aliases :=
   let names := environment.declarations.filterMap fun d => match d.source.value with
     | .typeAlias _ => d.name
     | _ => none
@@ -41,8 +42,8 @@ def aliases (environment : ProgramEnvironment) : Aliases :=
     guard (names.contains key)
     let locals := environment.localTypesNamed owner key
     let candidates := if !locals.isEmpty then locals else
-      match buildProgramImports environment owner with
-      | .ok imports => imports.typesNamed key
+      match imports.lookup environment owner with
+      | .ok visible => visible.typesNamed key
       | .error _ => []
     let [d] := candidates | none
     let .typeAlias a := d.source.value | none
