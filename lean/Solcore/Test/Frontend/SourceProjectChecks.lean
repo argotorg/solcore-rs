@@ -28,7 +28,9 @@ the conditions or the place of the implementations it derives.
 
 A program checked as one with std and as a project after std has the same outcome both ways. A
 data type that contains itself is refused with SC0261, directly, through std's type's stored
-parameter or in a contract; a constructor argument of `comptime` type with SC0258 at the top.
+parameter or in a contract; a constructor argument of `comptime` type with SC0258 at the top. A
+written implementation over a function type that requires itself is refused with SC0213, with no
+parameter or two and through an alias.
 -/
 
 open Solcore Solcore.Frontend Solcore.TypeSystem Solcore.Frontend.SourceInference
@@ -273,5 +275,18 @@ run_cmd if let .error e := writtenChecks then throwError "{e}"
 run_cmd if let .error e := derivedCheck then throwError "{e}"
 run_cmd if let .error e := derivedConditions then throwError "{e}"
 run_cmd if let .error e := routes then throwError "{e}"
+
+/-- A written implementation over a function type that requires itself is refused (SC0213), with
+any number of parameters and through an alias. -/
+private def selfRequiring : Except String Unit := do
+  bothWays "pragma solcore;\n trait P<t> {}\n \
+    impl P<function() returns (word)> where function() returns (word): P {}" (some ["signatures"])
+  bothWays "pragma solcore;\n trait P<t> {}\n \
+    impl<t> P<function(t, t) returns (t)> where function(t, t) returns (t): P {}"
+    (some ["signatures"])
+  bothWays "pragma solcore;\n type F = function(word, word) returns (word);\n trait P<t> {}\n \
+    impl P<F> where F: P {}" (some ["signatures"])
+
+run_cmd if let .error e := selfRequiring then throwError "{e}"
 
 end Solcore.Test.SourceProjectChecks
