@@ -80,6 +80,7 @@ impl DiagnosticCode {
     pub const MODULE_CONFLICTING_UNQUALIFIED_NAME: &'static str = "SC0121";
     /// A constructor or field of an imported data type is not exported.
     pub const NAMERES_HIDDEN_CONSTRUCTOR: &'static str = "SC0122";
+    pub const NAMERES_GENERATED_CODE_NAMES: &'static str = "SC0123";
 
     pub const TYPECK_MISMATCH: &'static str = "SC0201";
     pub const TYPECK_RECURSIVE_TYPE_OR_UNKNOWN_INSTANCE_METHOD: &'static str = "SC0202";
@@ -113,6 +114,10 @@ impl DiagnosticCode {
     pub const TYPECK_INVALID_DERIVE: &'static str = "SC0230";
     pub const TYPECK_CONTRACT_SELECTOR_COLLISION: &'static str = "SC0235";
     pub const TYPECK_CONTRACT_RUNTIME_MAIN_ARITY: &'static str = "SC0236";
+    pub const TYPECK_INTERFACE_FUNCTION_MISSING: &'static str = "SC0234";
+    pub const TYPECK_INTERFACE_SIGNATURE_MISMATCH: &'static str = "SC0237";
+    pub const TYPECK_SATISFIES_NOT_INTERFACE: &'static str = "SC0238";
+    pub const TYPECK_INTERFACE_METHOD_RECEIVER: &'static str = "SC0239";
     pub const TYPECK_RUNTIME_TO_COMPTIME_PARAM: &'static str = "SC0240";
     pub const TYPECK_COMPTIME_LET_RUNTIME: &'static str = "SC0241";
     pub const TYPECK_COMPTIME_RETURN_RUNTIME: &'static str = "SC0242";
@@ -251,6 +256,10 @@ impl DiagnosticCode {
             "NAMERES_HIDDEN_CONSTRUCTOR",
             Self::NAMERES_HIDDEN_CONSTRUCTOR,
         ),
+        DiagnosticCodeEntry::new(
+            "NAMERES_GENERATED_CODE_NAMES",
+            Self::NAMERES_GENERATED_CODE_NAMES,
+        ),
         DiagnosticCodeEntry::new("TYPECK_MISMATCH", Self::TYPECK_MISMATCH),
         DiagnosticCodeEntry::new(
             "TYPECK_RECURSIVE_TYPE_OR_UNKNOWN_INSTANCE_METHOD",
@@ -361,6 +370,22 @@ impl DiagnosticCode {
         DiagnosticCodeEntry::new(
             "TYPECK_CONTRACT_RUNTIME_MAIN_ARITY",
             Self::TYPECK_CONTRACT_RUNTIME_MAIN_ARITY,
+        ),
+        DiagnosticCodeEntry::new(
+            "TYPECK_INTERFACE_FUNCTION_MISSING",
+            Self::TYPECK_INTERFACE_FUNCTION_MISSING,
+        ),
+        DiagnosticCodeEntry::new(
+            "TYPECK_INTERFACE_SIGNATURE_MISMATCH",
+            Self::TYPECK_INTERFACE_SIGNATURE_MISMATCH,
+        ),
+        DiagnosticCodeEntry::new(
+            "TYPECK_SATISFIES_NOT_INTERFACE",
+            Self::TYPECK_SATISFIES_NOT_INTERFACE,
+        ),
+        DiagnosticCodeEntry::new(
+            "TYPECK_INTERFACE_METHOD_RECEIVER",
+            Self::TYPECK_INTERFACE_METHOD_RECEIVER,
         ),
         DiagnosticCodeEntry::new(
             "TYPECK_RUNTIME_TO_COMPTIME_PARAM",

@@ -28,6 +28,7 @@ const KEYWORDS: &[&str] = &[
     "enum",
     "trait",
     "impl",
+    "interface",
     "where",
     "if",
     "else",
@@ -448,7 +449,7 @@ fn completion_kind_for_resolution(resolution: &Resolution<'_>) -> CompletionItem
             ..
         } => CompletionItemKind::STRUCT,
         Resolution::Def {
-            kind: DefResolutionKind::Class,
+            kind: DefResolutionKind::Class | DefResolutionKind::Interface,
             ..
         } => CompletionItemKind::INTERFACE,
         Resolution::Def {
@@ -459,7 +460,9 @@ fn completion_kind_for_resolution(resolution: &Resolution<'_>) -> CompletionItem
         Resolution::Local(LocalBinding::TypeVar(_)) => CompletionItemKind::TYPE_PARAMETER,
         Resolution::Local(_) | Resolution::Param(_) => CompletionItemKind::VARIABLE,
         Resolution::Field(_) => CompletionItemKind::FIELD,
-        Resolution::ClassMethod { .. } => CompletionItemKind::METHOD,
+        Resolution::ClassMethod { .. } | Resolution::MethodDeferred { .. } => {
+            CompletionItemKind::METHOD
+        }
         Resolution::Module(_) => CompletionItemKind::MODULE,
         Resolution::Builtin(BuiltinKind::Type(_)) => CompletionItemKind::STRUCT,
         Resolution::Builtin(BuiltinKind::Class(_)) => CompletionItemKind::INTERFACE,
@@ -493,6 +496,10 @@ fn detail_for_resolution(resolution: &Resolution<'_>) -> &'static str {
             ..
         } => "trait",
         Resolution::Def {
+            kind: DefResolutionKind::Interface,
+            ..
+        } => "interface",
+        Resolution::Def {
             kind: DefResolutionKind::Instance,
             ..
         } => "impl",
@@ -502,6 +509,7 @@ fn detail_for_resolution(resolution: &Resolution<'_>) -> &'static str {
         Resolution::Param(_) => "parameter",
         Resolution::Field(_) => "field",
         Resolution::ClassMethod { .. } => "trait method",
+        Resolution::MethodDeferred { .. } => "interface method",
         Resolution::Module(_) => "module",
         Resolution::Builtin(BuiltinKind::Type(_)) => "builtin type",
         Resolution::Builtin(BuiltinKind::Class(_)) => "builtin trait",

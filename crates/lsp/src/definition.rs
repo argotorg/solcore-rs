@@ -136,6 +136,11 @@ fn resolution_target_span<'db>(
         Resolution::Local(LocalBinding::TypeVar(_)) => None,
         Resolution::Field(field) => field_name_span(db, field),
         Resolution::ClassMethod { class, name } => class_method_name_span(db, class, &name),
+        // Only the receiver's type decides among several interfaces.
+        Resolution::MethodDeferred { interfaces, name } => match interfaces.as_slice() {
+            [class] => class_method_name_span(db, *class, &name),
+            _ => None,
+        },
         Resolution::Module(module_ref) => imports
             .modules
             .get(&module_ref.name)

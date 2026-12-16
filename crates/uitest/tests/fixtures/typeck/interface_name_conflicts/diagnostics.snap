@@ -1,0 +1,28 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/interface_name_conflicts/main.sol
+---
+error[SC0108]: duplicate declaration `IToken` in type namespace
+  --> /main/main.sol:11:6
+   |
+ 5 |
+ 6 | interface IToken {
+   |           ------ previous declaration
+ 7 |     function balanceOf(owner: address) returns (uint256);
+...
+10 | // The interface's name is taken in the type namespace.
+11 | enum IToken {
+   |      ^^^^^^ duplicate declaration
+12 |     Other
+   |
+---
+
+error[SC0101]: undefined name: totalSupply
+  --> /main/main.sol:17:19
+   |
+16 | function missing(token: IToken) returns (uint256) {
+17 |     return IToken.totalSupply(token);
+   |                   ^^^^^^^^^^^ unknown name
+18 | }
+   |

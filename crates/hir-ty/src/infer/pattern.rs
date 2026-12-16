@@ -334,7 +334,8 @@ impl<'db> InferCtx<'db> {
                 | hir_nameres::DefResolutionKind::Instance => {
                     self.namespace_as_value(body, expr, ValueNamespace::Type, position)
                 }
-                hir_nameres::DefResolutionKind::Class => {
+                hir_nameres::DefResolutionKind::Class
+                | hir_nameres::DefResolutionKind::Interface => {
                     self.namespace_as_value(body, expr, ValueNamespace::Class, position)
                 }
             },
@@ -344,7 +345,9 @@ impl<'db> InferCtx<'db> {
             hir_nameres::Resolution::Local(hir_nameres::LocalBinding::TypeVar(_)) => {
                 self.namespace_as_value(body, expr, ValueNamespace::TypeVariable, position)
             }
-            hir_nameres::Resolution::DotCtorDeferred => InferTy::Error,
+            // Calls settle these before inferring their callee.
+            hir_nameres::Resolution::DotCtorDeferred
+            | hir_nameres::Resolution::MethodDeferred { .. } => InferTy::Error,
         }
     }
 
@@ -479,7 +482,10 @@ impl<'db> InferCtx<'db> {
         }
     }
 
-    fn lookup_field_scheme(&self, field: hir_nameres::FieldId<'db>) -> Option<TyScheme<'db>> {
+    pub(super) fn lookup_field_scheme(
+        &self,
+        field: hir_nameres::FieldId<'db>,
+    ) -> Option<TyScheme<'db>> {
         if let Some(entry_module) = self.entry_module {
             field_scheme_for_entry(self.db, entry_module, field)
         } else {

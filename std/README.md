@@ -1,6 +1,6 @@
 # Solcore standard library
 
-The twelve `.sol` files in this directory (including `unchecked/`) are the standard library for the Rust
+The thirteen `.sol` files in this directory (including `unchecked/`) are the standard library for the Rust
 compiler. Format them with `solcore-fmt`. Parser, frontend, specialization, and
 backend tests read these same sources directly.
 
@@ -12,6 +12,12 @@ specialization, and backend regressions.
 
 ABI metadata support alone does not make a type externally dispatchable. Keep
 ABI JSON, selector spelling, calldata decoding, and result encoding aligned.
+
+Name resolution does not report a std module's diagnostics when a program
+imports it, so a name that std code fails to resolve is first reported, as
+SC0101, by specialization. Check each changed file as a main module, as
+`hir-ty`'s `standard_library_sources_pass_normal_frontend_checks` does, to see
+all of its diagnostics.
 
 ## Integer types and checked arithmetic
 
@@ -131,6 +137,65 @@ Errors use Solidity's panic codes:
 
 Regressions:
 `tests/e2e/{array-syntax,mem-array,array-slice,calldata-slice,memory-array-abi,user-collection-index,allocator-bounds,memory-allocation-bounds}`.
+
+## ABI representations
+
+`ABIRepr<t, r>` lets a user type appear in public signatures and constructors
+as another type `r`. The ABI JSON and the selector spell `t` as `r`. Default
+impls of `SigString`, `ABIAttribs`, `ABIEncode`, and `ABIDecode` encode
+`toABI(x)` and decode an `r`, with `r`'s own checks, before calling `fromABI`.
+The impl is ordinary code, so `fromABI` may revert. A type has at most one
+representation. The compiler rejects (SC0231) a type whose ABI layout would
+compete with its representation's: one that also derives a Generic ABI layout
+(exclude it with `pragma no-generic-instance-for`), and one that is also
+`Typedef<word>`, which std's single-word `ABIAttribs` fallback covers. std's own
+handles are `Typedef<word>` and write their layout out instead.
+
+Regressions: `tests/e2e/abi-repr`, `tests/e2e/abi-repr-constructor-bounds`, and
+the uitest fixture `typeck/abi_repr_conflicts`.
+
+## External calls
+
+`external.sol` (`std.external`) provides typed handles to other contracts.
+`Handle<tag>` holds a contract address; the phantom `tag` distinguishes the
+handles of different interfaces. A handle is represented and stored as an
+`address`, and its `ABIRepr` impl makes the external ABI see it as one, so
+handles may appear in public signatures. `toAddress` converts a handle or an address
+back to an address. `thisAddress()` is the executing contract's address and
+`hasCode(a)` reports whether `a` has code.
+
+`externalCall(target, "name", args, @ret)` calls `name(args)` with no value
+and all remaining gas, then decodes a result of type `ret`. A failed call
+reverts with the callee's revert data, and a call to an address without code
+reverts with `ABIInputTruncated()` because the empty result does not decode.
+`externalCallUnit(target, "name", args)` is for functions that return nothing:
+it first reverts with empty data when `target` has no code, as Solidity does.
+`selectorOf("name", @args)` folds the selector at compile time.
+
+An `interface I { ... }` declaration lowers onto this module: `I` is the type
+`Handle<I$tag>` in a type position, a trait whose functions take the handle as
+their first argument, and a function `I(a: address)` that builds a handle. Its
+impl for the handle calls `externalCall` or `externalCallUnit`, so a module
+that declares an interface imports `std.external`.
+
+A method call `h.f(args)` means `I.f(h, args)` when the type of `h` is the
+handle of an interface `I` that declares `f`, even when other traits or
+interfaces declare a method `f` too. The type must be known where the call is
+checked: a parameter, an annotated or initialized local, a contract field, or a
+call result. A method call on any other receiver, including a type parameter
+bounded by `I`, is an error (SC0239); the qualified form works there.
+
+`contract C satisfies I` adds no code. The compiler checks that `C` has a
+public function for each function of `I` with the same ABI signature: the same
+name, parameter ABI types, and result ABI types. Parameter names do not matter,
+and a handle is the ABI type `address`.
+
+Regressions: `tests/e2e/external-calls`, which calls the contract's own
+functions through a handle to its address; `tests/e2e/interfaces`, which
+does the same through an interface declared in another module; and
+`tests/e2e/interface-handles`, which passes handles through a constructor,
+calldata, and return data; and `tests/e2e/interface-methods`, which calls them
+as methods.
 
 ## Verification
 

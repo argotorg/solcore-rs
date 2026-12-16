@@ -888,6 +888,79 @@ where
         .boxed()
 }
 
+fn interface_parser<'src, I>() -> impl Parser<'src, I, ParsedTopItem<'src>, ParserErr<'src>>
+where
+    I: ValueInput<'src, Token = Token<'src>, Span = LexSpan>,
+{
+    let methods = method_sig_parser()
+        .repeated()
+        .collect::<Vec<_>>()
+        .delimited_by(just(Token::LBrace), just(Token::RBrace))
+        .boxed();
+
+    interface_kw_parser()
+        .then(ident_parser())
+        .then(methods)
+        .validate(|((kw, name), methods), e, emitter| {
+            for method in &methods {
+                check_interface_function(name, &method.sig, emitter);
+            }
+            ParsedTopItem::Interface {
+                span: e.span(),
+                leading_comments: Vec::new(),
+                kw,
+                name,
+                methods,
+            }
+        })
+        .labelled("interface declaration")
+        .as_context()
+        .boxed()
+}
+
+/// An interface function describes an external entry point, so it has a fixed
+/// signature: no type parameters, constraints or comptime parameters. The
+/// signature parser already requires a type for every parameter.
+fn check_interface_function<'src>(
+    interface: SpannedStr<'src>,
+    sig: &ParsedFuncSig<'src>,
+    emitter: &mut chumsky::input::Emitter<Rich<'src, Token<'src>, LexSpan>>,
+) {
+    if sig.name.0 == interface.0 {
+        emitter.emit(Rich::custom(
+            sig.name.1,
+            "an interface function cannot have the name of its interface",
+        ));
+    }
+    if let Some(var) = sig.type_vars.first() {
+        emitter.emit(Rich::custom(
+            var.1,
+            "an interface function cannot be generic",
+        ));
+    } else if !sig.preds.is_empty() {
+        emitter.emit(Rich::custom(
+            sig.span,
+            "an interface function cannot have constraints",
+        ));
+    }
+    for param in &sig.params {
+        if let ParsedFuncParam::Typed {
+            comptime: Some(span),
+            ..
+        }
+        | ParsedFuncParam::Untyped {
+            comptime: Some(span),
+            ..
+        } = param
+        {
+            emitter.emit(Rich::custom(
+                *span,
+                "an interface function cannot have comptime parameters",
+            ));
+        }
+    }
+}
+
 fn instance_parser<'src, I>() -> impl Parser<'src, I, ParsedTopItem<'src>, ParserErr<'src>>
 where
     I: ValueInput<'src, Token = Token<'src>, Span = LexSpan>,
@@ -1105,11 +1178,23 @@ where
         .boxed();
     let body = members.delimited_by(just(Token::LBrace), just(Token::RBrace));
 
+    let satisfies = satisfies_kw_parser()
+        .ignore_then(
+            ident_parser()
+                .separated_by(just(Token::Comma))
+                .at_least(1)
+                .collect::<Vec<_>>(),
+        )
+        .or_not()
+        .map(Option::unwrap_or_default)
+        .boxed();
+
     just(Token::Contract)
         .ignore_then(ident_parser())
         .then(optional_generic_params_parser())
+        .then(satisfies)
         .then(body)
-        .map_with(|((name, (ty_params, _)), members), e| {
+        .map_with(|(((name, (ty_params, _)), satisfies), members), e| {
             let mut fields = Vec::new();
             let mut items = Vec::new();
             for member in members {
@@ -1123,6 +1208,7 @@ where
                 leading_comments: Vec::new(),
                 name,
                 ty_params,
+                satisfies,
                 fields,
                 items,
             }
@@ -1158,6 +1244,7 @@ where
         type_alias_parser(),
         adt_parser(),
         class_parser(),
+        interface_parser(),
         instance_parser(),
         contract_parser(),
         function_parser(),
@@ -1190,6 +1277,7 @@ where
                         | ParsedTopItem::TypeAlias { span, .. }
                         | ParsedTopItem::Adt { span, .. }
                         | ParsedTopItem::Class { span, .. }
+                        | ParsedTopItem::Interface { span, .. }
                         | ParsedTopItem::Instance { span, .. }
                         | ParsedTopItem::Contract { span, .. }
                         | ParsedTopItem::Function { span, .. }

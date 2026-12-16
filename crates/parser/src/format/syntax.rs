@@ -202,6 +202,13 @@ impl<'src> Collector<'src> {
                     self.sig(method.sig);
                 }
             }
+            ParsedTopItem::Interface { span, methods, .. } => {
+                self.start(span);
+                for method in methods {
+                    self.start(method.sig.span);
+                    self.sig(method.sig);
+                }
+            }
             ParsedTopItem::Instance {
                 span,
                 preds,

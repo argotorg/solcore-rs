@@ -88,6 +88,12 @@ pub enum DefResolutionKind {
     TypeAlias,
     /// Type class definition.
     Class,
+    /// Class of an interface declaration, named like the interface.
+    ///
+    /// Only scopes hold this kind: the interface's name resolves to the class
+    /// in a bound or a qualified call, and to the interface's handle type in a
+    /// type position.
+    Interface,
     /// Type class instance definition.
     Instance,
 }
@@ -339,7 +345,8 @@ pub enum BuiltinKind {
 /// the target intentionally unknown and diagnostics were suppressed at the
 /// caller boundary.
 /// `DotCtorDeferred` is used for leading-dot constructor syntax whose concrete
-/// type is determined later by type information.
+/// type is determined later by type information, and `MethodDeferred` for a
+/// method call on an interface handle.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, salsa::SalsaValue)]
 pub enum Resolution<'db> {
     /// User definition.
@@ -373,6 +380,15 @@ pub enum Resolution<'db> {
     Module(ModuleRef<'db>),
     /// Leading-dot constructor lookup deferred to type checking.
     DotCtorDeferred,
+    /// A method call `h.f(..)` that no visible trait method decides by name,
+    /// deferred to type checking: the receiver's type picks the interface,
+    /// among those listed, whose handle it is.
+    MethodDeferred {
+        /// Method name.
+        name: String,
+        /// The visible interfaces that declare a method with this name.
+        interfaces: Vec<DefId<'db>>,
+    },
     /// Builtin item.
     Builtin(BuiltinKind),
     /// Failed resolution after diagnostics.
@@ -553,6 +569,19 @@ pub struct AdtDeriveResolution<'db> {
     pub resolution: Resolution<'db>,
 }
 
+/// Resolution attached to one interface named by a contract's `satisfies`
+/// clause.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, salsa::SalsaValue)]
+pub struct ContractSatisfiesResolution<'db> {
+    /// Contract carrying the clause.
+    pub contract: DefId<'db>,
+    /// Zero-based index of the interface in source order.
+    pub index: u32,
+    /// The interface's class with kind `Interface`, another class when the
+    /// name denotes a trait, or `Err`.
+    pub resolution: Resolution<'db>,
+}
+
 /// Diagnostic side of item-signature resolution.
 pub type ItemResolutionDiagnostics = Vec<NameresDiagnostic>;
 
@@ -565,6 +594,8 @@ pub struct ItemResolutionFacts<'db> {
     pub preds: Vec<PredResolution<'db>>,
     /// Resolved `derive` class targets in source order.
     pub derives: Vec<AdtDeriveResolution<'db>>,
+    /// Resolved `satisfies` interfaces in source order.
+    pub satisfies: Vec<ContractSatisfiesResolution<'db>>,
 }
 
 /// Type and predicate resolutions for item signatures.
