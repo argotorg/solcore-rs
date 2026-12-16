@@ -45,6 +45,19 @@ private def located (sources : List (String × String)) (d : SourceChecks.Diagno
   let (line, column) := position text d.span.startByte
   s!"{d.code} {d.span.source.path}:{line}:{column}"
 
+/-- `SourceChecks.addedDeclarations` over the entry library's modules and declarations, the
+project route's checks, gives what `SourceChecks.declarations` gives on the whole program, whose
+std passes them. -/
+private def addedAgrees (name : String) (environment : ProgramEnvironment) : Except String Unit := do
+  let modules := environment.modules.filter (·.id.library == .main)
+  let declarations := environment.declarations.filter (·.id.moduleId.library == .main)
+  let shown := fun (ds : List SourceChecks.Diagnostic) =>
+    (ds.map fun d => s!"{d.code} {d.span.source.path}:{d.span.startByte}:{d.message}").mergeSort
+      (· ≤ ·)
+  let whole := shown (SourceChecks.declarations environment)
+  let added := shown (SourceChecks.addedDeclarations environment modules declarations)
+  unless whole == added do throw s!"{name}: the added part's checks give {added}, the whole's {whole}"
+
 /-- The program loaded with the given std, its entry `main.sol`. -/
 private def load (standard : String) (sources : List (String × String)) :
     Except String LoadedProgram := do
@@ -607,8 +620,9 @@ export { h };
 `checkProgram`'s, each once, are the snapshot's, and nothing refuses it without a code. -/
 private def expectDeclarations (name : String) (standard : String)
     (sources : List (String × String)) (expected : List String) : Except String Unit := do
-  let declared := (SourceChecks.declarations (← load standard sources).environment).map
-    (located sources)
+  let environment := (← load standard sources).environment
+  addedAgrees name environment
+  let declared := (SourceChecks.declarations environment).map (located sources)
   let (found, others) ← check standard sources
   unless others.isEmpty do throw s!"{name}: refused without a code: {reprStr others}"
   let all := (declared ++ found).foldl (fun seen d => if seen.contains d then seen else seen ++ [d]) []
@@ -1261,8 +1275,9 @@ private def expectUndefined (name : String) (sources : List (String × String))
     (generatedStandard.map fun (path, text) => ⟨path, text⟩)).mapError reprStr
   let loaded ← (StandardWorkspace.load ⟨"main.sol", sources.map fun (path, text) => ⟨path, text⟩, []⟩
     lib).mapError reprStr
-  let found := (SourceChecks.declarations { loaded.environment with profile := .fullSource }).map
-    (located sources)
+  let environment := { loaded.environment with profile := .fullSource }
+  addedAgrees name environment
+  let found := (SourceChecks.declarations environment).map (located sources)
   unless found.mergeSort (· ≤ ·) == expected.mergeSort (· ≤ ·) do throw s!"{name}: found {found}"
 
 /-- Rule: a name the generated code of a contract spells that names nothing in the module, at the
@@ -2714,6 +2729,7 @@ private def recursionsOf (sources : List (String × String)) : Except String (Li
     (recursionStandard.map fun (path, text) => ⟨path, text⟩)).mapError reprStr
   let loaded ← (StandardWorkspace.load ⟨"main.sol", sources.map fun (path, text) => ⟨path, text⟩, []⟩
     lib).mapError reprStr
+  addedAgrees "recursion" loaded.environment
   return ((SourceChecks.declarations loaded.environment).filter (·.code == "SC0261")).map
     fun d => s!"{located sources d} {(d.message.splitOn "\n").headD ""}"
 

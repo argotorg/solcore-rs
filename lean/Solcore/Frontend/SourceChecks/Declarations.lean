@@ -249,10 +249,11 @@ def manualGenericHeads (environment : ProgramEnvironment) :
 the module or in one the module imports or re-exports, directly or through others, without the
 module's `pragma no-generic-instance-for` naming it, at its name, as upstream's
 `generic_derivation_diagnostics` refuses it: the compiler would derive another implementation. -/
-def checkManualGeneric (environment : ProgramEnvironment) : List Diagnostic :=
+def checkManualGeneric (environment : ProgramEnvironment)
+    (modules : List ProgramModule := environment.modules) : List Diagnostic :=
   let manual := manualGenericHeads environment
   if manual.isEmpty then [] else
-  environment.modules.flatMap fun module =>
+  modules.flatMap fun module =>
     let generic := ((buildProgramImports environment module.id).toOption.bind fun v =>
       ProgramEnvironment.uniqueDeclaration?
         ((v.traitsNamed "Generic").filter (·.name == some "Generic"))).orElse
@@ -315,6 +316,26 @@ def declarations (environment : ProgramEnvironment) : List Diagnostic :=
     DataRecursion.check environment ++
     checkManualGeneric environment ++
     environment.declarations.flatMap (fun d => match d.source.value with
+      | .contract c => GeneratedNames.undefinedNames environment d.id.moduleId c
+      | _ => [])
+
+/-- `declarations` for what a project adds to a checked std: `declarations`, held by `modules`, the
+last of `environment`'s. Each check reads the whole environment and reports on the added part
+alone; std's declarations were checked with std, and none of them can see a project's. -/
+def addedDeclarations (environment : ProgramEnvironment) (modules : List ProgramModule)
+    (declarations : List ProgramDeclaration) : List Diagnostic :=
+  declarations.flatMap (fun d => checkDeclarationParameters d.source) ++
+    modules.flatMap (fun m => m.source.items.flatMap fun item =>
+      match item.value with
+      | .exportDecl e => checkExportList e
+      | _ => []) ++
+    modules.flatMap (fun m => checkDispatchNameCollisions m.source.items) ++
+    declarations.flatMap (checkComptimeFields environment) ++
+    (DataRecursion.contractScopes environment modules).flatMap (fun (scope, added) =>
+      added.flatMap (checkComptimeFields scope)) ++
+    DataRecursion.checkAdded environment modules declarations ++
+    checkManualGeneric environment modules ++
+    declarations.flatMap (fun d => match d.source.value with
       | .contract c => GeneratedNames.undefinedNames environment d.id.moduleId c
       | _ => [])
 

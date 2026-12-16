@@ -61,10 +61,12 @@ def dataTypesOf (environment : ProgramEnvironment) (declarations : List ProgramD
 
 /-- Each contract's local types and aliases, with the environment its local data types are
 resolved in: the program's with them appended, as `Prepared.Contract.surface` scopes a contract.
-A module that cannot be prepared has none here; the contract checks report it. -/
-def contractScopes (environment : ProgramEnvironment) :
+A module that cannot be prepared has none here; the contract checks report it. The contracts are
+those of `modules`, by default the program's. -/
+def contractScopes (environment : ProgramEnvironment)
+    (modules : List ProgramModule := environment.modules) :
     List (ProgramEnvironment × List ProgramDeclaration) :=
-  environment.modules.flatMap fun module =>
+  modules.flatMap fun module =>
     if !module.source.items.any (fun item => match item.value with
       | .contract _ => true
       | _ => false) then [] else
@@ -210,6 +212,18 @@ each contract's over their stores. -/
 def check (environment : ProgramEnvironment) : List Diagnostic :=
   let (s, program) := analyze environment [] (dataTypesOf environment environment.declarations)
   program ++ (contractScopes environment).flatMap fun (scope, added) =>
+    (analyze scope s (dataTypesOf scope added)).2
+
+/-- `check` for what a project adds to a checked std: `declarations`, held by `modules`, the last
+of `environment`'s. The earlier data types give their stores and are not checked again: none
+of them can contain an added one. -/
+def checkAdded (environment : ProgramEnvironment) (modules : List ProgramModule)
+    (declarations : List ProgramDeclaration) : List Diagnostic :=
+  let ids := declarations.map (·.id)
+  let earlier := environment.declarations.filter fun d => !ids.contains d.id
+  let base := stores [] (dataTypesOf environment earlier)
+  let (s, program) := analyze environment base (dataTypesOf environment declarations)
+  program ++ (contractScopes environment modules).flatMap fun (scope, added) =>
     (analyze scope s (dataTypesOf scope added)).2
 
 end Solcore.Frontend.SourceChecks.DataRecursion
