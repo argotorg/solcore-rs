@@ -23,8 +23,8 @@ names is refused with SC0239, with its other refusals, and the report gives its 
 
 An implementation whose condition is not smaller than its head is refused with SC0213 as written,
 and one of std's trait for std's type with SC0246; each is formed as a derived declaration, one
-past its module's written items: the compiler never checks the conditions or the place of the
-implementations it derives.
+past its module's written items, which is not listed as a `Generic` one: the compiler never checks
+the conditions or the place of the implementations it derives.
 
 A program checked as one with std and as a project after std has the same outcome both ways. A
 data type that contains itself is refused with SC0261, directly, through std's type's stored
@@ -199,6 +199,9 @@ private def writtenVersusDerived (base implementation : String)
   match appendSourceProfileSignatures environment headers [derived] with
   | .ok signatures =>
     unless signatures.implementations.any (·.id == derived.id) do throw "derived: not formed"
+    -- A derived implementation of a trait other than `Generic` is not a `Generic` one.
+    unless (FullSourceChecking.derivedGenericPaths environment signatures).isEmpty do
+      throw "derived: listed as Generic"
   | .error errors => throw s!"derived: {reprStr errors}"
 
 /-- SC0213 and SC0246 for a written implementation, neither for the same implementation derived. -/
