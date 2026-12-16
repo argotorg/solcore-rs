@@ -397,8 +397,16 @@ pub(super) fn derived_generic_plan_with_resolutions<'db>(
             }
         })
         .collect();
+    let adt = info.adt.def_id_value(db);
     DerivedGenericPlan {
-        adt: info.adt.def_id_value(db),
+        adt,
+        params: info
+            .type_vars
+            .iter()
+            .enumerate()
+            .filter(|(_, var)| var.owner == adt)
+            .map(|(binder, _)| binder as u32)
+            .collect(),
         rep: sum_rep_ty(db, product_reps),
         from_arms,
         to_arms,
@@ -415,6 +423,25 @@ pub(crate) enum MethodFieldsShape<'db> {
 }
 
 impl<'db> DerivedGenericPlan<'db> {
+    /// The type of each of the plan's binders when the ADT is applied to
+    /// `args`, its own arguments: an own parameter's binder takes its argument,
+    /// and a binder of the enclosing contract stays a binder.
+    pub fn binder_args(&self, db: &'db dyn Db, args: &[Ty<'db>]) -> Vec<Ty<'db>> {
+        let count = self
+            .params
+            .iter()
+            .map(|binder| binder + 1)
+            .max()
+            .unwrap_or(0);
+        let mut binders = (0..count)
+            .map(|binder| Ty::bound(db, binder))
+            .collect::<Vec<_>>();
+        for (binder, arg) in self.params.iter().zip(args) {
+            binders[*binder as usize] = *arg;
+        }
+        binders
+    }
+
     /// Constructor arms retain declaration arity even when two Generic payloads
     /// are both unit. Mark written fields before substituting type parameters.
     pub(crate) fn method_fields_shape(&self, db: &'db dyn Db) -> MethodFieldsShape<'db> {

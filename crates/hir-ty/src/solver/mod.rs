@@ -384,6 +384,10 @@ pub struct DerivedClassPlan<'db> {
 pub struct DerivedGenericPlan<'db> {
     /// ADT whose instance is synthesized.
     pub adt: DefId<'db>,
+    /// The binder of each of the ADT's own type parameters, in declaration
+    /// order. An ADT declared in a generic contract has the contract's type
+    /// parameters as binders before its own.
+    pub params: Vec<u32>,
     /// SOP representation type used by `Generic(rep)`.
     pub rep: Ty<'db>,
     /// Match arms for the synthesized `Generic.from` method.

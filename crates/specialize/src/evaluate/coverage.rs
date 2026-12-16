@@ -132,11 +132,12 @@ impl<'db> Oracle<'db> {
         let module = parse_file_to_hir(db, def.file(db)).module(db);
         let adt = find_adt(db, module, def)?;
         let plan = derived_generic_plan(db, module, adt)?;
+        let binders = plan.binder_args(db, args);
         let ctors = plan
             .from_arms
             .iter()
             .map(|arm| {
-                let product = subst(db, arm.product_rep, args);
+                let product = subst(db, arm.product_rep, &binders);
                 Some((
                     arm.ctor_name.clone(),
                     product_fields(db, product, arm.field_count as usize)?,

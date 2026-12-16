@@ -143,14 +143,15 @@ impl<'db> Emitter<'db> {
             self.layout_stack.pop();
             return None;
         };
-        let rep = subst_sem_ty(self.db, plan.rep, args);
+        let binders = plan.binder_args(self.db, args);
+        let rep = subst_sem_ty(self.db, plan.rep, &binders);
         let inner = self.hull_ty(rep, span);
         let target = Ty::named(span, name.clone(), inner);
         let ctors = plan
             .from_arms
             .iter()
             .map(|arm| {
-                let product = subst_sem_ty(self.db, arm.product_rep, args);
+                let product = subst_sem_ty(self.db, arm.product_rep, &binders);
                 Some(CtorLayout {
                     name: arm.ctor_name.clone(),
                     payload: self.hull_ty(product, span),
@@ -183,7 +184,7 @@ impl<'db> Emitter<'db> {
         let adt = find_adt(self.db, module, def)?;
         let plan = hir_ty::derived_generic_plan(self.db, module, adt)?;
         self.layout_stack.push(layout_key);
-        let rep = subst_sem_ty(self.db, plan.rep, args);
+        let rep = subst_sem_ty(self.db, plan.rep, &plan.binder_args(self.db, args));
         let inner = self.hull_ty(rep, span);
         self.layout_stack.pop();
         Some(Ty::named(span, name, inner))
