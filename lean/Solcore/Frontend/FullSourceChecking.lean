@@ -34,7 +34,8 @@ the project's modules follow std's, and only the project's headers are formed an
 and contracts checked.
 
 Main declarations: `checkProgram`, `checkEnvironment`, `checkProject`, `CheckedPart`,
-`CheckedContract`, `checkBody`, `checkContracts`, `headers`, `appendedHeaders`, `Error`.
+`CheckedContract`, `checkBody`, `checkContracts`, `headers`, `appendedHeaders`, `Error`,
+`Error.diagnostics`, `report`.
 -/
 
 namespace Solcore.Frontend.FullSourceChecking
@@ -80,6 +81,32 @@ inductive Error where
   (`SourceChecks.GeneratedNames.program`). -/
   | generatedNames (diagnostics : List Diagnostic)
   deriving Repr
+
+/-- The coded diagnostics an error carries: the declarations' checks, the generated names' check,
+and the written-source checks of a body or a member. -/
+def Error.diagnostics : Error → List Diagnostic
+  | .parameters ds | .generatedNames ds => ds
+  | .function _ _ (.beforeInference ds) | .function _ _ (.afterInference ds)
+  | .method _ _ (.beforeInference ds) | .method _ _ (.afterInference ds)
+  | .member _ _ _ (.beforeInference ds) | .member _ _ _ (.afterInference ds) => ds
+  | _ => []
+
+/-- A coded diagnostic as `code path:line:column: message`, its line and column counted in bytes
+in the source it points into, among `sources`. -/
+def located (sources : List Workspace.RawSourceFile) (d : Diagnostic) : String :=
+  let path := d.span.source.path
+  let bytes := ((sources.find? (·.path == path)).map (·.content.toUTF8.toList)).getD []
+  let before := bytes.take d.span.startByte
+  let line := (before.filter (· == 10)).length + 1
+  let column := (before.reverse.takeWhile (· != 10)).length + 1
+  s!"{d.code} {path}:{line}:{column}: {d.message}"
+
+/-- A refusal as the project command reports it: each coded diagnostic located in `sources`, and
+each error without a code as it is. -/
+def report (sources : List Workspace.RawSourceFile) (errors : List Error) : String :=
+  String.intercalate "\n" <| errors.flatMap fun e => match e.diagnostics with
+    | [] => [reprStr e]
+    | ds => ds.map (located sources)
 
 /-- The program's environment in the full-source profile, with the prelude's declarations. -/
 def environment (loaded : LoadedProgram) : Except Error ProgramEnvironment :=

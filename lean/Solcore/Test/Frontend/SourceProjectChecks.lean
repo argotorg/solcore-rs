@@ -19,7 +19,7 @@ std's, and calls select them.
 
 A project's export list that writes a name twice is refused at its headers with SC0124, as the
 whole program's; a contract whose generated code finds a project's definition under one of std's
-names is refused with SC0239, with its other refusals.
+names is refused with SC0239, with its other refusals, and the report gives its place.
 
 An implementation whose condition is not smaller than its head is refused with SC0213 as written,
 and formed as a derived declaration, one past its module's written items: the compiler never
@@ -153,14 +153,19 @@ private def writtenChecks : Except String Unit := do
     unless codes whole == ["SC0124"] && reprStr whole == reprStr part do
       throw s!"export list: {reprStr part} against {reprStr whole}"
   | _, part => throw s!"export list not refused: {reprStr part}"
-  let (std, own, entry, _) ← setup "pragma solcore;
+  let source := "pragma solcore;
  import * from std;
  function fallback_default_implementation() {}
  contract C {}"
+  let (std, own, entry, _) ← setup source
   match FullSourceChecking.checkProject std own entry with
   | .error errors =>
     unless errors.any (fun | .generatedNames ds => codes ds == ["SC0239"] | _ => false) do
       throw s!"generated names: {reprStr errors}"
+    -- The project command's report gives the code and where it points.
+    let report := FullSourceChecking.report [⟨"main.sol", source⟩] errors
+    unless (report.splitOn "\n").any (·.startsWith "SC0239 main.sol:4:") do
+      throw s!"generated names report: {report}"
   | .ok _ => throw "generated names: accepted"
 
 /-- SC0213 for a written implementation, none for the same implementation derived. -/
