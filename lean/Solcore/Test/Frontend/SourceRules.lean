@@ -2505,6 +2505,32 @@ contract C {
 }
 ")]
 
+/-- The span of the field that closes a cycle, at solcore-rs's rule (compiler `ccf1a829`). -/
+private def recursionSpans : List (String × String) := [("main.sol", "pragma solcore;
+
+// The span of the field that closes a cycle: a function type from its keyword
+// without a returns clause and from its parameters with one, and a type in
+// parentheses at the type itself.
+enum One {
+    Mk(function(One))
+}
+enum T {
+    Tu((T))
+}
+enum TT {
+    Tu2(((TT)))
+}
+enum Explicit {
+    MkExp(function(Explicit) returns ())
+}
+enum Long {
+    L(function(word) returns (Long))
+}
+enum Pair {
+    P((word, Pair))
+}
+")]
+
 /-- Rule: a data type that contains itself, through the stored positions of its fields, is refused
 at the first field that leads back to it, one diagnostic for each type on a cycle (`SC0261`).
 A position under `memory<t>` and the other types that hold a `word` is not stored. -/
@@ -2537,6 +2563,15 @@ private def recursionRule : Except String Unit := do
       "SC0261 main.sol:19:21 data type `Called` contains itself",
       "SC0261 main.sol:25:10 data type `Nest` contains itself"] : List String).mergeSort (· ≤ ·) do
     throw s!"recursive_data_stored_positions: found {found}"
+  let found ← recursionsOf recursionSpans
+  unless found.mergeSort (· ≤ ·) == ([
+      "SC0261 main.sol:7:8 data type `One` contains itself",
+      "SC0261 main.sol:10:9 data type `T` contains itself",
+      "SC0261 main.sol:13:11 data type `TT` contains itself",
+      "SC0261 main.sol:16:19 data type `Explicit` contains itself",
+      "SC0261 main.sol:19:15 data type `Long` contains itself",
+      "SC0261 main.sol:22:7 data type `Pair` contains itself"] : List String).mergeSort (· ≤ ·) do
+    throw s!"recursion_spans: found {found}"
   let found ← recursionsOf recursiveDataUnstored
   unless found.isEmpty do
     throw s!"recursive_data_unstored: found {found}"

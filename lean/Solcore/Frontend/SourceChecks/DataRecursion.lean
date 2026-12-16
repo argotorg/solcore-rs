@@ -131,12 +131,14 @@ private def pathTo (edges : Resolved.DeclarationId → List Resolved.Declaration
       frontier := next
     return none
 
-/-- The span upstream labels: the field's written type, a function type from its parameter
-list on. -/
-private def fieldSpan (field : TypeExpr) : SourceSpan :=
-  match field.value with
-  | .function _ parameters _ => SourceSpan.cover parameters.span field.span
-  | _ => field.span
+/-- The span upstream labels: the field's written type, a function type with a returns clause
+from its parameter list on, and a type in parentheses alone the type itself. -/
+private def fieldSpan : Nat → TypeExpr → SourceSpan
+  | 0, field => field.span
+  | fuel + 1, field => match field.value with
+    | .function _ parameters (some _) => SourceSpan.cover parameters.span field.span
+    | .tuple [inner] => fieldSpan fuel inner
+    | _ => field.span
 
 private def typeName (environment : ProgramEnvironment) (id : Resolved.DeclarationId) : String :=
   ((environment.declaration? id).bind (·.name)).getD "?"
@@ -161,7 +163,9 @@ def analyze (environment : ProgramEnvironment) (base : Stores) (types : List Dat
       (contained s isData type).findSome? fun first =>
         (pathTo edges fuel first id).map fun path => (field, path)
     back.map fun (field, _) =>
-      ⟨"SC0261", fieldSpan field, s!"data type `{typeName environment id}` contains itself", none, []⟩)
+      -- A type is nested in parentheses fewer times than its span has bytes.
+      ⟨"SC0261", fieldSpan (field.span.endByte - field.span.startByte) field,
+        s!"data type `{typeName environment id}` contains itself", none, []⟩)
 
 /-- `SC0261` over the program's data types, std's, each library's and each contract's local
 ones. A module's data type cannot contain a contract's, so the program's are checked first and
