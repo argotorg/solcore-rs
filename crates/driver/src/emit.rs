@@ -19,16 +19,56 @@ pub(crate) enum BackendFailure {
     Message(String),
 }
 
-pub(crate) fn maybe_emit_abi_outputs(
+/// The outputs of a run, kept until every one of them is ready: a run that
+/// fails writes none, and leaves those of an earlier run as they are.
+#[derive(Default)]
+pub(crate) struct Outputs {
+    writes: Vec<(EmitTarget, String)>,
+    /// The SAIL documents of this run, which the object sidecar names.
+    documents: Vec<specialize::SailDocument>,
+}
+
+impl Outputs {
+    fn file(&mut self, path: PathBuf, content: String) {
+        self.writes.push((EmitTarget::File(path), content));
+    }
+
+    /// Writes every output in the order it was made, then reports the SAIL
+    /// documents written.
+    pub(crate) fn write(self, output_dir: Option<&Path>) -> Result<(), String> {
+        for (target, content) in &self.writes {
+            write_emit_output(target, output_dir, content)?;
+        }
+        for document in &self.documents {
+            eprintln!(
+                "SAIL document: {}: {} functions with a body, {} without ({})",
+                document.library, document.written, document.without_body, document.hash
+            );
+            let mut forms = std::collections::BTreeMap::<&str, usize>::new();
+            for (_, form) in &document.refused {
+                *forms.entry(form.as_str()).or_default() += 1;
+            }
+            let mut forms = forms.into_iter().collect::<Vec<_>>();
+            forms.sort_by_key(|&(_, count)| std::cmp::Reverse(count));
+            for (form, count) in forms {
+                eprintln!("SAIL document:   {count:5}  {form}");
+            }
+        }
+        Ok(())
+    }
+}
+
+pub(crate) fn abi_outputs(
     db: &DriverDb,
     entry: ModuleId<'_>,
     args: &Args,
+    outputs: &mut Outputs,
 ) -> Result<(), String> {
     if !args.emit_abi {
         return Ok(());
     }
 
-    let outputs = compiler::collect_contract_abis(db, entry, compiler::AbiLibraryScope::Main)
+    let abis = compiler::collect_contract_abis(db, entry, compiler::AbiLibraryScope::Main)
         .map_err(|errors| {
             errors
                 .into_iter()
@@ -36,46 +76,31 @@ pub(crate) fn maybe_emit_abi_outputs(
                 .collect::<Vec<_>>()
                 .join("\n")
         })?;
-    for (name, abi) in outputs {
-        let filename = format!("{name}.abi");
-        write_output_file(&PathBuf::from(filename), args.output_dir.as_deref(), &abi)?;
+    for (name, abi) in abis {
+        outputs.file(PathBuf::from(format!("{name}.abi")), abi);
     }
     Ok(())
 }
 
-/// Writes the complete std document and the reachable application libraries,
-/// and gives back the documents written.
-pub(crate) fn maybe_emit_sail_outputs(
+/// The complete std document and those of the reachable application libraries.
+pub(crate) fn sail_outputs(
     db: &DriverDb,
     entry_file: SourceFile,
     args: &Args,
-) -> Result<Vec<specialize::SailDocument>, String> {
+    outputs: &mut Outputs,
+) -> Result<(), String> {
     if !args.emit_sail {
-        return Ok(Vec::new());
+        return Ok(());
     }
     let documents = sail_documents(db, entry_file, args)?;
     for document in &documents {
-        let filename = format!("{}.sail.json", document.library);
-        write_output_file(
-            &PathBuf::from(filename),
-            args.output_dir.as_deref(),
-            &document.text,
-        )?;
-        eprintln!(
-            "SAIL document: {}: {} functions with a body, {} without ({})",
-            document.library, document.written, document.without_body, document.hash
+        outputs.file(
+            PathBuf::from(format!("{}.sail.json", document.library)),
+            document.text.clone(),
         );
-        let mut forms = std::collections::BTreeMap::<&str, usize>::new();
-        for (_, form) in &document.refused {
-            *forms.entry(form.as_str()).or_default() += 1;
-        }
-        let mut forms = forms.into_iter().collect::<Vec<_>>();
-        forms.sort_by_key(|&(_, count)| std::cmp::Reverse(count));
-        for (form, count) in forms {
-            eprintln!("SAIL document:   {count:5}  {form}");
-        }
     }
-    Ok(documents)
+    outputs.documents = documents;
+    Ok(())
 }
 
 pub(crate) fn sail_documents(
@@ -196,14 +221,14 @@ pub(crate) fn backend_requested(args: &Args) -> bool {
         || args.emit_sail_objects
 }
 
-/// `documents` are the SAIL documents written in this run, which the object
-/// sidecar names; `entry_path` is the entry module's logical path.
-pub(crate) fn maybe_emit_backend_outputs(
+/// The backends' outputs, after the SAIL documents of this run, which the
+/// object sidecar names; `entry_path` is the entry module's logical path.
+pub(crate) fn backend_outputs(
     db: &DriverDb,
     entry_file: SourceFile,
     entry_path: &[String],
-    documents: &[specialize::SailDocument],
     args: &Args,
+    outputs: &mut Outputs,
 ) -> Result<Vec<Diagnostic>, BackendFailure> {
     if !backend_requested(args) {
         return Ok(Vec::new());
@@ -232,37 +257,31 @@ pub(crate) fn maybe_emit_backend_outputs(
         .map_err(BackendFailure::Diagnostics)?;
 
     if let Some(target) = &args.emit_hull {
-        write_emit_output(
-            target,
-            args.output_dir.as_deref(),
-            &hull::pretty_program(db, &program),
-        )?;
+        outputs
+            .writes
+            .push((target.clone(), hull::pretty_program(db, &program)));
     }
     if let Some(target) = &args.emit_yul {
         let yul = yul::render_hull_program_object(db, &program, args.emit_yul_object.as_deref())
             .map_err(|err| BackendFailure::Message(format!("Yul translation failed:\n  {err}")))?;
-        write_emit_output(target, args.output_dir.as_deref(), &yul)?;
+        outputs.writes.push((target.clone(), yul));
     }
     if let Some(target) = &args.emit_sonatina {
         let sonatina = sonatina::render_hull_program(db, &program).map_err(|err| {
             BackendFailure::Message(format!("Sonatina translation failed:\n  {err}"))
         })?;
-        write_emit_output(target, args.output_dir.as_deref(), &sonatina)?;
+        outputs.writes.push((target.clone(), sonatina));
     }
     if args.emit_sail_objects {
-        let sidecar = crate::sail_objects::sidecar(db, &program, entry_path, documents, args)
-            .map_err(|err| {
-                BackendFailure::Message(format!(
-                    "cannot write {}: {err}",
-                    crate::sail_objects::FILE_NAME
-                ))
-            })?;
-        write_output_file(
-            Path::new(crate::sail_objects::FILE_NAME),
-            args.output_dir.as_deref(),
-            &sidecar,
-        )
-        .map_err(BackendFailure::Message)?;
+        let sidecar =
+            crate::sail_objects::sidecar(db, &program, entry_path, &outputs.documents, args)
+                .map_err(|err| {
+                    BackendFailure::Message(format!(
+                        "cannot write {}: {err}",
+                        crate::sail_objects::FILE_NAME
+                    ))
+                })?;
+        outputs.file(PathBuf::from(crate::sail_objects::FILE_NAME), sidecar);
     }
     Ok(diagnostics)
 }
@@ -271,15 +290,13 @@ fn write_emit_output(
     target: &EmitTarget,
     output_dir: Option<&Path>,
     content: &str,
-) -> Result<(), BackendFailure> {
+) -> Result<(), String> {
     match target {
         EmitTarget::Stdout => {
             print!("{content}");
             Ok(())
         }
-        EmitTarget::File(path) => {
-            write_output_file(path, output_dir, content).map_err(BackendFailure::Message)
-        }
+        EmitTarget::File(path) => write_output_file(path, output_dir, content),
     }
 }
 

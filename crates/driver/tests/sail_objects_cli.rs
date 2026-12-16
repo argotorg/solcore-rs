@@ -144,7 +144,10 @@ fn a_missing_solc_is_an_error_and_writes_no_sidecar() {
         stderr.contains("assembles the Yul objects with solc") && stderr.contains("--solc PATH"),
         "{stderr}"
     );
-    assert!(!dir.path().join("sail-objects.json").exists());
+    // The run fails, so it writes neither the sidecar nor the documents it names.
+    for file in ["sail-objects.json", "main.sail.json", "std.sail.json"] {
+        assert!(!dir.path().join(file).exists(), "{file}");
+    }
 }
 
 #[test]

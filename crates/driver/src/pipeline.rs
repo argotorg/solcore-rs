@@ -8,8 +8,8 @@ use crate::{
     db::DriverDb,
     diagnostics::{apply_warning_policy, render_diagnostics},
     emit::{
-        BackendFailure, backend_requested, maybe_emit_abi_outputs, maybe_emit_backend_outputs,
-        maybe_emit_sail_outputs, sail_documents,
+        BackendFailure, Outputs, abi_outputs, backend_outputs, backend_requested, sail_documents,
+        sail_outputs,
     },
     modules::load_reachable_modules,
     paths::{
@@ -198,39 +198,23 @@ pub(crate) fn run_compiler() {
                 }
             }
         }
-        match maybe_emit_abi_outputs(&db, entry, &args) {
-            Ok(()) => {}
-            Err(message) => {
-                eprintln!("{message}");
-                std::process::exit(1);
-            }
+        // Every output is made before any is written, so a run that fails
+        // leaves none of its own and replaces none of an earlier run.
+        let mut outputs = Outputs::default();
+        if let Err(message) = abi_outputs(&db, entry, &args, &mut outputs)
+            .and_then(|()| sail_outputs(&db, entry_file, &args, &mut outputs))
+        {
+            eprintln!("{message}");
+            std::process::exit(1);
         }
-        let documents = match maybe_emit_sail_outputs(&db, entry_file, &args) {
-            Ok(documents) => documents,
-            Err(message) => {
-                eprintln!("{message}");
-                std::process::exit(1);
-            }
-        };
-        match maybe_emit_backend_outputs(
+        let mut diagnostics = match backend_outputs(
             &db,
             entry_file,
             &entry_key.logical_path,
-            &documents,
             &args,
+            &mut outputs,
         ) {
-            Ok(mut diagnostics) => {
-                apply_warning_policy(&mut diagnostics, args.warning_policy);
-                if !diagnostics.is_empty() {
-                    eprint!("{}", render_diagnostics(&db, &diagnostics, &args));
-                }
-                if diagnostics
-                    .iter()
-                    .any(|diagnostic| diagnostic.level == DiagnosticLevel::Error)
-                {
-                    std::process::exit(1);
-                }
-            }
+            Ok(diagnostics) => diagnostics,
             Err(BackendFailure::Diagnostics(mut diagnostics)) => {
                 apply_warning_policy(&mut diagnostics, args.warning_policy);
                 eprint!("{}", render_diagnostics(&db, &diagnostics, &args));
@@ -240,6 +224,20 @@ pub(crate) fn run_compiler() {
                 eprintln!("{message}");
                 std::process::exit(1);
             }
+        };
+        apply_warning_policy(&mut diagnostics, args.warning_policy);
+        let failed = diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.level == DiagnosticLevel::Error);
+        if !failed && let Err(message) = outputs.write(args.output_dir.as_deref()) {
+            eprintln!("{message}");
+            std::process::exit(1);
+        }
+        if !diagnostics.is_empty() {
+            eprint!("{}", render_diagnostics(&db, &diagnostics, &args));
+        }
+        if failed {
+            std::process::exit(1);
         }
         return;
     }
