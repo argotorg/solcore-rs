@@ -71,6 +71,12 @@ def checkout(compiler):
     return Path(os.environ["SOLCORE_RS"]).resolve() if os.environ.get("SOLCORE_RS") else compiler.parents[2]
 
 
+def build_checked_std():
+    """A full-source case is checked after std checked on its own, which the native worker reads
+    from the tree's SolcoreSource.Checked, as the source commands do."""
+    subprocess.run(["lake", "build", "--wfail", "SolcoreSourceChecked"], cwd=ROOT, check=True, stdout=sys.stderr)
+
+
 def worker(binary, cwd, request, docs=(), timeout=None):
     try:
         proc = subprocess.run([BINS[binary], *docs], cwd=cwd, input=dump(request), capture_output=True,
@@ -418,6 +424,8 @@ def main():
                 raise ValueError("invalid replay format or source hash")
             if data["invocation"] != full_input(data["case"]["input"]):
                 raise ValueError("replay input or case defaults changed")
+            if data["case"].get("nativeProfile") == "fullSource":
+                build_checked_std()
             pair = Pair(tmp, data["sources"], data["sourceEntry"], data["standard"], compiler,
                         data["case"].get("nativeProfile", "compiler"))
             a, b = pair.execute(data["case"])
@@ -456,6 +464,8 @@ def main():
                 groups[case["source"], case.get("sourceEntry", "main.sol"), case.get("nativeProfile", "compiler")].append(case)
         if not groups:
             raise ValueError("no matching cases")
+        if any(profile == "fullSource" for _, _, profile in groups):
+            build_checked_std()
         unexpected = []
         for i, ((source, entry, profile), selection) in enumerate(groups.items()):
             base = tmp / str(i)
