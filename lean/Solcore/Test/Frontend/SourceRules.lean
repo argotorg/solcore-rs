@@ -822,7 +822,7 @@ private def generatedStandard : List (String × String) :=
   [("std.sol", "pragma solcore;
 
 export { uint256(*), calldata(*), ABITuple(*), Proxy(*), memory(*), DynArray(*), bytes,
-    MemoryWordReader, abi_decode };
+    MemoryWordReader, abi_decode, string };
 
 enum uint256 {
     uint256(word)
@@ -849,6 +849,8 @@ enum DynArray<t> {
 }
 
 enum bytes {}
+
+enum string {}
 
 enum MemoryWordReader {}
 
@@ -1159,6 +1161,157 @@ private def generatedNames : Except String Unit := do
     ["SC0239 main.sol:21:14", "SC0239 main.sol:22:14", "SC0239 main.sol:23:14"] .fullSource
 
 run_cmd if let .error e := generatedNames then throwError "{e}"
+
+/-- `typeck/generated_dispatch_requires_explicit_imports`, which imports nothing. -/
+private def generatedNoImports := "pragma solcore;
+
+contract C {
+    function echo(value: uint256) public returns (uint256) {
+        return value;
+    }
+}
+"
+
+/-- Variants without std: a payable and a plain public function beside one that is not public; a
+constructor with a parameter and a fallback; tuples and a payable fallback; a runtime `main`; a
+fallback alone. Each list is the pinned compiler's. -/
+private def generatedPayabilities := "pragma solcore;
+
+contract C {
+    function f(x: word) public payable returns (word) {
+        return x;
+    }
+    function g(x: word) public {
+    }
+    function h() {
+    }
+}
+"
+
+private def generatedConstructorFallback := "pragma solcore;
+
+contract C {
+    constructor(x: word) {
+    }
+    function f() public {
+    }
+    fallback() {
+    }
+}
+"
+
+private def generatedTuples := "pragma solcore;
+
+contract C {
+    constructor(x: (word, word)) {
+    }
+    function f(x: (word, word)) public returns ((word, word)) {
+        return x;
+    }
+    fallback() payable {
+    }
+}
+"
+
+private def generatedRuntimeMain := "pragma solcore;
+
+contract C {
+    function main() {
+    }
+}
+"
+
+/-- `generatedTuples` with std and `std.dispatch` imported: every name its generated code spells
+names something, so nothing is refused. -/
+private def generatedDefined := "pragma solcore;
+import * from std;
+import * from std.dispatch;
+
+contract C {
+    constructor(x: (word, word)) {
+    }
+    function f(x: (word, word)) public returns ((word, word)) {
+        return x;
+    }
+    fallback() payable {
+    }
+}
+"
+
+/-- A13's two programs. -/
+private def generatedNoStd := "pragma solcore; contract C {}
+"
+
+private def generatedNoStdFunction := "pragma solcore; contract C { function f() public {} }
+"
+
+private def generatedFallbackOnly := "pragma solcore;
+
+contract C {
+    fallback() {
+    }
+}
+"
+
+/-- The diagnostics of `SourceChecks.declarations` on the loaded program, over the std of
+`expectGenerated`, in the full-source profile, are the snapshot's. -/
+private def expectUndefined (name : String) (sources : List (String × String))
+    (expected : List String) : Except String Unit := do
+  let lib ← (StandardWorkspace.prepareStandard
+    (generatedStandard.map fun (path, text) => ⟨path, text⟩)).mapError reprStr
+  let loaded ← (StandardWorkspace.load ⟨"main.sol", sources.map fun (path, text) => ⟨path, text⟩, []⟩
+    lib).mapError reprStr
+  let found := (SourceChecks.declarations { loaded.environment with profile := .fullSource }).map
+    (located sources)
+  unless found.mergeSort (· ≤ ·) == expected.mergeSort (· ≤ ·) do throw s!"{name}: found {found}"
+
+/-- Rule: a name the generated code of a contract spells that names nothing in the module, at the
+place upstream's resolution of that code reports it: `SC0101` for a value, `SC0103` for a type,
+`SC0105` for a trait, with the declaration checks. The diagnostics are the snapshot's and the
+pinned compiler's, the written types' (`uint256` in the fixture) and the ABI's (`SC0231`) left
+out. -/
+private def undefinedGeneratedNames : Except String Unit := do
+  expectUndefined "generated_dispatch_requires_explicit_imports" [("main.sol", generatedNoImports)]
+    ["SC0101 main.sol:3:10", "SC0101 main.sol:3:10", "SC0101 main.sol:3:10",
+      "SC0101 main.sol:3:10", "SC0101 main.sol:3:10", "SC0101 main.sol:3:10",
+      "SC0103 main.sol:3:10", "SC0103 main.sol:3:10", "SC0103 main.sol:4:5",
+      "SC0103 main.sol:4:5", "SC0103 main.sol:4:5", "SC0105 main.sol:4:5"]
+  expectUndefined "no_std" [("main.sol", generatedNoStd)]
+    ["SC0101 main.sol:1:26", "SC0101 main.sol:1:26", "SC0101 main.sol:1:26",
+      "SC0101 main.sol:1:26", "SC0101 main.sol:1:26", "SC0103 main.sol:1:26",
+      "SC0103 main.sol:1:26"]
+  expectUndefined "no_std_function" [("main.sol", generatedNoStdFunction)]
+    ["SC0101 main.sol:1:26", "SC0101 main.sol:1:26", "SC0101 main.sol:1:26",
+      "SC0101 main.sol:1:26", "SC0101 main.sol:1:26", "SC0101 main.sol:1:26",
+      "SC0103 main.sol:1:26", "SC0103 main.sol:1:26", "SC0103 main.sol:1:30",
+      "SC0103 main.sol:1:30", "SC0103 main.sol:1:30", "SC0105 main.sol:1:30"]
+  expectUndefined "payabilities" [("main.sol", generatedPayabilities)]
+    ["SC0101 main.sol:3:10", "SC0101 main.sol:3:10", "SC0101 main.sol:3:10",
+      "SC0101 main.sol:3:10", "SC0101 main.sol:3:10", "SC0101 main.sol:3:10",
+      "SC0103 main.sol:3:10", "SC0103 main.sol:3:10", "SC0103 main.sol:4:5",
+      "SC0103 main.sol:4:5", "SC0103 main.sol:4:5", "SC0105 main.sol:4:5", "SC0103 main.sol:7:5",
+      "SC0103 main.sol:7:5", "SC0103 main.sol:7:5", "SC0105 main.sol:7:5"]
+  expectUndefined "constructor_fallback" [("main.sol", generatedConstructorFallback)]
+    ["SC0101 main.sol:3:10", "SC0101 main.sol:3:10", "SC0101 main.sol:3:10",
+      "SC0101 main.sol:3:10", "SC0101 main.sol:3:10", "SC0103 main.sol:3:10",
+      "SC0103 main.sol:3:10", "SC0101 main.sol:4:5", "SC0101 main.sol:4:5",
+      "SC0101 main.sol:4:5", "SC0103 main.sol:4:5", "SC0103 main.sol:4:5", "SC0103 main.sol:4:5",
+      "SC0103 main.sol:4:5", "SC0103 main.sol:6:5", "SC0103 main.sol:6:5", "SC0103 main.sol:6:5",
+      "SC0105 main.sol:6:5"]
+  expectUndefined "tuples" [("main.sol", generatedTuples)]
+    ["SC0101 main.sol:3:10", "SC0101 main.sol:3:10", "SC0101 main.sol:3:10",
+      "SC0101 main.sol:3:10", "SC0101 main.sol:3:10", "SC0103 main.sol:3:10",
+      "SC0103 main.sol:3:10", "SC0101 main.sol:4:5", "SC0101 main.sol:4:5",
+      "SC0101 main.sol:4:5", "SC0103 main.sol:4:5", "SC0103 main.sol:4:5", "SC0103 main.sol:4:5",
+      "SC0103 main.sol:4:5", "SC0103 main.sol:4:5", "SC0101 main.sol:6:5", "SC0103 main.sol:6:5",
+      "SC0103 main.sol:6:5", "SC0103 main.sol:6:5", "SC0103 main.sol:6:5", "SC0105 main.sol:6:5"]
+  expectUndefined "runtime_main" [("main.sol", generatedRuntimeMain)] []
+  expectUndefined "defined" [("main.sol", generatedDefined)] []
+  expectUndefined "fallback_only" [("main.sol", generatedFallbackOnly)]
+    ["SC0101 main.sol:3:10", "SC0101 main.sol:3:10", "SC0101 main.sol:3:10",
+      "SC0101 main.sol:3:10", "SC0103 main.sol:3:10", "SC0103 main.sol:3:10"]
+
+run_cmd if let .error e := undefinedGeneratedNames then throwError "{e}"
 
 /-- `typeck/ok_and_or_bool_operands`. -/
 private def andOrBoolOperands := "pragma solcore;
@@ -1792,7 +1945,7 @@ run_cmd if let .error e := assignmentSpans then throwError "{e}"
 /-! ## The orphan rule (`SC0246`) -/
 
 /-- A std with the declarations the orphan rule's fixtures and probes name, std's
-`pragma coherence-wrapper` among them. -/
+`pragma coherence-wrapper` among them, and the names a contract's generated code spells. -/
 private def orphanStandard : List (String × String) :=
   [("std.sol", "pragma solcore;
 
@@ -1800,10 +1953,25 @@ pragma coherence-wrapper ABIDecoder, storage;
 
 export { uint256(*), Proxy(*), storage(*), mapping(*), array(*), CalldataWordReader(*),
     ABIDecoder(*), ABIAttribs, ABIEncode, ABIDecode, StorageSize, CanWrite, CanStore, Typedef,
-    LValueIdxAccess, Assign, ArrayPush, assignRef };
+    LValueIdxAccess, Assign, ArrayPush, assignRef, string, memory(*), bytes, MemoryWordReader,
+    abi_decode };
 
 enum uint256 {
     uint256(word)
+}
+
+enum string {}
+
+enum memory<t> {
+    memory(word)
+}
+
+enum bytes {}
+
+enum MemoryWordReader {}
+
+function abi_decode(s: memory<bytes>, p: Proxy<word>, r: Proxy<MemoryWordReader>) returns (word) {
+    return 0;
 }
 
 enum Proxy<t> {
@@ -1880,6 +2048,41 @@ function assignRef<r, v>(ref: r, val: v) returns (()) where r: Assign<v> {
     ("dispatch.sol", "pragma solcore;
 
 import * from std;
+
+export { Contract(*), Method(*), Fallback(*), SigString, TupleValue(*), Payable, NonPayable,
+    RunContract, fallback_default_implementation };
+
+enum Contract<methods, fb> {
+    Contract(methods, fb)
+}
+
+enum Method<name, payability, args, rets, fn> {
+    Method(Proxy<name>, Proxy<payability>, Proxy<args>, Proxy<rets>, fn)
+}
+
+enum Fallback<payability, args, rets, fn> {
+    Fallback(Proxy<payability>, Proxy<args>, Proxy<rets>, fn)
+}
+
+trait SigString<t> {
+    function sigStr(x: Proxy<t>) returns (string);
+}
+
+enum TupleValue<t> {
+    TupleValue(t)
+}
+
+enum Payable {}
+
+enum NonPayable {}
+
+trait RunContract<c> {
+    function exec(v: c) returns (());
+}
+
+function fallback_default_implementation() returns (()) {
+    return ();
+}
 "),
     ("opcodes.sol", "pragma solcore;
 
@@ -2409,8 +2612,8 @@ impl Show<(Y, word)> {
 user-defined type the coherence walk meets on its subject (through a type its own module names in
 `pragma coherence-wrapper`, to its first type argument; a tuple, to its first element;
 `comptime<t>`, to `t`), and std's modules are not one unit. The compiler gives no `SC0246` in
-`manual_abi_missing_dispatch_import` only because its module has name resolution diagnostics, which
-skip the check there. -/
+`manual_abi_missing_dispatch_import`, whose module has name resolution diagnostics, which skip the
+check there: the declaration checks refuse it first, with the generated code's undefined names. -/
 private def orphanRule : Except String Unit := do
   let found ← orphansOf orphanOkManualAbiDecodeUnrelated
   unless found == [] do throw s!"typeck/ok_manual_abi_decode_unrelated: orphans at {found}"
@@ -2420,8 +2623,22 @@ private def orphanRule : Except String Unit := do
   unless found == [] do throw s!"typeck/whole_mapping_write: orphans at {found}"
   let found ← orphansOf orphanDerivedWriteReadonlyLeaf
   unless found == [] do throw s!"typeck/derived_write_readonly_leaf: orphans at {found}"
-  let found ← orphansOf orphanManualAbiMissingDispatchImport
-  unless found == ["main.sol:5", "main.sol:14", "main.sol:20"] do throw s!"typeck/manual_abi_missing_dispatch_import: orphans at {found}"
+  let lib ← (StandardWorkspace.prepareStandard
+    (orphanStandard.map fun (path, text) => ⟨path, text⟩)).mapError reprStr
+  let sources := orphanManualAbiMissingDispatchImport
+  let loaded ← (StandardWorkspace.load ⟨"main.sol", sources.map fun (path, text) => ⟨path, text⟩, []⟩
+    lib).mapError reprStr
+  match FullSourceChecking.checkProgram loaded with
+  | .error [.parameters ds] =>
+    let found := (ds.map (located sources)).mergeSort (· ≤ ·)
+    let expected := ["SC0101 main.sol:26:10", "SC0101 main.sol:26:10", "SC0101 main.sol:26:10",
+      "SC0101 main.sol:26:10", "SC0101 main.sol:26:10", "SC0103 main.sol:26:10",
+      "SC0103 main.sol:27:5", "SC0105 main.sol:27:5"]
+    unless found == expected do
+      throw s!"typeck/manual_abi_missing_dispatch_import: found {found}"
+  | .error errors =>
+    throw s!"typeck/manual_abi_missing_dispatch_import: {(reprStr errors).take 2000}"
+  | .ok _ => throw "typeck/manual_abi_missing_dispatch_import: accepted"
   let found ← orphansOf orphanAbidecoder
   unless found == [] do throw s!"abidecoder: orphans at {found}"
   let found ← orphansOf orphanStorage

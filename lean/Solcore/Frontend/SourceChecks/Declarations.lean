@@ -1,5 +1,6 @@
 import Solcore.Frontend.SourceChecks.Bindings
 import Solcore.Frontend.SourceChecks.DataRecursion
+import Solcore.Frontend.SourceChecks.GeneratedNames
 
 /-! Checks of a declaration as written, before its signature is formed: the lists that bind
 names in it and in its methods and members. -/
@@ -280,8 +281,10 @@ formed: `checkDeclarationParameters` on each declaration, each module's export l
 names its contracts' dispatch name types take, the fields of `comptime` type, which need the
 environment to read an alias, the module's and each contract's own, each contract's in its
 scope, the data types that contain themselves (`DataRecursion.check`), the data types with a
-`Generic` implementation by hand that the compiler would derive again
-(`checkManualGeneric`). -/
+`Generic` implementation by hand that the compiler would derive again (`checkManualGeneric`),
+and the names each contract's generated code spells that name nothing
+(`GeneratedNames.undefinedNames`). They come before the signatures, whose implementation checks
+(the orphan rule among them) upstream runs only on a module whose names resolve. -/
 def declarations (environment : ProgramEnvironment) : List Diagnostic :=
   environment.declarations.flatMap (fun d => checkDeclarationParameters d.source) ++
     environment.modules.flatMap (fun m => m.source.items.flatMap fun item =>
@@ -293,6 +296,9 @@ def declarations (environment : ProgramEnvironment) : List Diagnostic :=
     (DataRecursion.contractScopes environment).flatMap (fun (scope, added) =>
       added.flatMap (checkComptimeFields scope)) ++
     DataRecursion.check environment ++
-    checkManualGeneric environment
+    checkManualGeneric environment ++
+    environment.declarations.flatMap (fun d => match d.source.value with
+      | .contract c => GeneratedNames.undefinedNames environment d.id.moduleId c
+      | _ => [])
 
 end Solcore.Frontend.SourceChecks

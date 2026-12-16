@@ -6,8 +6,11 @@ import Solcore.Frontend.ProgramTypeResolution
 adapters of its public functions) spells names of std and `std.dispatch` unqualified, and
 resolves them in the contract's module as a reference written there would be resolved. A name
 that resolves to another definition is refused at the member whose generated code needs it, as
-upstream's `prepare/generated_names.rs` refuses it. A name that resolves to nothing, or to more
-than one definition, is left to the checks of the generated code. -/
+upstream's `prepare/generated_names.rs` refuses it. A name that names nothing in the module is
+refused as upstream's resolution of the generated code refuses it (`SC0101`, `SC0103`, `SC0105`),
+where that code is (`undefinedNames`), with the declaration checks: upstream resolves the
+generated code with the module's, before its implementations' checks. A name that resolves to
+more than one definition is left to the checks of the generated code. -/
 namespace Solcore.Frontend.SourceChecks.GeneratedNames
 open Syntax
 
@@ -431,6 +434,119 @@ def check (environment : ProgramEnvironment) (module : Workspace.ModuleId)
     wrong.map fun other =>
       { code := "SC0239", span := use.span, related := some other,
         message := s!"generated contract code resolves `{use.name.text}` to a different definition" }
+
+/-- The kind of definition a spelling of the generated code asks for. -/
+inductive Wanted where
+  | value | type | trait
+  deriving BEq
+
+/-- A spelling of the generated code at the place upstream's resolution of that code reports it
+when it names nothing. -/
+structure Spelling where
+  span : SourceSpan
+  text : String
+  wanted : Wanted
+  inContract : Bool := true
+  deriving BEq
+
+/-- The spellings of a contract's generated code, each once at its place, as upstream's
+resolution of that code reports them when they name nothing:
+- a single constructor with parameters spells the decoder's names at the constructor;
+- when the contract has no function `main`, each public function, except one named `fallback`,
+  spells its selector's names at the function: its payability's type, `Proxy`, `string`, the
+  trait `SigString`, and `TupleValue` as a value and a type when a parameter or its result is
+  written as a tuple;
+- the dispatcher spells its names at the contract's name: `Contract`, `Fallback`, `Method` when
+  there is such a public function, `Proxy` as a value and a type, `RunContract`, the fallback's
+  payability, `NonPayable` and `fallback_default_implementation` when there is no fallback.
+`MethodFields` and `MethodElement` are not among them: upstream does not report them. -/
+def spellings (contract : ContractDecl) : List Spelling := Id.run do
+  let members := contract.value.members
+  let functions := members.filterMap fun m => match m.value with
+    | .function f => some f
+    | _ => none
+  let constructors := members.filterMap fun m => match m.value with
+    | .constructor c => some c
+    | _ => none
+  let fallback := members.findSome? fun m => match m.value with
+    | .fallback f => some f
+    | _ => none
+  let mut found : List Spelling := []
+  let add := fun (found : List Spelling) (s : Spelling) =>
+    if found.contains s then found else found ++ [s]
+  if let [c] := constructors then
+    let parameters := c.value.parameters.elements
+    unless parameters.isEmpty do
+      for (text, wanted) in [("Proxy", Wanted.value), ("abi_decode", .value), ("memory", .value),
+          ("MemoryWordReader", .type), ("Proxy", .type), ("bytes", .type), ("memory", .type)] do
+        found := add found { span := c.span, text, wanted }
+      if parameters.any (fun p => (parameterType p).any isTuple) then
+        found := add found { span := c.span, text := "ABITuple", wanted := .type }
+  if functions.any (·.value.signature.name.value == "main") then return found
+  let entries := functions.filter fun f =>
+    f.value.signature.modifiers.publicMarker.isSome && f.value.signature.name.value != "fallback"
+  for f in entries do
+    let signature := f.value.signature
+    let payability := if signature.modifiers.payableMarker.isSome then "Payable" else "NonPayable"
+    found := add found { span := f.span, text := payability, wanted := .type }
+    for (text, wanted) in [("Proxy", Wanted.type), ("string", .type), ("SigString", .trait)] do
+      found := add found { span := f.span, text, wanted, inContract := false }
+    let written := signature.parameters.elements.filterMap parameterType ++
+      ((signature.returnsClause.map (·.types.elements)).getD [])
+    if written.any isTuple then
+      for wanted in [Wanted.value, .type] do
+        found := add found { span := f.span, text := "TupleValue", wanted }
+  let span := contract.value.name.span
+  let dispatcher := [("Contract", Wanted.value), ("Fallback", .value)] ++
+    (if entries.isEmpty then [] else [("Method", .value)]) ++
+    [("Proxy", .value), ("RunContract", .value), ("Proxy", .type),
+      (if fallback.any (·.value.payableMarker.isSome) then "Payable" else "NonPayable", .type)] ++
+    (if fallback.isNone then [("fallback_default_implementation", .value)] else [])
+  for (text, wanted) in dispatcher do
+    found := add found { span, text, wanted }
+  return found
+
+/-- Whether a spelling names anything in the contract's module, at any place `resolve` looks:
+`resolve` gives none both for nothing and for more than one definition at a place. A value may be
+a trait, which the generated code qualifies a method with (`RunContract`). `string` is a builtin
+type in the compiler profile and std's in the full-source profile, as upstream's. -/
+def names (environment : ProgramEnvironment) (module : Workspace.ModuleId)
+    (contract : ContractDecl) (spelling : Spelling) (scope : Option ContractScope) : Bool :=
+  let name := spelling.text
+  let own := fun (kind : Own) =>
+    spelling.inContract && (contractNames contract kind).any (·.1 == name)
+  let imported := match buildProgramImports environment module with
+    | .ok visibility => some visibility
+    | .error _ => none
+  match spelling.wanted with
+  | .value =>
+    own .function || own .constructor || own .field ||
+      !(environment.localValuesNamed module name).isEmpty ||
+      !(constructorsNamed (environment.declarationsIn module) name).isEmpty ||
+      !(environment.localTraitsNamed module name).isEmpty ||
+      imported.any fun v => !(v.valuesNamed name).isEmpty || !(v.traitsNamed name).isEmpty ||
+        !(constructorsNamed ((v.types.filter (·.constructors.contains name)).map (·.declaration))
+          name).isEmpty
+  | .type | .trait =>
+    own .type ||
+      (spelling.inContract && scope.any fun l =>
+        l.added.any fun d => d.kind == .typeAlias && d.name == some name) ||
+      !(environment.localTypesNamed module name).isEmpty ||
+      !(environment.localTraitsNamed module name).isEmpty ||
+      imported.any (fun v => !(v.typesNamed name).isEmpty || !(v.traitsNamed name).isEmpty) ||
+      name == "word" || (name == "string" && environment.profile == .compiler)
+
+/-- The spellings of a contract's generated code that name nothing in its module, with upstream's
+codes: `SC0101` for a value, `SC0103` for a type, `SC0105` for a trait. -/
+def undefinedNames (environment : ProgramEnvironment) (module : Workspace.ModuleId)
+    (contract : ContractDecl) : List Diagnostic :=
+  let scope := contractScope environment module contract
+  (spellings contract).filterMap fun s =>
+    if names environment module contract s scope then none
+    else some <| match s.wanted with
+      | .value => ⟨"SC0101", s.span, s!"undefined name: {s.text}", none, []⟩
+      | .type => ⟨"SC0103", s.span, s!"undefined type constructor: {s.text}", none, []⟩
+      | .trait => ⟨"SC0105", s.span, s!"undefined trait: {s.text}", none, []⟩
 
 /-- `SC0239` for every contract of the program's modules. -/
 def program (environment : ProgramEnvironment) : List Diagnostic :=
