@@ -7,7 +7,9 @@ A written private `main` supplies the effective entry directly.
 
 Install the heads from `marker` and `runtimeSignature` before checking their bodies.
 `runtimeBody` passes each method callback, followed by the fallback, to instance
-selection in the caller's visible catalog. The emitted `RunContract.exec` call uses
+selection in the caller's visible catalog. A method with an adapter is passed as its
+adapter, whose tuple and `()` positions are `TupleValue<t>`. The adapter's body names
+`TupleValue`, so the contract's module must see std's under that name. The emitted `RunContract.exec` call uses
 std's calldata and payment checks.
 `abiPosition` retains individual argument and result boundaries and gives each one
 the compiler's signature text and JSON ABI entry. A tuple is an ABI tuple whose last
