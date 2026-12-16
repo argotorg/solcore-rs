@@ -1,4 +1,5 @@
 import Solcore.Frontend.SourceChecks.Body
+import Solcore.Frontend.Prepared.Module
 import Solcore.Frontend.ProgramTypeResolution
 
 /-! `SC0239`: the code the compiler generates for a contract (its dispatch, its deployment and the
@@ -32,6 +33,12 @@ than as a type or a trait. -/
 def Name.isValue : Name → Bool
   | .method | .contract | .fallback | .memoryValue | .decode | .defaultFallback | .proxyValue
   | .exec => true
+  | _ => false
+
+/-- Whether the generated code calls the name, rather than spelling it as a value alone: a callee
+finds a function before a field of the contract, a value the field first. -/
+def Name.isCallee : Name → Bool
+  | .method | .contract | .fallback | .memoryValue | .decode => true
   | _ => false
 
 /-- What a name resolves to in a contract's module. -/
@@ -69,14 +76,25 @@ private def constructorsNamed (declarations : List ProgramDeclaration) (name : S
       ((ProgramDeclaration.constructorNames d).idxOf? name).map (.constructor d)
     else none
 
-/-- The contract's own names: its fields as values, its type parameters and type members as
-types. -/
-def contractNames (contract : ContractDecl) (value : Bool) : List (String × SourceSpan) :=
-  if value then
-    contract.value.members.filterMap fun m => match m.value with
-      | .field f => some (f.value.name.value, f.value.name.span)
-      | _ => none
-  else
+/-- A kind of name a contract declares. -/
+inductive Own where
+  | field | function | constructor | type
+
+/-- The contract's own names of a kind: its fields, its functions, the constructors of its own data
+types that have the data type's name (the only ones a name alone reaches), or its type parameters
+and type members, each at its name. -/
+def contractNames (contract : ContractDecl) : Own → List (String × SourceSpan)
+  | .field => contract.value.members.filterMap fun m => match m.value with
+    | .field f => some (f.value.name.value, f.value.name.span)
+    | _ => none
+  | .function => contract.value.members.filterMap fun m => match m.value with
+    | .function f => some (f.value.signature.name.value, f.value.signature.name.span)
+    | _ => none
+  | .constructor => contract.value.members.flatMap fun m => match m.value with
+    | .enum e => (e.value.constructors.filter (·.value.name.value == e.value.name.value)).map
+        fun c => (c.value.name.value, c.value.name.span)
+    | _ => []
+  | .type =>
     ((contract.value.genericParameters.map (·.elements.toList)).getD []).map
         (fun p => (p.value, p.span)) ++
       contract.value.members.filterMap fun m => match m.value with
@@ -84,42 +102,88 @@ def contractNames (contract : ContractDecl) (value : Bool) : List (String × Sou
         | .typeAlias a => some (a.value.name.value, a.value.name.span)
         | _ => none
 
-/-- Resolve one spelling in the contract's module: the contract's own names when `inContract`,
-then the module's own declarations, then what its imports bind. A value is a function or a
-constructor; a type is a type or a trait, or a builtin type when nothing has the name. -/
+/-- A contract's own scope: the environment its own types resolve in, the program's with the
+contract's local data types and aliases among its declarations, as `Prepared.Contract.surface`
+scopes it; the scope of the contract's declaration; and those local declarations. -/
+structure ContractScope where
+  environment : ProgramEnvironment
+  scope : ProgramTypeScope
+  added : List ProgramDeclaration
+
+/-- The contract's own scope; none when its module cannot be prepared. -/
+def contractScope (environment : ProgramEnvironment) (module : Workspace.ModuleId)
+    (contract : ContractDecl) : Option ContractScope := do
+  let written ← environment.modules.find? fun m => decide (m.id = module)
+  let m ← (Prepared.prepareModule written).toOption
+  let d ← m.declarations.find? fun d => match d.head with
+    | .contract c _ => c.value.name.span == contract.value.name.span
+    | _ => false
+  let declaration ← environment.declarations.find? fun e => match e.source.value with
+    | .contract c => c.value.name.span == contract.value.name.span
+    | _ => false
+  let added := m.declarations.filterMap (m.additionalType? d.origin.key)
+  let ids := added.map (·.id)
+  pure ⟨{ environment with declarations :=
+    environment.declarations.filter (fun e => !ids.contains e.id) ++ added },
+    ProgramTypeScope.ofDeclaration declaration, added⟩
+
+/-- The first level with a definition of the name: its only one, or none when it has more. -/
+private def firstLevel : List (List Resolution) → Option Resolution
+  | [] => none
+  | [] :: rest => firstLevel rest
+  | [hit] :: _ => some hit
+  | _ :: _ => none
+
+/-- Resolve one spelling in the contract's module, as upstream resolves a reference written in the
+contract (`inContract`) or in the module. A type is the contract's type parameter or type member,
+then the module's type or trait, then an imported one, then a builtin type; the contract's alias
+is its declaration in `scope`, so that an alias of std's definition is std's (`isCanonical`). A
+value is a function, the contract's, the module's, then an imported one, then a constructor that
+has its data type's name, in the same order; the contract's field comes before the functions for
+a value alone and after them for a callee, as upstream's `resolve_ident` and `resolve_call_ident`
+order them. -/
 def resolve (environment : ProgramEnvironment) (module : Workspace.ModuleId)
-    (contract : ContractDecl) (inContract : Bool) (value : Bool) (name : String) :
-    Option Resolution :=
-  let own := if inContract then (contractNames contract value).filter (·.1 == name) else []
-  match own with
-  | (_, span) :: _ => some (.contractName span)
-  | [] =>
-    let local_ := (environment.declarationsIn module)
-    let localHits : List Resolution :=
-      if value then
-        (environment.localValuesNamed module name).map .declaration ++
-          constructorsNamed local_ name
-      else
-        (environment.localTypesNamed module name ++ environment.localTraitsNamed module name).map
-          .declaration
-    match localHits with
-    | [hit] => some hit
-    | _ :: _ :: _ => none
-    | [] =>
-      match buildProgramImports environment module with
-      | .error _ => none
-      | .ok visibility =>
-        let imported : List Resolution :=
-          if value then
-            (visibility.valuesNamed name).map .declaration ++
-              constructorsNamed ((visibility.types.filter (·.constructors.contains name)).map
-                (·.declaration)) name
-          else
-            (visibility.typesNamed name ++ visibility.traitsNamed name).map .declaration
-        match imported with
+    (contract : ContractDecl) (inContract : Bool) (value : Bool) (name : String)
+    (callee : Bool := false) (scope : Option ContractScope := none) : Option Resolution :=
+  let own := fun (kind : Own) =>
+    if inContract then ((contractNames contract kind).filter (·.1 == name)).map
+      (fun (_, span) => Resolution.contractName span)
+    else []
+  -- A name the contract declares twice is refused by the member checks; its first is taken.
+  let first := fun (hits : List Resolution) => hits.take 1
+  let imported := match buildProgramImports environment module with
+    | .ok visibility => some visibility
+    | .error _ => none
+  if !value then
+    let parameter := inContract &&
+      ((contract.value.genericParameters.map (·.elements.toList)).getD []).any (·.value == name)
+    let alias := if inContract && !parameter then scope.bind fun l =>
+      l.added.find? fun d => d.kind == .typeAlias && d.name == some name else none
+    match alias, first (own .type) with
+    | some d, _ => some (.declaration d)
+    | none, hit :: _ => some hit
+    | none, [] =>
+      let local_ := (environment.localTypesNamed module name ++
+        environment.localTraitsNamed module name).map .declaration
+      match local_ with
+      | [hit] => some hit
+      | _ :: _ :: _ => none
+      | [] => imported.bind fun visibility =>
+        match (visibility.typesNamed name ++ visibility.traitsNamed name).map .declaration with
         | [hit] => some hit
-        | [] => if !value && (name == "word" || name == "string") then some .builtin else none
+        | [] => if name == "word" || name == "string" then some .builtin else none
         | _ => none
+  else
+    let functions := [first (own .function),
+      (environment.localValuesNamed module name).map .declaration,
+      (imported.map fun v => (v.valuesNamed name).map .declaration).getD []]
+    let constructors := [first (own .constructor),
+      constructorsNamed (environment.declarationsIn module) name,
+      (imported.map fun v => constructorsNamed
+        ((v.types.filter (·.constructors.contains name)).map (·.declaration)) name).getD []]
+    let fields := [first (own .field)]
+    firstLevel (if callee then functions ++ fields ++ constructors
+      else fields ++ functions ++ constructors)
 
 /-- Whether a declaration is std's of that kind and name in the module `path` (`["std"]` for std's
 root module, `["std", "dispatch"]`). -/
@@ -192,25 +256,31 @@ where
 
 /-- What a name resolves to in the contract's module, `RunContract.exec` through its trait. -/
 def resolveName (environment : ProgramEnvironment) (module : Workspace.ModuleId)
-    (contract : ContractDecl) (inContract : Bool) (name : Name) : Option Resolution :=
+    (contract : ContractDecl) (inContract : Bool) (name : Name)
+    (scope : Option ContractScope := none) : Option Resolution :=
   match name with
   | .exec =>
-    match resolve environment module contract inContract false "RunContract" with
+    match resolve environment module contract inContract false "RunContract" (scope := scope) with
     | some (.declaration trait) =>
       match trait.source.value with
       | .trait t => if t.value.methods.any (·.value.signature.name.value == "exec")
           then some (.method trait) else none
       | _ => none
     | _ => none
-  | _ => resolve environment module contract inContract name.isValue name.text
+  | _ => resolve environment module contract inContract name.isValue name.text name.isCallee scope
 
-/-- The definition a name resolves to when it is not std's, at its name. -/
+/-- The definition a name resolves to when it is not std's, at its name. A contract's alias is std's
+when its body is in the contract's scope or in the module's: the contract's environment lists its
+own types among the module's, where they hide a module alias's body of the same name (`type Same =
+NonPayable;` read beside the contract's own `NonPayable`). -/
 def wrongBinding? (environment : ProgramEnvironment) (module : Workspace.ModuleId)
-    (contract : ContractDecl) (inContract : Bool) (name : Name) : Option SourceSpan :=
-  match resolveName environment module contract inContract name with
+    (contract : ContractDecl) (inContract : Bool) (name : Name)
+    (scope : Option ContractScope := none) : Option SourceSpan :=
+  match resolveName environment module contract inContract name scope with
   | none => none
   | some resolution =>
-    if isCanonical environment name resolution then none
+    if isCanonical environment name resolution ||
+        scope.any (fun s => isCanonical s.environment name resolution) then none
     else match resolution with
       | .declaration d | .constructor d _ | .method d => some (nameSpan d)
       | .contractName span => some span
@@ -312,13 +382,14 @@ that resolves to another definition, at the member, with the definition as the r
 type `Proxy` is checked with the value `Proxy`, and `memory` with the value `memory`. -/
 def check (environment : ProgramEnvironment) (module : Workspace.ModuleId)
     (contract : ContractDecl) : List Diagnostic :=
+  let scope := contractScope environment module contract
   (uses contract).filterMap fun use =>
     let also := match use.name with
       | .proxy => some Name.proxyValue
       | .memory => some Name.memoryValue
       | _ => none
-    let wrong := (wrongBinding? environment module contract use.inContract use.name).orElse
-      fun _ => also.bind (wrongBinding? environment module contract use.inContract)
+    let wrong := (wrongBinding? environment module contract use.inContract use.name scope).orElse
+      fun _ => also.bind fun n => wrongBinding? environment module contract use.inContract n scope
     wrong.map fun other =>
       { code := "SC0239", span := use.span, related := some other,
         message := s!"generated contract code resolves `{use.name.text}` to a different definition" }

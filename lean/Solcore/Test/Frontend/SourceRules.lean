@@ -843,6 +843,78 @@ contract C {
 }
 "
 
+/-- Contract members the generated code finds instead of std's definitions: a function or a field
+of the name a value spells, a function or a field of the name a callee spells, and a constructor
+that has its data type's name. The positions are the pinned compiler's, each with the definition
+it relates. -/
+private def generatedMembers := "pragma solcore;
+import * from std;
+import * from std.dispatch;
+
+// A contract member that the generated code finds instead of std's definition.
+contract A {
+    function fallback_default_implementation() {}
+}
+contract B {
+    function Contract() {}
+    function take(x: uint256) public {}
+}
+contract D {
+    Method: word;
+    function take(x: uint256) public {}
+}
+contract E {
+    fallback_default_implementation: word;
+    function fallback_default_implementation() {}
+}
+contract F {
+    enum Method {
+        Method(word)
+    }
+    function take(x: uint256) public {}
+}
+"
+
+/-- A contract's alias of the type the generated code names: of std's definition, directly or
+through a module's alias, and of another type; the position is the pinned compiler's. -/
+private def generatedAliases := "pragma solcore;
+import * from std;
+import * from std.dispatch;
+import { NonPayable as Flag } from std.dispatch;
+
+type Same = NonPayable;
+enum Other {}
+
+// A contract's alias of std's definition is std's definition to the generated
+// code; an alias of another type is not.
+contract C {
+    type NonPayable = Flag;
+    function take(x: uint256) public {}
+}
+contract D {
+    type NonPayable = Same;
+    function take(x: uint256) public {}
+}
+contract E {
+    type NonPayable = Other;
+    function take(x: uint256) public {}
+}
+"
+
+/-- A callee finds the module's function before the contract's field. -/
+private def generatedModuleFirst := "pragma solcore;
+import * from std;
+import * from std.dispatch;
+
+// A called name finds the module's function before the contract's field.
+function Contract() {}
+
+contract C {
+    Contract: word;
+    function take(x: uint256) public {}
+}
+"
+
 /-- The diagnostics of `GeneratedNames.program` on the loaded program are the snapshot's. -/
 private def expectGenerated (name : String) (sources : List (String × String))
     (expected : List String) : Except String Unit := do
@@ -853,8 +925,26 @@ private def expectGenerated (name : String) (sources : List (String × String))
   let found := (SourceChecks.GeneratedNames.program loaded.environment).map (located sources)
   unless found.mergeSort (· ≤ ·) == expected.mergeSort (· ≤ ·) do throw s!"{name}: found {found}"
 
+/-- As `expectGenerated`, each diagnostic with the line and column of the definition it relates. -/
+private def expectGeneratedRelated (name : String) (sources : List (String × String))
+    (expected : List String) : Except String Unit := do
+  let lib ← (StandardWorkspace.prepareStandard
+    (generatedStandard.map fun (path, text) => ⟨path, text⟩)).mapError reprStr
+  let loaded ← (StandardWorkspace.load ⟨"main.sol", sources.map fun (path, text) => ⟨path, text⟩, []⟩
+    lib).mapError reprStr
+  let found := (SourceChecks.GeneratedNames.program loaded.environment).map fun d =>
+    let related := match d.related with
+      | some span =>
+        let text := ((sources.find? (·.1 == span.source.path)).map (·.2)).getD ""
+        let (line, column) := position text span.startByte
+        s!" ~ {line}:{column}"
+      | none => ""
+    located sources d ++ related
+  unless found.mergeSort (· ≤ ·) == expected.mergeSort (· ≤ ·) do throw s!"{name}: found {found}"
+
 /-- Rule: a name the generated code of a contract spells that resolves to a definition other than
-std's (`SC0239`), at the member whose generated code needs it. -/
+std's (`SC0239`), at the member whose generated code needs it, the contract's own members
+included. -/
 private def generatedNames : Except String Unit := do
   expectGenerated "marker" [("main.sol", generatedMarker)] ["SC0239 main.sol:12:14"]
   expectGenerated "dispatch" [("main.sol", generatedDispatch)] ["SC0239 main.sol:8:14"]
@@ -865,6 +955,14 @@ private def generatedNames : Except String Unit := do
       "SC0239 main.sol:14:5", "SC0239 main.sol:14:5"]
   expectGenerated "constructor" [("main.sol", generatedConstructor)] ["SC0239 main.sol:10:5"]
   expectGenerated "canonical" [("main.sol", generatedCanonical)] []
+  expectGeneratedRelated "members" [("main.sol", generatedMembers)]
+    ["SC0239 main.sol:6:10 ~ 7:14", "SC0239 main.sol:11:14 ~ 10:14",
+      "SC0239 main.sol:15:14 ~ 14:5", "SC0239 main.sol:17:10 ~ 18:5",
+      "SC0239 main.sol:25:14 ~ 23:9"]
+  expectGeneratedRelated "module_first" [("main.sol", generatedModuleFirst)]
+    ["SC0239 main.sol:10:14 ~ 6:10"]
+  expectGeneratedRelated "aliases" [("main.sol", generatedAliases)]
+    ["SC0239 main.sol:21:14 ~ 20:10"]
 
 run_cmd if let .error e := generatedNames then throwError "{e}"
 
