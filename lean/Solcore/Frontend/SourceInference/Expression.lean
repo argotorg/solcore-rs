@@ -2208,7 +2208,9 @@ mutual
       | .literal literal =>
           match literal.value with
           | value@(.decimal _) | value@(.hexadecimal _) => do
-              let rawValue ← match numericLiteralValue? value with
+              -- A negative pattern (`case -1`) keeps its sign in the spelling and
+              -- its magnitude here, as a negative literal expression does.
+              let rawValue ← match literalMagnitude? value with
                 | some rawValue => pure rawValue
                 | none => throw (.unsupportedPattern pattern.span
                     "malformed integer literal")
@@ -2223,6 +2225,7 @@ mutual
                 span := pattern.span
                 requirement
                 rawValue
+                negative := isNegativeLiteral value
               }
               let state := {
                 state with integerPatterns := state.integerPatterns ++ [origin]

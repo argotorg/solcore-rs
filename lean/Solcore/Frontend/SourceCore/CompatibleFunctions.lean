@@ -116,8 +116,9 @@ theorem rawConstructor_misses (environment : Core.Environment) (store : Core.Sto
 
 /-- The shared literal validator consumes metadata only. Its temporary node
 contains the expected type from the authenticated pattern tree, this literal's
-own requirement, and the original literal spelling. `compilePattern` checks the
-whole pattern's exact ordered requirement list independently. No expression
+own requirement, and the original literal spelling, whose sign selects the
+validator. `compilePattern` checks the whole pattern's exact ordered
+requirement list independently. No expression
 occurrence membership is inferred from this diagnostic carrier. -/
 def literalMatcher (context : Context) (site : StatementId) (span : Syntax.SourceSpan)
     (type : TypeSystem.Ty) (literal : Syntax.CoreLiteralValue) (resolution : IntegerLiteralResolution) :
@@ -126,17 +127,25 @@ def literalMatcher (context : Context) (site : StatementId) (span : Syntax.Sourc
     id := ⟨site.occurrence⟩, span, type, form := .integerLiteral literal resolution,
     requirements := [resolution.requirement]
   }
+  let negative := isNegativeLiteral literal
   let (coreType, equal) ← match type with
     | .constructor (.builtin .word) => do
-      let valid ← (SourceCoreElaboration.validateWordIntegerLiteral context.solvedRequirements node literal resolution)
+      let valid ← (if negative then
+          SourceCoreElaboration.validateNegativeWordIntegerLiteral context.solvedRequirements node literal resolution
+        else SourceCoreElaboration.validateWordIntegerLiteral context.solvedRequirements node literal resolution)
         |>.mapError SourceCoreBasic.Error.literalEvidence
       pure (Core.Ty.word, Core.Expr.binary .wordEq (.var 0) (.word valid.value))
     | .constructor (.builtin .integer) => do
-      let valid ← (SourceCoreElaboration.validateNativeIntegerLiteral context.solvedRequirements node literal resolution)
+      let valid ← (if negative then
+          SourceCoreElaboration.validateNegativeNativeIntegerLiteral context.solvedRequirements node literal resolution
+        else SourceCoreElaboration.validateNativeIntegerLiteral context.solvedRequirements node literal resolution)
         |>.mapError SourceCoreBasic.Error.literalEvidence
       pure (Core.Ty.integer, Core.Expr.binary .integerEq (.var 0) (.integer valid.value))
     | .constructor (.builtin (.fixed ⟨false, .w256⟩)) => do
-      let valid ← (SourceCoreElaboration.validateFixedIntegerLiteral context.solvedRequirements node literal
+      let valid ← (if negative then
+          SourceCoreElaboration.validateNegativeFixedIntegerLiteral context.solvedRequirements node literal
+            resolution .uint256
+        else SourceCoreElaboration.validateFixedIntegerLiteral context.solvedRequirements node literal
           resolution .uint256)
         |>.mapError SourceCoreBasic.Error.literalEvidence
       pure (Core.Ty.word, Core.Expr.binary .wordEq (.var 0) (.word valid.value))

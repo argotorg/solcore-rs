@@ -542,8 +542,16 @@ def validateIntegerPatternTarget (origin : IntegerPatternOrigin)
     (state : State) : Except Error Unit := do
   let type := state.resolve (.variable origin.metavariable)
   if supportedIntegerPatternTarget type then
-    if literalFitsTarget type origin.rawValue then pure ()
-    else throw (.integerPatternOutOfRange origin.span type origin.rawValue)
+    -- A negative pattern fits a carrier without a range, and at `uint256`
+    -- only as `-0`.
+    let fits := if origin.negative then
+        match type with
+        | .constructor (.builtin (.fixed fixed)) => decide (origin.rawValue ≤ fixed.minMagnitude)
+        | _ => true
+      else literalFitsTarget type origin.rawValue
+    if fits then pure ()
+    else throw (.integerPatternOutOfRange origin.span type
+      (if origin.negative then -(origin.rawValue : Int) else origin.rawValue))
   else throw (.nonNumericPatternType origin.span type)
 
 def validateIntegerPatternTargets (state : State) :

@@ -117,9 +117,9 @@ negative for a negative literal. -/
   | integerLiteralOutOfRange
       (expression : ExpressionId) (type : Ty) (value : Int)
   /-- A numeric pattern outside the range of its type, `uint256`, with its
-  value. -/
+  value: negative for a negative pattern. -/
   | integerPatternOutOfRange
-      (span : Syntax.SourceSpan) (type : Ty) (value : Nat)
+      (span : Syntax.SourceSpan) (type : Ty) (value : Int)
   /-- A compound assignment whose target type does not take its operator once
   inference is done (`Detail.compoundTargetFits`): the target is still open, or
   `integer`, or another type that is neither `word` nor, for the operators
@@ -243,7 +243,10 @@ structure IntegerPatternOrigin where
   metavariable : TypeVarId
   span : Syntax.SourceSpan
   requirement : RequirementId
+  /-- The magnitude of the pattern's literal. -/
   rawValue : Nat
+  /-- Whether the literal is negative (`case -1`). -/
+  negative : Bool
   deriving Repr, BEq, DecidableEq
 
 /-- Mutable inference information threaded through a source body. -/

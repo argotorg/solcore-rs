@@ -7061,7 +7061,7 @@ theorem inferMatchPatternFlatFuel_literal_facts
       | string spelling => simp [literalValue] at success
       | decimal spelling | hexadecimal spelling =>
           simp only [literalValue, bind, Except.bind] at success
-          cases decoded : Frontend.numericLiteralValue? literal.value with
+          cases decoded : Frontend.literalMagnitude? literal.value with
           | none =>
               rw [literalValue] at decoded
               simp [decoded] at success
