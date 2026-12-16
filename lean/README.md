@@ -189,4 +189,6 @@ Definitions and proofs live under `Solcore/`. Put tests under `Solcore/Test/` an
 [Conventions](docs/guide/conventions.md) says where new code goes.
 
 The [kernel check](scripts/check-kernel.mjs) rejects the words `sorry`, `axiom`, `partial`,
-`unsafe` and a few others anywhere in the semantic modules, comments included.
+`unsafe` and a few others anywhere in the semantic modules, comments included. After `lake build`
+it also checks the built modules: no theorem rests on an assumption beyond Lean's three or on code
+that may run differently from its checked definition.

@@ -36,13 +36,14 @@ These are the checks of CI's `checks` job, in
 [`.github/workflows/semantic.yml`](../../.github/workflows/semantic.yml):
 
 ```sh
-node scripts/check-kernel.mjs
+node scripts/check-kernel.mjs --source-only
 for test in scripts/test-semantic-*.py scripts/test-prepare-semantic-tools.py \
     scripts/test-export-rust-*.py; do
   python3 "$test"
 done
 git diff --check
 lake build
+node scripts/check-kernel.mjs
 lake test
 ```
 
