@@ -52,12 +52,14 @@ private def publicLiteral (s : Syntax.CoreLiteralValue) : Syntax.CoreLiteralValu
   | some magnitude => .decimal (toString magnitude)
   | none => s
 
+/-- A pattern's source as a document's reader gives it: no spans, a constructor without its
+leading dot or qualifiers (the instruction holds the resolved constructor), no parentheses. -/
 private def spelling : MatchPatternSource → MatchPatternSource
   | .wildcard .. => .wildcard emptySpan emptySpan
   | .integerLiteral _ lit => .integerLiteral emptySpan ⟨emptySpan, publicLiteral lit.value⟩
   | .binder _ name => .binder emptySpan name
-  | .constructor _ dot qs name arity => .constructor emptySpan (dot.map fun _ => emptySpan) qs name arity
-  | .group _ inner => .group emptySpan (spelling inner)
+  | .constructor _ _ _ name arity => .constructor emptySpan none [] name arity
+  | .group _ inner => spelling inner
   | .tuple _ arity => .tuple emptySpan arity
 
 private def literal (r : BodyRenaming) (v : IntegerLiteralResolution) : IntegerLiteralResolution :=
