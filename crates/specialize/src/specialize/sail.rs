@@ -360,6 +360,14 @@ fn library_name(library: &LibraryId) -> String {
     }
 }
 
+/// `impl#Trait<head>`, with `#n` after it when `n` is not zero.
+fn declared_impl_item(head: &str, n: u32) -> String {
+    match n {
+        0 => format!("impl#{head}"),
+        n => format!("impl#{head}#{n}"),
+    }
+}
+
 struct Writer<'db> {
     driver: Driver<'db>,
     /// The definitions made before type checking, each with its contract.
@@ -371,6 +379,9 @@ struct Writer<'db> {
     closure_tys: FxHashMap<DefId<'db>, Ty<'db>>,
     /// The libraries named while the current document is written.
     used: RefCell<BTreeSet<String>>,
+    /// The item of each impl of the program, as [`Self::distinct_impl_items`]
+    /// gives it.
+    impl_items: FxHashMap<DefId<'db>, String>,
 }
 
 impl<'db> Writer<'db> {
@@ -395,14 +406,17 @@ impl<'db> Writer<'db> {
             .functions
             .keys()
             .any(|def| is_canonical_std_def_named(db, *def, "storeArrayLit"));
-        Self {
+        let mut writer = Self {
             driver,
             generated,
             legacy_storage,
             accessors: BTreeMap::new(),
             closure_tys: FxHashMap::default(),
             used: RefCell::new(BTreeSet::new()),
-        }
+            impl_items: FxHashMap::default(),
+        };
+        writer.impl_items = writer.distinct_impl_items();
+        writer
     }
 
     fn write_module(
@@ -488,10 +502,58 @@ impl<'db> Writer<'db> {
         format!("{library}:{path}")
     }
 
-    /// `impl#Trait<head>`, the head's types as the impl was lowered.
+    /// The item of an impl in its name.
     fn impl_item(&self, def: DefId<'db>) -> String {
+        self.impl_items.get(&def).cloned().unwrap_or_else(|| {
+            declared_impl_item(&self.impl_head(def), def.disambiguator(self.db()).as_u32())
+        })
+    }
+
+    /// Each impl's item: `impl#Trait<head>`, with `#n` after it for the `n`-th
+    /// impl of the same module, in source order, whose head prints the same.
+    /// Two heads print the same when the source heads are the same, or when two
+    /// imported types or two imported traits have one name.
+    fn distinct_impl_items(&self) -> FxHashMap<DefId<'db>, String> {
         let db = self.db();
-        let head = match self.driver.instances.get(&def) {
+        let mut order = FxHashMap::default();
+        for module in &self.driver.modules {
+            for item in module.items(db) {
+                if let Item::InstanceDef(instance) = item {
+                    order.insert(instance.def_id_value(db), order.len());
+                }
+            }
+        }
+        let mut owners = FxHashMap::<_, Vec<_>>::default();
+        for &def in self.driver.instances.keys() {
+            owners
+                .entry((def.file(db), def.owner(db)))
+                .or_default()
+                .push((def, self.impl_head(def)));
+        }
+        let mut items = FxHashMap::default();
+        for mut impls in owners.into_values() {
+            impls.sort_by(|(left, left_head), (right, right_head)| {
+                (order.get(left), left.disambiguator(db), left_head).cmp(&(
+                    order.get(right),
+                    right.disambiguator(db),
+                    right_head,
+                ))
+            });
+            let mut earlier = FxHashMap::<String, u32>::default();
+            for (def, head) in impls {
+                let count = earlier.entry(head.clone()).or_default();
+                items.insert(def, declared_impl_item(&head, *count));
+                *count += 1;
+            }
+        }
+        items
+    }
+
+    /// `Trait<head>`, the head's types as the impl was lowered, each declared
+    /// type and trait by its own name.
+    fn impl_head(&self, def: DefId<'db>) -> String {
+        let db = self.db();
+        match self.driver.instances.get(&def) {
             Some(info) => match info.head.kind(db) {
                 PredKind::InClass { class, main, args } => {
                     let class = match class {
@@ -508,10 +570,6 @@ impl<'db> Writer<'db> {
                 _ => def.name(db).unwrap_or_default(),
             },
             None => def.name(db).unwrap_or_default(),
-        };
-        match def.disambiguator(db).as_u32() {
-            0 => format!("impl#{head}"),
-            ordinal => format!("impl#{head}#{ordinal}"),
         }
     }
 

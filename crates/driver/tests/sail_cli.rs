@@ -1773,3 +1773,73 @@ fn emit_sail_with_args(input: &Path, args: &[&str]) -> BTreeMap<String, String> 
     );
     docs
 }
+
+/// Two impls whose heads print the same, because two imported types or two
+/// imported traits have one name, have distinct names, and evidence names the
+/// one type checking selected.
+#[test]
+fn impls_whose_heads_print_the_same_have_distinct_names() {
+    for (left, right, main, selected) in [
+        (
+            "export { T(*) }; enum T { A }",
+            "export { T(*) }; enum T { B }",
+            "import { T as A } from left;
+             import { T as B } from right;
+             trait Val<t> { function val(x: t) returns (word); }
+             impl Val<A> { function val(x: A) returns (word) { return 1; } }
+             impl Val<B> { function val(x: B) returns (word) { return 2; } }
+             function main() returns (word) { return Val.val(B.B()); }",
+            serde_json::json!({"adt": "main:right.T", "args": []}),
+        ),
+        (
+            "export { Val }; trait Val<t> { function val(x: t) returns (word); }",
+            "export { Val }; trait Val<t> { function val(x: t) returns (word); }",
+            "import { Val as L } from left;
+             import { Val as R } from right;
+             enum Mine { M }
+             impl L<Mine> { function val(x: Mine) returns (word) { return 1; } }
+             impl R<Mine> { function val(x: Mine) returns (word) { return 2; } }
+             function main() returns (word) { return R.val(Mine.M()); }",
+            serde_json::json!("main:right.Val"),
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, source) in [("left.sol", left), ("right.sol", right), ("main.sol", main)] {
+            fs::write(
+                dir.path().join(name),
+                format!("pragma solcore;\n{source}\n"),
+            )
+            .unwrap();
+        }
+        let docs = emit_sail_documents(&dir.path().join("main.sol"));
+        check_sail_documents(&docs, None);
+        let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
+        let names = main["impls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|imp| sail::string(&imp["name"]).to_owned())
+            .collect::<Vec<_>>();
+        let [first, second] = names.as_slice() else {
+            panic!("two impls: {names:?}")
+        };
+        assert_eq!(first.to_owned() + "#1", *second);
+        for name in &names {
+            let method = &sail_impl(&main, name)["methods"][0]["function"];
+            assert_eq!(*method, format!("{name}.val"));
+            sail_function(&main, sail::string(method));
+        }
+        // The impl for the right module's type or trait is the selected one.
+        let chosen = names
+            .iter()
+            .find(|name| {
+                let head = &sail_impl(&main, name)["head"];
+                head["trait"] == selected || head["main"] == selected
+            })
+            .unwrap_or_else(|| panic!("no impl has {selected}"));
+        assert_eq!(
+            impls_in(sail_function(&main, "main:main.main")),
+            [chosen.clone()].into()
+        );
+    }
+}
