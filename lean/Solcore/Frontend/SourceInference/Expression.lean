@@ -2222,6 +2222,8 @@ mutual
                 requirement
                 rawValue
                 negative := isNegativeLiteral value
+                spelling := match value with
+                  | .decimal spelling | .hexadecimal spelling | .string spelling => spelling
               }
               let state := {
                 state with integerPatterns := state.integerPatterns ++ [origin]

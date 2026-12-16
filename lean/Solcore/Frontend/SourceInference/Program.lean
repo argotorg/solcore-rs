@@ -542,16 +542,15 @@ def validateIntegerPatternTarget (origin : IntegerPatternOrigin)
     (state : State) : Except Error Unit := do
   let type := state.resolve (.variable origin.metavariable)
   if supportedIntegerPatternTarget type then
-    -- A negative pattern fits a carrier without a range, and at `uint256`
-    -- only as `-0`.
+    -- A negative pattern fits only a carrier without a range: at `uint256` it
+    -- is refused, `-0` too, as solcore-rs refuses a signed spelling there.
     let fits := if origin.negative then
         match type with
-        | .constructor (.builtin (.fixed fixed)) => decide (origin.rawValue ≤ fixed.minMagnitude)
+        | .constructor (.builtin (.fixed _)) => false
         | _ => true
       else literalFitsTarget type origin.rawValue
     if fits then pure ()
-    else throw (.integerPatternOutOfRange origin.span type
-      (if origin.negative then -(origin.rawValue : Int) else origin.rawValue))
+    else throw (.integerPatternOutOfRange origin.span type origin.spelling)
   else throw (.nonNumericPatternType origin.span type)
 
 def validateIntegerPatternTargets (state : State) :
