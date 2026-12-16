@@ -17,6 +17,10 @@
 //! The result depends on the declarations alone. A cycle runs only through
 //! modules that the checked module imports, directly or not, so every module
 //! that checks one of its types sees the same cycle.
+//!
+//! The check reads each field with its aliases expanded. A field whose aliases
+//! do not expand has no stored positions to read: its alias errors are
+//! reported in the data type's module, so it never counts as storing nothing.
 
 use super::*;
 
@@ -100,6 +104,53 @@ pub(super) fn recursive_data_diagnostics<'db>(
     diagnostics
 }
 
+/// The alias errors met while expanding the fields of the data types declared
+/// in `module`, as the check reads them.
+pub(super) fn data_field_alias_diagnostics<'db>(
+    db: &'db dyn Db,
+    module: ModuleId<'db>,
+) -> Vec<TypeckDiagnostic> {
+    let Some(hir_module) = module_hir(db, module) else {
+        return Vec::new();
+    };
+    let mut errors = Vec::new();
+    for adt in declared_adts(db, hir_module) {
+        for index in 0..adt.ctors(db).len() {
+            for error in adt_ctor_alias_errors(
+                db,
+                module,
+                adt.def_id_value(db),
+                hir_nameres::CtorIndex::from_usize(index),
+            ) {
+                if !errors.contains(&error) {
+                    errors.push(error);
+                }
+            }
+        }
+    }
+    errors.into_iter().map(alias_error_to_diagnostic).collect()
+}
+
+/// The data types declared in `module`, its contracts' included, in source
+/// order.
+fn declared_adts<'db>(db: &'db dyn Db, module: Module<'db>) -> Vec<AdtDef<'db>> {
+    let mut adts = Vec::new();
+    for item in module.items(db) {
+        match item {
+            Item::AdtDef(adt) => adts.push(*adt),
+            Item::ContractDef(contract) => {
+                for item in contract.items(db) {
+                    if let ContractItem::AdtDef(adt) = item {
+                        adts.push(*adt);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    adts
+}
+
 /// The data types declared in the modules reachable from `module`, with the
 /// order in which they are declared.
 fn reachable_data_types<'db>(
@@ -112,21 +163,7 @@ fn reachable_data_types<'db>(
         let Some(hir_module) = module_hir(db, reachable) else {
             continue;
         };
-        let mut adts = Vec::new();
-        for item in hir_module.items(db) {
-            match item {
-                Item::AdtDef(adt) => adts.push(*adt),
-                Item::ContractDef(contract) => {
-                    for item in contract.items(db) {
-                        if let ContractItem::AdtDef(adt) = item {
-                            adts.push(*adt);
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-        for adt in adts {
+        for adt in declared_adts(db, hir_module) {
             let def = adt.def_id_value(db);
             if types.contains_key(&def) {
                 continue;

@@ -1,0 +1,23 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/data_field_alias_errors/main.sol
+---
+error[SC0216]: type synonym arity mismatch for `Pair`: expected 1, got 0
+ --> /main/main.sol:3:6
+  |
+2 |
+3 | type Pair(a) = (a, a);
+  |      ^^^^ type alias arity mismatch
+4 |
+  |
+---
+
+error[SC0243]: type synonym expansion exceeded 16384 type nodes
+ --> /main/main.sol:3:6
+  |
+2 |
+3 | type Pair(a) = (a, a);
+  |      ^^^^ type alias expansion starts here
+4 |
+  |
