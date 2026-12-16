@@ -1062,7 +1062,7 @@ function accepted(input: word) returns (word) {
 
 /-- A `let` initialized by a generic function that returns its argument. Upstream instantiates
 the type parameter at `comptime<word>`, so `q` is of `comptime` type and `q = 2` is refused
-(`SC0257` at 15:5); the check reads the callee's written result, `t`, and does not see it. -/
+(`SC0257` at 15:5). -/
 private def genericComptimeResult := "pragma solcore;
 
 // A `let` initialized by a generic function that returns its argument: the
@@ -1082,6 +1082,298 @@ function copied() returns (word) {
 }
 "
 
+/-- A std with the operators' traits at `word` that `inferredComptimeStages` uses. -/
+private def operatorStandard := "pragma solcore;
+export { Add, Mul, Eq, Ord, lt, not, BitNot, Shl };
+trait Add<t> {
+    function add(l: t, r: t) returns (t);
+}
+trait Mul<t> {
+    function mul(l: t, r: t) returns (t);
+}
+trait Eq<a> {
+    function eq(x: a, y: a) returns (bool);
+}
+trait Ord<a> where a: Eq {
+    function gt(x: a, y: a) returns (bool);
+}
+function lt<a>(x: a, y: a) returns (bool) where a: Ord {
+    return Ord.gt(y, x);
+}
+function not(x: bool) returns (bool) {
+    return x;
+}
+trait BitNot<t> {
+    function bnot(x: t) returns (t);
+}
+trait Shl<t, n> {
+    function bshl(l: t, r: n) returns (t);
+}
+impl Add<word> {
+    function add(l: word, r: word) returns (word) {
+        return l;
+    }
+}
+impl Mul<word> {
+    function mul(l: word, r: word) returns (word) {
+        return l;
+    }
+}
+impl Eq<word> {
+    function eq(x: word, y: word) returns (bool) {
+        return true;
+    }
+}
+impl Ord<word> {
+    function gt(x: word, y: word) returns (bool) {
+        return true;
+    }
+}
+impl BitNot<word> {
+    function bnot(x: word) returns (word) {
+        return x;
+    }
+}
+impl Shl<word, word> {
+    function bshl(l: word, r: word) returns (word) {
+        return l;
+    }
+}
+"
+
+/-- Bindings without annotation of `comptime` type by the type inference unifies them with first,
+in every form that gives a value's type; the positions are the pinned compiler's on this
+program. -/
+private def inferredComptimeStages := "pragma solcore;
+
+// A binding without annotation takes the type it is first unified with, a
+// `comptime<T>` type included, wherever in the body that unification is; an
+// assignment to a binding of `comptime` type is refused (SC0257).
+import * from std;
+
+struct P {
+    x: word;
+    y: word;
+}
+enum Box<a> {
+    Box(a)
+}
+trait C<t> {
+    function stage(x: t) returns (comptime<word>);
+}
+impl C<word> {
+    function stage(x: word) returns (comptime<word>) {
+        return 1;
+    }
+}
+
+function same<t>(x: t) returns (t) {
+    return x;
+}
+function pick<t>(x: t, y: t) returns (t) {
+    return x;
+}
+function plainWord(x: word) returns (word) {
+    return x;
+}
+function stage() returns (comptime<word>) {
+    return 1;
+}
+function takeStatic(comptime s: word) returns (word) {
+    return s;
+}
+
+// Refused: the initializer's type is `comptime<word>`.
+function initializers(r: word, c: bool) {
+    let p: comptime<word> = 1;
+    let a = same(p);
+    a = 2;
+    let b = pick(p, r);
+    b = 2;
+    let d = pick(1, p);
+    d = 2;
+    let e = p + p;
+    e = 2;
+    let f = 1 + p;
+    f = 2;
+    let g = p * 2 + 3;
+    g = 2;
+    let h = c ? 1 : p;
+    h = 2;
+    let i = ~p;
+    i = 2;
+    let j = p << 1;
+    j = 2;
+    let l = pick(same(p), 3);
+    l = 2;
+}
+
+// Refused: a field of a `comptime` value, a method or a function value whose
+// result is `comptime`, a shadowing `let`, and a lambda's result.
+function results() {
+    let s: comptime<P> = P(1, 2);
+    let a = s.x;
+    a = 2;
+    let w: word = 1;
+    let b = C.stage(w);
+    b = 2;
+    let c = w.stage();
+    c = 2;
+    let g = stage;
+    let d = g();
+    d = 2;
+    let p: comptime<word> = 1;
+    let f = lam (x) {
+        return x;
+    };
+    let e = f(p);
+    e = 2;
+}
+
+// Refused: a pattern's names over the components of `comptime` type.
+function patterns(r: word) {
+    let p: comptime<word> = 1;
+    match (p, p) {
+        case (x, y) {
+            x = 2;
+        }
+    }
+    let q = (p, p);
+    match (q) {
+        case (x, y) {
+            y = 2;
+        }
+    }
+    q = (1, 2);
+    let u = same((p, r));
+    match (u) {
+        case (x, y) {
+            x = 2;
+            y = 3;
+        }
+    }
+    let v = Box(p);
+    match (v) {
+        case Box(x) {
+            x = 2;
+        }
+    }
+    match ((p, p)) {
+        case (x, y) {
+            x = 2;
+        }
+    }
+    match (r, p) {
+        case (x, y) {
+            x = 2;
+            y = 3;
+        }
+    }
+}
+
+// Refused: a literal's binding unified with a `comptime` type later: by an
+// operator, an assignment, an argument, a return, a loop's condition or a
+// lambda's body. Each assignment to it is refused, also one before.
+function later(c: bool) {
+    let p: comptime<word> = 1;
+    let a = 1;
+    let b = a + p;
+    a = 2;
+    let d = 1;
+    d = p;
+    let e = 1;
+    e = 2;
+    let t = takeStatic(e);
+    let f = 1;
+    if (f == p) {}
+    f = 2;
+    let g = 1;
+    g += p;
+    for (let i = 0; i < p; i += 1) {}
+    let h = 1;
+    if (c) {
+        h = 3;
+    } else {
+        h = p;
+    }
+    let j = 1;
+    let k = j;
+    k = p;
+    j = 2;
+    let l = 1;
+    let m = lam () {
+        return l + p;
+    };
+    l = 2;
+}
+
+// Refused before inference, where a name of `comptime` type initializes a
+// binding or is a match's only scrutinee.
+function copies() {
+    let p: comptime<word> = 1;
+    let k = (p);
+    k = 2;
+    let m = k;
+    m = 2;
+    {
+        let p = p;
+        p = 2;
+    }
+    let t: comptime<(word, word)> = (1, 2);
+    match (t) {
+        case (x, y) {
+            x = 2;
+        }
+    }
+}
+
+function returned() returns (comptime<word>) {
+    let q = 1;
+    q = 2;
+    return q;
+}
+
+// Refused at the assembly statement.
+function assembled() {
+    let p: comptime<word> = 1;
+    let q = p;
+    assembly {
+        q := 2
+    }
+}
+
+// Accepted: the first type unified is not `comptime`, the result is `bool`, an
+// annotation or a runtime parameter's type comes first, or a lambda's
+// parameter is instantiated at the call.
+function accepted(r: word, c: bool) {
+    let p: comptime<word> = 1;
+    let a = pick(r, p);
+    a = 2;
+    let b = r + p;
+    b = 2;
+    let d = p < p;
+    d = true;
+    let e = c ? r : p;
+    e = 2;
+    let f = plainWord(p);
+    f = 2;
+    let g = 1;
+    let h: word = g;
+    g = 2;
+    let i = 1;
+    let j = pick(i, r);
+    let k = i + p;
+    i = 2;
+    let l = !(p == p);
+    l = false;
+    let m = lam (x) {
+        x = 2;
+        return x;
+    };
+    let n = m(p);
+}
+"
+
 /-- Rule: an unannotated `let` initialized from a value of `comptime` type, and a name a pattern
 binds over a scrutinee of `comptime` type, are of `comptime` type (`SC0257`). -/
 private def comptimeBindings : Except String Unit := do
@@ -1094,7 +1386,22 @@ private def comptimeBindings : Except String Unit := do
       "SC0257 main.sol:76:13", "SC0257 main.sol:78:17", "SC0257 main.sol:85:13",
       "SC0257 main.sol:91:13", "SC0257 main.sol:96:13", "SC0257 main.sol:101:13",
       "SC0257 main.sol:106:13", "SC0257 main.sol:112:13"]
-  expect "generic_comptime_result" noStd [("main.sol", genericComptimeResult)] []
+  expect "generic_comptime_result" noStd [("main.sol", genericComptimeResult)]
+    ["SC0257 main.sol:15:5"]
+  expect "inferred_comptime_stages" operatorStandard [("main.sol", inferredComptimeStages)]
+    ["SC0257 main.sol:44:5", "SC0257 main.sol:46:5", "SC0257 main.sol:48:5",
+     "SC0257 main.sol:50:5", "SC0257 main.sol:52:5", "SC0257 main.sol:54:5",
+     "SC0257 main.sol:56:5", "SC0257 main.sol:58:5", "SC0257 main.sol:60:5",
+     "SC0257 main.sol:62:5", "SC0257 main.sol:70:5", "SC0257 main.sol:73:5",
+     "SC0257 main.sol:75:5", "SC0257 main.sol:78:5", "SC0257 main.sol:84:5",
+     "SC0257 main.sol:92:13", "SC0257 main.sol:98:13", "SC0257 main.sol:105:13",
+     "SC0257 main.sol:112:13", "SC0257 main.sol:117:13", "SC0257 main.sol:123:13",
+     "SC0257 main.sol:135:5", "SC0257 main.sol:137:5", "SC0257 main.sol:139:5",
+     "SC0257 main.sol:143:5", "SC0257 main.sol:145:5", "SC0257 main.sol:146:28",
+     "SC0257 main.sol:149:9", "SC0257 main.sol:151:9", "SC0257 main.sol:155:5",
+     "SC0257 main.sol:156:5", "SC0257 main.sol:161:5", "SC0257 main.sol:169:5",
+     "SC0257 main.sol:171:5", "SC0257 main.sol:174:9", "SC0257 main.sol:179:13",
+     "SC0257 main.sol:186:5", "SC0257 main.sol:195:9"]
 
 run_cmd if let .error e := comptimeBindings then throwError "{e}"
 
@@ -1105,6 +1412,9 @@ function f() returns (word) {
     let p: comptime<word> = 1;
     p = 3;
     p ~=;
+    assembly {
+        p := 4
+    }
     return p;
 }
 "
@@ -1113,13 +1423,14 @@ function f() returns (word) {
 private def spanText (text : String) (d : SourceChecks.Diagnostic) : String :=
   (String.fromUTF8? (text.toUTF8.extract d.span.startByte d.span.endByte)).getD ""
 
-/-- Rule: `SC0257` covers the assignment statement, its `;` included, as the compiler's does. -/
+/-- Rule: `SC0257` covers the assignment statement, its `;` included, and an assembly assignment
+statement, as the compiler's does. -/
 private def assignmentSpans : Except String Unit := do
   match FullSourceChecking.checkProgram (← load noStd [("main.sol", assignmentStatements)]) with
   | .ok _ => throw "assignment_spans: accepted"
   | .error errors =>
     let found := errors.flatMap diagnosticsOf |>.map (spanText assignmentStatements)
-    unless found.mergeSort (· ≤ ·) == ["p = 3;", "p ~=;"] do
+    unless found.mergeSort (· ≤ ·) == ["p := 4", "p = 3;", "p ~=;"] do
       throw s!"assignment_spans: found {found}"
 
 run_cmd if let .error e := assignmentSpans then throwError "{e}"
