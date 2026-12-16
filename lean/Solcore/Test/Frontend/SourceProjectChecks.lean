@@ -16,6 +16,10 @@ A module that sees `Generic` derives an implementation for each of its data type
 constructor, as the compiler names it (`Box.impl#Generic`): a product of one constructor's fields,
 and `sum`s over several constructors, one with no fields among them. The bodies are checked with
 std's, and calls select them.
+
+A project's export list that writes a name twice is refused at its headers with SC0124, as the
+whole program's; a contract whose generated code finds a project's definition under one of std's
+names is refused with SC0239, with its other refusals.
 -/
 
 open Solcore Solcore.Frontend Solcore.TypeSystem Solcore.Frontend.SourceInference
@@ -67,7 +71,7 @@ private def check : Except String Unit := do
   let (std, own, entry, environment) ← setup project
   let whole ← (FullSourceChecking.headers environment entry).mapError reprStr
   let appended ← (FullSourceChecking.appendedHeaders environment entry std.signatures
-    own.declarations).mapError reprStr
+    own.modules own.declarations).mapError reprStr
   unless reprStr appended == reprStr whole do throw "the appended headers differ from the whole's"
   let part ← (FullSourceChecking.checkProject std own entry).mapError reprStr
   unless part.functions.length == 4 && part.methods.length == 3 do
@@ -77,7 +81,8 @@ private def check : Except String Unit := do
   -- An overlap with std's implementation is refused as the whole program refuses it.
   let (std, own, entry, environment) ← setup overlapping
   let whole := FullSourceChecking.headers environment entry
-  let appended := FullSourceChecking.appendedHeaders environment entry std.signatures own.declarations
+  let appended := FullSourceChecking.appendedHeaders environment entry std.signatures own.modules
+    own.declarations
   match whole, appended with
   | .error (.signatures w), .error (.signatures a) =>
     unless reprStr w == reprStr a do throw s!"overlap: {reprStr a} against {reprStr w}"
@@ -133,7 +138,29 @@ private def derivedCheck : Except String Unit := do
   unless methods.length == 4 do throw s!"{methods.length} derived methods checked"
   unless checked.functions.length == 2 do throw s!"{checked.functions.length} functions checked"
 
+/-- The project's written-declaration checks and the generated-name check. -/
+private def writtenChecks : Except String Unit := do
+  let codes : List SourceChecks.Diagnostic → List String := fun ds => ds.map (·.code)
+  let (std, own, entry, environment) ← setup (project ++ "
+ export { keep, keep };")
+  match FullSourceChecking.headers environment entry,
+      FullSourceChecking.checkProject std own entry with
+  | .error (.parameters whole), .error [.parameters part] =>
+    unless codes whole == ["SC0124"] && reprStr whole == reprStr part do
+      throw s!"export list: {reprStr part} against {reprStr whole}"
+  | _, part => throw s!"export list not refused: {reprStr part}"
+  let (std, own, entry, _) ← setup "pragma solcore;
+ import * from std;
+ function fallback_default_implementation() {}
+ contract C {}"
+  match FullSourceChecking.checkProject std own entry with
+  | .error errors =>
+    unless errors.any (fun | .generatedNames ds => codes ds == ["SC0239"] | _ => false) do
+      throw s!"generated names: {reprStr errors}"
+  | .ok _ => throw "generated names: accepted"
+
 run_cmd if let .error e := check then throwError "{e}"
+run_cmd if let .error e := writtenChecks then throwError "{e}"
 run_cmd if let .error e := derivedCheck then throwError "{e}"
 
 end Solcore.Test.SourceProjectChecks
