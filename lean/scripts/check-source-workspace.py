@@ -75,9 +75,9 @@ def check(tmp):
     assert std.stat().st_mtime_ns == std_stamp, "shipped std edit: rebuilt shipped std"
     observe(proofs, "main.identity,main.shipped")
     entry.write_text(shipped)
-    # std is checked once, in SolcoreSource.Checked, but an edit of the project forms the whole
-    # program's headers again, std's included: on the shipped std that takes about 30 s. The
-    # edit stages below run on a one-function std to keep them short.
+    # std is checked once, in SolcoreSource.Checked; an edit of the project forms and checks only
+    # the project's headers and bodies. The stages below run on a one-function std of the
+    # project's own (`Sol/Std.lean`).
 
     shutil.copyfile(FIXTURES / "SmallStd.lean", sol / "Std.lean")
     shutil.copyfile(TEMPLATE / "proofs/Sol/Main.lean", sol / "Main.lean")
