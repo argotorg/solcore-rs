@@ -664,8 +664,8 @@ and the two modules the marker fixture imports. -/
 private def generatedStandard : List (String × String) :=
   [("std.sol", "pragma solcore;
 
-export { uint256(*), calldata(*), ABITuple(*), Proxy(*), memory(*), bytes, MemoryWordReader,
-    abi_decode };
+export { uint256(*), calldata(*), ABITuple(*), Proxy(*), memory(*), DynArray(*), bytes,
+    MemoryWordReader, abi_decode };
 
 enum uint256 {
     uint256(word)
@@ -685,6 +685,10 @@ enum Proxy<t> {
 
 enum memory<t> {
     memory(word)
+}
+
+enum DynArray<t> {
+    DynArray(word)
 }
 
 enum bytes {}
@@ -875,6 +879,35 @@ contract F {
 }
 "
 
+/-- Public functions whose selector signatures have an array through an alias, a contract's alias
+and a data type's field, with `MethodElement` replaced; the positions are the pinned compiler's. -/
+private def generatedElements := "pragma solcore;
+import * from std;
+import * from std.dispatch hiding { MethodElement };
+import * from std.Generic;
+import * from std.ABIGeneric;
+
+trait MethodElement<t> {}
+
+// A method whose selector signature has an array needs std's MethodElement,
+// through an alias, a contract's alias or a data type's field.
+type Vector = uint256[];
+struct Holder {
+    items: uint256[];
+    count: uint256;
+}
+struct Plain {
+    count: uint256;
+}
+contract C {
+    type Local = uint256[];
+    function viaAlias(x: Vector) public {}
+    function viaLocal(x: Local) public {}
+    function viaField(x: Holder) public {}
+    function plain(x: Plain) public {}
+}
+"
+
 /-- A contract's alias of the type the generated code names: of std's definition, directly or
 through a module's alias, and of another type; the position is the pinned compiler's. -/
 private def generatedAliases := "pragma solcore;
@@ -917,12 +950,13 @@ contract C {
 
 /-- The diagnostics of `GeneratedNames.program` on the loaded program are the snapshot's. -/
 private def expectGenerated (name : String) (sources : List (String × String))
-    (expected : List String) : Except String Unit := do
+    (expected : List String) (profile : SourceProfile := .compiler) : Except String Unit := do
   let lib ← (StandardWorkspace.prepareStandard
     (generatedStandard.map fun (path, text) => ⟨path, text⟩)).mapError reprStr
   let loaded ← (StandardWorkspace.load ⟨"main.sol", sources.map fun (path, text) => ⟨path, text⟩, []⟩
     lib).mapError reprStr
-  let found := (SourceChecks.GeneratedNames.program loaded.environment).map (located sources)
+  let found := (SourceChecks.GeneratedNames.program { loaded.environment with profile }).map
+    (located sources)
   unless found.mergeSort (· ≤ ·) == expected.mergeSort (· ≤ ·) do throw s!"{name}: found {found}"
 
 /-- As `expectGenerated`, each diagnostic with the line and column of the definition it relates. -/
@@ -963,6 +997,9 @@ private def generatedNames : Except String Unit := do
     ["SC0239 main.sol:10:14 ~ 6:10"]
   expectGeneratedRelated "aliases" [("main.sol", generatedAliases)]
     ["SC0239 main.sol:21:14 ~ 20:10"]
+  -- Bracket syntax names std's `DynArray` in the full-source profile, which the checks run in.
+  expectGenerated "elements" [("main.sol", generatedElements)]
+    ["SC0239 main.sol:21:14", "SC0239 main.sol:22:14", "SC0239 main.sol:23:14"] .fullSource
 
 run_cmd if let .error e := generatedNames then throwError "{e}"
 

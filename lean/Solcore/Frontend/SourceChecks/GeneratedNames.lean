@@ -1,5 +1,5 @@
 import Solcore.Frontend.SourceChecks.Body
-import Solcore.Frontend.Prepared.Module
+import Solcore.Frontend.SourceChecks.DataRecursion
 import Solcore.Frontend.ProgramTypeResolution
 
 /-! `SC0239`: the code the compiler generates for a contract (its dispatch, its deployment and the
@@ -321,13 +321,51 @@ def mentionsArray : Nat → TypeExprValue → Bool
       (returns.map fun r => r.elements.any (mentionsArray fuel ·.value)).getD false
   | _ + 1, .error => false
 
+/-- Whether a type has std's `array` or `DynArray` in it, or bracket syntax not yet lowered to them,
+which its selector signature spells `[]`: in a type argument, a component, or a field of a data
+type, each data type walked once.
+A data type is walked whether or not it has derived ABI evidence; upstream computes no selector
+signature for one without it and refuses it by `SC0231`. A type nested deeper than `fuel` gives
+`false`. -/
+def hasArray (environment : ProgramEnvironment) :
+    Nat → List Resolved.DeclarationId → TypeSystem.Ty → Bool
+  | 0, _, _ => false
+  | fuel + 1, seen, type => match type with
+    | .constructor (.builtin .memoryArray) => true
+    | .constructor (.declaration id) =>
+      match environment.declaration? id with
+      | none => false
+      | some d =>
+        if isStandard d ["std"] .enum "array" || isStandard d ["std"] .enum "DynArray" then true
+        else if seen.contains id then false
+        else (DataRecursion.dataTypesOf environment [d]).any fun data =>
+          data.fields.any fun (_, field) => hasArray environment fuel (id :: seen) field
+    | .application function argument =>
+      hasArray environment fuel seen function || hasArray environment fuel seen argument
+    | .product first second | .function first second =>
+      hasArray environment fuel seen first || hasArray environment fuel seen second
+    | .comptime inner => hasArray environment fuel seen inner
+    | _ => false
+
+/-- Whether a public function's written parameter or result type needs `MethodElement`: it is
+written with an array, or it resolves in the contract's scope to a type with one. -/
+def needsElement (scope : Option ContractScope) (type : TypeExpr) : Bool :=
+  mentionsArray 256 type.value || match scope with
+    | some l =>
+      match resolveProgramTypeExpr l.environment l.scope type with
+      | .ok resolved => hasArray l.environment 256 [] resolved
+      | .error _ => false
+    | none => false
+
 /-- The names each member's generated code needs, as upstream's check lists them: a constructor
 with parameters needs the decoder's names, and `ABITuple` when a parameter is written as a tuple;
 when the contract has no function `main`, each public function needs its selector's names, and
 `TupleValue` when a parameter or its result is written as a tuple, and `MethodElement` when one
-mentions an array (within 256 levels of nesting); then each dispatch entry (the public functions and the fallback, or the
-contract's name when there is none) needs the dispatcher's names. -/
-def uses (contract : ContractDecl) : List Use := Id.run do
+has an array, as written or through an alias or a data type's field in `scope` (`needsElement`);
+then each dispatch entry (the public functions and the fallback, or the contract's name when there
+is none) needs the dispatcher's names. -/
+def uses (contract : ContractDecl) (scope : Option ContractScope := none) :
+    List Use := Id.run do
   let members := contract.value.members
   let functions := members.filterMap fun m => match m.value with
     | .function f => some f
@@ -358,7 +396,7 @@ def uses (contract : ContractDecl) : List Use := Id.run do
           found := found ++ [{ span := span, name := name, inContract := false }]
         let written := signature.parameters.elements.filterMap parameterType ++
           ((signature.returnsClause.map (·.types.elements)).getD [])
-        if written.any (mentionsArray 256 ·.value) then
+        if written.any (needsElement scope) then
           found := found ++ [{ span := span, name := .methodElement, inContract := false }]
         found := found ++ [{ span := span, name := .method }]
         if written.any isTuple then
@@ -383,7 +421,7 @@ type `Proxy` is checked with the value `Proxy`, and `memory` with the value `mem
 def check (environment : ProgramEnvironment) (module : Workspace.ModuleId)
     (contract : ContractDecl) : List Diagnostic :=
   let scope := contractScope environment module contract
-  (uses contract).filterMap fun use =>
+  (uses contract scope).filterMap fun use =>
     let also := match use.name with
       | .proxy => some Name.proxyValue
       | .memory => some Name.memoryValue
