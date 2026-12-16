@@ -27,7 +27,8 @@ private def ownProgram (program : Program) (imported : Std.HashSet Name) : Progr
     methods := program.methods.filter (own ·.id.implementation) }
 
 /-- Preserve the new declarations and their order. A published method takes its header evidence
-from the caller's, as a SAIL reading's does (`.primarySuffix`). The prefix supplies the
+from the caller's, as a SAIL reading's does (`.primarySuffix`), and an instantiation lists its
+substitution in its function's parameter order, as a SAIL document does (`declaredOrder`). The prefix supplies the
 identities and spellings already in the loaded program. -/
 def Fragment.ofChecked (info : FragmentInfo) (checked : CheckedProgram)
     (prefixEntries : Array NamedEntries := #[]) : Except String Fragment := do
@@ -41,8 +42,12 @@ def Fragment.ofChecked (info : FragmentInfo) (checked : CheckedProgram)
   let entries ← f.entries
   let functions := (importedFunctions ++ f.program.signatures.functions.toArray).foldl
     (fun (m : Std.HashMap Name String) s => m.insert (idPlaceholder s.id) s.name) {}
+  let parameters := (importedFunctions ++ f.program.signatures.functions.toArray).foldl
+    (fun (m : Std.HashMap Name (List TypeSystem.TypeParameterId)) s =>
+      m.insert (idPlaceholder s.id) s.scheme.parameters) {}
   let prepare (name : String) (body : BodyDefinition) :=
-    (canonicalBody (fun id => functions[idPlaceholder id]?) body).mapError fun e => s!"{name}: {e}"
+    (canonicalBody (fun id => functions[idPlaceholder id]?) body
+      (fun id => parameters[idPlaceholder id]?)).mapError fun e => s!"{name}: {e}"
   let mut positions := {}
   let mut definitions := #[]
   let mut methods := #[]

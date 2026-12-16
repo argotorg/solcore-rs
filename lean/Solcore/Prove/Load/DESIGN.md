@@ -58,7 +58,11 @@ native typed prefix. Source producers prepare the environment with
 `Load.SourcePrelude.prepareSignatures`. They check bodies with
 `Frontend.SourcePrelude.checkFunctionBody` and publish with `Load.SourcePrelude.publishChecked`.
 A std checked by `SolcoreSource.Checked` publishes with `publishCheckedStandard`, and a
-project checked by `solcore_load_project_source` with `publishCheckedProject` over it.
+project checked by `solcore_load_project_source` with `publishCheckedProject` over it; each
+hashes the bytes its check read for the origins. On the native route a project imports
+`SolcoreSource.Published` (library `SolcoreSourcePublished`), which publishes the source prelude
+as `Sol.Prelude` and std as `Sol.Std` (`solcore_publish_source_std`), and its loader runs
+`solcore_load_project_source L from "…"` then `solcore_publish_project_source L`.
 The catalog closes written predicates under superclasses and expands their evidence at uses. Types erase
 the comptime marker and retain the parameter, result and binder flags. The body
 reader follows the `means` of source sugar, packs multiple scrutinees into a
@@ -79,7 +83,10 @@ Both producers call `Load.publish` with a `Fragment` containing a program, publi
 names, contract metadata, origins and a dependency pin. The SAIL reader uses
 `Fragment.ofLibrary`. Import `Solcore.Prove.Load.Native` for `publishChecked`,
 which projects `Program.ofChecked`; a published method takes its header evidence from its
-caller's, as a SAIL reading's does.
+caller's, as a SAIL reading's does, and an instantiation lists its substitution in its function's
+parameter order, as a document does (`declaredOrder`; `DeclaredOrder.valid` keeps a valid
+instantiation valid). A derived impl takes the name the compiler's writer gives it
+(`SourcePrelude.derivedNames`).
 `NativeNames.publicNames` gives a checked native program's public names, spelled as the
 compiler's writer spells them.
 `canonicalBody` numbers the native occurrence forest in preorder. Its preservation
