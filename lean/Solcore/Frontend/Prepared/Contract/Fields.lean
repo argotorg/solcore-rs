@@ -23,7 +23,6 @@ structure Fields where
   deriving Repr
 
 inductive FieldError where
-  | wholeMapping (target : SourceSpan)
   | traversal (span : SourceSpan)
   deriving Repr
 

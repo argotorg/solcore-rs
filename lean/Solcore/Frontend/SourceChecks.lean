@@ -1,5 +1,7 @@
 import Solcore.Frontend.SourceChecks.AssemblyBindings
 import Solcore.Frontend.SourceChecks.ComptimeAssignment
+import Solcore.Frontend.SourceChecks.ComptimeValues
+import Solcore.Frontend.SourceChecks.GeneratedNames
 import Solcore.Frontend.SourceChecks.Declarations
 import Solcore.Frontend.SourceChecks.Mark
 import Solcore.Frontend.SourceChecks.DefiniteAssignment
@@ -20,6 +22,7 @@ def beforeInference (ctx : Context) (source : FunctionDecl) (tree : Action)
 def afterInference (ctx : Context) (source : FunctionDecl) (tree : Action) (typed : TypedSource) :
     List Diagnostic :=
   DefiniteAssignment.check ctx source tree typed ++ WholeMapping.check ctx.environment tree typed ++
-    ComptimeAssignment.check ctx source tree (some typed)
+    ComptimeAssignment.check ctx source tree (some typed) ++
+    ComptimeValues.check ctx source tree typed
 
 end Solcore.Frontend.SourceChecks

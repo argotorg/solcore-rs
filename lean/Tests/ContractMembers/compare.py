@@ -231,9 +231,13 @@ def results(tmp, native, strict=False):
                 expected = {"missing": ("noMatchingOverload", "missing"),
                             "constructor-capture": ("unknownVariable", "argument"),
                             "mapping-alias": ("mappingInitializer", "entries"),
-                            # Inference refuses the member that writes the mapping as a whole.
-                            "whole-mapping": ("noTraitImplementation", "function bad() { entries = entries; }")}[name]
-                s, t = e["span"]
+                            # The compiler's SC0207 at the written target, as for a member of a local.
+                            "whole-mapping": ("SC0207", "entries")}[name]
+                if e["span"] is not None:
+                    s, t = e["span"]
+                else:
+                    # A diagnostic carries its own span.
+                    s, t = map(int, re.search(r"startByte := (\d+),\s*endByte := (\d+)", e["error"]).groups())
                 assert expected[0] in e["error"] and path.read_bytes()[s:t].decode() == expected[1], e
             pin = " (the writer refuses it with SC0238)" if name in ("private-main", "public-main") else ""
             print(f"{name}: refused at source{pin}")

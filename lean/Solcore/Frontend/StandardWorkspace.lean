@@ -9,10 +9,13 @@ namespace Solcore.Frontend.StandardWorkspace
 
 open System
 
-/-- All parsed standard modules and the export interfaces obtained from their declarations. -/
+/-- All parsed standard modules and the export interfaces obtained from their declarations, and
+the bytes they were parsed from. -/
 structure Standard where
   files : List Syntax.ParsedFile
   interfaces : ProgramInterfaces
+  /-- The sources `prepareStandard` was given, in its order: what std's checks read. -/
+  sources : List Workspace.RawSourceFile := []
 
 private def relativePath (root path : FilePath) : IO String := do
   unless root.components.isPrefixOf path.components do
@@ -52,7 +55,7 @@ def prepareStandard (sources : List Workspace.RawSourceFile) : Except (List Prog
   let files ← ((sources ++ [sum]).mapM parseStandard).mapError ([·])
   let env ← (buildProgramEnvironment files).mapError (·.map .environment)
   let interfaces ← (buildProgramInterfaces env).mapError fun errors => [.imports errors]
-  return ⟨files, interfaces⟩
+  return ⟨files, interfaces, sources⟩
 
 /-- Read all project modules in logical path order, including nested modules. -/
 def readProject (sourceRoot entry : FilePath) : IO Workspace.RawWorkspace := do

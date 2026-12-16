@@ -1,5 +1,5 @@
 import Solcore.Prove.Tactic
-import Solcore.Prove.Project.Load
+import Solcore.Prove.Load.Command
 
 namespace Solcore.Prove.Project.Entry
 open Lean Meta Elab Command

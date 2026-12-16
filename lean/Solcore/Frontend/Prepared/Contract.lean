@@ -2,6 +2,7 @@ import Solcore.Frontend.Prepared.Contract.FieldType
 import Solcore.Frontend.Prepared.Contract.Fields
 import Solcore.Frontend.Prepared.Contract.Constructor
 import Solcore.Frontend.SourceInference.Program
+import Solcore.Frontend.SourcePrelude.Check
 import Solcore.Frontend.StandardReach
 
 /-! Executable contract members in the full-source profile. -/
@@ -21,6 +22,8 @@ inductive Error where
   | field (error : FieldError)
   | headers (errors : List ProgramSignatureError)
   | inference (span : SourceSpan) (error : SourceInference.Error)
+  /-- What `SourceChecks.afterInference` reports for a member whose inference refused a write. -/
+  | afterInference (diagnostics : List SourceChecks.Diagnostic)
   deriving Repr
 
 structure InitialStore where
@@ -34,13 +37,16 @@ structure Member where
   id : Resolved.DeclarationId
   /-- Site and provenance of each leading field assignment, in execution order. -/
   assignments : List InitialStore
+  /-- The lowered stores of `assignments`, checked before the head's body (`leading?`). -/
+  stores : List Statement
   uses : List Identifier
   /-- The enclosing contract's declaration. -/
   contract : Resolved.DeclarationId
   /-- The member as written, for the checks that read written syntax: a method's or the
   fallback's declaration, or for the constructor's initializer the field initializers as
   written assignments followed by the constructor's body. `none` for a generated recipe.
-  The head's body is the lowered one; its spans are the written ones. -/
+  The head's body is the lowered written tail, without the stores; its spans are the written
+  ones. -/
   written : Option FunctionDecl
   deriving Repr
 
@@ -93,6 +99,7 @@ private def formFields (m : Prepared.Module) (env : ProgramEnvironment) (contrac
 private structure Lowered where
   block : Block
   assignments : List InitialStore := []
+  stores : List Statement := []
   uses : List Identifier := []
   comptimeLets : List SourceSpan := []
   written : Option Block := none
@@ -107,8 +114,8 @@ private def lowerBody (m : Prepared.Module) (fields : Fields) (d : Declaration)
   match recipe with
   | .written b lets =>
     let (body, uses) ← lower params b
-    return ⟨body, [], uses, lets, some b⟩
-  | .fieldRef place => return ⟨fieldRefBody place, [], [], [], none⟩
+    return ⟨body, [], [], uses, lets, some b⟩
+  | .fieldRef place => return ⟨fieldRefBody place, [], [], [], [], none⟩
   | .initializer plan =>
     let mut stores := #[]
     let mut origins := #[]
@@ -125,16 +132,16 @@ private def lowerBody (m : Prepared.Module) (fields : Fields) (d : Declaration)
       origins := origins.push ⟨generated, f.declaration.value.type⟩
     let tail := (plan.constructor.map (·.value.body)).getD ⟨s, [ret (unit s)]⟩
     let (body, uses) ← lower params tail
-    return ⟨{body with value := stores.toList ++ body.value}, origins.toList, sites.toList ++ uses, [],
+    return ⟨body, origins.toList, stores.toList, sites.toList ++ uses, [],
       some {tail with value := written.toList ++ tail.value}⟩
   | .copyArguments ctor =>
     let arity := (ctor.map (·.value.parameters.elements.length)).getD 0
-    return ⟨copyArgumentsBody s contract (← argType sig) arity, [], [], [], none⟩
+    return ⟨copyArgumentsBody s contract (← argType sig) arity, [], [], [], [], none⟩
   | .deployment init copier payable =>
     let is ← signatureOf m init
     let cs ← signatureOf m copier
     return ⟨deploymentBody s contract is.name.value cs.name.value (← argType cs)
-      is.parameters.elements.length payable, [], [], [], none⟩
+      is.parameters.elements.length payable, [], [], [], [], none⟩
   | _ => throw (.missingHead d.origin.key)
 
 /-- Build the contract-local overlay before resolving any call. Written functions
@@ -169,7 +176,8 @@ def surface (m : Prepared.Module) (env : ProgramEnvironment) (contract : Key) : 
       | _ => sig
     let head := m.functionDecl f sig lowered.block lowered.comptimeLets fid
     let written := lowered.written.map fun b => ⟨f.origin.span, ⟨sig, b, lowered.comptimeLets⟩⟩
-    members := members.push ⟨f.origin.key, f.path, fid, lowered.assignments, lowered.uses, id, written⟩
+    members := members.push ⟨f.origin.key, f.path, fid, lowered.assignments, lowered.stores,
+      lowered.uses, id, written⟩
     heads := heads.push head
   let c : Surface := ⟨program, members.toList, hidden, data ++ heads.toList, fields⟩
   return {c with environment := c.over program}
@@ -258,58 +266,70 @@ def constrainFieldLiterals (c : Surface) (ctx : Context) (state : State) :
     result ← Detail.unify result v.type target
   return result
 
-/-- The prefix and written statements share a solver, occurrence inventory and
-ledger. Only lexical bindings change at the constructor boundary. -/
-private def checkMemberBody (c : Surface) (sigs : ProgramSignatures)
-    (sig : ProgramFunctionSignature) (assignments : List InitialStore) (fuel : Nat)
-    (guideLiterals : Bool) : Except SourceInference.Error CheckedFunction := do
-  let env := c.environment
-  let some d := env.declaration? sig.id | throw (.malformedFunctionType sig.id)
-  let ctx := SourceInference.withoutWholeMappingWriters {
-    environment := env
-    signatures := sigs
-    scope := .ofDeclaration d sig.typeParameterNames
-    typeParameters := sig.scheme.parameters
-    assumptions := sig.scheme.predicates
-  }
-  let locals := (sig.parameterNames.zip sig.parameterTypes).map fun (n,t) => (n, Scheme.mono t)
-  let initial := State.initial sig.id locals sig.parameterComptime sig.source.value.comptimeLets
-  let source ← if env.profile == .fullSource then SourceOperators.prepare fuel sig.source
-    else pure sig.source
-  let ss := source.value.body.value
-  if let some span := nonFinalReturnInStatements fuel ss then throw (.nonFinalReturn span)
-  let (stores, state) ← storePrefix sig (ss.take assignments.length) assignments fuel ctx initial
-  let expected := Ty.productMany sig.returnTypes
-  let body ← @Detail.inferStatementsFuel ⟨true⟩ fuel ctx (ss.drop assignments.length) expected
-    (state.restoreLexicalScope initial.lexicalScope)
-  let checkedState ← Detail.unify body.state body.type expected
-  let checkedState ← if guideLiterals then constrainFieldLiterals c ctx checkedState else pure checkedState
-  let result ← finalizeFullSource ctx expected checkedState ((stores ++ body.statements).map NodeId.statement)
-  return {
-    declaration := sig.id
-    type := sig.scheme.body
-    inferredBodyType := result.type
-    returnComptime := sig.returnComptime
-    substitution := result.substitution
-    solvedRequirements := result.solvedRequirements
-    typedBody := result.typedSource
-  }
+private def Surface.isMapping (c : Surface) : Option Ty → Bool
+  | some (.mapping ..) => true
+  | some (.application (.application (.constructor (.declaration id)) _) _) => c.fields.mappingId == some id
+  | _ => false
 
-/-- Use the scope's complete signatures, including the imported checked prefix. -/
+/-- A field's mapping written as a whole lowers to a storage write whose writer std's `CanWrite`
+does not give, so inference refuses the member by that missing predicate. The refusal is
+placed as a local member's whole-mapping write is (`SourceChecks.WholeMapping.checkPlace`): at each
+written place rooted at a field whose declared type is a mapping. A place rooted at a
+parameter or local is left out, since its roots have the same type in both walks. -/
+def Surface.wholeMappingWrites (c : Surface) (sigs : ProgramSignatures) (sig : ProgramFunctionSignature)
+    (m : Member) : SourceInference.Error → List SourceChecks.Diagnostic
+  | .noTraitImplementation p => Id.run do
+    let some written := m.written | return []
+    let some d := c.environment.declaration? sig.id | return []
+    let ctx := SourceChecks.contextFor c.environment sigs sig d
+    unless SourceChecks.WholeMapping.writesWholeMapping c.environment ctx.scope.currentModule p do
+      return []
+    let tree := SourceChecks.actions written
+    let walk := fun (fields : List (String × Ty)) =>
+      SourceChecks.WholeMapping.declaredWrites ctx tree (SourceChecks.WholeMapping.rootsFor ctx written fields)
+    let typed := walk c.fieldRoots
+    let untyped := walk (c.fieldRoots.map fun (n, _) => (n, .error))
+    return (typed.zip untyped).filterMap fun ((span, t), (_, u)) =>
+      if c.isMapping t && !c.isMapping u then
+        some ⟨"SC0207", span, "a mapping cannot be assigned as a whole", none, []⟩
+      else none
+  | _ => []
+
+/-- The contract's catalog: `program`, a strict full-source catalog of the program's environment,
+without the hidden declarations, then the added ones' signatures
+(`appendSourceProfileSignatures`). -/
+def Surface.catalog (c : Surface) (program : ProgramSignatures) :
+    Except (List ProgramSignatureError) ProgramSignatures :=
+  appendSourceProfileSignatures c.environment {program with
+    functions := program.functions.filter (!c.hidden.contains ·.id)
+    dataTypes := program.dataTypes.filter (!c.hidden.contains ·.id)} c.added
+
+/-- Members are checked by the prelude's checker (`SourcePrelude.checkFunctionBody`): the stores
+before the head's body (`leading?`) and, on a retry after a missing implementation, field
+literals guided to their field's type (`guide?`). Use the scope's complete signatures,
+including the imported checked prefix (`Surface.catalog`). -/
 def Surface.checkMember (c : Surface) (sigs : ProgramSignatures) (m : Member)
     (fuel : Nat := 1024) : Except Error CheckedMember := do
   let some sig := sigs.functions.find? (·.id == m.id) | throw (.missingHead m.key)
-  let first := if m.assignments.isEmpty then checkFullSourceFunctionBody c.environment sigs sig fuel
-    else checkMemberBody c sigs sig m.assignments fuel false
-  let infer := match first with
-    | .error (.noTraitImplementation _) => checkMemberBody c sigs sig m.assignments fuel true
+  let leading? : Option SourcePrelude.Leading := if m.stores.isEmpty then none else some fun ctx state => do
+    let src := sig.source
+    let stores ← SourceOperators.prepare fuel
+      {src with value := {src.value with body := {src.value.body with value := m.stores}}}
+    storePrefix sig stores.value.body.value m.assignments fuel ctx state
+  let run := fun (guide? : Option SourcePrelude.Guide) =>
+    SourcePrelude.checkFunctionBody c.environment sigs sig fuel leading? guide?
+  let infer := match run none with
+    | .error (.noTraitImplementation _) => run (some (constrainFieldLiterals c))
     | other => other
-  let checked ← infer.mapError fun e =>
+  let checked ← match infer with
+    | .ok checked => pure checked
+    | .error e =>
+      if let d :: ds := c.wholeMappingWrites sigs sig m e then throw (.afterInference (d :: ds))
       let name := match e with
         | .noMatchingOverload n _ | .unknownVariable n => some n
         | _ => none
       let atSite := name.bind fun n => (m.uses.find? (·.value == n)).map (·.span)
-      .inference (atSite.getD sig.source.span) e
+      throw (.inference (atSite.getD sig.source.span) e)
   let checked := {checked with typedBody := orderedCalls checked.typedBody}
   return ⟨m, checked, checked.typedBody.roots.zip (m.assignments.map (·.source))⟩
 
@@ -321,6 +341,7 @@ signatures and call `Surface.checkMembers` directly. -/
 def check (m : Prepared.Module) (env : ProgramEnvironment) (contract : Key) :
     Except Error (List CheckedMember) := do
   let c ← surface m env contract
-  c.checkMembers (← (buildSourceProfileSignatures c.environment).mapError Error.headers)
+  let program ← (buildSourceProfileSignatures env).mapError Error.headers
+  c.checkMembers (← (c.catalog program).mapError Error.headers)
 
 end Solcore.Frontend.Prepared.Contract

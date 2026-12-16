@@ -39,20 +39,27 @@ private def uncoded : FullSourceChecking.Error → Bool
   | .method _ _ (.beforeInference _) | .method _ _ (.afterInference _) => false
   | _ => true
 
+/-- A diagnostic as `code file:line:column`. -/
+private def located (sources : List (String × String)) (d : SourceChecks.Diagnostic) : String :=
+  let text := ((sources.find? (·.1 == d.span.source.path)).map (·.2)).getD ""
+  let (line, column) := position text d.span.startByte
+  s!"{d.code} {d.span.source.path}:{line}:{column}"
+
+/-- The program loaded with the given std, its entry `main.sol`. -/
+private def load (standard : String) (sources : List (String × String)) :
+    Except String LoadedProgram := do
+  let lib ← (StandardWorkspace.prepareStandard [⟨"std.sol", standard⟩]).mapError reprStr
+  (StandardWorkspace.load ⟨"main.sol", sources.map fun (path, text) => ⟨path, text⟩, []⟩
+    lib).mapError reprStr
+
 /-- The program's coded diagnostics as `code file:line:column`, sorted, and its errors without a
 code. -/
 private def check (standard : String) (sources : List (String × String)) :
     Except String (List String × List FullSourceChecking.Error) := do
-  let lib ← (StandardWorkspace.prepareStandard [⟨"std.sol", standard⟩]).mapError reprStr
-  let loaded ← (StandardWorkspace.load ⟨"main.sol", sources.map fun (path, text) => ⟨path, text⟩, []⟩
-    lib).mapError reprStr
-  match FullSourceChecking.checkProgram loaded with
+  match FullSourceChecking.checkProgram (← load standard sources) with
   | .ok _ => return ([], [])
   | .error errors =>
-    let found := errors.flatMap diagnosticsOf |>.map fun d =>
-      let text := ((sources.find? (·.1 == d.span.source.path)).map (·.2)).getD ""
-      let (line, column) := position text d.span.startByte
-      s!"{d.code} {d.span.source.path}:{line}:{column}"
+    let found := errors.flatMap diagnosticsOf |>.map (located sources)
     return (found.mergeSort (· ≤ ·), errors.filter uncoded)
 
 /-- The fixture's snapshot codes are found, and nothing else refuses it. -/
@@ -343,5 +350,494 @@ private def comptimeAssignments : Except String Unit := do
     ["SC0257 main.sol:12:5", "SC0257 main.sol:14:5", "SC0257 main.sol:16:9"]
 
 run_cmd if let .error e := comptimeAssignments then throwError "{e}"
+
+/-- The declarations of std that `typeck/comptime_constructor_and_result_args` uses. -/
+private def addAndMul := "pragma solcore;
+export { Add, Mul };
+trait Add<t> {
+    function add(l: t, r: t) returns (t);
+}
+trait Mul<t> {
+    function mul(l: t, r: t) returns (t);
+}
+impl Add<word> {
+    function add(l: word, r: word) returns (word) {
+        return l;
+    }
+}
+impl Mul<word> {
+    function mul(l: word, r: word) returns (word) {
+        return l;
+    }
+}
+"
+
+/-- `typeck/comptime_constructor_and_result_args`. -/
+private def comptimeConstructorAndResultArgs := "pragma solcore;
+
+// A data constructor's value is known exactly when all its arguments are: a
+// constructor with a runtime argument at a compile-time position is refused at
+// checking (SC0241, SC0240). Every argument of a function with a `comptime`
+// result is read while compiling: a runtime argument is refused at the call
+// (SC0240), also when the parameter is not declared `comptime`.
+import * from std;
+
+struct P {
+    x: word;
+    y: word;
+}
+enum E {
+    A,
+    B
+}
+enum Box<a> {
+    Box(a)
+}
+
+function takeStatic(comptime s: word) returns (word) {
+    return s;
+}
+function takeP(comptime p: P) returns (word) {
+    return p.x;
+}
+function twice(comptime n: word, v: word) returns (comptime<word>) {
+    return n * 2;
+}
+function plus(n: word, v: word) returns (comptime<word>) {
+    return n + v;
+}
+function code(e: E) returns (word) {
+    match (e) {
+        case (E.A) {
+            return 1;
+        }
+        case (E.B) {
+            return 2;
+        }
+    }
+}
+
+// Refused: a runtime argument.
+function refused(input: word) returns (word) {
+    let p: comptime<P> = P(input, 2);
+    let q = takeP(P(1, input));
+    let r = twice(2, input);
+    let s: comptime<word> = plus(input, 1);
+    return p.x + q + r + s + takeStatic(plus(1, input));
+}
+
+// Refused: a runtime field of an aggregate that also holds a lambda (the
+// specialize audit fixtures `runtime_fields_in_callable_aggregates_*`).
+function aggregateParam(input: word) returns (word) {
+    let boxed = Box((lam () -> word {
+                return input;
+            }, input));
+    match (boxed) {
+        case (Box((invoke, payload))) {
+            return takeStatic(payload);
+        }
+    }
+}
+function aggregateLet(input: word) returns (word) {
+    let boxed = Box((lam () -> word {
+                return input;
+            }, input));
+    match (boxed) {
+        case (Box((invoke, payload))) {
+            let copy: comptime<word> = payload;
+            return copy;
+        }
+    }
+}
+
+// Accepted: every argument known.
+function accepted(input: word) returns (word) {
+    let k: comptime<word> = 4;
+    let p: comptime<P> = P(1, 2);
+    let q = takeP(P(k, 3));
+    let e: comptime<E> = E.B;
+    let r = twice(2, 3) + plus(k, 1);
+    return p.x + q + r + takeStatic(plus(1, 2)) + code(e) + input;
+}
+"
+
+/-- Parameters of a type known only while compiling, as std's `impl Eq<integer>` has them: they
+are known while compiling, so they may be passed to an integer primitive. -/
+private def integerParameters := "pragma solcore;
+
+function isZero(x: integer) returns (bool) {
+    return integerEq(x, 0);
+}
+"
+
+/-- Rule: a run-time value where the compiler must know one: a `comptime let`'s initializer
+(`SC0241`), an argument at a `comptime` parameter or of a function whose result is `comptime`
+(`SC0240`). A constructor's value is known when its arguments are. -/
+private def comptimeValues : Except String Unit := do
+  expect "comptime_constructor_and_result_args" addAndMul
+    [("main.sol", comptimeConstructorAndResultArgs)]
+    ["SC0241 main.sol:47:26", "SC0240 main.sol:48:19", "SC0240 main.sol:49:22",
+      "SC0240 main.sol:50:34", "SC0240 main.sol:51:49", "SC0240 main.sol:62:31",
+      "SC0241 main.sol:72:40"]
+  expect "integer_parameters" noStd [("main.sol", integerParameters)] []
+
+run_cmd if let .error e := comptimeValues then throwError "{e}"
+
+/-- `typeck/comptime_field`. -/
+private def comptimeField := "pragma solcore;
+
+// A field whose declared type is `comptime<T>` at its top, also through an
+// alias, is refused at its declaration (SC0258): a value is known while
+// compiling as a whole, and every field of a `comptime<S>` value is already
+// comptime. `comptime<T>` inside a type argument is not a field's stage.
+import * from std;
+
+type Static = comptime<word>;
+
+struct S {
+    a: comptime<word>;
+    b: word;
+    c: Static;
+}
+
+enum E {
+    One(comptime<word>),
+    Two(word, comptime<(word, word)>)
+}
+
+enum Nest<a> {
+    Leaf(a)
+}
+
+// Accepted: `comptime` inside a type argument.
+enum Holder<a> {
+    Next(Nest<comptime<a>>)
+}
+
+struct Plain {
+    x: word;
+    y: word;
+}
+
+function takeStatic(comptime s: word) returns (word) {
+    return s;
+}
+
+// Accepted: a field of a `comptime` value is comptime.
+function fieldOfStaticValue() returns (word) {
+    let p: comptime<Plain> = Plain(1, 2);
+    return takeStatic(p.x);
+}
+"
+
+/-- `nameres/duplicate_export_list`'s and `nameres/duplicate_export_wildcard`'s `main.sol`. -/
+private def importsF := "pragma solcore;
+
+import { f } from lib;
+
+function main() returns (word) {
+    return f();
+}
+"
+
+/-- `nameres/duplicate_export_list`'s `lib.sol`. -/
+private def duplicateExportList := "pragma solcore;
+
+import util;
+
+enum E {
+    A,
+    B
+}
+
+function f() returns (word) {
+    return 1;
+}
+
+function g() returns (word) {
+    return 2;
+}
+
+export { f, g, f, E(A, B, A) };
+export { E(A), E(B) };
+export util.{ h, h };
+export util.{ D(X, X) };
+"
+
+/-- `nameres/duplicate_export_list`'s `util.sol`. -/
+private def duplicateExportListUtil := "pragma solcore;
+
+enum D {
+    X,
+    Y
+}
+
+function h() returns (word) {
+    return 3;
+}
+
+export { h, D(*) };
+"
+
+/-- `nameres/duplicate_export_wildcard`'s `lib.sol`. -/
+private def duplicateExportWildcard := "pragma solcore;
+
+import util;
+
+function f() returns (word) {
+    return 1;
+}
+
+export { *, * };
+export { util.*, util.* };
+export util.{ *, * };
+"
+
+/-- `nameres/duplicate_export_wildcard`'s `util.sol`. -/
+private def duplicateExportWildcardUtil := "pragma solcore;
+
+function h() returns (word) {
+    return 3;
+}
+
+export { h };
+"
+
+/-- The coded diagnostics of `SourceChecks.declarations` on the loaded program together with
+`checkProgram`'s, each once, are the snapshot's, and nothing refuses it without a code. -/
+private def expectDeclarations (name : String) (standard : String)
+    (sources : List (String × String)) (expected : List String) : Except String Unit := do
+  let declared := (SourceChecks.declarations (← load standard sources).environment).map
+    (located sources)
+  let (found, others) ← check standard sources
+  unless others.isEmpty do throw s!"{name}: refused without a code: {reprStr others}"
+  let all := (declared ++ found).foldl (fun seen d => if seen.contains d then seen else seen ++ [d]) []
+  unless all.mergeSort (· ≤ ·) == expected.mergeSort (· ≤ ·) do throw s!"{name}: found {all}"
+
+/-- Rule: a field of `comptime` type at its top, also through an alias (`SC0258`), and a name, a
+wildcard or a constructor written twice in one export list (`SC0124`). -/
+private def declarationRules : Except String Unit := do
+  expectDeclarations "comptime_field" noStd [("main.sol", comptimeField)]
+    ["SC0258 main.sol:12:8", "SC0258 main.sol:14:8", "SC0258 main.sol:18:9",
+      "SC0258 main.sol:19:15"]
+  expectDeclarations "duplicate_export_list" noStd
+    [("main.sol", importsF), ("lib.sol", duplicateExportList), ("util.sol", duplicateExportListUtil)]
+    ["SC0124 lib.sol:18:16", "SC0124 lib.sol:18:27", "SC0124 lib.sol:19:16",
+      "SC0124 lib.sol:20:18", "SC0124 lib.sol:21:20"]
+  expectDeclarations "duplicate_export_wildcard" noStd
+    [("main.sol", importsF), ("lib.sol", duplicateExportWildcard),
+      ("util.sol", duplicateExportWildcardUtil)]
+    ["SC0124 lib.sol:9:13", "SC0124 lib.sol:10:18", "SC0124 lib.sol:11:18"]
+
+run_cmd if let .error e := declarationRules then throwError "{e}"
+
+/-- A std with the modules and declarations the generated code names: std's root, `std.dispatch`,
+and the two modules the marker fixture imports. -/
+private def generatedStandard : List (String × String) :=
+  [("std.sol", "pragma solcore;
+
+export { uint256(*), calldata(*), ABITuple(*), Proxy(*), memory(*), bytes, MemoryWordReader,
+    abi_decode };
+
+enum uint256 {
+    uint256(word)
+}
+
+enum calldata<t> {
+    calldata(word)
+}
+
+enum ABITuple<t> {
+    ABITuple(t)
+}
+
+enum Proxy<t> {
+    Proxy
+}
+
+enum memory<t> {
+    memory(word)
+}
+
+enum bytes {}
+
+enum MemoryWordReader {}
+
+function abi_decode(s: memory<bytes>, p: Proxy<word>, r: Proxy<MemoryWordReader>) returns (word) {
+    return 0;
+}
+"),
+    ("dispatch.sol", "pragma solcore;
+
+import * from std;
+
+export { Contract(*), Method(*), Fallback(*), SigString, TupleValue(*), MethodFields,
+    MethodElement, Payable, NonPayable, RunContract, fallback_default_implementation };
+
+enum Contract<methods, fb> {
+    Contract(methods, fb)
+}
+
+enum Method<name, payability, args, rets, fn> {
+    Method(Proxy<name>, Proxy<payability>, Proxy<args>, Proxy<rets>, fn)
+}
+
+enum Fallback<payability, args, rets, fn> {
+    Fallback(Proxy<payability>, Proxy<args>, Proxy<rets>, fn)
+}
+
+trait SigString<t> {
+    function sigStr(x: Proxy<t>) returns (string);
+}
+
+enum TupleValue<t> {
+    TupleValue(t)
+}
+
+trait MethodFields<t> {}
+
+trait MethodElement<t> {}
+
+enum Payable {}
+
+enum NonPayable {}
+
+trait RunContract<c> {
+    function exec(v: c) returns (());
+}
+
+function fallback_default_implementation() returns (()) {
+    return ();
+}
+"),
+    ("Generic.sol", "pragma solcore;
+
+export { Generic };
+
+enum Generic {}
+"),
+    ("ABIGeneric.sol", "pragma solcore;
+
+export { ABIGeneric };
+
+enum ABIGeneric {}
+")]
+
+/-- `typeck/contract_generated_marker_replacement`. -/
+private def generatedMarker := "pragma solcore;
+import * from std;
+import * from std.dispatch hiding { TupleValue };
+import * from std.Generic;
+import * from std.ABIGeneric;
+
+enum TupleValue<t> {
+    TupleValue(t)
+}
+
+contract Pair {
+    function f(x: (uint256, uint256)) public {}
+}
+"
+
+/-- `typeck/contract_generated_dispatch_replacement`. -/
+private def generatedDispatch := "pragma solcore;
+import * from std;
+import * from std.dispatch hiding { fallback_default_implementation };
+
+function fallback_default_implementation() {}
+
+contract C {
+    function f() public {}
+}
+"
+
+/-- `typeck/contract_generated_spelling_replacements`. -/
+private def generatedSpelling := "pragma solcore;
+import * from std;
+import * from std.dispatch hiding { MethodFields, MethodElement };
+
+trait MethodFields<t> {}
+trait MethodElement<t> {}
+
+contract C {
+    function scalar(x: uint256) public {}
+    function arrayInput(x: calldata<array<uint256>>) public {}
+}
+"
+
+/-- `typeck/contract_generated_decoder_replacements`. -/
+private def generatedDecoder := "pragma solcore;
+enum Proxy<t> {
+    Proxy
+}
+enum memory<t> {
+    memory(word)
+}
+enum bytes {}
+enum MemoryWordReader {}
+function abi_decode(s: memory<bytes>, p: Proxy<word>, r: Proxy<MemoryWordReader>) returns (word) {
+    return 9;
+}
+contract C {
+    constructor(x: word) {}
+    function main() {}
+}
+"
+
+/-- `typeck/contract_generated_constructor_replacement`. The snapshot also has `SC0207` at the
+constructor, from checking the generated decoder; this test reads `SC0239` alone. -/
+private def generatedConstructor := "pragma solcore;
+import * from std hiding { ABITuple };
+import * from std.dispatch;
+
+enum ABITuple<t> {
+    ABITuple(t)
+}
+
+contract C {
+    constructor(x: (uint256, bool)) {}
+    function main() {}
+}
+"
+
+/-- A contract whose generated code finds std's definitions: a constructor with a tuple, a public
+function with a tuple, and a payable one with an array. -/
+private def generatedCanonical := "pragma solcore;
+import * from std;
+import * from std.dispatch;
+
+contract C {
+    constructor(x: (uint256, uint256)) {}
+    function f(x: (uint256, uint256)) public returns ((uint256, uint256)) {
+        return x;
+    }
+    function g(x: calldata<array<uint256>>) public payable {}
+}
+"
+
+/-- The diagnostics of `GeneratedNames.program` on the loaded program are the snapshot's. -/
+private def expectGenerated (name : String) (sources : List (String × String))
+    (expected : List String) : Except String Unit := do
+  let lib ← (StandardWorkspace.prepareStandard
+    (generatedStandard.map fun (path, text) => ⟨path, text⟩)).mapError reprStr
+  let loaded ← (StandardWorkspace.load ⟨"main.sol", sources.map fun (path, text) => ⟨path, text⟩, []⟩
+    lib).mapError reprStr
+  let found := (SourceChecks.GeneratedNames.program loaded.environment).map (located sources)
+  unless found.mergeSort (· ≤ ·) == expected.mergeSort (· ≤ ·) do throw s!"{name}: found {found}"
+
+/-- Rule: a name the generated code of a contract spells that resolves to a definition other than
+std's (`SC0239`), at the member whose generated code needs it. -/
+private def generatedNames : Except String Unit := do
+  expectGenerated "marker" [("main.sol", generatedMarker)] ["SC0239 main.sol:12:14"]
+  expectGenerated "dispatch" [("main.sol", generatedDispatch)] ["SC0239 main.sol:8:14"]
+  expectGenerated "spelling" [("main.sol", generatedSpelling)]
+    ["SC0239 main.sol:9:14", "SC0239 main.sol:10:14", "SC0239 main.sol:10:14"]
+  expectGenerated "decoder" [("main.sol", generatedDecoder)]
+    ["SC0239 main.sol:14:5", "SC0239 main.sol:14:5", "SC0239 main.sol:14:5",
+      "SC0239 main.sol:14:5", "SC0239 main.sol:14:5"]
+  expectGenerated "constructor" [("main.sol", generatedConstructor)] ["SC0239 main.sol:10:5"]
+  expectGenerated "canonical" [("main.sol", generatedCanonical)] []
+
+run_cmd if let .error e := generatedNames then throwError "{e}"
 
 end Solcore.Test.SourceRules

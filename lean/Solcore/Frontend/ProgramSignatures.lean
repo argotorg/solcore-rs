@@ -3774,6 +3774,69 @@ def buildSourceProfileSignatures (environment : ProgramEnvironment) :
     let (signatures, errors) := fullSourceSignatureReport environment
     if errors.isEmpty then .ok signatures else .error errors
 
+/-- Extend a strict full-source catalog by the signatures of `declarations`, without forming the
+catalog's own again. `catalog` holds some of `environment`'s declarations, formed by
+`buildSourceProfileSignatures` or by this function; `declarations` are others of `environment`'s.
+Each list of the result is the catalog's, then the new declarations' in their order. A new
+signature is formed and checked as forming every declaration at once forms it: against every
+trait, the catalog's included, with a new implementation's head compared with the catalog's
+implementations of its trait for overlap. -/
+def appendSourceProfileSignatures (environment : ProgramEnvironment)
+    (catalog : ProgramSignatures) (declarations : List ProgramDeclaration) :
+    Except (List ProgramSignatureError) ProgramSignatures := Id.run do
+  -- The catalog's traits as formed: their methods' predicates as written, before the closure.
+  let formed := catalog.traits.map fun trait => { trait with
+    methods := trait.methods.map fun method => { method with
+      wherePredicates := method.declaredWherePredicates } }
+  let tr := collectProgramTraits environment declarations { traits := formed }
+  let mut state : ProgramSignatureBuildState := {}
+  for declaration in declarations do
+    match declaration.source.value with
+    | .impl source =>
+      let lifted := pragmaLifts environment declaration.id.moduleId
+        "no-bounded-variable-condition" source.value.traitName.value
+      match implementationSignatureOfDeclaration environment declaration tr.traits source lifted with
+      | .ok i => state := { state with implementations := state.implementations ++ [i] }
+      | .error e => state := { state with errors := state.errors ++ [e] }
+    | _ => state := collectProgramSignatures environment tr.traits [declaration] state
+  let added := state.implementations
+  -- A catalog implementation as formed: its written conditions that its trait's do not imply.
+  let asFormed (implementation : ProgramImplementationSignature) :=
+    let conditions := match implementation.head.trait with
+      | .declaration id =>
+        match tr.traits.find? fun trait => decide (trait.id = id) with
+        | some trait => impliedConditions implementation.declaredWherePredicates
+            (trait.wherePredicates.map (ProgramPredicate.applyParameters
+              (trait.parameters.zip (implementation.head.subject :: implementation.head.arguments))))
+        | none => implementation.declaredWherePredicates
+      | .builtin _ => implementation.declaredWherePredicates
+    { implementation with wherePredicates := conditions }
+  let earlier := (catalog.implementations.filter fun implementation =>
+    added.any fun new => decide (new.head.trait = implementation.head.trait)).map asFormed
+  let nonCascadingErrors := state.errors.filter fun error =>
+    match error with
+    | .traitCatalogUnavailable _ trait => !(trait ∈ tr.failedTraits)
+    | _ => true
+  let collectedErrors := tr.errors ++ nonCascadingErrors ++
+    overlappingDefaultErrors earlier added ++
+    overlappingImplementationErrors environment tr.traits (earlier ++ added) ++
+    orphanImplementationErrors environment added ++
+    implementationConditionErrors environment added ++
+    shiftImplementationErrors environment tr.traits added
+  let errors := environment.declarations.flatMap fun declaration =>
+    collectedErrors.filter fun error =>
+      decide (programSignatureErrorDeclaration error = declaration.id)
+  unless errors.isEmpty do return .error errors
+  let new := collectedCatalog tr.traits state
+    (added.map (ProgramImplementationSignature.fullSourceConditions tr.traits))
+  return .ok {
+    functions := catalog.functions ++ new.functions
+    implRules := catalog.implRules ++ new.implRules
+    traits := catalog.traits ++ new.traits.drop catalog.traits.length
+    implementations := catalog.implementations ++ new.implementations
+    dataTypes := catalog.dataTypes ++ new.dataTypes
+    contracts := catalog.contracts ++ new.contracts }
+
 /-! The identity projections below are deliberately proved next to the
 private collectors which establish them.  Their public consequences live in
 `ProgramSignaturesProperties`; no collector state is exposed as API. -/

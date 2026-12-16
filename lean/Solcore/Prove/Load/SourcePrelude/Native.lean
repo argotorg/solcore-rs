@@ -2,6 +2,7 @@ import Solcore.Prove.Load.Native
 import Solcore.Prove.Load.SourcePrelude.Data
 import Solcore.Prove.Load.NativeNames
 import Solcore.Frontend.StandardSources
+import Solcore.Frontend.StandardWorkspace.Command
 
 namespace Solcore.Prove.Load.SourcePrelude
 open Lean Elab Command Frontend
@@ -70,5 +71,30 @@ def publishSource (id : Ident) (checked : CheckedProgram) (base : Loaded)
   Load.publishChecked id info checked (some base) directory fun fragment inherited =>
     withOwnModules (extendFragment fragment (inherited.toList.flatMap (·.ids.toList)))
       (inherited.toList.flatMap fun lib => lib.ids.toList.map (·.2.2.moduleId))
+
+/-- Publish the std that `SolcoreSource.Checked` checked (`StandardWorkspace.checkedStandard?`) as
+`id` over the source prelude `base`, without checking it again. `files` are the sources that check
+read, from the same root (`StandardWorkspace.readStandard`). -/
+def publishCheckedStandard (id : Ident) (base : Loaded) (files : List Workspace.RawSourceFile)
+    (directory : Option System.FilePath := none) : CommandElabM Unit := do
+  let some checked := StandardWorkspace.checkedStandard? (← getEnv)
+    | throwError "import one checked full-source std (SolcoreSource.Checked)"
+  let some module := (checked.signatures.functions.find? fun f =>
+      f.id.moduleId.library == .standard && f.id.moduleId.path.render == "std").map (·.id.moduleId)
+    | throwError "the checked std has no module std"
+  publishSource id checked base ⟨"std", "native"⟩ module files (directory := directory)
+
+/-- Publish the project that `solcore_load_project_source` checked under `name` as `id` over the
+published std `std`: the whole checked program (`StandardWorkspace.checkedProject?`), of which
+the library is what `std` and the libraries under it do not hold. `files` are the project's
+sources, from the root the check read (`StandardWorkspace.readProject`). -/
+def publishCheckedProject (id : Ident) (name : Name) (std : Loaded)
+    (files : List Workspace.RawSourceFile) (directory : Option System.FilePath := none) :
+    CommandElabM Unit := do
+  let some checked := StandardWorkspace.checkedProject? (← getEnv) name
+    | throwError "no checked source project {name} over one checked std"
+  let some module := checked.environment.sourceEntry?
+    | throwError "the checked project {name} has no entry module"
+  publishSource id checked std ⟨"main", "native"⟩ module files (directory := directory)
 
 end Solcore.Prove.Load.SourcePrelude

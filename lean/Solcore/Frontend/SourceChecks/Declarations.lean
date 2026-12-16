@@ -126,4 +126,61 @@ def checkDeclarationParameters (item : TopItem) : List Diagnostic :=
   | .enum e => checkTypeDeclarationLists (.enum e) ++ checkMemberNames "term" (constructorEntries e)
   | value => checkTypeDeclarationLists value
 
+private def exportName (name : ExportName) : Identifier × List Identifier :=
+  match name.value with
+  | .wildcard marker => ({ span := marker, value := "*" }, [])
+  | .identifier n (some ⟨_, .named cs⟩) => (n, cs.head :: cs.tail)
+  | .identifier n _ => (n, [])
+  | .operator spelling => (spelling, [])
+
+private def localExportItem (item : LocalExportItem) : Identifier × List Identifier :=
+  match item.value with
+  | .name name => exportName name
+  | .moduleWildcard path _ =>
+    let text := ".".intercalate (path.value.components.head :: path.value.components.tail |>.map
+      (·.value))
+    ({ span := item.span, value := s!"{text}.*" }, [])
+
+/-- `SC0124`: a name or a wildcard written twice in one export list, and a constructor written
+twice in one exported type's constructor list, at the later one, as upstream's
+`validate_export_lists` refuses them. A wildcard counts as written: `*` twice, or `m.*` twice. -/
+def checkExportList (declaration : ExportDecl) : List Diagnostic :=
+  let entries := match declaration.value with
+    | .local items => items.elements.map localExportItem
+    | .itemsFrom _ ⟨_, .selected names⟩ => names.elements.map exportName
+    | _ => []
+  checkNameList "export list" (entries.map (·.1)) ++
+    entries.flatMap fun (_, constructors) => checkNameList "constructor list" constructors
+
+/-- `SC0258`: a field or constructor argument of a top-level enum or struct whose type is
+`comptime<T>` at its top, also through an alias, at the type, as upstream's `comptime_fields`
+refuses it. `comptime<T>` inside a type argument is not a field's stage. -/
+def checkComptimeFields (environment : ProgramEnvironment) (declaration : ProgramDeclaration) :
+    List Diagnostic :=
+  match declaration.source.value with
+  | .enum e =>
+    let scope := ProgramTypeScope.ofDeclaration declaration
+    e.value.constructors.flatMap fun c =>
+      let fields := (c.value.fields.map (·.elements)).getD []
+      fields.zipIdx.filterMap fun (field, index) =>
+        match resolveProgramTypeExpr environment scope field with
+        | .ok (.comptime _) =>
+          let what := match c.value.fieldNames.bind (·[index]?) with
+            | some name => s!"field `{name.value}`"
+            | none => s!"argument {index + 1} of constructor `{c.value.name.value}`"
+          some ⟨"SC0258", field.span, s!"{what} cannot have a comptime type", none, []⟩
+        | _ => none
+  | _ => []
+
+/-- The checks of the program's declarations and export lists as written, before signatures are
+formed: `checkDeclarationParameters` on each declaration, each module's export lists, and the
+fields of `comptime` type, which need the environment to read an alias. -/
+def declarations (environment : ProgramEnvironment) : List Diagnostic :=
+  environment.declarations.flatMap (fun d => checkDeclarationParameters d.source) ++
+    environment.modules.flatMap (fun m => m.source.items.flatMap fun item =>
+      match item.value with
+      | .exportDecl e => checkExportList e
+      | _ => []) ++
+    environment.declarations.flatMap (checkComptimeFields environment)
+
 end Solcore.Frontend.SourceChecks

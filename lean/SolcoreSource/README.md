@@ -18,9 +18,11 @@ file, so it is checked again only when that file, the checker or the plugin chan
 The source-project template imports `SolcoreSource.Checked` and runs
 `solcore_load_project_source` with the `sourceChecker` Lake plugin. Relative paths
 and raw file contents participate in Lake's dependency trace. The command adds the
-project's modules after std's and checks the project's bodies only
-(`FullSourceChecking.checkProject`); headers are formed over the whole program and
-must begin with std's. It keeps the project's part in
-`StandardWorkspace.checkedProjects`; `StandardWorkspace.checkedProject?` reads the
-whole checked program. Contract members and publishing proof constants remain
-integration work.
+project's modules after std's, forms the project's headers after std's catalog,
+adds what the project's modules derive (dispatch name types and `Generic`
+implementations), and checks the project's bodies and contract members only
+(`FullSourceChecking.checkProject`). It keeps the project's part, with its checked
+contracts and the source files it read, in `StandardWorkspace.checkedProjects`;
+`StandardWorkspace.checkedProject?` reads the whole checked program. std's files as
+read are `Standard.sources` (`StandardWorkspace.importedStandard?`). These commands
+do not publish proof constants.
