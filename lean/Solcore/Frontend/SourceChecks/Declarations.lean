@@ -153,9 +153,9 @@ def checkExportList (declaration : ExportDecl) : List Diagnostic :=
   checkNameList "export list" (entries.map (·.1)) ++
     entries.flatMap fun (_, constructors) => checkNameList "constructor list" constructors
 
-/-- `SC0258`: a field or constructor argument of a top-level enum or struct whose type is
-`comptime<T>` at its top, also through an alias, at the type, as upstream's `comptime_fields`
-refuses it. `comptime<T>` inside a type argument is not a field's stage. -/
+/-- `SC0258`: a field or constructor argument of an enum or struct whose type is `comptime<T>` at
+its top, also through an alias, at the type, as upstream's `comptime_fields` refuses it; the
+types resolve in `environment`. `comptime<T>` inside a type argument is not a field's stage. -/
 def checkComptimeFields (environment : ProgramEnvironment) (declaration : ProgramDeclaration) :
     List Diagnostic :=
   match declaration.source.value with
@@ -175,8 +175,9 @@ def checkComptimeFields (environment : ProgramEnvironment) (declaration : Progra
 
 /-- The checks of the program's declarations and export lists as written, before signatures are
 formed: `checkDeclarationParameters` on each declaration, each module's export lists, the
-fields of `comptime` type, which need the environment to read an alias, and the data types that
-contain themselves (`DataRecursion.check`). -/
+fields of `comptime` type, which need the environment to read an alias, the module's and each
+contract's own, each contract's in its scope, and the data types that contain themselves
+(`DataRecursion.check`). -/
 def declarations (environment : ProgramEnvironment) : List Diagnostic :=
   environment.declarations.flatMap (fun d => checkDeclarationParameters d.source) ++
     environment.modules.flatMap (fun m => m.source.items.flatMap fun item =>
@@ -184,6 +185,8 @@ def declarations (environment : ProgramEnvironment) : List Diagnostic :=
       | .exportDecl e => checkExportList e
       | _ => []) ++
     environment.declarations.flatMap (checkComptimeFields environment) ++
+    (DataRecursion.contractScopes environment).flatMap (fun (scope, added) =>
+      added.flatMap (checkComptimeFields scope)) ++
     DataRecursion.check environment
 
 end Solcore.Frontend.SourceChecks

@@ -614,12 +614,40 @@ private def expectDeclarations (name : String) (standard : String)
   let all := (declared ++ found).foldl (fun seen d => if seen.contains d then seen else seen ++ [d]) []
   unless all.mergeSort (· ≤ ·) == expected.mergeSort (· ≤ ·) do throw s!"{name}: found {all}"
 
-/-- Rule: a field of `comptime` type at its top, also through an alias (`SC0258`), and a name, a
-wildcard or a constructor written twice in one export list (`SC0124`). -/
+/-- A contract's own data types with fields of `comptime` type; the positions are the pinned
+compiler's. -/
+private def contractComptimeField := "pragma solcore;
+
+// A contract's own data types and aliases are checked as the module's are: a
+// field of `comptime` type at its top is refused (SC0258).
+contract C {
+    type Static = comptime<word>;
+    enum E {
+        E(comptime<word>)
+    }
+    struct S {
+        a: Static;
+        b: word;
+    }
+    enum Nest<a> {
+        Leaf(a)
+    }
+    enum Holder<a> {
+        Next(Nest<comptime<a>>)
+    }
+    function main() {}
+}
+"
+
+/-- Rule: a field of `comptime` type at its top, also through an alias, a module's or a
+contract's own (`SC0258`), and a name, a wildcard or a constructor written twice in one export
+list (`SC0124`). -/
 private def declarationRules : Except String Unit := do
   expectDeclarations "comptime_field" noStd [("main.sol", comptimeField)]
     ["SC0258 main.sol:12:8", "SC0258 main.sol:14:8", "SC0258 main.sol:18:9",
       "SC0258 main.sol:19:15"]
+  expectDeclarations "contract_comptime_field" noStd [("main.sol", contractComptimeField)]
+    ["SC0258 main.sol:8:11", "SC0258 main.sol:11:12"]
   expectDeclarations "duplicate_export_list" noStd
     [("main.sol", importsF), ("lib.sol", duplicateExportList), ("util.sol", duplicateExportListUtil)]
     ["SC0124 lib.sol:18:16", "SC0124 lib.sol:18:27", "SC0124 lib.sol:19:16",
