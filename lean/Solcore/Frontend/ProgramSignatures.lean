@@ -3447,12 +3447,21 @@ private def coherenceOwnerDeclarations (wrappers : List Resolved.DeclarationId) 
   | .application function _ => coherenceOwnerDeclarations wrappers function
   | _ => []
 
+/-- Whether a declaration is one its module derives: preparation adds those after the module's
+written items, so its index is past them. -/
+def derivedDeclaration (environment : ProgramEnvironment) (id : Resolved.DeclarationId) : Bool :=
+  match environment.modules.find? fun module => decide (module.id = id.moduleId) with
+  | some module => module.source.items.length ≤ id.declarationIndex
+  | none => false
+
 /-- Upstream's `SC0246` (`check_instance_locality`): an implementation must sit
 next to one of its owners, its trait unless the trait is built in, or a type
 `coherenceOwnerDeclarations` gives for its subject. It is next to an owner in
 the owner's module, or in a module that sees the owner's module and is seen by
 it, so every module that can state a goal sees every implementation that could
-decide it. -/
+decide it. A derived implementation (`derivedDeclaration`) is left out: upstream
+derives its implementations as solver clauses, which the locality check never
+sees. -/
 private def orphanImplementationErrors (environment : ProgramEnvironment)
     (implementations : List ProgramImplementationSignature) :
     List ProgramSignatureError :=
@@ -3471,6 +3480,7 @@ private def orphanImplementationErrors (environment : ProgramEnvironment)
     decide (module = owner) || (sees module owner && sees owner module)
   let wrappers := coherenceWrappers environment
   implementations.filterMap fun implementation =>
+    if derivedDeclaration environment implementation.id then none else
     let owners := implementation.head.trait.declaration?.toList ++
       coherenceOwnerDeclarations wrappers implementation.head.subject
     if owners.any fun owner => nextTo implementation.id.moduleId owner.moduleId then none
@@ -3519,13 +3529,6 @@ private def pragmaLifts (environment : ProgramEnvironment) (module : Workspace.M
             (declaration.value.items.isEmpty ||
               declaration.value.items.any fun named => named.value == trait)
       | _ => false
-
-/-- Whether a declaration is one its module derives: preparation adds those after the module's
-written items, so its index is past them. -/
-def derivedDeclaration (environment : ProgramEnvironment) (id : Resolved.DeclarationId) : Bool :=
-  match environment.modules.find? fun module => decide (module.id = id.moduleId) with
-  | some module => module.source.items.length ≤ id.declarationIndex
-  | none => false
 
 /-- Upstream's checks of an implementation's head and declared conditions
 (`check_instance_soundness`), on the resolved types, so aliases are expanded:

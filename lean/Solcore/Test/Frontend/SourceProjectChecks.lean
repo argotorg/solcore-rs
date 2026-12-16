@@ -22,8 +22,9 @@ whole program's; a contract whose generated code finds a project's definition un
 names is refused with SC0239, with its other refusals, and the report gives its place.
 
 An implementation whose condition is not smaller than its head is refused with SC0213 as written,
-and formed as a derived declaration, one past its module's written items: the compiler never
-checks the conditions of the implementations it derives.
+and one of std's trait for std's type with SC0246; each is formed as a derived declaration, one
+past its module's written items: the compiler never checks the conditions or the place of the
+implementations it derives.
 
 A program checked as one with std and as a project after std has the same outcome both ways. A
 data type that contains itself is refused with SC0261, directly, through std's type's stored
@@ -172,29 +173,23 @@ private def writtenChecks : Except String Unit := do
       throw s!"generated names report: {report}"
   | .ok _ => throw "generated names: accepted"
 
-/-- SC0213 for a written implementation, none for the same implementation derived. -/
-private def derivedConditions : Except String Unit := do
-  let big := "pragma solcore;
- import * from std;
- trait Big<a> { function big(x: a) returns (word); }"
-  let implementation := "
- impl<t> Big<Box<t>> where Box<t>: Big { function big(x: Box<t>) returns (word) { return 0; } }"
-  let isPatterson : ProgramSignatureError → Bool
-    | .pattersonCondition _ => true
-    | _ => false
-  let (std, own, entry, _) ← setup (big ++ implementation)
+/-- `implementation` after `base` refused as written with an error `refused` holds of, and formed
+as a declaration the module derives. -/
+private def writtenVersusDerived (base implementation : String)
+    (refused : ProgramSignatureError → Bool) : Except String Unit := do
+  let (std, own, entry, _) ← setup (base ++ implementation)
   match FullSourceChecking.checkProject std own entry with
   | .error [.signatures errors] =>
-    unless errors.any isPatterson do throw s!"written: {reprStr errors}"
+    unless errors.any refused do throw s!"written: {reprStr errors}"
   | .error errors => throw s!"written: {reprStr errors}"
   | .ok _ => throw "written: accepted"
   let (_, written) ← (StandardWorkspace.loadOwn
-    ⟨"main.sol", [⟨"main.sol", big ++ implementation⟩], []⟩).mapError reprStr
+    ⟨"main.sol", [⟨"main.sol", base ++ implementation⟩], []⟩).mapError reprStr
   let some item := (written.declarations.find? fun d => match d.source.value with
       | .impl _ => true
       | _ => false).map (·.source)
     | throw "no implementation"
-  let (std, own, entry, environment) ← setup big
+  let (std, own, entry, environment) ← setup base
   let some module := own.modules.head? | throw "no module"
   let some derived := programDeclarationOfTopItem? module.id module.source.items.length item
     | throw "not a declaration"
@@ -205,6 +200,18 @@ private def derivedConditions : Except String Unit := do
   | .ok signatures =>
     unless signatures.implementations.any (·.id == derived.id) do throw "derived: not formed"
   | .error errors => throw s!"derived: {reprStr errors}"
+
+/-- SC0213 and SC0246 for a written implementation, neither for the same implementation derived. -/
+private def derivedConditions : Except String Unit := do
+  let pragma := "pragma solcore;
+ import * from std;"
+  writtenVersusDerived (pragma ++ "
+ trait Big<a> { function big(x: a) returns (word); }") "
+ impl<t> Big<Box<t>> where Box<t>: Big { function big(x: Box<t>) returns (word) { return 0; } }"
+    fun | .pattersonCondition _ => true | _ => false
+  writtenVersusDerived pragma "
+ impl Ord<Box<word>> { function gt(x: Box<word>, y: Box<word>) returns (word) { return 0; } }"
+    fun | .orphanImplementation _ => true | _ => false
 
 /-- A refusal's coded diagnostics and its other errors by stage, sorted; none when accepted. -/
 private def outcome {α : Type} : Except (List FullSourceChecking.Error) α → List String
