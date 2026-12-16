@@ -192,7 +192,11 @@ impl<'db> Emitter<'db> {
 
     /// Type checking refuses a data type that contains itself, so lowering a
     /// layout never meets the layout it is lowering: every type it reaches
-    /// lies at a stored position of the one before.
+    /// lies at a stored position of the one before. The same refusal ends the
+    /// descent when arguments change on the way, as in `A<u>` reaching
+    /// `A<(u, word)>`: such a family has itself at a stored position of its
+    /// own fields. A definition met again on the path was reached through the
+    /// arguments of an earlier type, which are finite.
     fn assert_layout_is_not_expanding(&self, key: &(DefId<'db>, Vec<SemTy<'db>>), name: &str) {
         assert!(
             !self.layout_stack.contains(key),

@@ -1,8 +1,9 @@
 use std::{
     fs,
     path::Path,
-    process::Command,
-    time::{SystemTime, UNIX_EPOCH},
+    process::{Command, Stdio},
+    thread,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 #[test]
@@ -99,6 +100,85 @@ fn data_types_that_contain_themselves_are_refused_in_std_and_libraries() {
             );
             assert!(stderr.contains(declared), "{case}: {stderr}");
             assert!(output.stdout.is_empty(), "{case}: wrote to stdout");
+            let written = fs::read_dir(dir.path())
+                .expect("read temp dir")
+                .map(|entry| entry.expect("temp dir entry").file_name())
+                .collect::<Vec<_>>();
+            assert!(written.is_empty(), "{case}: wrote {written:?}");
+        }
+    }
+}
+
+/// A data type family whose arguments grow from one type to the next ends in
+/// a diagnostic on both backends, whether it is declared in a generic contract
+/// at a position that is not stored, in std under `--std-root` or in a library.
+#[test]
+fn growing_data_type_families_end_in_a_diagnostic() {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let fixtures = manifest.join("tests/fixtures/recursive_data");
+    let contract =
+        manifest.join("../hull/tests/fixtures/layouts/contract_local_growing_captured/main.sol");
+    let library = format!("chains={}", fixtures.join("growing_chains").display());
+    let refused = "error[SC0261]: data type `Chain` contains itself";
+    let cases = [
+        (
+            vec![contract.display().to_string()],
+            "error[SC0420]: cannot lower type",
+        ),
+        (
+            vec![
+                "--std-root".to_owned(),
+                fixtures.join("growing_std").display().to_string(),
+                fixtures
+                    .join("main/growing_std_uses.sol")
+                    .display()
+                    .to_string(),
+            ],
+            refused,
+        ),
+        (
+            vec![
+                "--lib".to_owned(),
+                library,
+                fixtures
+                    .join("main/growing_library_uses.sol")
+                    .display()
+                    .to_string(),
+            ],
+            refused,
+        ),
+    ];
+    for (args, expected) in cases {
+        for backend in ["--emit-yul=out.yul", "--emit-sonatina=out.son"] {
+            let case = format!("{args:?} {backend}");
+            let dir = tempfile::tempdir().expect("create temp dir");
+            let logs = tempfile::tempdir().expect("create log dir");
+            let stderr_path = logs.path().join("stderr");
+            let mut child = Command::new(env!("CARGO_BIN_EXE_solcore-driver"))
+                .args(&args)
+                .arg(backend)
+                .arg("--color=never")
+                .current_dir(dir.path())
+                .stdout(Stdio::null())
+                .stderr(fs::File::create(&stderr_path).expect("create stderr file"))
+                .spawn()
+                .expect("run driver");
+            let deadline = Instant::now() + Duration::from_secs(60);
+            let status = loop {
+                if let Some(status) = child.try_wait().expect("poll driver") {
+                    break status;
+                }
+                if Instant::now() > deadline {
+                    child.kill().ok();
+                    child.wait().ok();
+                    panic!("{case}: the driver ran for 60 s without a result");
+                }
+                thread::sleep(Duration::from_millis(20));
+            };
+            let stderr = fs::read_to_string(&stderr_path).expect("read stderr");
+            assert_eq!(status.code(), Some(1), "{case}: {stderr}");
+            assert!(stderr.contains(expected), "{case}: {stderr}");
+            assert!(!stderr.contains("panicked"), "{case}: {stderr}");
             let written = fs::read_dir(dir.path())
                 .expect("read temp dir")
                 .map(|entry| entry.expect("temp dir entry").file_name())
