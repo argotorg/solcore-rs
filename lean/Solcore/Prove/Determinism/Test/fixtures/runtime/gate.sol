@@ -17,3 +17,32 @@ contract Gate {
         }
     }
 }
+
+// Writes storage slot 1 and returns the word 9: the frame stops with the write kept, and the
+// returned word is dropped.
+contract Store {
+    function main() returns (word) {
+        assembly { sstore(1, 7) }
+        return 9;
+    }
+}
+
+// Ends the frame with RETURN of the word 5.
+contract Emit {
+    function main() {
+        assembly {
+            mstore(0, 5)
+            return(0, 32)
+        }
+    }
+}
+
+// Writes storage slot 2 and ends the frame with STOP.
+contract Halt {
+    function main() {
+        assembly {
+            sstore(2, 3)
+            stop()
+        }
+    }
+}

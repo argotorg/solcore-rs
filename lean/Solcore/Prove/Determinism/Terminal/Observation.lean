@@ -3,7 +3,9 @@ import Solcore.Prove.Determinism.Evaluator
 namespace Solcore.Prove
 open SourceSemantics SourceSemantics.Dynamic Eval
 
-/-- What a caller can observe when a frame ends at RETURN, REVERT or STOP. -/
+/-- What a caller can observe when a frame ends at RETURN, REVERT or STOP: the output and the
+frame's final state, the revert data alone (the EVM discards the frame's state changes), or the
+final state. -/
 inductive TerminalObservation where
   | output (bytes : Evm.Bytes) (final : Evm.State)
   | revert (bytes : Evm.Bytes)
