@@ -1537,6 +1537,40 @@ function accepted(r: word, c: bool) {
 }
 "
 
+/-- A std with `memory` and `DynArray`, which bracket syntax names, and `Add`. -/
+private def arrayStandard := "pragma solcore;
+export { Add, memory, DynArray };
+trait Add<t> {
+    function add(l: t, r: t) returns (t);
+}
+enum memory<t> {
+    memory(word)
+}
+enum DynArray<t> {
+    DynArray(word)
+}
+"
+
+/-- Refused by the signatures alone, at an unknown `DynArray`. -/
+private def expectNoDynArray (name : String) (sources : List (String × String)) :
+    Except String Unit := do
+  let (found, others) ← check arrayStandard sources
+  unless found.isEmpty && others.length == 1 &&
+      ((reprStr others).splitOn "unknownTypeName [\"DynArray\"]").length == 2 do
+    throw s!"{name}: found {found}, refused {reprStr others}"
+
+/-- Rule: bracket syntax names std's `memory` and `DynArray` only when the program loads std's root
+module, that is when its entry reaches it through imports; otherwise `DynArray` is an unknown type
+name, as the pinned compiler's `SC0103` "undefined type constructor: DynArray" at 2:14 and 2:15.
+One selected name imported from std is enough. -/
+private def arraysNeedStd : Except String Unit := do
+  expectNoDynArray "array_without_std" [("main.sol", "pragma solcore;\nfunction f(a:word[]) {}\n")]
+  expectNoDynArray "array_field_without_std" [("main.sol", "pragma solcore;\nenum E { Wrap(E[]) }\n")]
+  expect "array_with_selected_std" arrayStandard
+    [("main.sol", "pragma solcore;\nimport { Add } from std;\nfunction f(a:word[]) {}\n")] []
+
+run_cmd if let .error e := arraysNeedStd then throwError "{e}"
+
 /-- Rule: an unannotated `let` initialized from a value of `comptime` type, and a name a pattern
 binds over a scrutinee of `comptime` type, are of `comptime` type (`SC0257`). -/
 private def comptimeBindings : Except String Unit := do
