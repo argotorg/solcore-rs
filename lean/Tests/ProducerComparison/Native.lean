@@ -4,6 +4,7 @@ import Comparison.SourceBodies
 import Comparison.Prelude
 import Comparison.Run
 import Comparison.ObserverTest
+import Solcore.Frontend.StandardWorkspace.Command
 
 open Lean Solcore Solcore.Frontend Solcore.SourceSemantics Comparison
 
@@ -20,7 +21,43 @@ def projectRows (checked : CheckedProgram) : IO Unit := do
     emit (bodyRow (idKey m.id.implementation ++ "/" ++ sig.name)
       sig.source.span.source.path (.ofChecked m.checked))
 
-def main (args : List String) : IO Unit := do
+/-- std checked on its own, as the source commands keep it: `SolcoreSource.Checked` in this tree's
+build (`lake build SolcoreSourceChecked`), if it was checked from the same files as `standard`. -/
+unsafe def checkedStd (standard : List Workspace.RawSourceFile) : IO (Option CheckedProgram) := do
+  -- The binary is `Tests/ProducerComparison/.lake/native/bin/compareNative`.
+  let some tree := (List.range 6).foldlM (fun (p : System.FilePath) _ => p.parent) (← IO.appPath)
+    | throw (IO.userError "compareNative is not inside a solcore-lean tree")
+  let lib := tree / ".lake" / "build" / "lib" / "lean"
+  unless ← (lib / "SolcoreSource" / "Checked.olean").pathExists do
+    throw (IO.userError s!"{lib}/SolcoreSource/Checked.olean is missing: lake build SolcoreSourceChecked")
+  -- The tree's toolchain, as `lean-toolchain` names it: the case runs in a folder of its own.
+  let sysroot ← IO.Process.output { cmd := "lean", args := #["--print-prefix"], cwd := tree }
+  unless sysroot.exitCode == 0 do throw (IO.userError s!"lean --print-prefix: {sysroot.stderr}")
+  initSearchPath sysroot.stdout.trimAscii.toString [lib]
+  enableInitializersExecution
+  let env ← importModules #[{ module := `SolcoreSource.Checked }] {} (trustLevel := 1024) (loadExts := true)
+  let (some imported, some checked) :=
+      (StandardWorkspace.importedStandard? env, StandardWorkspace.checkedStandard? env)
+    | throw (IO.userError "SolcoreSource.Checked holds no checked std")
+  let order := fun (a b : Workspace.RawSourceFile) => decide (a.path < b.path)
+  return if imported.sources.mergeSort order == standard.mergeSort order then some checked else none
+
+/-- A full-source case, as the source commands check a project: after std checked on its own, only
+the project's headers and bodies (`checkProject`). A std other than the built one is checked with
+the project, as one program. -/
+unsafe def checkFullSource (raw : Workspace.RawWorkspace) (standard : List Workspace.RawSourceFile) :
+    IO (Except String CheckedProgram) := do
+  let render := fun (errors : List FullSourceChecking.Error) => String.intercalate "\n" (errors.map reprStr)
+  match ← checkedStd standard with
+  | some std => return do
+    let (workspace, project) ← (StandardWorkspace.loadOwn raw).mapError reprStr
+    let part ← (FullSourceChecking.checkProject std project workspace.entry.toModuleId).mapError render
+    return part.extend std
+  | none => return do
+    let std ← (StandardWorkspace.prepareStandard standard).mapError reprStr
+    checkExecutableSource (← (StandardWorkspace.load raw std).mapError reprStr)
+
+unsafe def main (args : List String) : IO Unit := do
   let input ← IO.getStdin
   let batch := args == ["--runs"]
   let j ← IO.ofExcept (Json.parse (← if batch then input.getLine else input.readToEnd))
@@ -35,15 +72,15 @@ def main (args : List String) : IO Unit := do
     | ["fullSourceSelection"] => pure (Solcore.Test.FullSourceSelection.fixture raw)
     | ["fullSourceSelection", dep] => pure (Solcore.Test.FullSourceSelection.fixture raw (some dep))
     | ["fullSourceBodies"] => pure (checkSourceBodies raw (← rawFiles j "std"))
+    | ["fullSource"] => checkFullSource raw (← rawFiles j "std")
     | _ => do
       let standard ← match profile with
         | "compiler" => pure []
-        | "reachableStd" | "fullSource" | "sourcePrelude" => rawFiles j "std"
+        | "reachableStd" | "sourcePrelude" => rawFiles j "std"
         | name => throw (IO.userError s!"unknown native profile {name}")
       pure <| do
         if profile == "sourcePrelude" then return ← Prelude.check raw standard
         let loaded ← (StandardReach.loadProgramWith raw standard).mapError reprStr
-        if profile == "fullSource" then return ← checkExecutableSource loaded
         (Frontend.checkLoadedProgram loaded).mapError reprStr
   match checked with
   | .error why => emit (unavailable "producerRefusal" why)

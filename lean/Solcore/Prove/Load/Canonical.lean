@@ -1,4 +1,5 @@
 import Solcore.Prove.Load.Fragment
+import Solcore.Prove.Load.DeclaredOrder
 
 /-! A checked body's occurrence forest in the order exposed to proofs. -/
 
@@ -15,6 +16,9 @@ structure BodyRenaming where
   locals : Std.HashMap Nat Nat
   monoLocals : List Resolved.LocalId
   functionName : Resolved.DeclarationId → Option String
+  /-- A function's type parameters in declared order: an instantiation of it lists its
+  substitution in that order (`declaredOrder`). -/
+  parameters : Resolved.DeclarationId → Option (List TypeSystem.TypeParameterId) := fun _ => none
 
 namespace BodyRenaming
 
@@ -31,6 +35,11 @@ def req (r : BodyRenaming) (id : RequirementId) : RequirementId :=
   ⟨r.requirements[id.index]?.getD (r.requirements.size + id.index)⟩
 def localId (r : BodyRenaming) (id : Resolved.LocalId) : Resolved.LocalId :=
   { id with binderIndex := r.locals[id.binderIndex]?.getD (r.locals.size + id.binderIndex) }
+
+def instantiation (r : BodyRenaming) (f : DeclarationInstantiation) : DeclarationInstantiation :=
+  match r.parameters f.declaration with
+  | some parameters => { f with parameterSubstitution := declaredOrder parameters f.parameterSubstitution }
+  | none => f
 
 def binder (r : BodyRenaming) (b : TypedBinder) : TypedBinder :=
   { b with id := r.localId b.id, span := none, schemeRequirements :=
@@ -77,6 +86,7 @@ private def coercion (r : BodyRenaming) (c : CoercionStep) : CoercionStep :=
 
 private def call (r : BodyRenaming) : CallResolution → CallResolution
   | .indirect m => .indirect { m with argumentCoercions := m.argumentCoercions.map r.coercion }
+  | .declaration f => .declaration (r.instantiation f)
   | c => c
 
 private def exprForm (r : BodyRenaming) : ExpressionForm → ExpressionForm
@@ -84,7 +94,7 @@ private def exprForm (r : BodyRenaming) : ExpressionForm → ExpressionForm
   | .fromIntegerLiteral s v => .fromIntegerLiteral (publicLiteral s) (r.literal v)
   | .reference name (.local id) => .reference name (.local (r.localId id))
   | .reference name (.declaration f) =>
-    .reference ((r.functionName f.declaration).getD name) (.declaration f)
+    .reference ((r.functionName f.declaration).getD name) (.declaration (r.instantiation f))
   | .literal v => .literal (publicLiteral v)
   | .reference name ref => .reference name ref
   | .group e => .group (r.expr e)
@@ -211,7 +221,8 @@ private def visits (n : Node) : List Visit :=
       body.map (fun s => .node (.statement s))
   | _ => n.primaryRequirementIds.map Visit.requirement ++ n.references.map Visit.node
 
-private def preorder (b : BodyDefinition) : Except String (Array Node × Array RequirementId) := do
+/-- A body's nodes and requirement rows in the order a reader meets them. -/
+def preorder (b : BodyDefinition) : Except String (Array Node × Array RequirementId) := do
   let mut todo := b.source.roots.map Visit.node
   let mut ordered := #[]
   let mut rows := #[]
@@ -246,8 +257,10 @@ private def nodeBinders (n : Node) : List TypedBinder := Id.run do
   | _ => return []
 
 /-- Prepare a checked body for publication. The original lookups, ordered edges, row owners
-and evidence must survive renumbering. Spans are kept in a separate diagnostic table. -/
-def canonicalBody (functionName : Resolved.DeclarationId → Option String) (b : BodyDefinition) :
+and evidence must survive renumbering. Spans are kept in a separate diagnostic table. Given each
+function's type parameters, an instantiation's substitution is listed in their order. -/
+def canonicalBody (functionName : Resolved.DeclarationId → Option String) (b : BodyDefinition)
+    (parameters : Resolved.DeclarationId → Option (List TypeSystem.TypeParameterId) := fun _ => none) :
     Except String (CanonicalBody b) := do
   validateBody b
   let (ordered, requirementIds) ← preorder b
@@ -261,7 +274,7 @@ def canonicalBody (functionName : Resolved.DeclarationId → Option String) (b :
   let r : BodyRenaming := {
     occurrences := positions (nodes.map (·.occurrenceId.index)), requirements := positions (ids.map (·.index))
     locals := positions (binders.map (·.id.binderIndex) ++ hidden)
-    monoLocals := (binders.filter (·.scheme.quantified.isEmpty)).map (·.id), functionName }
+    monoLocals := (binders.filter (·.scheme.quantified.isEmpty)).map (·.id), functionName, parameters }
   let rows ← ids.mapM fun id => do
     let some row := b.solvedRequirements.find? (·.id == id) | throw s!"missing requirement {id.index}"
     return r.row row

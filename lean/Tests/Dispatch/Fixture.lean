@@ -40,7 +40,11 @@ def readSource (std : StandardWorkspace.Standard) (path : String) : IO Source :=
   let loaded ← IO.ofExcept (get (StandardWorkspace.load raw std))
   let env := (loaded.withSourceProfile .fullSource).environment
   let m ← IO.ofExcept (need (env.modules.find? (·.id == loaded.workspace.entry.toModuleId)) "missing main")
-  return ⟨env, ← IO.ofExcept (get (prepareModule m)), StandardSources.hex (StandardSources.sha256 text.toUTF8)⟩
+  -- Each contract's dispatch adapters go before its runtime: an adapter moves every declaration
+  -- after it, so the module's IDs are those with its adapters.
+  let prepared ← IO.ofExcept (get (prepareModule m))
+  let prepared ← IO.ofExcept (get (Dispatch.withAdapters prepared env))
+  return ⟨env, prepared, StandardSources.hex (StandardSources.sha256 text.toUTF8)⟩
 
 /-- Only join the two ID spaces by name. Application types and positions still
 come from native lexical resolution of the written syntax. -/
@@ -92,6 +96,8 @@ structure Case where
   label : String
   input : Comparison.Invocation
   outcome : Json
+  /-- The evaluator's refusal of both programs, when it refuses this input. -/
+  refused : Option String := none
   deriving FromJson
 
 structure Project where
@@ -109,6 +115,13 @@ def compareRun (names : Comparison.Names) (reference native : Program) (c : Case
     (plant : Option Json := none) : Result Unit := do
   let left ← Comparison.execute reference names c.input
   let right ← Comparison.execute native names c.input
+  if let some why := c.refused then
+    -- The evaluator refuses this input on both programs; the refusal is what is compared.
+    for (side, r) in [("reference", left), ("native", right)] do
+      check ((r.getObjValAs? String "status").toOption == some "evaluatorRefusal" &&
+          (r.getObjValAs? String "reason").toOption == some why)
+        s!"{c.label}: expected the {side} run to be refused with {why}: {r.compress}"
+    return
   for r in [left, right] do
     check ((r.getObjValAs? String "status").toOption == some "executed") s!"{c.label}: no certified execution: {r.compress}"
   let expected ← left.getObjVal? "outcome"

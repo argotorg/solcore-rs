@@ -500,6 +500,7 @@ private def numericPatternOrigin : SourceInference.IntegerPatternOrigin := {
   span := solverRegressionSpan
   requirement := ⟨0⟩
   rawValue := 0
+  negative := false
 }
 
 private def numericPatternState : SourceInference.State := {
@@ -2264,6 +2265,7 @@ private def testClosedUnsupportedIntegerPatternTarget : IO Unit := do
     span := solverRegressionSpan
     requirement := ⟨0⟩
     rawValue := 0
+    negative := false
   }
   let initial := SourceInference.State.initial solverRegressionOwner
   let state : SourceInference.State := {
@@ -2294,11 +2296,12 @@ private def testClosedUint256IntegerPatternRange : IO Unit := do
       substitution := [(metavariable, .fixed .uint256)]
     }
   }
-  let origin (rawValue : Nat) : SourceInference.IntegerPatternOrigin := {
+  let origin (rawValue : Nat) (negative := false) : SourceInference.IntegerPatternOrigin := {
     metavariable
     span := solverRegressionSpan
     requirement := ⟨0⟩
     rawValue
+    negative
   }
   match SourceInference.Detail.validateIntegerPatternTarget (origin (2 ^ 256)) state with
   | .error (.integerPatternOutOfRange span type value) =>
@@ -2313,6 +2316,20 @@ private def testClosedUint256IntegerPatternRange : IO Unit := do
   | .ok _ => pure ()
   | .error error => throw (IO.userError
       s!"the greatest uint256 pattern produced {reprStr error}")
+  -- `case -1` is out of range with its signed value; `case -0` is `0`.
+  match SourceInference.Detail.validateIntegerPatternTarget (origin 1 true) state with
+  | .error (.integerPatternOutOfRange span type value) =>
+      assertTrue (span == solverRegressionSpan && type == TypeSystem.Ty.fixed .uint256 &&
+          value == -1)
+        "a negative uint256 pattern lost its signed diagnostic"
+  | .error error => throw (IO.userError
+      s!"a negative uint256 pattern produced {reprStr error}")
+  | .ok _ => throw (IO.userError
+      "a negative uint256 pattern passed final validation")
+  match SourceInference.Detail.validateIntegerPatternTarget (origin 0 true) state with
+  | .ok _ => pure ()
+  | .error error => throw (IO.userError
+      s!"the pattern -0 at uint256 produced {reprStr error}")
 
 private def testSourceNamedLiteralTraitsDoNotAuthorize : IO Unit := do
   let source := String.intercalate "\n" [

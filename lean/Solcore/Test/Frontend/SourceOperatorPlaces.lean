@@ -7,11 +7,23 @@ open Solcore Solcore.Frontend Solcore.TypeSystem Solcore.Frontend.SourceInferenc
 namespace Solcore.Test.SourceOperatorPlaces
 
 private def standard := "pragma solcore;
- pragma no-coverage-condition Shl;
+ pragma no-coverage-condition Shl, Assign;
+ pragma no-patterson-condition Assign;
  enum memory<t> { Mem(word) } enum DynArray<t> {} enum array<t> {}
- enum storage<t> { Slot(word) } enum calldata<t> {}
+ enum storage<t> { Slot(word) } enum calldata<t> {} enum memref<t> { Ref(word) }
  trait Eq<t> { function eq(x:t,y:t) returns(bool); }
  trait LValueIdxAccess<t,r> { function lookup(x:t) returns(r); }
+ trait CanWrite<a,b> { function write(r:a,v:b) returns(()); }
+ trait CanStore<a,b> { function load(r:a) returns(b); }
+ trait Assign<l,r> { function assign(l:l,r:r) returns(()); }
+ impl<a,b> Assign<a,b> where a:CanWrite<b> { function assign(l:a,r:b) returns(()) { CanWrite.write(l,r); } }
+ impl<t,i> LValueIdxAccess<(memory<DynArray<t>>,i),memref<t>> {
+   function lookup(x:(memory<DynArray<t>>,i)) returns(memref<t>) { return Ref(0); } }
+ impl CanStore<memref<word>,word> { function load(r:memref<word>) returns(word) { return 0; } }
+ impl CanWrite<memref<word>,word> { function write(r:memref<word>,v:word) returns(()) {} }
+ function lidx<c,i,r>(x:c,y:i) returns(r) where (c,i):LValueIdxAccess<r> {
+   return LValueIdxAccess.lookup((x,y)); }
+ function assignRef<r,v>(x:r,y:v) returns(()) where r:Assign<v> { Assign.assign(x,y); }
  trait Add<t> { function add(x:t,y:t) returns(t); }
  trait UncheckedAdd<t> { function add(x:t,y:t) returns(t); }
  trait ShiftAmount<n> { function amount(x:n) returns(word); }
@@ -21,7 +33,8 @@ private def standard := "pragma solcore;
  impl ShiftAmount<bool> { function amount(x:bool) returns(word) { return 1; } }
  impl<n> Shl<word,n> where n:ShiftAmount {
    function bshl(x:word,y:n) returns(word) { return ShiftAmount.amount(y); } }
- export {memory,DynArray,array,storage,calldata,Eq,LValueIdxAccess,Add,UncheckedAdd,ShiftAmount,Shl};"
+ export {memory,DynArray,array,storage,calldata,memref,Eq,LValueIdxAccess,CanWrite,CanStore,Assign,
+   Add,UncheckedAdd,ShiftAmount,Shl,lidx,assignRef};"
 
 private def project := "pragma solcore;
  import {storage as S, memory as M, calldata as C, Eq} from std;
@@ -41,7 +54,8 @@ private def project := "pragma solcore;
  function minimum() returns(Narrow) { return -128; }
  function missing(w:word) returns(word) { return Typedef.rep(w); }
  function badComparison(w:word) returns(word) { let x = w > w; return x; }
- function unresolved(a:word[], i:word) { a[i] += 1; }"
+ function compound(a:word[], i:word) { a[i] += 1; }
+ function viewed(i:word) { let a = [i, i]; a[i] += 1; }"
 
 private def need {α} (message : String) : Option α → Except String α
   | some x => .ok x
@@ -103,9 +117,28 @@ private def check : Except String Unit := do
     | _ => false) do throw "signed literal lost its spelling, magnitude or Int dictionary"
   if (checked "missing").isOk then throw "missing Typedef selected a builtin"
   if (checked "badComparison").isOk then throw "a comparison selected a method returning word"
-  match checked "unresolved" with
-  | .error e => unless e.contains "compound assignment to a memory array" do throw e
-  | .ok _ => throw "assigned a compound memory-array place"
+  -- A memory array's compound place loads through `CanStore` at the reference `lidx` saved and
+  -- stores through `assignRef`, as upstream lowers `a[i] op= v`.
+  let compound ← checked "compound"
+  let canStore ← need "missing CanStore" (sigs.traits.find? (·.name == "CanStore"))
+  let lidx ← f "lidx"
+  let assignRef ← f "assignRef"
+  unless compound.typedBody.nodes.any (fun
+    | .expression {form := .call _ _ (.declaration i), ..} => i.declaration == lidx.id
+    | _ => false) do throw "a memory array's compound place lost its lidx"
+  unless compound.typedBody.nodes.any (fun
+    | .expression {form := .methodCall id name .., ..} => id == canStore.id && name == "load"
+    | _ => false) do throw "a memory array's compound place lost its CanStore.load"
+  unless compound.typedBody.nodes.any (fun
+    | .expression {form := .call _ _ (.declaration i), ..} => i.declaration == assignRef.id
+    | _ => false) do throw "a memory array's compound place lost its assignRef"
+  -- A view (a literal's array) has no saved reference to load and store through: it is refused,
+  -- by the collection check before the view's own.
+  match checked "viewed" with
+  | .error e =>
+    unless e.contains "index requires a collection" || e.contains "compound assignment to a view" do
+      throw e
+  | .ok _ => throw "assigned a compound place of a view"
 
 run_cmd if let .error e := check then throwError "{e}"
 

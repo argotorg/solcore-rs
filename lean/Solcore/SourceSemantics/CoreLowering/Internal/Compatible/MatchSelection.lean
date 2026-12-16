@@ -1600,31 +1600,54 @@ theorem literalMatcher_selected (compilation : Compilation) (site : StatementId)
     ∃ implementation, NumericLiteralEvidenceReceipts.Selected compilation.solvedRequirements resolution implementation := by
   have code := literalMatcher_sound compilation site span type literal resolution matcher accepted
   cases code with
-  | word target meaning retained =>
+  | word =>
     let node : ExpressionNode := ⟨⟨site.occurrence⟩, span, .word, .integerLiteral literal resolution, [resolution.requirement], [], none⟩
-    cases validated : SourceCoreElaboration.validateWordIntegerLiteral compilation.solvedRequirements node literal resolution with
-    | error error =>
-      simp only [node, TypeSystem.Ty.word] at validated
-      simp [literalMatcher, TypeSystem.Ty.word, validated, Except.mapError, bind, Except.bind] at accepted
-    | ok value => exact ⟨_, NumericLiteralEvidenceReceipts.word validated⟩
-  | integer target meaning retained =>
+    by_cases negative : isNegativeLiteral literal = true
+    · cases validated : SourceCoreElaboration.validateNegativeWordIntegerLiteral compilation.solvedRequirements node
+          literal resolution with
+      | error error =>
+        simp only [node, TypeSystem.Ty.word] at validated
+        simp [literalMatcher, TypeSystem.Ty.word, negative, validated, Except.mapError, bind, Except.bind] at accepted
+      | ok value => exact ⟨_, NumericLiteralEvidenceReceipts.negativeWord validated⟩
+    · cases validated : SourceCoreElaboration.validateWordIntegerLiteral compilation.solvedRequirements node literal
+          resolution with
+      | error error =>
+        simp only [node, TypeSystem.Ty.word] at validated
+        simp [literalMatcher, TypeSystem.Ty.word, negative, validated, Except.mapError, bind, Except.bind] at accepted
+      | ok value => exact ⟨_, NumericLiteralEvidenceReceipts.word validated⟩
+  | integer =>
     let node : ExpressionNode := ⟨⟨site.occurrence⟩, span, .integer, .integerLiteral literal resolution, [resolution.requirement], [], none⟩
-    cases validated : SourceCoreElaboration.validateNativeIntegerLiteral compilation.solvedRequirements node literal resolution with
-    | error error =>
-      simp only [node, TypeSystem.Ty.integer] at validated
-      simp [literalMatcher, TypeSystem.Ty.integer, validated, Except.mapError, bind, Except.bind] at accepted
-    | ok value => exact ⟨_, NumericLiteralEvidenceReceipts.integer validated⟩
-  | uint256 target meaning fits retained =>
+    by_cases negative : isNegativeLiteral literal = true
+    · cases validated : SourceCoreElaboration.validateNegativeNativeIntegerLiteral compilation.solvedRequirements node
+          literal resolution with
+      | error error =>
+        simp only [node, TypeSystem.Ty.integer] at validated
+        simp [literalMatcher, TypeSystem.Ty.integer, negative, validated, Except.mapError, bind, Except.bind] at accepted
+      | ok value => exact ⟨_, NumericLiteralEvidenceReceipts.negativeInteger validated⟩
+    · cases validated : SourceCoreElaboration.validateNativeIntegerLiteral compilation.solvedRequirements node literal
+          resolution with
+      | error error =>
+        simp only [node, TypeSystem.Ty.integer] at validated
+        simp [literalMatcher, TypeSystem.Ty.integer, negative, validated, Except.mapError, bind, Except.bind] at accepted
+      | ok value => exact ⟨_, NumericLiteralEvidenceReceipts.integer validated⟩
+  | uint256 =>
     let node : ExpressionNode := ⟨⟨site.occurrence⟩, span, .constructor (.builtin (.fixed ⟨false, .w256⟩)),
       .integerLiteral literal resolution, [resolution.requirement], [], none⟩
-    cases validated : SourceCoreElaboration.validateFixedIntegerLiteral compilation.solvedRequirements node literal
-        resolution .uint256 with
-    | error error =>
-      simp only [node] at validated
-      change literalMatcher compilation site span (.constructor (.builtin (.fixed ⟨false, .w256⟩))) literal
-        resolution = .ok _ at accepted
-      simp [literalMatcher, validated, Except.mapError, bind, Except.bind] at accepted
-    | ok value => exact ⟨_, NumericLiteralEvidenceReceipts.fixed validated⟩
+    change literalMatcher compilation site span (.constructor (.builtin (.fixed ⟨false, .w256⟩))) literal
+      resolution = .ok _ at accepted
+    by_cases negative : isNegativeLiteral literal = true
+    · cases validated : SourceCoreElaboration.validateNegativeFixedIntegerLiteral compilation.solvedRequirements node
+          literal resolution .uint256 with
+      | error error =>
+        simp only [node] at validated
+        simp [literalMatcher, negative, validated, Except.mapError, bind, Except.bind] at accepted
+      | ok value => exact ⟨_, NumericLiteralEvidenceReceipts.negativeFixed validated⟩
+    · cases validated : SourceCoreElaboration.validateFixedIntegerLiteral compilation.solvedRequirements node literal
+          resolution .uint256 with
+      | error error =>
+        simp only [node] at validated
+        simp [literalMatcher, negative, validated, Except.mapError, bind, Except.bind] at accepted
+      | ok value => exact ⟨_, NumericLiteralEvidenceReceipts.fixed validated⟩
 
 /-- The original pattern certificate and the selected numeric row share all
 source, instruction, matcher, requirement and binding indices. -/

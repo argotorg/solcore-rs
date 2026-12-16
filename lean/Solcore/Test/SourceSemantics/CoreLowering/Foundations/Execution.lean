@@ -4419,7 +4419,9 @@ private def defaultingWorkspace : Workspace.RawWorkspace := workspaceOf [
   "function uncheckedCompoundOpen() returns (bool) { let x = 0; unchecked { x -= 1; } return x > 5; }",
   "function lambdaCaptured(w: word) returns (word) { let f = lam(acc) { acc += w; return acc; }; return f(5); }",
   "function lambdaAnnotated() returns (word) { let f = lam(acc: word) { acc += 1; return acc; }; return f(41); }",
-  "function lambdaLiteral() returns (uint256) { let f = lam(acc) { acc += 1; return acc; }; return f(41); }"]
+  "function lambdaLiteral() returns (uint256) { let f = lam(acc) { acc += 1; return acc; }; return f(41); }",
+  "function matchWordNegative(x: word) returns (word) { match (x) { case -1 { return 1; } case -0 { return 2; } default { return 0; } } }",
+  "function matchU256NegativeZero(x: uint256) returns (word) { match (x) { case -0 { return 1; } default { return 0; } } }"]
 
 private def defaultingNames : List String := [
   "eqOpen", "addUnused", "idOpen", "shiftUnused", "shiftOpen", "matchOpen", "matchOpenMiss",
@@ -4427,7 +4429,7 @@ private def defaultingNames : List String := [
   "compoundOpen", "rewrittenOpen", "compoundWord",
   "compoundAddOpen", "compoundAddMax", "compoundMulOpen", "compoundDivZero", "compoundModZero", "compoundBitsOpen",
   "deferredCompound8u", "deferredCompound8uOver", "deferredCompound8s", "deferredCompound8sUnder", "loopOpen", "loopWord", "shiftCompoundOpen", "uncheckedCompoundOpen",
-  "lambdaCaptured", "lambdaAnnotated", "lambdaLiteral"]
+  "lambdaCaptured", "lambdaAnnotated", "lambdaLiteral", "matchWordNegative", "matchU256NegativeZero"]
 
 /-- Inference rejects an open literal that nothing constrains, naming it. -/
 private def rejectedAmbiguous (label : String) (lines : List String) : IO Unit :=
@@ -4437,8 +4439,9 @@ private def rejectedAmbiguous (label : String) (lines : List String) : IO Unit :
   | .error errors => throw (IO.userError s!"{label} gave {reprStr errors}")
 
 /-- Inference rejects a numeric pattern above `uint256`'s greatest value at
-`uint256`, declared or defaulted, and names the type and the value. -/
-private def rejectedPatternOutOfRange (label : String) (value : Nat) (lines : List String) : IO Unit :=
+`uint256`, declared or defaulted, or a negative one other than `-0`, and names
+the type and the signed value. -/
+private def rejectedPatternOutOfRange (label : String) (value : Int) (lines : List String) : IO Unit :=
   match checkProgram (workspaceOf lines) with
   | .error [.inference ⟨_, .integerPatternOutOfRange _ type actual⟩] =>
       require (decide (type = TypeSystem.Ty.fixed .uint256) && actual == value)
@@ -4484,7 +4487,10 @@ def runDefaulting : IO Unit := do
     (28, [], boolean true), (29, [], boolean true),
     -- A lambda parameter as a compound target: typed by a captured `Word` in the body, declared
     -- `Word`, or tied to its literal operand, which keeps it monomorphic, so the call types it.
-    (30, [word 2], word 7), (31, [], word 42), (32, [], word 42)]
+    (30, [word 2], word 7), (31, [], word 42), (32, [], word 42),
+    -- A negative pattern at `word` is its two's complement word; `-0` is `0`, at `uint256` too.
+    (33, [word (modulus - 1)], word 1), (33, [word 0], word 2), (33, [word 1], word 0),
+    (34, [word 0], word 1), (34, [word 1], word 0)]
   for (index, arguments, expected) in cases do
     let completed ← execute session (← key index) arguments
     require (completed.value == expected)
@@ -4527,6 +4533,12 @@ def runDefaulting : IO Unit := do
     ["function bad(x: uint256) returns (word) { match (x) { case 115792089237316195423570985008687907853269984665640564039457584007913129639936 { return 1; } default { return 0; } } }"]
   rejectedPatternOutOfRange "a defaulted numeric pattern of 2^256" 115792089237316195423570985008687907853269984665640564039457584007913129639936
     ["function bad() returns (word) { match (7) { case 115792089237316195423570985008687907853269984665640564039457584007913129639936 { return 1; } default { return 0; } } }"]
+  -- A negative pattern at `uint256`, declared or defaulted, is out of range with its signed value
+  -- (solcore-rs's uitest `typeck/negative_literal_pattern_uint256`, SC0201).
+  rejectedPatternOutOfRange "a numeric pattern of -1 at uint256" (-1)
+    ["function bad(x: uint256) returns (word) { match (x) { case -1 { return 1; } default { return 0; } } }"]
+  rejectedPatternOutOfRange "a defaulted numeric pattern of -1" (-1)
+    ["function bad() returns (word) { match (7) { case -1 { return 1; } default { return 0; } } }"]
   -- Upstream's `crates/uitest/tests/fixtures/solver/poly_int_defaulting`, verbatim, its leading
   -- `pragma solcore;` added by `workspaceOf`. Its `where` clause names the builtin `Int`, and Lean
   -- rejects it in inference as ambiguous, as upstream does (SC0299).

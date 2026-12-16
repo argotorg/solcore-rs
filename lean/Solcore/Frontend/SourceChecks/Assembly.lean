@@ -62,6 +62,39 @@ private def caseWords (cs : List YulCase) : List Diagnostic := Id.run do
       else seen := (w, lit.span) :: seen
   return errors
 
+/-- `cs` cut at its first `i_`. -/
+private def cutAtI : List Char → Option (List Char × List Char)
+  | 'i' :: '_' :: rest => some ([], rest)
+  | c :: rest => (cutAtI rest).map fun (before, after) => (c :: before, after)
+  | [] => none
+
+/-- A count of `verbatim_<n>i_<m>o`: `0`, or one or two digits without a leading zero. -/
+private def verbatimCount (cs : List Char) : Bool :=
+  cs == ['0'] ||
+    ((cs.length == 1 || cs.length == 2) && cs.head? != some '0' && cs.all Char.isDigit)
+
+/-- Whether `name` is `verbatim_<n>i_<m>o`, as upstream reads a `verbatim` builtin's name. -/
+private def verbatimName (name : String) : Bool :=
+  let rest := name.toList.drop 9
+  "verbatim_".toList.isPrefixOf name.toList && rest.getLast? == some 'o' &&
+    match cutAtI rest.dropLast with
+    | some (inputs, outputs) => verbatimCount inputs && verbatimCount outputs
+    | none => false
+
+/-- The operand of a builtin that names an object, an immutable, a library or verbatim bytecode.
+A string literal there is a name, not a word, so the word checks leave it alone and it may exceed
+32 bytes, as upstream's `unbounded_string_operand`. -/
+private def nameOperand (name : String) (index : Nat) : Bool :=
+  match name with
+  | "dataoffset" | "datasize" | "loadimmutable" | "linkersymbol" => index == 0
+  | "setimmutable" => index == 1
+  | _ => index == 0 && verbatimName name
+
+private def stringLiteral (e : YulExpr) : Bool :=
+  match e.value with
+  | .literal ⟨_, .string _⟩ => true
+  | _ => false
+
 private def guardArgument (name : String) (args : List YulExpr) : List Diagnostic :=
   match name, args with
   | "memoryguard", arg :: _ => match arg.value with
@@ -75,7 +108,12 @@ private def value (fs : Functions) (use : Use) (span : SourceSpan) (v : YulExprV
     | .identifier n => {count := some 1, action := .read n}
     | .error => {}
     | .call n args => Id.run do
-      let checked := seq (args.elements.map fun e => (value fs .operand e.span e.value).toChecked)
+      -- A string literal at a builtin's name operand is a name, which no word check reads; a
+      -- function of the block that shares the builtin's name takes words there.
+      let builtin := (fs.find? (·.1 == n.value)).isNone
+      let checked := seq (args.elements.attach.zipIdx.map fun (⟨e, _member⟩, index) =>
+        if builtin && nameOperand n.value index && stringLiteral e then {}
+        else (value fs .operand e.span e.value).toChecked)
       if let some (_, count) := fs.find? (·.1 == n.value) then
         return {checked with count := some count}
       let some op := Evm.Opcode.ofName? n.value | return {checked with}

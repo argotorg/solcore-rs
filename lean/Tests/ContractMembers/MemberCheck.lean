@@ -2,6 +2,7 @@ import Comparison.Survey
 import Comparison.Run
 import Solcore.Prove.Load.Canonical
 import Solcore.Frontend.Prepared
+import Solcore.Frontend.Prepared.Dispatch
 import Solcore.Frontend.StandardWorkspace
 import Solcore.Frontend.FullSourceChecking
 
@@ -80,6 +81,7 @@ structure Case where
 private def reportError (label : String) (e : Contract.Error) : IO Unit := do
   let span := match e with
     | .preparation (.mappingInitializer s) | .inference s _ => some s
+    | .afterInference (d :: _) => some d.span
     | _ => none
   emit (json% {kind:"error", case:$(label), error:$(reprStr e), span:$(span.map (fun s => [s.startByte,s.endByte]))})
 
@@ -98,6 +100,9 @@ private def project (std : StandardWorkspace.Standard) (base : Prefix) (test : C
         | _ => []
       emit (json% {kind:"error", case:$(test.label), error:$(reprStr e), spans:$(spans)})
       return
+  -- Each contract's dispatch adapters go before its runtime: an adapter moves every declaration
+  -- after it, so the IDs read below are those of the module with its adapters.
+  let m ← get (Dispatch.withAdapters m env)
   for d in m.declarations do
     let .contract _ runtime := d.head | continue
     let c ← match Contract.surface m env d.origin.key with

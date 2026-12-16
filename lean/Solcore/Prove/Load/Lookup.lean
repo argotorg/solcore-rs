@@ -156,9 +156,33 @@ theorem pairwise_of_increasing : ∀ {numbers : List Nat},
       · exact equal ▸ parts.1
       · exact Nat.lt_trans parts.1 ((List.pairwise_cons.mp tail).1 later member)
 
-/-- Check adjacent keys directly when the bodies are in identity order. -/
+/-- Put a key before the first key that is not smaller. -/
+def insertKey (key : Nat) : List Nat → List Nat
+  | [] => [key]
+  | first :: rest => if key ≤ first then key :: first :: rest else first :: insertKey key rest
+
+/-- Insertion sort, structurally recursive so that the kernel reduces it (`List.mergeSort` is by
+well-founded recursion). On keys that increase but for a few, each insertion stops at once. -/
+def sortKeys : List Nat → List Nat
+  | [] => []
+  | first :: rest => insertKey first (sortKeys rest)
+
+private theorem insertKey_perm (key : Nat) : ∀ keys : List Nat, (insertKey key keys).Perm (key :: keys)
+  | [] => .refl _
+  | first :: rest => by
+      unfold insertKey
+      split
+      · exact .refl _
+      · exact ((insertKey_perm key rest).cons first).trans (.swap key first rest)
+
+private theorem sortKeys_perm : ∀ keys : List Nat, (sortKeys keys).Perm keys
+  | [] => .refl _
+  | first :: rest => (insertKey_perm first _).trans ((sortKeys_perm rest).cons first)
+
+/-- Check adjacent keys directly when the bodies are in identity order, and after sorting
+otherwise. -/
 def distinctKeys (keys : List Nat) : Bool :=
-  increasing keys || increasing keys.mergeSort
+  increasing keys || increasing (sortKeys keys)
 
 private theorem nodup_of_distinctKeys {keys : List Nat} (check : distinctKeys keys = true) :
     keys.Nodup := by
@@ -166,7 +190,7 @@ private theorem nodup_of_distinctKeys {keys : List Nat} (check : distinctKeys ke
     (pairwise_of_increasing h).imp Nat.ne_of_lt
   cases Bool.or_eq_true_iff.mp check with
   | inl h => exact nodup h
-  | inr h => exact (List.mergeSort_perm keys _).nodup_iff.mp (nodup h)
+  | inr h => exact (sortKeys_perm keys).nodup_iff.mp (nodup h)
 
 private theorem nodup_of_map {α β : Type} {xs : List α} {f : α → β}
     (h : (xs.map f).Nodup) : xs.Nodup :=

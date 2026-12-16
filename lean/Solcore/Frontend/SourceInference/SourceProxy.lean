@@ -24,7 +24,7 @@ or an import makes the constructor visible, as a constructor call or pattern tak
 def dataConstructorVisibleHere (context : Context) (dataType : ProgramDataSignature)
     (name : String) : Bool :=
   decide (dataType.id.moduleId = context.scope.currentModule) ||
-    match buildProgramImports context.environment context.scope.currentModule with
+    match context.visibility with
     | .error _ => false
     | .ok visibility =>
         match visibility.constructorVisibilityForDeclaration? dataType.id with
@@ -82,7 +82,7 @@ private def visibleProxyId (context : Context) : Except Error Resolved.Declarati
   if context.scope.genericParameters.contains "Proxy" then return ← canonicalProxyId context
   let locals := env.localTypesNamed owner "Proxy"
   let candidates ← if locals.isEmpty then do
-      let imports ← (buildProgramImports env owner).mapError .importVisibility
+      let imports ← context.visibility.mapError .importVisibility
       pure (imports.typesNamed "Proxy")
     else pure locals
   match candidates with

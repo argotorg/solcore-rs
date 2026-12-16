@@ -560,7 +560,7 @@ private def visibleDataTypesNamed (context : Context) (name : String) :
   if !localDataTypes.isEmpty then
     pure (localDataTypes.map fullyAccessibleDataType)
   else
-    match buildProgramImports context.environment context.scope.currentModule with
+    match context.visibility with
     | .error errors => throw (.importVisibility errors)
     | .ok visibility =>
         pure (dataSignaturesForImportedTypes context
@@ -575,8 +575,7 @@ private theorem visibleDataTypesNamed_success_members
     dataType.name == name &&
       decide (dataType.id.moduleId = context.scope.currentModule)
   by_cases localEmpty : localDataTypes = []
-  · cases imported : buildProgramImports context.environment
-      context.scope.currentModule with
+  · cases imported : context.visibility with
     | error errors =>
         simp [visibleDataTypesNamed, localDataTypes, localEmpty, imported]
           at success
@@ -602,7 +601,7 @@ private def qualifiedDataTypesNamed (context : Context)
   if modulePath.isEmpty then
     visibleDataTypesNamed context typeName
   else
-    match buildProgramImports context.environment context.scope.currentModule with
+    match context.visibility with
     | .error errors => throw (.importVisibility errors)
     | .ok visibility =>
         if visibility.hasNamespaceRoot modulePath then
@@ -621,8 +620,7 @@ private theorem qualifiedDataTypesNamed_success_members
       (if qualifiers.dropLast.isEmpty then
         visibleDataTypesNamed context typeName
       else
-        match buildProgramImports context.environment
-            context.scope.currentModule with
+        match context.visibility with
         | .error errors => throw (.importVisibility errors)
         | .ok visibility =>
             if visibility.hasNamespaceRoot qualifiers.dropLast then
@@ -639,8 +637,7 @@ private theorem qualifiedDataTypesNamed_success_members
         apply visibleDataTypesNamed_success_members
         simpa [pathEmpty] using reduced
     | false =>
-        cases imported : buildProgramImports context.environment
-            context.scope.currentModule with
+        cases imported : context.visibility with
         | error errors =>
             simp [pathEmpty, imported] at reduced
         | ok visibility =>
@@ -832,7 +829,7 @@ def contextualConstructorCandidate (context : Context) (state : State)
         isBuiltinSumModule dataType.id.moduleId then
       pure (fullyAccessibleDataType dataType).constructors
     else
-      match buildProgramImports context.environment context.scope.currentModule with
+      match context.visibility with
       | .error errors => throw (.importVisibility errors)
       | .ok visibility =>
           pure <| (visibility.constructorVisibilityForDeclaration? dataType.id).getD
@@ -935,8 +932,7 @@ theorem contextualConstructorCandidate_success_facts_with_name
                       exact ⟨provenance.2.1, provenance.2.2.1,
                         provenance.2.2.2, expectedType, rfl, nominalSelected⟩
               | false =>
-                  cases imported : buildProgramImports context.environment
-                      context.scope.currentModule with
+                  cases imported : context.visibility with
                   | error errors =>
                       simp [contextualConstructorCandidate, parts, found,
                         isLocal, imported, bind, Except.bind, pure, Pure.pure,
@@ -1190,7 +1186,7 @@ it sees qualified (`namespaceTraitIds`). -/
 def visibleTraitIds (context : Context) : List Resolved.DeclarationId :=
   (context.signatures.traits.filter fun signature =>
       decide (signature.id.moduleId = context.scope.currentModule)).map (·.id) ++
-    match buildProgramImports context.environment context.scope.currentModule with
+    match context.visibility with
     | .ok visibility => visibility.traits.map (·.declaration.id) ++ visibility.namespaceTraitIds
     | .error _ => []
 
@@ -1199,7 +1195,7 @@ or through a user module's exports, declares a method `name` (`standardTraitsImp
 `namespaceStandardTraits`, `standardTraitMethods`). Lean has none of their declarations, but
 upstream counts std's method among a receiver's candidates. -/
 def standardTraitMethodVisible (context : Context) (name : String) : Bool :=
-  match buildProgramImports context.environment context.scope.currentModule with
+  match context.visibility with
   | .ok visibility =>
       (standardTraitsImported context.environment visibility.publicInterfaces
           context.scope.currentModule ++ visibility.namespaceStandardTraits).any
@@ -2152,7 +2148,7 @@ def constructorLeafVisible (context : Context) (name : String) : Bool :=
     decide (dataType.id.moduleId = context.scope.currentModule) &&
       dataType.constructors.any (·.name == name)
   ownConstructor ||
-    match buildProgramImports context.environment context.scope.currentModule with
+    match context.visibility with
     | .error _ => false
     | .ok visibility => context.signatures.dataTypes.any fun dataType =>
         match visibility.constructorVisibilityForDeclaration? dataType.id with
@@ -2208,7 +2204,9 @@ mutual
       | .literal literal =>
           match literal.value with
           | value@(.decimal _) | value@(.hexadecimal _) => do
-              let rawValue ← match numericLiteralValue? value with
+              -- A negative pattern (`case -1`) keeps its sign in the spelling and
+              -- its magnitude here, as a negative literal expression does.
+              let rawValue ← match literalMagnitude? value with
                 | some rawValue => pure rawValue
                 | none => throw (.unsupportedPattern pattern.span
                     "malformed integer literal")
@@ -2223,6 +2221,7 @@ mutual
                 span := pattern.span
                 requirement
                 rawValue
+                negative := isNegativeLiteral value
               }
               let state := {
                 state with integerPatterns := state.integerPatterns ++ [origin]
@@ -3389,9 +3388,16 @@ private def storageIndexType? (context : Context) (type : Ty) : Option (Option T
     let [value] ← sourceTypeArgs? context .array collection | none
     return (none, Ty.nominal head [value])
 
+/-- Whether a type is a memory array, `memory<DynArray<t>>`. -/
+private def memoryArrayType (context : Context) (type : Ty) : Bool :=
+  ((sourceTypeArgs? context .memory type).bind List.head?).any fun t =>
+    (sourceTypeArgs? context .dynArray t).isSome
+
 /-- Select a compound getter and setter after binding the collection and key. A storage
-place loads through CanStore and writes through CanWrite at the same slot. A general collection
-reads via RValueIdxAccess and passes its saved LValueIdxAccess reference to Assign. -/
+place loads through CanStore and writes through CanWrite at the same slot. A memory array loads
+through CanStore at its saved reference and writes through `assignRef`, as upstream lowers
+`a[i] op= v` (`assignRef(cell, CanStore.load(cell) op v)` for `cell = lidx(a, i)`). A general
+collection reads via RValueIdxAccess and passes its saved LValueIdxAccess reference to Assign. -/
 @[reducible] def sourceUpdateCall [p : StatementInferenceProfile] (context : Context) (state : State)
     (callee : Syntax.Expr) (args : Syntax.DelimitedList Syntax.Expr) :=
   let original := (callee, args)
@@ -3401,8 +3407,9 @@ reads via RValueIdxAccess and passes its saved LValueIdxAccess reference to Assi
     let some name := calleeIdentifier? base | return original
     let some binder := state.lookupBinder? name | return original
     let storage := (storageIndexType? context (state.resolve binder.scheme.body)).isSome
+    let memory := memoryArrayType context (state.resolve binder.scheme.body)
     let (qualifier, name, operands) := if op == "load" then
-        if storage then ("$stdTrait.CanStore", "load", [third])
+        if storage || memory then ("$stdTrait.CanStore", "load", [third])
         else ("$index.read", "lookup", [base, second])
       else if storage then ("$stdTrait.CanWrite", "write", [second, third])
       else ("$std", "assignRef", [second, third])
@@ -3424,10 +3431,8 @@ private def sourceIndexCall (context : Context) (source callee : Syntax.Expr) (i
   let baseType := state.resolve base.type
   unless (nominalTypeParts? baseType).isSome do
     throw (.unsupportedExpression "index requires a collection")
-  let memoryArray := ((sourceTypeArgs? context .memory baseType).bind List.head?).any fun t =>
-    (sourceTypeArgs? context .dynArray t).isSome
-  if mode == "$index.compound" && (memoryArray || baseType.viewElement?.isSome) then
-    throw (.unsupportedExpression "compound assignment to a memory array")
+  if mode == "$index.compound" && baseType.viewElement?.isSome then
+    throw (.unsupportedExpression "compound assignment to a view")
   let storageElement := storageIndexType? context baseType
   let state ← match storageElement.bind Prod.fst with
     | some keyType => unify state key.type keyType

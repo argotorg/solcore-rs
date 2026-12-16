@@ -12214,7 +12214,7 @@ structure IntegerPatternEvidenceAt
     ∀ {literal : Syntax.CoreLiteralValue}
       {resolution : IntegerLiteralResolution}
       {origin : IntegerPatternOrigin},
-      Frontend.numericLiteralValue? literal = some resolution.rawValue →
+      Frontend.literalMagnitude? literal = some resolution.rawValue →
       resolution.targetType = .variable origin.metavariable →
       resolution.requirement = origin.requirement →
       origin ∈ state.integerPatterns →
@@ -19646,12 +19646,6 @@ theorem localIdentifierBranchExpressionHasType_afterProgress
           (coercions.map (CoercionStep.applySubstitution outer))
       rw [FlexibleSubstitution.coercionRequirementIds_applySubstitution]
       rfl)
-
-/-- A positively decoded spelling (a numeric pattern) has that magnitude. -/
-private theorem literalMagnitude?_of_numeric {source : Syntax.CoreLiteralValue} {value : Nat}
-    (decoded : Frontend.numericLiteralValue? source = some value) :
-    Frontend.literalMagnitude? source = some value := by
-  simp [Frontend.literalMagnitude?, decoded]
 
 /-- Decoding, a supported closed target, and exact retained evidence are the
 minimal semantic ingredients of integer-literal validity. -/
@@ -28574,7 +28568,7 @@ theorem integerPatternValidAt
     {source : Syntax.CoreLiteralValue}
     {resolution : IntegerLiteralResolution}
     {origin : IntegerPatternOrigin}
-    (decoded : Frontend.numericLiteralValue? source = some resolution.rawValue)
+    (decoded : Frontend.literalMagnitude? source = some resolution.rawValue)
     (resolution_target : resolution.targetType =
       .variable origin.metavariable)
     (resolution_requirement : resolution.requirement = origin.requirement)
@@ -28612,7 +28606,7 @@ theorem integerPatternValidAt
       IntegerLiteralResolution.predicate, resolution_target,
       resolution_requirement, ProgramSignatures.builtinIntPredicate,
       TypedTraitResolution.applySubstitution] using evidence
-  exact integerLiteralValid_of_evidence (literalMagnitude?_of_numeric decoded)
+  exact integerLiteralValid_of_evidence decoded
     (closedSupported.elim (fun word => .inl word)
       (fun rest => rest.elim (fun integer => .inr (.inl integer))
         (fun uint256 => .inr (.inr ⟨_, uint256⟩))))

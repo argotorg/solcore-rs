@@ -33,7 +33,7 @@ def functionsNamed (context : Context) (name : String) :
   if !localCandidates.isEmpty then
     .ok localCandidates
   else
-    match buildProgramImports context.environment context.scope.currentModule with
+    match context.visibility with
     | .error errors => .error (.importVisibility errors)
     | .ok visibility =>
         .ok (signaturesForDeclarations context (visibility.valuesNamed name))
@@ -49,7 +49,7 @@ def builtinNamed? (context : Context) (name : String) : Option BuiltinFunctionId
       | some (.fixedFromWord _) => none
       | other => other
   | .compiler =>
-    match buildProgramImports context.environment context.scope.currentModule with
+    match context.visibility with
     | .ok visibility =>
         match visibility.builtinsNamed name with
         | [] => builtinFunctionNamed? name
@@ -63,7 +63,7 @@ trait methods or builtins, which no import reaches. -/
 def operatorBuiltin? (context : Context) (callsInScope : Bool) (name : String) :
     Option BuiltinFunctionId :=
   if callsInScope then
-    match buildProgramImports context.environment context.scope.currentModule with
+    match context.visibility with
     | .ok visibility =>
         match visibility.builtinsNamed name with
         | [] => none
@@ -78,7 +78,7 @@ namespace import of `std` (`ProgramImports.builtinQualified`). A
 name of one of its other functions denotes none, so it is refused where it is used. -/
 def qualifiedBuiltinNamed? (context : Context) (namespacePath : List String) (name : String) :
     Option BuiltinFunctionId :=
-  match buildProgramImports context.environment context.scope.currentModule with
+  match context.visibility with
   | .ok visibility =>
       if visibility.builtinNamespaces.contains namespacePath then
         (WordOpcode.ofName? name).map .wordOpcode
@@ -92,7 +92,7 @@ def qualifiedBuiltinNamed? (context : Context) (namespacePath : List String) (na
 def qualifiedFunctionsNamed (context : Context)
     (namespacePath : List String) (name : String) :
     Except Error (Option (List ProgramFunctionSignature)) :=
-  match buildProgramImports context.environment context.scope.currentModule with
+  match context.visibility with
   | .error errors => .error (.importVisibility errors)
   | .ok visibility =>
       if !visibility.hasNamespaceRoot namespacePath then
@@ -118,7 +118,7 @@ def traitCandidates (context : Context) (name : String) :
   match context.environment.localTraitsNamed context.scope.currentModule name with
   | localCandidates@(_ :: _) => .ok localCandidates
   | [] =>
-      match buildProgramImports context.environment context.scope.currentModule with
+      match context.visibility with
       | .error errors => .error (.importVisibility errors)
       | .ok visibility => .ok (visibility.traitsNamed name)
 
@@ -148,7 +148,7 @@ def declaredTraitCandidates (context : Context) (name : String) :
   match context.environment.localTraitsNamed context.scope.currentModule name with
   | localCandidates@(_ :: _) => .ok localCandidates
   | [] =>
-      match buildProgramImports context.environment context.scope.currentModule with
+      match context.visibility with
       | .error errors => .error (.importVisibility errors)
       | .ok visibility => .ok (distinctDeclarations [] (visibility.traits.filterMap fun imported =>
           if imported.declaration.name == some name then some imported.declaration else none))

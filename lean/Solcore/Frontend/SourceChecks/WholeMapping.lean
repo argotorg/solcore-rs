@@ -70,7 +70,7 @@ private abbrev Visit := Locals → StateM (List (SourceSpan × Option Ty)) Local
 shadow fields. -/
 private def writes (ctx : Context) (typeAt : SourceSpan → Option Ty) (a : Action) : Visit :=
   match a with
-  | .place lhs _ => fun s => do
+  | .place _ lhs _ => fun s => do
     modify ((lhs.span, declaredPlace ctx.environment s lhs.value) :: ·)
     return s
   | .declare _ n ann _ => fun s => do
@@ -113,7 +113,7 @@ def rootsFor (ctx : Context) (source : FunctionDecl) (fields : List (String × T
 
 def check (env : ProgramEnvironment) (tree : Action) (typed : TypedSource) : List Diagnostic := Id.run do
   let targets : List (SourceSpan × SourceSpan) := tree.collect (fun _ a => match a with
-    | .place target value => [(value.span, target.span)]
+    | .place _ target value => [(value.span, target.span)]
     | _ => []) false
   let atValue (fallback : SourceSpan) (place : PlaceResolution) (rhs : ExpressionId) :=
     let target : Option SourceSpan := do

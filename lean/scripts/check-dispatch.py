@@ -6,6 +6,7 @@ checkout is the directory two levels above SOLCORE's directory.
 """
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -38,7 +39,28 @@ def invocation(entry, case):
     state = {"memorySize": 64, "memory": [[31, 21]], "storage": [[0, 15], [37, 22]],
              "transient": [[7, 8]], "returndata": [9], "logs": [{"topics": [2], "data": [3]}],
              "call": {"address": 1, "caller": 15, "calldata": list(data), "callvalue": case.get("value", 0)}}
-    return {"label": case["label"], "input": full_input({"entry": entry, "initial": state}), "outcome": outcome}
+    row = {"label": case["label"], "input": full_input({"entry": entry, "initial": state}), "outcome": outcome}
+    if "refused" in case:
+        row["refused"] = case["refused"]
+    return row
+
+
+def scenarios(path, refused):
+    """The `#[raw(…)]` scenarios written in a source; `refused` maps a label to the evaluator's
+    refusal of both programs on that input."""
+    cases = []
+    pattern = r'#\[raw\(0x([0-9a-f]+)(?:, label = "([^"]*)")?\) -> (success|revert)\(0x([0-9a-f]*)\)\]'
+    for data, label, kind, result in re.findall(pattern, path.read_text()):
+        case = {"label": label or data[:8], "raw": data}
+        if kind == "success":
+            data = bytes.fromhex(result)
+            case["output"] = [int.from_bytes(data[i:i + 32], "big") for i in range(0, len(data), 32)]
+        else:
+            case["revert"] = result
+        if case["label"] in refused:
+            case["refused"] = refused[case["label"]]
+        cases.append(case)
+    return cases
 
 
 def source(compiler_root, label):
@@ -51,17 +73,21 @@ def source(compiler_root, label):
         return compiler_root / "tests/e2e/ownable/main.sol"
     if label == "returning":
         return ROOT / "Solcore/Prove/Load/Test/fixtures/returning/main.sol"
+    if label == "abi_tuple_wire":
+        return compiler_root / "tests/proofs/std-e2e/src/abi_tuple_wire.sol"
     return FIX / label / "main.sol"
 
 
-def request(compiler_root, cases, generated):
+def request(sources, cases, generated):
     projects = []
     for label, calls in cases.items():
-        src, doc = source(compiler_root, label), generated[label]
+        src, doc = sources[label], generated[label]
+        if isinstance(calls, dict):
+            calls = scenarios(src, calls["refused"])
         contract, = json.loads(doc.read_text())["contracts"]
         entry = contract.get("runtime", contract["name"] + ".main")
         if label not in ("alias", "variant"):
-            covered = {case.get("selector") for case in calls}
+            covered = {case.get("selector", case.get("raw", "")[:8]) for case in calls}
             missing = [row["signature"] for row in contract["methods"] if row["selector"][2:] not in covered]
             if missing:
                 raise ValueError(f"{label}: no execution case for {', '.join(missing)}")
@@ -86,12 +112,19 @@ def main():
         # Every document is written here from SolcoreSource/std, so that std's document and the
         # contracts' agree on std's hash.
         cases = json.loads((TEST / "cases.json").read_text())
-        docs = {}
+        docs, sources = {}, {}
         for label in cases:
             out = tmp / label
             out.mkdir()
+            src = source(compiler_root, label)
+            if src.name != "main.sol":
+                # A module of a larger project, compiled alone as the main module, as the native
+                # side reads it.
+                (tmp / "sources" / label).mkdir(parents=True)
+                src = Path(shutil.copy(src, tmp / "sources" / label / "main.sol"))
+            sources[label] = src
             subprocess.run([compiler, "--std-root", str(ROOT / "SolcoreSource/std"), "--abi", "--emit-sail",
-                            "-o", out, source(compiler_root, label)], env=env, check=True)
+                            "-o", out, src], env=env, check=True)
             docs[label] = out / "main.sail.json"
         out = tmp / "tuple-abi"
         out.mkdir()
@@ -100,7 +133,7 @@ def main():
         abis = tmp / "tuple-abi.json"
         abis.write_text(json.dumps({p.stem: json.loads(p.read_text()) for p in sorted(out.glob("*.abi"))}))
         manifest = tmp / "request.json"
-        manifest.write_text(json.dumps(request(compiler_root, cases, docs)))
+        manifest.write_text(json.dumps(request(sources, cases, docs)))
         subprocess.run([TEST / ".lake/build/bin/dispatchComparison", ROOT / "SolcoreSource/std",
                         tmp / "manual/std.sail.json", manifest, FIX / "tuples/main.sol",
                         FIX / "tuple-abi/main.sol", abis],
