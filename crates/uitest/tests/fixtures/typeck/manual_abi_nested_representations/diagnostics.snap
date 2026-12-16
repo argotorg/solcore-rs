@@ -3,13 +3,23 @@ source: crates/test-utils/src/lib.rs
 expression: rendered
 input_file: crates/uitest/tests/fixtures/typeck/manual_abi_nested_representations/main.sol
 ---
-error[SC0208]: ambiguous trait constraint: Contract<Method<DispatchNameTy_C_inspect, NonPayable, Box<Wrap<X>>, Box<Wrap<X>>, function(Box<Wrap<X>>) returns (Box<Wrap<X>>)>, Fallback<NonPayable, (), (), function() returns (())>>: RunContract
-  --> /main/main.sol:24:10
+error[SC0231]: ABI output cannot be represented in the ABI: X (its defining module does not enable compiler-owned ABI derivation; import std.ABIGeneric there)
+  --> /main/main.sol:17:5
    |
-23 |
-24 | contract C {
-   |          ^ ambiguous constraint here
-25 |     function inspect(value: Box<Wrap<X>>) public returns (Box<Wrap<X>>) {
+16 | contract C {
+17 |     function inspect() public returns (Box<Wrap<X>>) {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsupported ABI type
+18 |         return Box.Box(Wrap.Wrap(Box.Box(X.X(1))));
    |
-   = note: 2 matching candidates
-   = help: make the type more specific or remove overlapping impls
+---
+
+error[SC0231]: public function `inspect` ABI for contract `C` cannot use visible manual `ABIEncode` evidence
+  --> /main/main.sol:17:5
+   |
+16 | contract C {
+17 |     function inspect() public returns (Box<Wrap<X>>) {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ external ABI evidence must be compiler-owned and canonical
+18 |         return Box.Box(Wrap.Wrap(Box.Box(X.X(1))));
+   |
+   = note: impl `ABIEncode` can override canonical `ABIEncode` behavior
+   = help: remove the visible manual ABI impl or keep this declaration out of the external ABI
