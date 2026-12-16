@@ -215,8 +215,8 @@ function f(x: word) returns (word) { if (x == 0) { return 7; } return g(x - 1); 
     },
     // Closure calls are read optimistically by the checker. The evaluator
     // reduces the direct call of a `let`-bound lambda never assigned again
-    // (package B) and a closure passed to another function (its clones), not
-    // yet a closure read back from a struct.
+    // and a closure passed to another function (its clones), not yet a
+    // closure read back from a struct.
     Probe {
         name: "closure call",
         top: "function f(x: word) returns (word) {

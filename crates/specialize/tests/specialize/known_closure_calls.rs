@@ -1,4 +1,6 @@
-//! Package B: the call of a known closure is reduced while compiling.
+//! The call of a closure whose lambda is known while compiling, such as a
+//! `let` bound to a lambda and never assigned again, is reduced while
+//! compiling; a closure the evaluator does not follow is refused late.
 
 use super::*;
 
