@@ -23,10 +23,25 @@ private def dispatch (span token : SourceSpan) (target : OperatorDispatch) (args
   | .traitMethod t m => method span token t m args
   | .function f => call span (ident token f) args
 
+/-- An operand of `&&` or `||` is at `bool`, where upstream reads `.true` and `.false` (with no
+arguments, or with `()`) as the booleans. The rewrite to a conditional puts the right operand
+where no type may be expected, so such an operand becomes the boolean it reads as. -/
+private def booleanOperand (e : Expr) : Expr :=
+  match e.value with
+  | .dotConstructor _ name arguments =>
+    if (name.value == "true" || name.value == "false") &&
+        (arguments.map (·.elements.isEmpty)).getD true then ident e.span name.value
+    else e
+  | _ => e
+
 private def binary (span : SourceSpan) (op : Located BinaryOp) (l r : Expr) : Expr :=
   match op.value with
-  | .logicalAnd => ⟨span, .conditional l op.span r op.span (ident op.span "false")⟩
-  | .logicalOr => ⟨span, .conditional l op.span (ident op.span "true") op.span r⟩
+  | .logicalAnd =>
+    ⟨span, .conditional (booleanOperand l) op.span (booleanOperand r) op.span
+      (ident op.span "false")⟩
+  | .logicalOr =>
+    ⟨span, .conditional (booleanOperand l) op.span (ident op.span "true") op.span
+      (booleanOperand r)⟩
   | .shiftLeft => method span op.span "Shl" "bshl" [l, r]
   | .shiftRight => method span op.span "Shr" "bshr" [l, r]
   | other => match binaryOperatorDispatch other with
