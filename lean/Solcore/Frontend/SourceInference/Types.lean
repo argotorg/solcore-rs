@@ -209,6 +209,18 @@ structure Context where
   /-- Lexical loop nesting used to reject control statements which would
   otherwise escape a function or lambda boundary. -/
   loopDepth : Nat := 0
+  /-- The modules' import visibility, built once for a program check; a module without an entry
+  is built at each lookup. -/
+  imports : ImportTable := {}
+  importsSound : ImportTable.Sound environment imports := by exact ImportTable.sound_empty
+
+/-- The current module's import visibility (`buildProgramImports`, `Context.visibility_eq`). -/
+def Context.visibility (context : Context) : Except (List ProgramImportError) ProgramImports :=
+  context.imports.lookup context.environment context.scope.currentModule
+
+theorem Context.visibility_eq (context : Context) :
+    context.visibility = buildProgramImports context.environment context.scope.currentModule :=
+  ImportTable.lookup_eq context.importsSound _
 
 /-- The lexical portion of inference state.  Restoring this snapshot leaves
 identity allocators and every accumulated semantic fact untouched. -/

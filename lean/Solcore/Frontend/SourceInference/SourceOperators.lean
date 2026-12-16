@@ -212,7 +212,7 @@ def traitCandidatesForCall (context : Context) (qualifier methodName : String) :
   let declares := fun (d : ProgramDeclaration) =>
     (context.signatures.trait? d.id).any fun tr => tr.methods.any (·.name == methodName)
   let qualified := fun (c : Context) => do
-    let visibility ← (buildProgramImports c.environment c.scope.currentModule).mapError Error.importVisibility
+    let visibility ← c.visibility.mapError Error.importVisibility
     return (c.environment.traitsNamed name).filter fun d => declares d && visibility.namespaceTraitIds.contains d.id
   let here := (← traitCandidates context name).filter declares
   unless here.isEmpty do return here

@@ -560,7 +560,7 @@ private def visibleDataTypesNamed (context : Context) (name : String) :
   if !localDataTypes.isEmpty then
     pure (localDataTypes.map fullyAccessibleDataType)
   else
-    match buildProgramImports context.environment context.scope.currentModule with
+    match context.visibility with
     | .error errors => throw (.importVisibility errors)
     | .ok visibility =>
         pure (dataSignaturesForImportedTypes context
@@ -575,8 +575,7 @@ private theorem visibleDataTypesNamed_success_members
     dataType.name == name &&
       decide (dataType.id.moduleId = context.scope.currentModule)
   by_cases localEmpty : localDataTypes = []
-  · cases imported : buildProgramImports context.environment
-      context.scope.currentModule with
+  · cases imported : context.visibility with
     | error errors =>
         simp [visibleDataTypesNamed, localDataTypes, localEmpty, imported]
           at success
@@ -602,7 +601,7 @@ private def qualifiedDataTypesNamed (context : Context)
   if modulePath.isEmpty then
     visibleDataTypesNamed context typeName
   else
-    match buildProgramImports context.environment context.scope.currentModule with
+    match context.visibility with
     | .error errors => throw (.importVisibility errors)
     | .ok visibility =>
         if visibility.hasNamespaceRoot modulePath then
@@ -621,8 +620,7 @@ private theorem qualifiedDataTypesNamed_success_members
       (if qualifiers.dropLast.isEmpty then
         visibleDataTypesNamed context typeName
       else
-        match buildProgramImports context.environment
-            context.scope.currentModule with
+        match context.visibility with
         | .error errors => throw (.importVisibility errors)
         | .ok visibility =>
             if visibility.hasNamespaceRoot qualifiers.dropLast then
@@ -639,8 +637,7 @@ private theorem qualifiedDataTypesNamed_success_members
         apply visibleDataTypesNamed_success_members
         simpa [pathEmpty] using reduced
     | false =>
-        cases imported : buildProgramImports context.environment
-            context.scope.currentModule with
+        cases imported : context.visibility with
         | error errors =>
             simp [pathEmpty, imported] at reduced
         | ok visibility =>
@@ -832,7 +829,7 @@ def contextualConstructorCandidate (context : Context) (state : State)
         isBuiltinSumModule dataType.id.moduleId then
       pure (fullyAccessibleDataType dataType).constructors
     else
-      match buildProgramImports context.environment context.scope.currentModule with
+      match context.visibility with
       | .error errors => throw (.importVisibility errors)
       | .ok visibility =>
           pure <| (visibility.constructorVisibilityForDeclaration? dataType.id).getD
@@ -935,8 +932,7 @@ theorem contextualConstructorCandidate_success_facts_with_name
                       exact ⟨provenance.2.1, provenance.2.2.1,
                         provenance.2.2.2, expectedType, rfl, nominalSelected⟩
               | false =>
-                  cases imported : buildProgramImports context.environment
-                      context.scope.currentModule with
+                  cases imported : context.visibility with
                   | error errors =>
                       simp [contextualConstructorCandidate, parts, found,
                         isLocal, imported, bind, Except.bind, pure, Pure.pure,
@@ -1190,7 +1186,7 @@ it sees qualified (`namespaceTraitIds`). -/
 def visibleTraitIds (context : Context) : List Resolved.DeclarationId :=
   (context.signatures.traits.filter fun signature =>
       decide (signature.id.moduleId = context.scope.currentModule)).map (·.id) ++
-    match buildProgramImports context.environment context.scope.currentModule with
+    match context.visibility with
     | .ok visibility => visibility.traits.map (·.declaration.id) ++ visibility.namespaceTraitIds
     | .error _ => []
 
@@ -1199,7 +1195,7 @@ or through a user module's exports, declares a method `name` (`standardTraitsImp
 `namespaceStandardTraits`, `standardTraitMethods`). Lean has none of their declarations, but
 upstream counts std's method among a receiver's candidates. -/
 def standardTraitMethodVisible (context : Context) (name : String) : Bool :=
-  match buildProgramImports context.environment context.scope.currentModule with
+  match context.visibility with
   | .ok visibility =>
       (standardTraitsImported context.environment visibility.publicInterfaces
           context.scope.currentModule ++ visibility.namespaceStandardTraits).any
@@ -2152,7 +2148,7 @@ def constructorLeafVisible (context : Context) (name : String) : Bool :=
     decide (dataType.id.moduleId = context.scope.currentModule) &&
       dataType.constructors.any (·.name == name)
   ownConstructor ||
-    match buildProgramImports context.environment context.scope.currentModule with
+    match context.visibility with
     | .error _ => false
     | .ok visibility => context.signatures.dataTypes.any fun dataType =>
         match visibility.constructorVisibilityForDeclaration? dataType.id with

@@ -61,8 +61,7 @@ theorem functionsNamed_success_subset_catalog
     (success : functionsNamed context name = .ok candidates) :
     candidates ⊆ context.signatures.functions := by
   by_cases localEmpty : localFunctionsNamed context name = []
-  · cases imported : buildProgramImports context.environment
-      context.scope.currentModule with
+  · cases imported : context.visibility with
     | error errors =>
         simp [functionsNamed, localEmpty, imported] at success
     | ok visibility =>
@@ -83,8 +82,7 @@ theorem qualifiedFunctionsNamed_success_subset_catalog
     (success : qualifiedFunctionsNamed context namespacePath name =
       .ok (some candidates)) :
     candidates ⊆ context.signatures.functions := by
-  cases imported : buildProgramImports context.environment
-      context.scope.currentModule with
+  cases imported : context.visibility with
   | error errors =>
       simp [qualifiedFunctionsNamed, imported] at success
   | ok visibility =>
