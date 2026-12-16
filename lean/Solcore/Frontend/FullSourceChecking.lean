@@ -157,12 +157,11 @@ def withDerived (environment : ProgramEnvironment) (signatures : ProgramSignatur
 
 /-- The derived `Generic` implementations of a checked program, each with the path the compiler
 names it by in its module: its data type's name, then `impl#Generic`. A derived declaration's
-index is past its module's written items. -/
+index is past its module's written items (`derivedDeclaration`). -/
 def derivedGenericPaths (environment : ProgramEnvironment) (signatures : ProgramSignatures) :
     List (Resolved.DeclarationId × List String) :=
   signatures.implementations.filterMap fun impl => do
-    let module ← environment.modules.find? (·.id == impl.id.moduleId)
-    guard (impl.id.declarationIndex ≥ module.source.items.length)
+    guard (derivedDeclaration environment impl.id)
     let rec head : TypeSystem.Ty → Option Resolved.DeclarationId
       | .application f _ => head f
       | .constructor (.declaration id) => some id

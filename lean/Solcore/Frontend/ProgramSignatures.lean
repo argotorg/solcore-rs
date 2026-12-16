@@ -3492,6 +3492,13 @@ private def pragmaLifts (environment : ProgramEnvironment) (module : Workspace.M
               declaration.value.items.any fun named => named.value == trait)
       | _ => false
 
+/-- Whether a declaration is one its module derives: preparation adds those after the module's
+written items, so its index is past them. -/
+def derivedDeclaration (environment : ProgramEnvironment) (id : Resolved.DeclarationId) : Bool :=
+  match environment.modules.find? fun module => decide (module.id = id.moduleId) with
+  | some module => module.source.items.length ≤ id.declarationIndex
+  | none => false
+
 /-- Upstream's checks of an implementation's head and declared conditions
 (`check_instance_soundness`), on the resolved types, so aliases are expanded:
 - `SC0219`: a default implementation's subject, the trait's main argument, holds
@@ -3504,11 +3511,15 @@ private def pragmaLifts (environment : ProgramEnvironment) (module : Workspace.M
   module's `no-patterson-condition` pragma lifts it for the trait. A condition
   is measured with the fewest parameters and the head with the most
   (`pattersonTypeMeasure`), so a function type there never refuses what
-  upstream accepts. -/
+  upstream accepts.
+
+A derived implementation (`derivedDeclaration`) is left out: upstream derives its
+implementations as solver clauses, which `check_instance_soundness` never sees. -/
 private def implementationConditionErrors (environment : ProgramEnvironment)
     (implementations : List ProgramImplementationSignature) :
     List ProgramSignatureError :=
-  implementations.flatMap fun implementation =>
+  (implementations.filter fun implementation =>
+      !derivedDeclaration environment implementation.id).flatMap fun implementation =>
     let head := implementation.head
     let lifts (pragma : String) : Bool :=
       pragmaLifts environment implementation.id.moduleId pragma

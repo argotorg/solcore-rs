@@ -20,6 +20,10 @@ std's, and calls select them.
 A project's export list that writes a name twice is refused at its headers with SC0124, as the
 whole program's; a contract whose generated code finds a project's definition under one of std's
 names is refused with SC0239, with its other refusals.
+
+An implementation whose condition is not smaller than its head is refused with SC0213 as written,
+and formed as a derived declaration, one past its module's written items: the compiler never
+checks the conditions of the implementations it derives.
 -/
 
 open Solcore Solcore.Frontend Solcore.TypeSystem Solcore.Frontend.SourceInference
@@ -159,8 +163,43 @@ private def writtenChecks : Except String Unit := do
       throw s!"generated names: {reprStr errors}"
   | .ok _ => throw "generated names: accepted"
 
+/-- SC0213 for a written implementation, none for the same implementation derived. -/
+private def derivedConditions : Except String Unit := do
+  let big := "pragma solcore;
+ import * from std;
+ trait Big<a> { function big(x: a) returns (word); }"
+  let implementation := "
+ impl<t> Big<Box<t>> where Box<t>: Big { function big(x: Box<t>) returns (word) { return 0; } }"
+  let isPatterson : ProgramSignatureError → Bool
+    | .pattersonCondition _ => true
+    | _ => false
+  let (std, own, entry, _) ← setup (big ++ implementation)
+  match FullSourceChecking.checkProject std own entry with
+  | .error [.signatures errors] =>
+    unless errors.any isPatterson do throw s!"written: {reprStr errors}"
+  | .error errors => throw s!"written: {reprStr errors}"
+  | .ok _ => throw "written: accepted"
+  let (_, written) ← (StandardWorkspace.loadOwn
+    ⟨"main.sol", [⟨"main.sol", big ++ implementation⟩], []⟩).mapError reprStr
+  let some item := (written.declarations.find? fun d => match d.source.value with
+      | .impl _ => true
+      | _ => false).map (·.source)
+    | throw "no implementation"
+  let (std, own, entry, environment) ← setup big
+  let some module := own.modules.head? | throw "no module"
+  let some derived := programDeclarationOfTopItem? module.id module.source.items.length item
+    | throw "not a declaration"
+  let headers ← (FullSourceChecking.appendedHeaders environment entry std.signatures own.modules
+    own.declarations).mapError reprStr
+  let environment := { environment with declarations := environment.declarations ++ [derived] }
+  match appendSourceProfileSignatures environment headers [derived] with
+  | .ok signatures =>
+    unless signatures.implementations.any (·.id == derived.id) do throw "derived: not formed"
+  | .error errors => throw s!"derived: {reprStr errors}"
+
 run_cmd if let .error e := check then throwError "{e}"
 run_cmd if let .error e := writtenChecks then throwError "{e}"
 run_cmd if let .error e := derivedCheck then throwError "{e}"
+run_cmd if let .error e := derivedConditions then throwError "{e}"
 
 end Solcore.Test.SourceProjectChecks
