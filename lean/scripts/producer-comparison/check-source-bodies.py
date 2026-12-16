@@ -88,6 +88,13 @@ def std_test(rows):
         raise ValueError(f"standard module inventory differs: {header['files']}, {observed_files}")
     if sum(row["status"] != "missingHeader" for row in bodies) != header["formable"]:
         raise ValueError("formable body inventory differs from the header catalog")
+    # The rows come from std's written declarations, not from the header catalog, so a header
+    # that stops forming leaves a missingHeader row here.
+    if header["errors"]:
+        raise ValueError(f"strict header errors: {header['errors']}")
+    refused = [(row["entry"], row["status"]) for row in bodies if row["status"] != "checkAccepted"]
+    if refused:
+        raise ValueError(f"std bodies not accepted: {refused}")
     print("Unchanged native assembly blocks:", sum(row["unchangedAssemblyBlocks"] for row in bodies),
           "including", sum(row["closedAssemblyBlocks"] for row in bodies), "checked as closed blocks")
     print("Strict header errors:", len(header["errors"]))
