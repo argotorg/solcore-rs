@@ -2531,6 +2531,13 @@ enum Pair {
 }
 ")]
 
+/-- A field with a part that does not resolve still closes a cycle through its other parts
+(compiler `ccf1a829`: SC0261 at 2:20 and 3:24, with SC0103 at the undefined `X`). -/
+private def recursionPartlyUnresolved : List (String × String) := [("main.sol", "pragma solcore;
+enum Broken { Case((X,Broken)) }
+enum TT { More(function(X) returns (TT)) }
+")]
+
 /-- Rule: a data type that contains itself, through the stored positions of its fields, is refused
 at the first field that leads back to it, one diagnostic for each type on a cycle (`SC0261`).
 A position under `memory<t>` and the other types that hold a `word` is not stored. -/
@@ -2572,6 +2579,11 @@ private def recursionRule : Except String Unit := do
       "SC0261 main.sol:19:15 data type `Long` contains itself",
       "SC0261 main.sol:22:7 data type `Pair` contains itself"] : List String).mergeSort (· ≤ ·) do
     throw s!"recursion_spans: found {found}"
+  let found ← recursionsOf recursionPartlyUnresolved
+  unless found.mergeSort (· ≤ ·) == ([
+      "SC0261 main.sol:2:20 data type `Broken` contains itself",
+      "SC0261 main.sol:3:24 data type `TT` contains itself"] : List String).mergeSort (· ≤ ·) do
+    throw s!"recursion_partly_unresolved: found {found}"
   let found ← recursionsOf recursiveDataUnstored
   unless found.isEmpty do
     throw s!"recursive_data_unstored: found {found}"

@@ -15,11 +15,34 @@ namespace Solcore.Frontend.SourceChecks.DataRecursion
 open Syntax
 
 /-- A data type of the program, `enum` or `struct`, with each field's written type and resolved
-type, constructors and then fields in source order. A field whose type does not resolve is left
-out: the signatures report it. -/
+type, constructors and then fields in source order. A part of a field's type that does not resolve
+is an error type there (`resolvedParts`): the signatures report it. -/
 structure DataType where
   declaration : ProgramDeclaration
   fields : List (TypeExpr × TypeSystem.Ty)
+
+/-- `type` with each part that does not resolve written as an error type, the largest such part
+whose own parts cannot make it resolve, as upstream's walk passes over only the part in error: a
+product's or a function's other parts, and a data type's other arguments, are still read. -/
+private def resolvedParts (environment : ProgramEnvironment) (scope : ProgramTypeScope) :
+    Nat → TypeExpr → TypeExpr
+  | 0, type => ⟨type.span, .error⟩
+  | fuel + 1, type =>
+    let resolves (t : TypeExpr) := (resolveProgramTypeExpr environment scope t).toBool
+    if resolves type then type else
+    let part := resolvedParts environment scope fuel
+    let parts : TypeExprValue := match type.value with
+      | .named name arguments => .named name (arguments.map fun a => { a with elements := a.elements.map part })
+      | .mapping keyword span key value => .mapping keyword span (part key) (part value)
+      | .proxy marker inner => .proxy marker (part inner)
+      | .function keyword parameters returns =>
+        .function keyword { parameters with elements := parameters.elements.map part }
+          (returns.map fun r => { r with elements := r.elements.map part })
+      | .comptime keyword span inner => .comptime keyword span (part inner)
+      | .tuple elements => .tuple (elements.map part)
+      | .array element brackets => .array (part element) brackets
+      | .error => .error
+    if resolves ⟨type.span, parts⟩ then ⟨type.span, parts⟩ else ⟨type.span, .error⟩
 
 /-- The data types among `declarations`, their fields resolved in `environment`. -/
 def dataTypesOf (environment : ProgramEnvironment) (declarations : List ProgramDeclaration) :
@@ -30,7 +53,10 @@ def dataTypesOf (environment : ProgramEnvironment) (declarations : List ProgramD
       let scope := ProgramTypeScope.ofDeclaration declaration
       some ⟨declaration, e.value.constructors.flatMap fun c =>
         ((c.value.fields.map (·.elements)).getD []).filterMap fun field =>
-          (resolveProgramTypeExpr environment scope field).toOption.map (field, ·)⟩
+          -- A type is nested fewer times than its span has bytes.
+          let fuel := field.span.endByte - field.span.startByte + 1
+          (resolveProgramTypeExpr environment scope (resolvedParts environment scope fuel field)
+            ).toOption.map (field, ·)⟩
     | _ => none
 
 /-- Each contract's local types and aliases, with the environment its local data types are
