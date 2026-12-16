@@ -149,6 +149,12 @@ way; `Tactic/Test/Frame.lean` uses them over the pinned std fixture. The method 
 `M`'s impl, the impl's trait, the trait's definition and `M`'s position among the impl's
 methods from what `L` loaded.
 
+For a contract's runtime entry, `Returns.atRuntime` (`Tactic/RuntimeEvery.lean`) lifts a return
+to `RuntimeStops`, the frame ending with STOP; `Outputs.atRuntime`, `Stops.atRuntime` and
+`Reverts.atRuntimeExact` give the other runtime statements. They take the catalog and the
+runtime body's frame; the entry takes no argument. `Determinism/Test/RuntimeTerminal.lean` uses
+them over a contract whose `main` is written.
+
 `solcore_prepare` also prepares a builtin Int implementation's `fromInteger`
 body directly, with the context specified by `FromIntegerMethodSelected`. A
 literal at a closed program type is the constant that body gave at compile time;

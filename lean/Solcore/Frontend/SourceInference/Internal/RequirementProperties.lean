@@ -2100,7 +2100,7 @@ theorem inferMatchPatternFlatFuel_integerLiteral_metadata
     {result : InferredPattern} {rawValue : Nat}
     (patternValue : pattern.value = .literal literal)
     (literalValue : literal.value = value)
-    (numeric : Frontend.numericLiteralValue? value = some rawValue)
+    (numeric : Frontend.literalMagnitude? value = some rawValue)
     (success : inferMatchPatternFlatFuel fuel context pattern expected seen state =
       .ok result) :
     ∃ resolution origin,
@@ -2119,7 +2119,9 @@ theorem inferMatchPatternFlatFuel_integerLiteral_metadata
   | zero => simp [inferMatchPatternFlatFuel] at success
   | succ fuel =>
       cases value with
-      | string spelling => simp [Frontend.numericLiteralValue?] at numeric
+      | string spelling =>
+          simp [Frontend.literalMagnitude?, Frontend.numericLiteralValue?,
+            Frontend.negativeLiteralMagnitude?, Frontend.positiveSpelling?] at numeric
       | decimal spelling =>
           unfold inferMatchPatternFlatFuel at success
           simp only [patternValue, literalValue, numeric, bind, Except.bind]
@@ -2146,6 +2148,7 @@ theorem inferMatchPatternFlatFuel_integerLiteral_metadata
                 span := pattern.span
                 requirement := ⟨state.nextRequirement⟩
                 rawValue
+                negative := Frontend.isNegativeLiteral (.decimal spelling)
               } : IntegerPatternOrigin), ?_⟩
             simp_all
       | hexadecimal spelling =>
@@ -2174,6 +2177,7 @@ theorem inferMatchPatternFlatFuel_integerLiteral_metadata
                 span := pattern.span
                 requirement := ⟨state.nextRequirement⟩
                 rawValue
+                negative := Frontend.isNegativeLiteral (.hexadecimal spelling)
               } : IntegerPatternOrigin), ?_⟩
             simp_all
 
@@ -2193,7 +2197,7 @@ theorem inferMatchPatternFlatFuel_integerLiteral_metadata_of_resolution
     (resolutionEq : result.resolution =
       .integerLiteral source resolution) :
     ∃ origin,
-      Frontend.numericLiteralValue? source = some resolution.rawValue ∧
+      Frontend.literalMagnitude? source = some resolution.rawValue ∧
       resolution.targetType = .variable origin.metavariable ∧
       resolution.requirement = origin.requirement ∧
       origin.span = pattern.span ∧
@@ -2210,7 +2214,7 @@ theorem inferMatchPatternFlatFuel_integerLiteral_metadata_of_resolution
       | string spelling =>
           simp [inferMatchPatternFlatFuel, patternValue, literalValue] at success
       | decimal spelling | hexadecimal spelling =>
-          cases decoded : Frontend.numericLiteralValue? literal.value with
+          cases decoded : Frontend.literalMagnitude? literal.value with
           | none =>
               rw [literalValue] at decoded
               unfold inferMatchPatternFlatFuel at success
@@ -2248,7 +2252,7 @@ theorem inferMatchPatternFuel_integerLiteral_metadata
     {rawValue : Nat}
     (patternValue : pattern.value = .literal literal)
     (literalValue : literal.value = value)
-    (numeric : Frontend.numericLiteralValue? value = some rawValue)
+    (numeric : Frontend.literalMagnitude? value = some rawValue)
     (success : inferMatchPatternFuel fuel context pattern expected state =
       .ok (typed, next)) :
     ∃ resolution origin,

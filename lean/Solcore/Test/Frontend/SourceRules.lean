@@ -840,4 +840,1330 @@ private def generatedNames : Except String Unit := do
 
 run_cmd if let .error e := generatedNames then throwError "{e}"
 
+/-- `typeck/ok_and_or_bool_operands`. -/
+private def andOrBoolOperands := "pragma solcore;
+
+function and(x: word, y: word) returns (bool) {
+    return true;
+}
+
+function or(x: word, y: word) returns (bool) {
+    return true;
+}
+
+function conjunction(x: bool) returns (bool) {
+    let lhs = .true && x;
+    let rhs = x && .false;
+    return lhs || rhs;
+}
+
+function disjunction(x: bool) returns (bool) {
+    let lhs = .false || x;
+    let rhs = x || .true;
+    return lhs && rhs;
+}
+
+contract C {
+    function main() public returns (bool) {
+        return (.true && .false) || disjunction(conjunction(.true));
+    }
+}
+"
+
+/-- Rule: `.true` and `.false` as operands of `&&` and `||` are the booleans. -/
+private def booleanOperands : Except String Unit := do
+  expect "ok_and_or_bool_operands" noStd [("main.sol", andOrBoolOperands)] []
+
+run_cmd if let .error e := booleanOperands then throwError "{e}"
+
+
+
+/-- A std with `Add` and `Mul` at `word`, std's `string` type and its `strlenLit`. -/
+private def addMulString := "pragma solcore;
+export { Add, Mul, string, strlenLit };
+trait Add<t> {
+    function add(l: t, r: t) returns (t);
+}
+trait Mul<t> {
+    function mul(l: t, r: t) returns (t);
+}
+impl Add<word> {
+    function add(l: word, r: word) returns (word) {
+        return l;
+    }
+}
+impl Mul<word> {
+    function mul(l: word, r: word) returns (word) {
+        return l;
+    }
+}
+enum string {}
+function strlenLit(comptime a: string) returns (word) {
+    return 0;
+}
+"
+
+/-- `typeck/comptime_binding_types`. -/
+private def comptimeBindingTypes := "pragma solcore;
+
+// Bindings of `comptime` type without a `comptime` annotation: a `let` whose
+// initializer is of `comptime` type, a `let` or a parameter of a type known
+// only while compiling (`integer`, `string`), and a name bound by a pattern
+// over a scrutinee of `comptime` type. Every assignment to one is refused
+// (SC0257); reading one, and copying it into a runtime binding, is not.
+import * from std;
+
+struct P {
+    x: word;
+    y: word;
+}
+enum Pair {
+    Pair(word, word)
+}
+enum Box<a> {
+    Box(a)
+}
+type StaticPair = comptime<Pair>;
+
+function takeStatic(comptime s: word) returns (word) {
+    return s;
+}
+
+function makePair() returns (comptime<Pair>) {
+    return Pair(4, 5);
+}
+
+// (a) A `let` without annotation, initialized from a `comptime` value.
+function copies(input: word) returns (word) {
+    let p: comptime<word> = 1;
+    let q = p;
+    q = 3;
+    q += 1;
+    assembly {
+        q := 4
+    }
+    let s: comptime<P> = P(1, 2);
+    let t = s;
+    t.x = 3;
+    let u = makePair();
+    u = Pair(1, 2);
+    let f: function () returns (word) = lam () -> word {
+        q = input;
+        return 0;
+    };
+    return takeStatic(q) + takeStatic(t.y) + f();
+}
+
+// (b) A `let` or a parameter of `integer` or `string` type.
+function comptimeOnly(n: integer, s: string) returns (word) {
+    n = integerAdd(n, 1);
+    s = \"cde\";
+    let i: integer = 3;
+    i = 4;
+    i += 1;
+    let j = integerAdd(i, 1);
+    j = 5;
+    let t: string = \"ab\";
+    t = \"cd\";
+    let g: function (integer) returns (word) = lam (k: integer) -> word {
+        k = 2;
+        i = 7;
+        return wordFromInteger(k);
+    };
+    return wordFromInteger(i) + strlenLit(t) + g(1);
+}
+
+// (c) A name bound by a pattern over a scrutinee of `comptime` type.
+function patterns(input: word, comptime c: Pair, d: StaticPair) returns (word) {
+    let b: comptime<Pair> = Pair(4, 5);
+    match (b) {
+        case (Pair(n, m)) {
+            n = 3;
+            m += input;
+            assembly {
+                n := 5
+            }
+        }
+    }
+    let bb: comptime<Box<P>> = Box(P(1, 2));
+    match (bb) {
+        case (Box(s)) {
+            s.x = input;
+        }
+    }
+    let nested: comptime<Box<Pair>> = Box(Pair(1, 2));
+    match (nested) {
+        case (Box(Pair(x, y))) {
+            y = 3;
+        }
+    }
+    match (makePair()) {
+        case (Pair(n, m)) {
+            n = input;
+        }
+    }
+    match (c) {
+        case (Pair(n, m)) {
+            n = 1;
+        }
+    }
+    match (d) {
+        case (Pair(n, m)) {
+            m = 2;
+        }
+    }
+    let tuple: comptime<(word, word)> = (1, 2);
+    match (tuple) {
+        case ((v, w)) {
+            v = 9;
+        }
+    }
+    return 0;
+}
+
+// Accepted: reads, copies into a runtime binding, `takeStatic` of a pattern
+// name (also nested), a capture, and a runtime binding written as before.
+function accepted(input: word) returns (word) {
+    let p: comptime<word> = 1;
+    let q = p;
+    let r: word = p;
+    r = input;
+    r += 1;
+    let i: integer = 3;
+    let j = integerAdd(i, 1);
+    let total: word = takeStatic(q) + wordFromInteger(j) + r;
+    let b: comptime<Pair> = Pair(4, 5);
+    match (b) {
+        case (Pair(n, m)) {
+            let g: function () returns (word) = lam () -> word {
+                return n;
+            };
+            let copy: word = m;
+            copy = input;
+            total = total + takeStatic(n) + g() + copy;
+        }
+    }
+    let nested: comptime<Box<Pair>> = Box(Pair(1, 2));
+    match (nested) {
+        case (Box(Pair(x, y))) {
+            total = total + takeStatic(x) + takeStatic(y);
+        }
+    }
+    let runtime: Pair = Pair(input, 2);
+    match (runtime) {
+        case (Pair(n, m)) {
+            n = 3;
+            total = total + n + m;
+        }
+    }
+    return total;
+}
+"
+
+/-- A `let` initialized by a generic function that returns its argument. Upstream instantiates
+the type parameter at `comptime<word>`, so `q` is of `comptime` type and `q = 2` is refused
+(`SC0257` at 15:5); the check reads the callee's written result, `t`, and does not see it. -/
+private def genericComptimeResult := "pragma solcore;
+
+// A `let` initialized by a generic function that returns its argument: the
+// compiler instantiates the type parameter at `comptime<word>`, so `q` is of
+// `comptime` type and assigning it is refused (SC0257).
+import * from std;
+
+function same<t>(x: t) returns (t) {
+    return x;
+}
+
+function copied() returns (word) {
+    let p: comptime<word> = 1;
+    let q = same(p);
+    q = 2;
+    return q;
+}
+"
+
+/-- Rule: an unannotated `let` initialized from a value of `comptime` type, and a name a pattern
+binds over a scrutinee of `comptime` type, are of `comptime` type (`SC0257`). -/
+private def comptimeBindings : Except String Unit := do
+  expect "comptime_binding_types" addMulString [("main.sol", comptimeBindingTypes)]
+    ["SC0257 main.sol:34:5", "SC0257 main.sol:35:5", "SC0257 main.sol:37:9",
+      "SC0257 main.sol:41:5", "SC0257 main.sol:43:5", "SC0257 main.sol:45:9",
+      "SC0257 main.sol:53:5", "SC0257 main.sol:54:5", "SC0257 main.sol:56:5",
+      "SC0257 main.sol:57:5", "SC0257 main.sol:59:5", "SC0257 main.sol:61:5",
+      "SC0257 main.sol:63:9", "SC0257 main.sol:64:9", "SC0257 main.sol:75:13",
+      "SC0257 main.sol:76:13", "SC0257 main.sol:78:17", "SC0257 main.sol:85:13",
+      "SC0257 main.sol:91:13", "SC0257 main.sol:96:13", "SC0257 main.sol:101:13",
+      "SC0257 main.sol:106:13", "SC0257 main.sol:112:13"]
+  expect "generic_comptime_result" noStd [("main.sol", genericComptimeResult)] []
+
+run_cmd if let .error e := comptimeBindings then throwError "{e}"
+
+/-- An assignment to a binding of `comptime` type, written as a statement. -/
+private def assignmentStatements := "pragma solcore;
+
+function f() returns (word) {
+    let p: comptime<word> = 1;
+    p = 3;
+    p ~=;
+    return p;
+}
+"
+
+/-- The text a diagnostic's span covers. -/
+private def spanText (text : String) (d : SourceChecks.Diagnostic) : String :=
+  (String.fromUTF8? (text.toUTF8.extract d.span.startByte d.span.endByte)).getD ""
+
+/-- Rule: `SC0257` covers the assignment statement, its `;` included, as the compiler's does. -/
+private def assignmentSpans : Except String Unit := do
+  match FullSourceChecking.checkProgram (← load noStd [("main.sol", assignmentStatements)]) with
+  | .ok _ => throw "assignment_spans: accepted"
+  | .error errors =>
+    let found := errors.flatMap diagnosticsOf |>.map (spanText assignmentStatements)
+    unless found.mergeSort (· ≤ ·) == ["p = 3;", "p ~=;"] do
+      throw s!"assignment_spans: found {found}"
+
+run_cmd if let .error e := assignmentSpans then throwError "{e}"
+
+/-! ## The orphan rule (`SC0246`) -/
+
+/-- A std with the declarations the orphan rule's fixtures and probes name, std's
+`pragma coherence-wrapper` among them. -/
+private def orphanStandard : List (String × String) :=
+  [("std.sol", "pragma solcore;
+
+pragma coherence-wrapper ABIDecoder, storage;
+
+export { uint256(*), Proxy(*), storage(*), mapping(*), array(*), CalldataWordReader(*),
+    ABIDecoder(*), ABIAttribs, ABIEncode, ABIDecode, StorageSize, CanWrite, CanStore, Typedef,
+    LValueIdxAccess, Assign, ArrayPush, assignRef };
+
+enum uint256 {
+    uint256(word)
+}
+
+enum Proxy<t> {
+    Proxy
+}
+
+enum storage<t> {
+    storage(word)
+}
+
+enum mapping<member, index> {
+    mapping(word)
+}
+
+enum array<member> {
+    array(word)
+}
+
+enum CalldataWordReader {
+    CalldataWordReader(word)
+}
+
+enum ABIDecoder<ty, reader> {
+    ABIDecoder(reader)
+}
+
+trait Typedef<abs, rep> {
+    function abs(x: rep) returns (abs);
+    function rep(x: abs) returns (rep);
+}
+
+trait ABIAttribs<self> {
+    function headSize(ty: Proxy<self>) returns (word);
+    function isStatic(ty: Proxy<self>) returns (bool);
+}
+
+trait ABIEncode<self> {
+    function encodeInto(x: self, basePtr: word, offset: word, tail: word) returns (word);
+}
+
+trait ABIDecode<decoder, decoded> {
+    function decode(ptr: decoder, currentHeadOffset: word) returns (decoded);
+}
+
+trait StorageSize<self> {
+    function size(x: Proxy<self>) returns (word);
+}
+
+trait CanWrite<a, b> {
+    function write(r: a, v: b) returns (());
+}
+
+trait CanStore<a, b> {
+    function store(r: a, v: b) returns (()) where a: CanWrite<b>;
+    function load(r: a) returns (b);
+}
+
+trait LValueIdxAccess<col_idx, ref> {
+    function lookup(ci: col_idx) returns (ref);
+}
+
+trait Assign<lhs, rhs> {
+    function assign(l: lhs, r: rhs) returns (());
+}
+
+trait ArrayPush<self, elem> {
+    function push(arr: self, val: elem) returns (());
+}
+
+function assignRef<r, v>(ref: r, val: v) returns (()) where r: Assign<v> {
+    Assign.assign(ref, val);
+}
+"),
+    ("dispatch.sol", "pragma solcore;
+
+import * from std;
+"),
+    ("opcodes.sol", "pragma solcore;
+
+export { sload, sstore };
+
+function sload(a: word) returns (word) {
+    return a;
+}
+
+function sstore(a: word, b: word) returns (()) {
+    return ();
+}
+"),
+    ("Generic.sol", "pragma solcore;
+"),
+    ("StorageGeneric.sol", "pragma solcore;
+")]
+
+/-- The implementations `checkProgram`'s headers refuse as orphans, each as `file:line` of its
+declaration. An error of an earlier header stage, or another signature error, fails the test. -/
+private def orphansWith (standard sources : List (String × String)) :
+    Except String (List String) := do
+  let lib ← (StandardWorkspace.prepareStandard
+    (standard.map fun (path, text) => ⟨path, text⟩)).mapError reprStr
+  let loaded ← (StandardWorkspace.load ⟨"main.sol", sources.map fun (path, text) => ⟨path, text⟩, []⟩
+    lib).mapError reprStr
+  match FullSourceChecking.checkProgram loaded with
+  | .ok _ => return []
+  | .error errors =>
+    let mut found := []
+    for error in errors do
+      match error with
+      | .prelude _ | .imports _ | .parameters _ | .formation _ =>
+        throw s!"refused at headers: {reprStr error}"
+      | .signatures es =>
+        for e in es do
+          match e with
+          | .orphanImplementation id =>
+            let some d := loaded.environment.declaration? id | throw s!"no declaration {reprStr id}"
+            let path := d.source.span.source.path
+            let text := (((sources ++ standard).find? (·.1 == path)).map (·.2)).getD ""
+            found := found ++ [s!"{path}:{(position text d.source.span.startByte).1}"]
+          | _ => throw s!"signature error: {reprStr e}"
+      | _ => pure ()
+    return found
+
+private def orphansOf (sources : List (String × String)) : Except String (List String) :=
+  orphansWith orphanStandard sources
+
+/-- `typeck/ok_manual_abi_decode_unrelated`. -/
+private def orphanOkManualAbiDecodeUnrelated : List (String × String) :=
+  [("main.sol", "pragma solcore;
+
+import * from std;
+import * from std.dispatch;
+
+enum X {
+    X(uint256)
+}
+
+impl ABIDecode<ABIDecoder<X, CalldataWordReader>, X> {
+    function decode(d: ABIDecoder<X, CalldataWordReader>, offset: word) returns (X) {
+        return X(uint256(42));
+    }
+}
+
+contract C {
+    constructor(value: uint256) {}
+
+    function hello() public returns (uint256) {
+        return uint256(7);
+    }
+}
+")]
+
+/-- `typeck/ok_manual_abi_unrelated_imported`. -/
+private def orphanOkManualAbiUnrelatedImported : List (String × String) :=
+  [("lib.sol", "pragma solcore;
+
+import * from std;
+import * from std.dispatch;
+
+export { unrelated };
+
+enum Encoded {
+    Encoded(uint256)
+}
+enum Decoded {
+    Decoded(uint256)
+}
+enum Layout {
+    Layout(uint256)
+}
+
+impl ABIEncode<Encoded> {
+    function encodeInto(value: Encoded, base: word, offset: word, tail: word) returns (word) {
+        return tail;
+    }
+}
+
+impl ABIDecode<ABIDecoder<Decoded, CalldataWordReader>, Decoded> {
+    function decode(d: ABIDecoder<Decoded, CalldataWordReader>, offset: word) returns (Decoded) {
+        return Decoded(uint256(42));
+    }
+}
+
+impl ABIAttribs<Layout> {
+    function headSize(p: Proxy<Layout>) returns (word) {
+        return 64;
+    }
+    function isStatic(p: Proxy<Layout>) returns (bool) {
+        return false;
+    }
+}
+
+function unrelated() {}
+"),
+    ("main.sol", "pragma solcore;
+
+import * from std;
+import * from std.dispatch;
+import { unrelated } from lib;
+
+contract C {
+    constructor(value: uint256) {}
+
+    function hello() public returns (uint256) {
+        return uint256(7);
+    }
+
+    fallback() {
+        unrelated();
+    }
+}
+")]
+
+/-- `typeck/whole_mapping_write`. -/
+private def orphanWholeMappingWrite : List (String × String) :=
+  [("main.sol", "pragma solcore;
+
+import * from std;
+import * from std.dispatch;
+import { sload, sstore } from std.opcodes;
+
+type Map = mapping(uint256 => uint256);
+
+enum ByIndex {
+    ByIndex(storage<Map>)
+}
+impl LValueIdxAccess<(ByIndex, uint256), storage<Map>> {
+    function lookup(pair: (ByIndex, uint256)) returns (storage<Map>) {
+        match (pair) {
+            case (ByIndex(ref), k) {
+                return ref;
+            }
+        }
+    }
+}
+
+struct Record {
+    entries: Map;
+}
+impl StorageSize<Record> {
+    function size(p: Proxy<Record>) returns (word) {
+        return 1;
+    }
+}
+impl CanStore<storage<Record>, Record> {
+    function load(p: storage<Record>) returns (Record) {
+        return Record(mapping(sload(Typedef.rep(p))));
+    }
+    function store(p: storage<Record>, v: Record) where storage<Record>: CanWrite<Record> {
+        CanWrite.write(p, v);
+    }
+}
+impl CanWrite<storage<Record>, Record> {
+    function write(p: storage<Record>, v: Record) {
+        sstore(Typedef.rep(p), Typedef.rep(v.entries));
+    }
+}
+
+function put<a, b>(p: a, v: b) where a: CanStore<b>, a: CanWrite<b> {
+    CanStore.store(p, v);
+}
+
+function missingWrite<a, b>(p: a, v: b) where a: CanStore<b> {
+    CanStore.store(p, v);
+}
+
+contract C {
+    m: Map;
+    n: Map;
+    nested: mapping(uint256 => Map);
+    record: Record;
+
+    constructor() {
+        m = n;
+    }
+
+    function unused() {
+        m = n;
+    }
+    function claimed() where storage<Map>: CanWrite<storage<Map>> {
+        m = n;
+    }
+    function claimedCall() where storage<Map>: CanWrite<storage<Map>> {
+        put(m, n);
+    }
+    function conditional() public {
+        if (false) {
+            m = n;
+        }
+    }
+    function element(k: uint256) public {
+        nested[k] = n;
+    }
+    function alias(k: uint256) public {
+        let ref = nested;
+        ref[k] = n;
+    }
+    function custom(k: uint256) public {
+        let x = ByIndex(m);
+        x[k] = n;
+    }
+
+    function member() public {
+        record.entries = mapping(7);
+    }
+    function localMember() public {
+        let rec: Record = record;
+        rec.entries = mapping(7);
+    }
+    function memberRef() public {
+        record.entries = n;
+    }
+    function store() public {
+        CanStore.store(m, n);
+    }
+    function write() public {
+        CanWrite.write(m, n);
+    }
+    function assign() public {
+        Assign.assign(m, n);
+    }
+    function helper() public {
+        assignRef(m, n);
+    }
+    function generic() public {
+        put(m, n);
+    }
+    function methodValue() public {
+        let f: function (storage<Map>, storage<Map>) returns (()) = CanStore.store;
+        f(m, n);
+    }
+    function push() public {
+        let a: storage<array<Map>> = storage(7);
+        ArrayPush.push(a, m);
+    }
+}
+")]
+
+/-- `typeck/derived_write_readonly_leaf`. -/
+private def orphanDerivedWriteReadonlyLeaf : List (String × String) :=
+  [("main.sol", "pragma solcore;
+pragma no-generic-instance-for ReadOnly;
+
+import * from std;
+import * from std.Generic;
+import * from std.StorageGeneric;
+
+struct ReadOnly {
+    value: word;
+}
+impl StorageSize<ReadOnly> {
+    function size(p: Proxy<ReadOnly>) returns (word) {
+        return 1;
+    }
+}
+impl CanStore<storage<ReadOnly>, ReadOnly> {
+    function load(p: storage<ReadOnly>) returns (ReadOnly) {
+        return ReadOnly(0);
+    }
+    function store(p: storage<ReadOnly>, v: ReadOnly) where storage<ReadOnly>: CanWrite<ReadOnly> {
+        CanWrite.write(p, v);
+    }
+}
+
+struct Wrapper {
+    item: ReadOnly;
+}
+
+function read(p: storage<Wrapper>) returns (Wrapper) {
+    return CanStore.load(p);
+}
+function unused(p: storage<Wrapper>, v: Wrapper) {
+    CanWrite.write(p, v);
+}
+")]
+
+/-- `typeck/manual_abi_missing_dispatch_import`. -/
+private def orphanManualAbiMissingDispatchImport : List (String × String) :=
+  [("main.sol", "pragma solcore;
+
+import * from std;
+
+impl ABIAttribs<word> {
+    function headSize(p: Proxy<word>) returns (word) {
+        return 32;
+    }
+    function isStatic(p: Proxy<word>) returns (bool) {
+        return true;
+    }
+}
+
+impl ABIEncode<word> {
+    function encodeInto(x: word, base: word, offset: word, tail: word) returns (word) {
+        return tail;
+    }
+}
+
+impl ABIDecode<ABIDecoder<word, CalldataWordReader>, word> {
+    function decode(d: ABIDecoder<word, CalldataWordReader>, offset: word) returns (word) {
+        return 0;
+    }
+}
+
+contract C {
+    function echo(value: word) public returns (word) {
+        return value;
+    }
+}
+")]
+
+/-- An implementation for std's wrapper `ABIDecoder` around a type of `main`. -/
+private def orphanAbidecoder : List (String × String) :=
+  [("main.sol", "pragma solcore;
+import * from std;
+import * from std.dispatch;
+enum X {
+    X(uint256)
+}
+impl ABIDecode<ABIDecoder<X, CalldataWordReader>, X> {
+    function decode(d: ABIDecoder<X, CalldataWordReader>, offset: word) returns (X) {
+        return X(uint256(42));
+    }
+}
+")]
+
+/-- An implementation for std's wrapper `storage` around a type of `main`. -/
+private def orphanStorage : List (String × String) :=
+  [("main.sol", "pragma solcore;
+import * from std;
+struct Record {
+    value: word;
+}
+impl StorageSize<Record> {
+    function size(p: Proxy<Record>) returns (word) {
+        return 1;
+    }
+}
+impl CanStore<storage<Record>, Record> {
+    function load(p: storage<Record>) returns (Record) {
+        return Record(0);
+    }
+    function store(p: storage<Record>, v: Record) where storage<Record>: CanWrite<Record> {
+        CanWrite.write(p, v);
+    }
+}
+")]
+
+/-- A wrapper `lib` declares, around a type of `main`. -/
+private def orphanUserwrapper : List (String × String) :=
+  [("lib.sol", "pragma solcore;
+export { Describe, Box };
+pragma coherence-wrapper Box;
+enum Box<t> {
+    Box(t)
+}
+trait Describe<a> {
+    function describe(x: a) returns (word);
+}
+"),
+    ("main.sol", "pragma solcore;
+import { Describe, Box } from lib;
+enum X {
+    X
+}
+impl Describe<Box<X>> {
+    function describe(x: Box<X>) returns (word) {
+        return 1;
+    }
+}
+")]
+
+/-- A tuple whose first element is a type of `main`. -/
+private def orphanTuple : List (String × String) :=
+  [("lib.sol", "pragma solcore;
+export { Describe };
+trait Describe<a> {
+    function describe(x: a) returns (word);
+}
+"),
+    ("main.sol", "pragma solcore;
+import { Describe } from lib;
+enum X {
+    X
+}
+impl Describe<(X, word)> {
+    function describe(x: (X, word)) returns (word) {
+        return 1;
+    }
+}
+")]
+
+/-- std's trait at `word`, away from std. -/
+private def orphanBuiltin : List (String × String) :=
+  [("main.sol", "pragma solcore;
+import * from std;
+impl ABIAttribs<word> {
+    function headSize(p: Proxy<word>) returns (word) {
+        return 32;
+    }
+    function isStatic(p: Proxy<word>) returns (bool) {
+        return true;
+    }
+}
+")]
+
+/-- A trait and two types of another module: `Box` is a coherence wrapper there, `Plain` is not. -/
+private def orphanLib := "pragma solcore;
+export { Describe, Mark, Box, Plain };
+pragma coherence-wrapper Box;
+enum Box<t> {
+    Box(t)
+}
+enum Plain<t> {
+    Plain(t)
+}
+trait Describe<a> {
+    function describe(x: a) returns (word);
+}
+trait Mark<a> {}
+"
+
+/-- Implementations in `main` of `lib`'s `Describe`: the walk's owners decide each. -/
+private def orphanWalk := "pragma solcore;
+import { Describe, Mark, Box, Plain } from lib;
+enum X {
+    X
+}
+impl Describe<Box<Box<X>>> {
+    function describe(x: Box<Box<X>>) returns (word) {
+        return 1;
+    }
+}
+impl Describe<(Box<X>, word)> {
+    function describe(x: (Box<X>, word)) returns (word) {
+        return 1;
+    }
+}
+impl Mark<comptime<X>> {}
+impl Describe<Box<word>> {
+    function describe(x: Box<word>) returns (word) {
+        return 1;
+    }
+}
+impl Describe<Plain<X>> {
+    function describe(x: Plain<X>) returns (word) {
+        return 1;
+    }
+}
+impl Describe<(word, X)> {
+    function describe(x: (word, X)) returns (word) {
+        return 1;
+    }
+}
+"
+
+/-- `main` names `lib`'s `Plain` a coherence wrapper: only the defining module's pragma counts. -/
+private def orphanForeignPragma := "pragma solcore;
+pragma coherence-wrapper Plain;
+import { Describe, Plain } from lib;
+enum X {
+    X
+}
+impl Describe<Plain<X>> {
+    function describe(x: Plain<X>) returns (word) {
+        return 1;
+    }
+}
+"
+
+/-- std's modules: a trait in the root, a type in `Shown`, an implementation in `Shows`, which
+the root imports, and one in `Far`, which no module imports. -/
+private def stdSplit : List (String × String) :=
+  [("std.sol", "pragma solcore;
+export { Show };
+import * from std.Shown;
+import * from std.Shows;
+trait Show<a> {
+    function show(x: a) returns (word);
+}
+"), ("Shown.sol", "pragma solcore;
+export { Y };
+enum Y {
+    Y
+}
+"), ("Shows.sol", "pragma solcore;
+import { Show } from std;
+import { Y } from std.Shown;
+impl Show<Y> {
+    function show(x: Y) returns (word) {
+        return 1;
+    }
+}
+"), ("Far.sol", "pragma solcore;
+import { Show } from std;
+import { Y } from std.Shown;
+impl Show<(Y, word)> {
+    function show(x: (Y, word)) returns (word) {
+        return 1;
+    }
+}
+")]
+
+/-- Rule: an implementation sits next to one of its owners, its trait unless built in and each
+user-defined type the coherence walk meets on its subject (through a type its own module names in
+`pragma coherence-wrapper`, to its first type argument; a tuple, to its first element;
+`comptime<t>`, to `t`), and std's modules are not one unit. The compiler gives no `SC0246` in
+`manual_abi_missing_dispatch_import` only because its module has name resolution diagnostics, which
+skip the check there. -/
+private def orphanRule : Except String Unit := do
+  let found ← orphansOf orphanOkManualAbiDecodeUnrelated
+  unless found == [] do throw s!"typeck/ok_manual_abi_decode_unrelated: orphans at {found}"
+  let found ← orphansOf orphanOkManualAbiUnrelatedImported
+  unless found == [] do throw s!"typeck/ok_manual_abi_unrelated_imported: orphans at {found}"
+  let found ← orphansOf orphanWholeMappingWrite
+  unless found == [] do throw s!"typeck/whole_mapping_write: orphans at {found}"
+  let found ← orphansOf orphanDerivedWriteReadonlyLeaf
+  unless found == [] do throw s!"typeck/derived_write_readonly_leaf: orphans at {found}"
+  let found ← orphansOf orphanManualAbiMissingDispatchImport
+  unless found == ["main.sol:5", "main.sol:14", "main.sol:20"] do throw s!"typeck/manual_abi_missing_dispatch_import: orphans at {found}"
+  let found ← orphansOf orphanAbidecoder
+  unless found == [] do throw s!"abidecoder: orphans at {found}"
+  let found ← orphansOf orphanStorage
+  unless found == [] do throw s!"storage: orphans at {found}"
+  let found ← orphansOf orphanUserwrapper
+  unless found == [] do throw s!"userwrapper: orphans at {found}"
+  let found ← orphansOf orphanTuple
+  unless found == [] do throw s!"tuple: orphans at {found}"
+  let found ← orphansOf orphanBuiltin
+  unless found == ["main.sol:3"] do throw s!"builtin: orphans at {found}"
+  let found ← orphansOf [("lib.sol", orphanLib), ("main.sol", orphanWalk)]
+  unless found == ["main.sol:17", "main.sol:22", "main.sol:27"] do throw s!"walk: orphans at {found}"
+  let found ← orphansOf [("lib.sol", orphanLib), ("main.sol", orphanForeignPragma)]
+  unless found == ["main.sol:7"] do throw s!"foreign pragma: orphans at {found}"
+  let found ← orphansWith stdSplit [("main.sol", "pragma solcore;")]
+  unless found == ["Far.sol:4"] do throw s!"std's modules: orphans at {found}"
+
+run_cmd if let .error e := orphanRule then throwError "{e}"
+
+/-! ## A data type must not contain itself (`SC0261`) -/
+
+/-- A std with types that hold a `word` and store no parameter, as std's do. -/
+private def recursionStandard : List (String × String) :=
+  [("std.sol", "pragma solcore;
+
+export { memory(*), DynArray(*), uint256(*) };
+
+enum memory<t> {
+    memory(word)
+}
+
+enum DynArray<t> {
+    DynArray(word)
+}
+
+enum uint256 {
+    uint256(word)
+}
+"),
+    ("dispatch.sol", "pragma solcore;
+")]
+
+/-- The `SC0261` diagnostics of `SourceChecks.declarations`, each as
+`code file:line:column message`. -/
+private def recursionsOf (sources : List (String × String)) : Except String (List String) := do
+  let lib ← (StandardWorkspace.prepareStandard
+    (recursionStandard.map fun (path, text) => ⟨path, text⟩)).mapError reprStr
+  let loaded ← (StandardWorkspace.load ⟨"main.sol", sources.map fun (path, text) => ⟨path, text⟩, []⟩
+    lib).mapError reprStr
+  return ((SourceChecks.declarations loaded.environment).filter (·.code == "SC0261")).map
+    fun d => s!"{located sources d} {d.message}"
+
+/-- `typeck/recursive_data_self`, at solcore-rs's rule. -/
+private def recursiveDataSelf : List (String × String) :=
+  [("main.sol", "pragma solcore;
+
+import * from std;
+import * from std.dispatch;
+
+enum List {
+    Nil,
+    Cons(word, List)
+}
+
+struct Node {
+    value: word;
+    next: Node;
+}
+
+// Holds a recursive type without lying on a cycle: no diagnostic of its own.
+enum Holder {
+    Holder(List)
+}
+
+contract Chains {
+    enum Chain {
+        End,
+        Link(word, Chain)
+    }
+}
+")]
+
+/-- `typeck/mutual_recursive_data`, at solcore-rs's rule. -/
+private def mutualRecursiveData : List (String × String) :=
+  [("main.sol", "pragma solcore;
+
+enum A {
+    Nil,
+    A(B)
+}
+enum B {
+    B(A)
+}
+
+enum D {
+    D(C)
+}
+enum C {
+    Nil,
+    C(D)
+}
+
+enum P {
+    P(Q)
+}
+enum Q {
+    Q(word, R)
+}
+enum R {
+    Nil,
+    R(P)
+}
+
+function f(x: A) returns (word) {
+    return 0;
+}
+")]
+
+/-- `typeck/recursive_data_across_modules`, at solcore-rs's rule. -/
+private def recursiveDataAcrossModules : List (String × String) :=
+  [("main.sol", "pragma solcore;
+
+import { Forest } from forest;
+export { Tree };
+
+enum Tree {
+    Leaf,
+    Node(word, Forest)
+}
+"),
+    ("forest.sol", "pragma solcore;
+
+import { Tree } from main;
+export { Forest };
+
+enum Forest {
+    Empty,
+    Trees(Tree)
+}
+")]
+
+/-- `typeck/recursive_data_stored_positions`, at solcore-rs's rule. -/
+private def recursiveDataStoredPositions : List (String × String) :=
+  [("main.sol", "pragma solcore;
+
+// `Box` stores its parameter, so a value of `Box<t>` holds a `t`.
+enum Box<a> {
+    Box(a)
+}
+
+enum Boxed {
+    Empty,
+    Boxed(Box<Boxed>)
+}
+
+enum Paired {
+    Empty,
+    Paired((word, Paired))
+}
+
+enum Called {
+    Called(function (Called) returns (word))
+}
+
+// The argument grows at each step, and `Nest` is stored in itself.
+enum Nest<a> {
+    Done(a),
+    More(Nest<Box<a>>)
+}
+")]
+
+/-- hir-ty's `ok/typeck/recursive_data_unstored`: no diagnostic. -/
+private def recursiveDataUnstored : List (String × String) :=
+  [("main.sol", "pragma solcore;
+
+import * from std;
+
+// `memory<t>`, `DynArray<t>` and `Ptr<t>` hold a word, not a value of `t`, so a
+// data type may name itself through them.
+enum Rose {
+    Rose(uint256, memory<DynArray<memory<Rose>>>)
+}
+
+enum Left {
+    Nil,
+    Left(memory<Right>)
+}
+enum Right {
+    Right(memory<Left>)
+}
+
+enum Ptr<t> {
+    Ptr(word)
+}
+enum Linked {
+    End,
+    Link(word, Ptr<Linked>)
+}
+
+enum Box<a> {
+    Box(a)
+}
+enum Nest<a> {
+    Done(a),
+    More(memory<Nest<Box<a>>>)
+}
+
+// A field may name a type declared after it.
+struct Forward {
+    later: Later;
+}
+struct Later {
+    value: word;
+}
+
+function size(x: Rose, y: Left, z: Linked, n: Nest<word>, f: Forward) returns (word) {
+    return 0;
+}
+")]
+
+/-- A type alias is read as its expansion, and a contract's own data types are checked in the
+contract's scope, through a stored parameter refused and through `memory` accepted. -/
+private def recursionAlias : List (String × String) :=
+  [("main.sol", "pragma solcore;
+enum Box<a> { Box(a) }
+type Boxed = Box<A>;
+enum A { Z, A(Boxed) }
+")]
+
+private def recursionContract : List (String × String) :=
+  [("main.sol", "pragma solcore;
+import * from std;
+enum Box<a> { Box(a) }
+contract C {
+    enum L { Z, L(Box<L>) }
+    enum M { M(memory<M>) }
+    function f() {}
+}
+")]
+
+/-- Rule: a data type that contains itself, through the stored positions of its fields, is refused
+at the first field that leads back to it, one diagnostic for each type on a cycle (`SC0261`).
+A position under `memory<t>` and the other types that hold a `word` is not stored. -/
+private def recursionRule : Except String Unit := do
+  let found ← recursionsOf recursiveDataSelf
+  unless found.mergeSort (· ≤ ·) == ([
+      "SC0261 main.sol:8:16 data type `List` contains itself",
+      "SC0261 main.sol:13:11 data type `Node` contains itself",
+      "SC0261 main.sol:24:20 data type `Chain` contains itself"] : List String).mergeSort (· ≤ ·) do
+    throw s!"recursive_data_self: found {found}"
+  let found ← recursionsOf mutualRecursiveData
+  unless found.mergeSort (· ≤ ·) == ([
+      "SC0261 main.sol:5:7 data type `A` contains itself",
+      "SC0261 main.sol:8:7 data type `B` contains itself",
+      "SC0261 main.sol:12:7 data type `D` contains itself",
+      "SC0261 main.sol:16:7 data type `C` contains itself",
+      "SC0261 main.sol:20:7 data type `P` contains itself",
+      "SC0261 main.sol:23:13 data type `Q` contains itself",
+      "SC0261 main.sol:27:7 data type `R` contains itself"] : List String).mergeSort (· ≤ ·) do
+    throw s!"mutual_recursive_data: found {found}"
+  let found ← recursionsOf recursiveDataAcrossModules
+  unless found.mergeSort (· ≤ ·) == ([
+      "SC0261 forest.sol:8:11 data type `Forest` contains itself",
+      "SC0261 main.sol:8:16 data type `Tree` contains itself"] : List String).mergeSort (· ≤ ·) do
+    throw s!"recursive_data_across_modules: found {found}"
+  let found ← recursionsOf recursiveDataStoredPositions
+  unless found.mergeSort (· ≤ ·) == ([
+      "SC0261 main.sol:10:11 data type `Boxed` contains itself",
+      "SC0261 main.sol:15:12 data type `Paired` contains itself",
+      "SC0261 main.sol:19:21 data type `Called` contains itself",
+      "SC0261 main.sol:25:10 data type `Nest` contains itself"] : List String).mergeSort (· ≤ ·) do
+    throw s!"recursive_data_stored_positions: found {found}"
+  let found ← recursionsOf recursiveDataUnstored
+  unless found.isEmpty do
+    throw s!"recursive_data_unstored: found {found}"
+  let found ← recursionsOf recursionAlias
+  unless found == ["SC0261 main.sol:4:15 data type `A` contains itself"] do
+    throw s!"alias: found {found}"
+  let found ← recursionsOf recursionContract
+  unless found == ["SC0261 main.sol:5:19 data type `L` contains itself"] do
+    throw s!"contract scope: found {found}"
+
+run_cmd if let .error e := recursionRule then throwError "{e}"
+
+/-- `typeck/yul_word_validity`. -/
+private def yulWordValidity := "pragma solcore;
+
+function cases(n: word) {
+    assembly {
+        switch n
+        case 1 {}
+        case 0x01 {}
+        case true {}
+        switch n
+        case false {}
+        case \"\" {}
+        switch n
+        case \"A\" {}
+        case 0x4100000000000000000000000000000000000000000000000000000000000000 {}
+    }
+}
+
+function initializer() {
+    assembly {
+        for {
+            function f() {}
+            if 1 {
+                function g() {}
+            }
+        } 0 {} {}
+    }
+}
+
+function guards(n: word) {
+    assembly {
+        pop(memoryguard(n))
+        pop(memoryguard(true))
+        pop(memoryguard(add(1, 2)))
+    }
+}
+
+function words(n: word) {
+    assembly {
+        pop(115792089237316195423570985008687907853269984665640564039457584007913129639936)
+        switch n
+        case 0x10000000000000000000000000000000000000000000000000000000000000000 {}
+        case \"123456789012345678901234567890123\" {}
+        let live := \"1234567890123456789012345678901é\"
+        setimmutable(0, \"id\", \"123456789012345678901234567890123\")
+        stop()
+        let dead := \"123456789012345678901234567890123\"
+    }
+}
+"
+
+/-- A string literal of 33 bytes at each operand that names an object, an immutable, a library or
+verbatim bytecode, and at operands that take a word. The compiler gives the `SC0255` and `SC0256`
+`objectNameRule` expects, `SC0211` at 22:9, 31:9 and 32:9, and `SC0245` at 39:18. -/
+private def objectNames := "pragma solcore;
+
+function sizes() {
+    assembly {
+        pop(datasize(\"123456789012345678901234567890123\"))
+        pop(dataoffset(\"123456789012345678901234567890123\"))
+        stop()
+        pop(datasize(\"123456789012345678901234567890123\"))
+    }
+}
+
+function immutables() {
+    assembly {
+        pop(loadimmutable(\"123456789012345678901234567890123\"))
+        pop(linkersymbol(\"123456789012345678901234567890123\"))
+        setimmutable(0, \"123456789012345678901234567890123\", 0)
+    }
+}
+
+function verbatim() {
+    assembly {
+        verbatim_1i_0o(\"123456789012345678901234567890123\", 0)
+    }
+}
+
+function elsewhere() {
+    assembly {
+        setimmutable(0, \"id\", \"123456789012345678901234567890123\")
+        setimmutable(\"123456789012345678901234567890123\", \"id\", 0)
+        pop(add(\"123456789012345678901234567890123\", 1))
+        verbatim_1i_0o(0, \"123456789012345678901234567890123\")
+        verbatim_01i_0o(\"123456789012345678901234567890123\", 0)
+        pop(datasize(0x10000000000000000000000000000000000000000000000000000000000000000))
+    }
+}
+
+function shadowed() {
+    assembly {
+        function datasize(x) -> y { y := x }
+        pop(datasize(\"123456789012345678901234567890123\"))
+    }
+}
+"
+
+/-- Rule: a string literal at an operand that names an object, an immutable, a library or
+verbatim bytecode is a name, not a word, so it may exceed 32 bytes; anywhere else it may not
+(`SC0256`). -/
+private def objectNameRule : Except String Unit := do
+  expect "yul_word_validity" noStd [("main.sol", yulWordValidity)]
+    ["SC0252 main.sol:7:14", "SC0252 main.sol:8:14", "SC0252 main.sol:11:14",
+     "SC0252 main.sol:14:14", "SC0253 main.sol:21:22", "SC0253 main.sol:23:26",
+     "SC0254 main.sol:31:25", "SC0254 main.sol:32:25", "SC0254 main.sol:33:25",
+     "SC0255 main.sol:39:13", "SC0255 main.sol:41:14", "SC0256 main.sol:42:14",
+     "SC0256 main.sol:43:21", "SC0256 main.sol:44:31", "SC0256 main.sol:46:21"]
+  let (found, others) ← check noStd [("main.sol", objectNames)]
+  unless found == (["SC0256 main.sol:28:31", "SC0256 main.sol:29:22", "SC0256 main.sol:30:17",
+      "SC0256 main.sol:31:27", "SC0256 main.sol:32:25", "SC0255 main.sol:33:22",
+      "SC0256 main.sol:40:22"] : List String).mergeSort (· ≤ ·) do
+    throw s!"object names: found {found}"
+  -- Of the bodies the check passes, inference refuses two: it has no `loadimmutable`,
+  -- `linkersymbol` or `setimmutable`, which the compiler accepts, and no `verbatim` builtin,
+  -- which the compiler refuses too (`SC0211`).
+  let refused := others.filterMap fun
+    | .function name _ (.inference _) => some name
+    | _ => none
+  unless refused.length == others.length &&
+      refused.mergeSort (· ≤ ·) == ["immutables", "verbatim"] do
+    throw s!"object names: refused without a code: {reprStr others}"
+
+run_cmd if let .error e := objectNameRule then throwError "{e}"
+
 end Solcore.Test.SourceRules

@@ -3,6 +3,7 @@ import Solcore.Prove.Load.SourcePrelude.Data
 import Solcore.Prove.Load.NativeNames
 import Solcore.Frontend.StandardSources
 import Solcore.Frontend.StandardWorkspace.Command
+import Solcore.Prove.Load.SourcePrelude.Labels
 
 namespace Solcore.Prove.Load.SourcePrelude
 open Lean Elab Command Frontend
@@ -21,15 +22,109 @@ def publishChecked (id : Ident) (info : FragmentInfo) (checked : CheckedProgram)
     extendFragment fragment (inherited.toList.flatMap (·.ids.toList))
 
 /-- Scope a fragment by its declarations' modules, in the order of their paths, when none of
-them holds an identity of the libraries under it; otherwise keep its declarations' scope. -/
+them holds an identity of the libraries under it; otherwise keep its declarations' scope. The
+modules and the key stride are of every identity the program's catalog and bodies hold, named or
+not (a derived implementation is numbered after its module's items). -/
 def withOwnModules (fragment : Fragment) (inherited : List Workspace.ModuleId) : Fragment :=
-  let ids := fragment.names.declarations.toList.map (·.2.2)
+  let program := fragment.program
+  let s := program.signatures
+  let ids := fragment.names.declarations.toList.map (·.2.2) ++ s.functions.map (·.id) ++
+    s.traits.map (·.id) ++ s.implementations.map (·.id) ++ s.dataTypes.map (·.id) ++
+    s.contracts.map (·.id) ++ program.functions.map (·.body.owner) ++
+    program.methods.map (·.id.implementation)
   let modules := ids.foldl (fun ms (id : Resolved.DeclarationId) =>
     if ms.contains id.moduleId then ms else ms ++ [id.moduleId]) []
   if modules.any inherited.contains then fragment else
   let modules := modules.mergeSort fun a b => a.path.render ≤ b.path.render
   let stride := ids.foldl (fun n (id : Resolved.DeclarationId) => max n (id.declarationIndex + 1)) 1
   { fragment with scope := .modules modules stride }
+
+/-- The impls the checked program's modules derive, under the names the compiler's writer gives
+them (`NativeNames.generatedImpls`): each module is prepared again as the check prepared it
+(`FullSource.Derived.derived`), which allocates the same identities. -/
+def derivedNames (checked : CheckedProgram) (own : Resolved.DeclarationId → Bool) :
+    List NativeNames.Generated :=
+  let environment := checked.environment
+  -- The catalog the check prepared against: without the declarations it derived, which are
+  -- numbered after their module's items.
+  let written := fun (id : Resolved.DeclarationId) =>
+    (environment.modules.find? (·.id == id.moduleId)).all fun m =>
+      id.declarationIndex < m.source.items.length
+  let signatures := { checked.signatures with
+    implementations := checked.signatures.implementations.filter (written ·.id) }
+  match (environment.builtinTypesNamed "sum").head? with
+  | none => []
+  | some sum => environment.modules.flatMap fun module =>
+    if !FullSource.Derived.derives module then [] else
+    match Prepared.prepareModule module with
+    | .error _ => []
+    | .ok prepared =>
+      match prepared.withGenerics environment signatures sum.id with
+      | .error _ => []
+      | .ok prepared => (NativeNames.generatedImpls prepared).filter (own ·.id)
+
+/-- The labels and literal constants of the bodies of `checked` that `own` accepts, resolved as
+the SAIL reader resolves them (`Labels.resolveBody`), by published name: the resolved body, or the
+reason it is left out. A body with neither is not listed. As the reader's first reading, a label
+runs in the program without the bodies that have one (`Labels.asks`), and the labels and constants
+of the published bodies are checked on the published program (`Labels.check`). -/
+def resolveLabels (checked : CheckedProgram) (own : Resolved.DeclarationId → Bool)
+    (names : PublicNames) (inherited : Array NamedEntries) :
+    CommandElabM (Std.HashMap String (Except String SourceSemantics.BodyDefinition)) := do
+  let program := SourceSemantics.Program.ofChecked checked
+  let dataName : Std.HashMap Name String :=
+    (inherited.toList.flatMap (·.ids.toList) ++ names.declarations.toList).foldl
+      (fun m (name, kind, id) => if kind == .data then m.insert (idPlaceholder id) name else m) {}
+  let first : SourceSemantics.Program := { program with
+    functions := program.functions.filter (!Labels.asks ·.body)
+    methods := program.methods.filter (!Labels.asks ·.body) }
+  let context : Labels.Context := {
+    run := SourceSemantics.Dynamic.comptimeProgram first
+    dataTypes := program.signatures.dataTypes
+    dataName := fun id => dataName[idPlaceholder id]? }
+  let functionName : Std.HashMap Name String := names.declarations.foldl
+    (fun m (name, kind, id) => if kind == .function then m.insert (idPlaceholder id) name else m) {}
+  let ordinal (body : SourceSemantics.BodyDefinition) : SourceInference.StatementId → Option Nat :=
+    match preorder body with
+    | .ok (nodes, _) =>
+        let statements := nodes.toList.filterMap fun
+          | .statement { id, form := .matchWith _, .. } => some id
+          | _ => none
+        fun id => statements.idxOf? id
+    | .error _ => fun _ => none
+  let mut results : Std.HashMap String (Except String SourceSemantics.BodyDefinition) := {}
+  let mut resolved : Array (String × SourceSemantics.BodyDefinition × Labels.Uses) := #[]
+  let bodies := (program.functions.filter (own ·.body.owner)).filterMap (fun fn =>
+      (functionName[idPlaceholder fn.body.owner]?).map (·, fn.body)) ++
+    (program.methods.filter (own ·.id.implementation)).filterMap fun m =>
+      (names.methods.find? (·.2 == m.id)).map (·.1, m.body)
+  for (name, body) in bodies do
+    unless Labels.asks body do continue
+    match Labels.resolveBody context body (ordinal body) with
+    | .ok (body, uses) =>
+        results := results.insert name (.ok body)
+        resolved := resolved.push (name, body, uses)
+    | .error (.leftOut reason) => results := results.insert name (.error reason)
+    | .error (.bad message) => throwError "{name}: {message}"
+  let replace (owner : String) (body : SourceSemantics.BodyDefinition) : Option SourceSemantics.BodyDefinition :=
+    match results[owner]? with
+    | some (.ok body) => some body
+    | some (.error _) => none
+    | none => some body
+  let loaded : SourceSemantics.Program := { program with
+    functions := program.functions.filterMap fun fn =>
+      match functionName[idPlaceholder fn.body.owner]? with
+      | some name => (replace name fn.body).map ({ fn with body := · })
+      | none => some fn
+    methods := program.methods.filterMap fun m =>
+      match names.methods.find? (·.2 == m.id) with
+      | some (name, _) => (replace name m.body).map ({ m with body := · })
+      | none => some m }
+  let loadedRun := SourceSemantics.Dynamic.comptimeProgram loaded
+  for (name, body, uses) in resolved do
+    if let some reason := Labels.check loaded loadedRun body uses then
+      throwError "{name}: {reason}"
+  return results
 
 /-- Publish a checked source library under `id`, on `base`. The library is every declaration of
 `checked` that `base` and the libraries under it do not hold. Names are the compiler's
@@ -47,7 +142,8 @@ def publishSource (id : Ident) (checked : CheckedProgram) (base : Loaded)
     lib.ids.foldl (fun s (_, _, i) => s.insert (idPlaceholder i)) s
   let own := fun (i : Resolved.DeclarationId) => !imported.contains (idPlaceholder i)
   -- A generated impl is named here once the checked program holds its signature.
-  let generated := generated.filter fun g => checked.signatures.implementations.any (·.id == g.id)
+  let generated := (generated ++ derivedNames checked own).filter fun g =>
+    checked.signatures.implementations.any (·.id == g.id)
   let names ← ofExcept (NativeNames.publicNames checked.signatures own generated)
   -- Each file is hashed once.
   let hashed := files.map fun file =>
@@ -68,33 +164,62 @@ def publishSource (id : Ident) (checked : CheckedProgram) (base : Loaded)
       if let some o := origin impl.id m.source.span name then origins := origins.insert name o
   let info : FragmentInfo := { identity, dependency := some base.library.identity, module, names,
                                origins, leftOut }
-  Load.publishChecked id info checked (some base) directory fun fragment inherited =>
-    withOwnModules (extendFragment fragment (inherited.toList.flatMap (·.ids.toList)))
-      (inherited.toList.flatMap fun lib => lib.ids.toList.map (·.2.2.moduleId))
+  let resolved ← resolveLabels checked own names inherited
+  let resolve := fun (name : String) (body : SourceSemantics.BodyDefinition) =>
+    (.ok (resolved[name]?.getD (.ok body)) : Except String (Except String SourceSemantics.BodyDefinition))
+  Load.publishChecked id info checked (some base) directory (resolve := resolve)
+    fun fragment inherited =>
+      withOwnModules (extendFragment fragment (inherited.toList.flatMap (·.ids.toList)))
+        (inherited.toList.flatMap fun lib => lib.ids.toList.map (·.2.2.moduleId))
 
 /-- Publish the std that `SolcoreSource.Checked` checked (`StandardWorkspace.checkedStandard?`) as
-`id` over the source prelude `base`, without checking it again. `files` are the sources that check
-read, from the same root (`StandardWorkspace.readStandard`). -/
-def publishCheckedStandard (id : Ident) (base : Loaded) (files : List Workspace.RawSourceFile)
-    (directory : Option System.FilePath := none) : CommandElabM Unit := do
-  let some checked := StandardWorkspace.checkedStandard? (← getEnv)
+`id` over the source prelude `base`, without checking it again. Origins hash the bytes that check
+read (`Standard.sources` of the imported std). -/
+def publishCheckedStandard (id : Ident) (base : Loaded) (directory : Option System.FilePath := none) :
+    CommandElabM Unit := do
+  let env ← getEnv
+  let (some checked, some standard) :=
+      (StandardWorkspace.checkedStandard? env, StandardWorkspace.importedStandard? env)
     | throwError "import one checked full-source std (SolcoreSource.Checked)"
   let some module := (checked.signatures.functions.find? fun f =>
       f.id.moduleId.library == .standard && f.id.moduleId.path.render == "std").map (·.id.moduleId)
     | throwError "the checked std has no module std"
-  publishSource id checked base ⟨"std", "native"⟩ module files (directory := directory)
+  publishSource id checked base ⟨"std", "native"⟩ module standard.sources (directory := directory)
 
 /-- Publish the project that `solcore_load_project_source` checked under `name` as `id` over the
 published std `std`: the whole checked program (`StandardWorkspace.checkedProject?`), of which
-the library is what `std` and the libraries under it do not hold. `files` are the project's
-sources, from the root the check read (`StandardWorkspace.readProject`). -/
+the library is what `std` and the libraries under it do not hold. Origins hash the bytes the
+check read (`CheckedPart.sources`). -/
 def publishCheckedProject (id : Ident) (name : Name) (std : Loaded)
-    (files : List Workspace.RawSourceFile) (directory : Option System.FilePath := none) :
-    CommandElabM Unit := do
-  let some checked := StandardWorkspace.checkedProject? (← getEnv) name
+    (directory : Option System.FilePath := none) : CommandElabM Unit := do
+  let env ← getEnv
+  let (some checked, some part) := (StandardWorkspace.checkedProject? env name,
+      (StandardWorkspace.checkedProjects.getState env).find? name)
     | throwError "no checked source project {name} over one checked std"
   let some module := checked.environment.sourceEntry?
     | throwError "the checked project {name} has no entry module"
-  publishSource id checked std ⟨"main", "native"⟩ module files (directory := directory)
+  publishSource id checked std ⟨"main", "native"⟩ module part.sources (directory := directory)
+
+/-- The natively published library named `name` (`preludeName` for the source prelude, `std` for
+the checked std), if one is loaded. -/
+def nativeLibrary? (name : String) : CommandElabM (Option Loaded) :=
+  return (libraries.getState (← getEnv)).find? fun lib =>
+    lib.sailCatalog.isNone && lib.library.name == name
+
+/-- `solcore_publish_source_std L` publishes the std `SolcoreSource.Checked` checked under `L`, over
+the source prelude (`solcore_load_source_prelude`). -/
+elab "solcore_publish_source_std " id:ident : command => do
+  let some base ← nativeLibrary? preludeName
+    | throwErrorAt id "the source prelude is not loaded (solcore_load_source_prelude)"
+  if (← nativeLibrary? "std").isSome then
+    throwErrorAt id "a source std is already published"
+  publishCheckedStandard id base
+
+/-- `solcore_publish_project_source L` publishes the project `solcore_load_project_source L`
+checked under `L`, over the published source std (`solcore_publish_source_std`). -/
+elab "solcore_publish_project_source " id:ident : command => do
+  let some std ← nativeLibrary? "std"
+    | throwErrorAt id "no source std is published (solcore_publish_source_std)"
+  publishCheckedProject id id.getId std
 
 end Solcore.Prove.Load.SourcePrelude

@@ -1,0 +1,25 @@
+{
+ "format": "solcore.sail/1",
+ "library": "runtime",
+ "compiler": "solcore-rs 0.1.0-alpha",
+ "hash": "03a7a198a3a4cdf25d1f0078c8f62d850a6c31ac6a45ea4322a5b1adf65f38a9",
+ "sources": [
+  {"module":["gate"],"path":"gate.sol","hash":"b1cc113c6736c1ea65aa922ee86fb923be73bb65bb6cdaa4dac0fe6572ef1ea0"}
+ ],
+ "depends": [
+  {"library":"std","hash":"e6ae694d296787f1955de8d1c653eed2bf6acfbacfb64cd664aaa656ecce8543"}
+ ],
+ "adts": [],
+ "traits": [],
+ "impls": [],
+ "functions": [
+  {"name":"runtime:gate.selector","origin":{"source":{"module":["gate"]}},"typeParams":[],"preds":[],"params":[],"ret":{"builtin":"word"},"body":[{"k":"let","local":0,"name":"s","ty":{"builtin":"word"},"comptime":false},{"k":"assembly","body":[{"k":"assign","names":[{"local":0,"name":"s"}],"value":{"k":"call","name":{"opcode":"shr"},"args":[{"k":"lit","int":"224"},{"k":"call","name":{"opcode":"calldataload"},"args":[{"k":"lit","int":"0"}]}]}}]},{"k":"return","value":{"k":"local","local":0,"name":"s","ty":{"builtin":"word"}}}]},
+  {"name":"runtime:gate.Gate.main","origin":{"source":{"module":["gate"]}},"typeParams":[],"preds":[],"params":[],"ret":{"builtin":"unit"},"body":[{"k":"if","cond":{"k":"call","callee":{"k":"fn","name":"std:std.nonzero","tyArgs":[],"evidence":[],"ty":{"fn":{"params":[{"builtin":"word"}],"ret":{"builtin":"bool"}}}},"args":[{"k":"call","callee":{"k":"fn","name":"std:std.eqWord","tyArgs":[],"evidence":[],"ty":{"fn":{"params":[{"builtin":"word"},{"builtin":"word"}],"ret":{"builtin":"word"}}}},"args":[{"k":"call","callee":{"k":"fn","name":"runtime:gate.selector","tyArgs":[],"evidence":[],"ty":{"fn":{"params":[],"ret":{"builtin":"word"}}}},"args":[],"ty":{"builtin":"word"}},{"k":"lit","int":"305419896","ty":{"builtin":"word"}}],"ty":{"builtin":"word"}}],"ty":{"builtin":"bool"}},"then":[{"k":"expr","e":{"k":"call","callee":{"k":"fn","name":"std:std.fail","tyArgs":[],"evidence":[],"ty":{"fn":{"params":[{"builtin":"word"}],"ret":{"builtin":"unit"}}}},"args":[{"k":"lit","int":"42","ty":{"builtin":"word"}}],"ty":{"builtin":"unit"}}}]}]},
+  {"name":"runtime:gate.Gate.constructor","origin":{"source":{"module":["gate"]}},"typeParams":[],"preds":[],"params":[],"ret":{"builtin":"unit"},"body":[{"k":"return","value":{"k":"builtinCtor","name":"unit","ty":{"builtin":"unit"}}}]},
+  {"name":"runtime:gate.Gate.$solcore$constructor$copy_arguments_for_constructor","origin":{"generated":{"kind":"ContractConstructorCopyArguments","from":"runtime:gate.Gate"}},"typeParams":[],"preds":[],"params":[],"ret":{"builtin":"unit"},"body":[{"k":"return","value":{"k":"builtinCtor","name":"unit","ty":{"builtin":"unit"}}}]},
+  {"name":"runtime:gate.Gate.$solcore$constructor$start","origin":{"generated":{"kind":"ContractDeploymentMain","from":"runtime:gate.Gate"}},"typeParams":[],"preds":[],"params":[],"ret":{"builtin":"unit"},"body":[{"k":"assembly","body":[{"k":"expr","e":{"k":"call","name":{"opcode":"mstore"},"args":[{"k":"lit","int":"64"},{"k":"call","name":{"opcode":"memoryguard"},"args":[{"k":"lit","int":"128"}]}]}},{"k":"if","cond":{"k":"call","name":{"opcode":"lt"},"args":[{"k":"call","name":{"opcode":"codesize"},"args":[]},{"k":"call","name":{"opcode":"datasize"},"args":[{"k":"str","value":"GateDeploy"}]}]},"body":[{"k":"expr","e":{"k":"call","name":{"opcode":"revert"},"args":[{"k":"lit","int":"0"},{"k":"lit","int":"0"}]}}]}]},{"k":"assembly","body":[{"k":"if","cond":{"k":"call","name":{"opcode":"callvalue"},"args":[]},"body":[{"k":"expr","e":{"k":"call","name":{"opcode":"mstore"},"args":[{"k":"lit","int":"0"},{"k":"lit","int":"3046674083"}]}},{"k":"expr","e":{"k":"call","name":{"opcode":"revert"},"args":[{"k":"lit","int":"28"},{"k":"lit","int":"4"}]}}]}]},{"k":"let","local":0,"name":"conargs","ty":{"builtin":"unit"},"init":{"k":"call","callee":{"k":"fn","name":"runtime:gate.Gate.$solcore$constructor$copy_arguments_for_constructor","tyArgs":[],"evidence":[],"ty":{"fn":{"params":[],"ret":{"builtin":"unit"}}}},"args":[],"ty":{"builtin":"unit"}},"comptime":false},{"k":"expr","e":{"k":"call","callee":{"k":"fn","name":"runtime:gate.Gate.constructor","tyArgs":[],"evidence":[],"ty":{"fn":{"params":[],"ret":{"builtin":"unit"}}}},"args":[],"ty":{"builtin":"unit"}}},{"k":"assembly","body":[{"k":"let","names":[{"yul":"size"}],"init":{"k":"call","name":{"opcode":"datasize"},"args":[{"k":"str","value":"Gate"}]}},{"k":"expr","e":{"k":"call","name":{"opcode":"codecopy"},"args":[{"k":"lit","int":"0"},{"k":"call","name":{"opcode":"dataoffset"},"args":[{"k":"str","value":"Gate"}]},{"k":"yul","yul":"size"}]}},{"k":"expr","e":{"k":"call","name":{"opcode":"return"},"args":[{"k":"lit","int":"0"},{"k":"yul","yul":"size"}]}}]}]}
+ ],
+ "contracts": [
+  {"name":"runtime:gate.Gate","fields":[],"constructor":"runtime:gate.Gate.constructor","deploy":"runtime:gate.Gate.$solcore$constructor$start","methods":[]}
+ ]
+}

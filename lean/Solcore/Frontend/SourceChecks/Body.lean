@@ -19,8 +19,12 @@ inductive Action where
   | declare (span : SourceSpan) (name : Identifier) (annotation : Option TypeExpr) (initialized : Bool)
   | read (name : Identifier)
   | write (name : Identifier)
-  | place (target : Expr) (value : Expr)
+  /-- An assignment of `value` to `target`; `span` is the statement's, its `;` included. -/
+  | place (span : SourceSpan) (target : Expr) (value : Expr)
   | pattern (names : List Identifier)
+  /-- The names the `declare` or `pattern` just before it bound are bound to `value`: an
+  unannotated `let`'s initializer, or the scrutinee of a `match` with one scrutinee. -/
+  | initializes (names : List Identifier) (value : Expr)
   | choice (arms : List Action)
   | loop (init cond body post : Action)
   | lambda (span : SourceSpan) (params : List LambdaParameter) (body : Action)
@@ -42,18 +46,25 @@ private def assignedName : ExprValue → Option Identifier
 termination_by v => sizeOf v
 decreasing_by cases inner; simp_wf; omega
 
-private def assignment (target : Expr) (op : ValueAssignOp) (value : Expr)
+private def assignment (span : SourceSpan) (target : Expr) (op : ValueAssignOp) (value : Expr)
     (lhs rhs : Action) : Action :=
   match assignedName target.value with
   | some name =>
     let inputs := if op == .equal then [rhs] else [lhs, rhs]
-    .seq ([.place target value] ++ inputs ++ [.write name])
-  | none => .seq [.place target value, lhs, rhs]
+    .seq ([.place span target value] ++ inputs ++ [.write name])
+  | none => .seq [.place span target value, lhs, rhs]
 
-private def bitNotAssignment (target : Expr) (lhs : Action) : Action :=
-  .seq ([.place target target, lhs] ++ (assignedName target.value).toList.map Action.write)
+private def bitNotAssignment (span : SourceSpan) (target : Expr) (lhs : Action) : Action :=
+  .seq ([.place span target target, lhs] ++ (assignedName target.value).toList.map Action.write)
 
 private abbrev empty : Action := .seq []
+
+/-- An unannotated `let`'s name is bound to its initializer. -/
+private def initializes (name : Identifier) (annotation : Option TypeExpr) (value : Option Expr) :
+    List Action :=
+  match annotation, value with
+  | none, some e => [.initializes [name] e]
+  | _, _ => []
 
 theorem locatedSize [SizeOf α] (x : Located α) :
     sizeOf x = 1 + sizeOf x.span + sizeOf x.value := by cases x; rfl
@@ -127,10 +138,10 @@ mutual
     match v with
     | .letDecl n ty e =>
       let init := match e with | some it => [expression it.span it.value] | none => []
-      .seq (init ++ [.declare span n ty e.isSome])
+      .seq (init ++ [.declare span n ty e.isSome] ++ initializes n ty e)
     | .expression e => expression e.span e.value
-    | .assignBitNot e _ => bitNotAssignment e (expression e.span e.value)
-    | .assignValue l op r => assignment l op.value r (expression l.span l.value) (expression r.span r.value)
+    | .assignBitNot e _ => bitNotAssignment span e (expression e.span e.value)
+    | .assignValue l op r => assignment span l op.value r (expression l.span l.value) (expression r.span r.value)
   termination_by sizeOf v
   decreasing_by source_decreasing
 
@@ -138,13 +149,13 @@ mutual
     match v with
     | .letDecl n ty e =>
       let init := match e with | some it => [expression it.span it.value] | none => []
-      .seq (init ++ [.declare span n ty e.isSome])
+      .seq (init ++ [.declare span n ty e.isSome] ++ initializes n ty e)
     | .returnStmt e =>
       let result := match e with | some it => [expression it.span it.value] | none => []
       .seq (result ++ [.exitPath])
     | .expression e _ => expression e.span e.value
-    | .assignBitNot e _ => bitNotAssignment e (expression e.span e.value)
-    | .assignValue l op r => assignment l op.value r (expression l.span l.value) (expression r.span r.value)
+    | .assignBitNot e _ => bitNotAssignment span e (expression e.span e.value)
+    | .assignValue l op r => assignment span l op.value r (expression l.span l.value) (expression r.span r.value)
     | .block ss => .block (.seq (ss.map (fun it => statement it.span it.value)))
     | .ifThen c yes no =>
       let other := match no with
@@ -161,9 +172,13 @@ mutual
     | .matchWith es ⟨_, ⟨cases, defaultBody⟩⟩ =>
       let scrutinees := expression es.elements.head.span es.elements.head.value ::
         es.elements.tail.map fun it => expression it.span it.value
+      let over : List Identifier → List Action := match es.elements.tail with
+        | [] => fun names => [.initializes names es.elements.head]
+        | _ => fun _ => []
       let arms := cases.map fun arm =>
         let (names, reads) := pattern arm.value.pattern.value
-        Action.seq (reads :: .pattern names :: arm.value.body.value.map fun it => statement it.span it.value)
+        Action.seq (reads :: .pattern names :: over names ++
+          arm.value.body.value.map fun it => statement it.span it.value)
       let other := match defaultBody with
         | some b => [Action.seq (b.value.map fun it => statement it.span it.value)]
         | none => []

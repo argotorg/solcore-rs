@@ -542,8 +542,16 @@ def validateIntegerPatternTarget (origin : IntegerPatternOrigin)
     (state : State) : Except Error Unit := do
   let type := state.resolve (.variable origin.metavariable)
   if supportedIntegerPatternTarget type then
-    if literalFitsTarget type origin.rawValue then pure ()
-    else throw (.integerPatternOutOfRange origin.span type origin.rawValue)
+    -- A negative pattern fits a carrier without a range, and at `uint256`
+    -- only as `-0`.
+    let fits := if origin.negative then
+        match type with
+        | .constructor (.builtin (.fixed fixed)) => decide (origin.rawValue ≤ fixed.minMagnitude)
+        | _ => true
+      else literalFitsTarget type origin.rawValue
+    if fits then pure ()
+    else throw (.integerPatternOutOfRange origin.span type
+      (if origin.negative then -(origin.rawValue : Int) else origin.rawValue))
   else throw (.nonNumericPatternType origin.span type)
 
 def validateIntegerPatternTargets (state : State) :
@@ -928,10 +936,11 @@ def compoundBinaryOperator? : Syntax.ValueAssignOp → Option Syntax.BinaryOp
 
 /-- Whether a module's scope sees a trait under a name: declared there with it, or bound there
 under it by an import, an alias among them. -/
-def traitInModuleScope (environment : ProgramEnvironment) (module : Workspace.ModuleId)
-    (trait : Resolved.DeclarationId) (declaredName name : String) : Bool :=
+def traitInModuleScope (environment : ProgramEnvironment) (imports : ImportTable)
+    (module : Workspace.ModuleId) (trait : Resolved.DeclarationId) (declaredName name : String) :
+    Bool :=
   (decide (trait.moduleId = module) && declaredName == name) ||
-    match buildProgramImports environment module with
+    match imports.lookup environment module with
     | .ok visibility => (visibility.traitsNamed name).any fun declaration =>
         decide (declaration.id = trait)
     | .error _ => false
@@ -942,11 +951,12 @@ scope of each module it imports, whatever the import's form
 (`lookup_imported_operator_class_method`), together with the modules that one imports, whose
 names its imports qualify (`unique_visible_class_method`). A trait counts under the name a scope
 sees it by, so an alias does. -/
-def operatorTraitReachable (environment : ProgramEnvironment) (module : Workspace.ModuleId)
-    (trait : Resolved.DeclarationId) (declaredName name : String) : Bool :=
-  traitInModuleScope environment module trait declaredName name ||
+def operatorTraitReachable (environment : ProgramEnvironment) (imports : ImportTable)
+    (module : Workspace.ModuleId) (trait : Resolved.DeclarationId) (declaredName name : String) :
+    Bool :=
+  traitInModuleScope environment imports module trait declaredName name ||
     (environment.importedModules module).any fun imported =>
-      traitInModuleScope environment imported trait declaredName name ||
+      traitInModuleScope environment imports imported trait declaredName name ||
         (environment.importedModules imported).any fun further =>
           decide (trait.moduleId = further) && declaredName == name
 
@@ -968,7 +978,8 @@ def builtinOperatorMeeting? (context : Context) (traitName methodName : String) 
         | .declaration trait =>
             (context.signatures.traits.find? fun signature => decide (signature.id = trait)).any
               fun signature => signature.methods.any (·.name == methodName) &&
-                operatorTraitReachable context.environment context.scope.currentModule trait
+                operatorTraitReachable context.environment context.imports
+                  context.scope.currentModule trait
                   signature.name traitName)
 
 /-- Refuse a use that took an operator's builtin at `operand` where a program's implementation
@@ -1439,7 +1450,9 @@ def inferFullSourceExpression (context : Context) (expression : Syntax.Expr) (ex
 private def checkFunctionBodyResult [profile : Detail.StatementInferenceProfile] (environment : ProgramEnvironment)
     (signatures : ProgramSignatures) (signature : ProgramFunctionSignature)
     (fuel : Nat) (finish : Context → Ty → State → List NodeId → Except Error Result := fun c t s r => Detail.finalize c t s r)
-    (inferBody : Context → List Syntax.Statement → Ty → State → Except Error Detail.BlockResult := @Detail.inferStatementsFuel profile fuel) :
+    (inferBody : Context → List Syntax.Statement → Ty → State → Except Error Detail.BlockResult := @Detail.inferStatementsFuel profile fuel)
+    (imports : ImportTable := {})
+    (importsSound : ImportTable.Sound environment imports := by exact ImportTable.sound_empty) :
     Except Error Result := do
   let declaration ← match functionDeclaration? environment signature with
     | some declaration => pure declaration
@@ -1453,6 +1466,8 @@ private def checkFunctionBodyResult [profile : Detail.StatementInferenceProfile]
     scope := .ofDeclaration declaration signature.typeParameterNames
     typeParameters := signature.scheme.parameters
     assumptions := signature.scheme.predicates
+    imports
+    importsSound
   }
   let expected := Ty.productMany signature.returnTypes
   let state := State.initial context.scope.genericOwner (functionLocals signature)
@@ -1509,13 +1524,18 @@ def withoutWholeMappingWriters (context : Context) : Context :=
 
 /-- The full-source entry for prepared expression forms. Both callbacks run inside the
 ordinary declaration scope, with the original function parameters and return type, and the
-declaration's premises without those that write a mapping as a whole. -/
+declaration's premises without those that write a mapping as a whole. A program check passes
+`ImportTable.build environment` as `imports`, once for all its bodies. -/
 def checkFullSourceFunctionBodyWith (environment : ProgramEnvironment)
     (signatures : ProgramSignatures) (signature : ProgramFunctionSignature) (fuel : Nat)
     (inferBody : Context → List Syntax.Statement → Ty → State → Except Error Detail.BlockResult)
-    (finish : Context → Ty → State → List NodeId → Except Error Result) : Except Error CheckedFunction := do
+    (finish : Context → Ty → State → List NodeId → Except Error Result)
+    (imports : ImportTable := {})
+    (importsSound : ImportTable.Sound environment imports := by exact ImportTable.sound_empty) :
+    Except Error CheckedFunction := do
   let result ← @checkFunctionBodyResult ⟨true⟩ environment signatures signature fuel
     (fun c => finish (withoutWholeMappingWriters c)) (fun c => inferBody (withoutWholeMappingWriters c))
+    imports importsSound
   return checkedFunctionOfResult signature result
 
 /-- Check a parsed body with assembly and inferred, monomorphic uninitialized locals.

@@ -1362,8 +1362,8 @@ inductive ProgramSignatureError where
   trait (`SC0218`). -/
   | overlappingImplementation
       (implementation overlaps : Resolved.DeclarationId)
-  /-- An implementation away from its trait's module and from the module of the
-  type at its subject's coherence head (`SC0246`). -/
+  /-- An implementation next to none of its owners: its trait, or a type the
+  coherence walk meets on its subject (`SC0246`). -/
   | orphanImplementation (implementation : Resolved.DeclarationId)
   /-- A default implementation whose subject, the trait's main argument, holds
   no type parameter (`SC0219`). -/
@@ -3411,19 +3411,48 @@ private def overlappingImplementationErrors (environment : ProgramEnvironment)
       fun (candidate, _) =>
         ProgramSignatureError.overlappingImplementation implementation.id candidate.id
 
-/-- The declared type at a subject's coherence head: a nominal type's
-declaration, after a product's first component, recursively. -/
-private def coherenceTypeDeclaration? : TypeSystem.Ty → Option Resolved.DeclarationId
-  | .product first _ => coherenceTypeDeclaration? first
-  | .application function _ => coherenceTypeDeclaration? function
-  | .constructor (.declaration id) => some id
-  | _ => none
+/-- The names a module declares coherence wrappers with `pragma coherence-wrapper`. -/
+private def coherenceWrapperNames (module : ProgramModule) : List String :=
+  module.source.items.flatMap fun item =>
+    match item.value with
+    | .pragmaDecl declaration =>
+        if declaration.value.name.value == "coherence-wrapper" then
+          declaration.value.items.map (·.value)
+        else []
+    | _ => []
 
-/-- Upstream's `SC0246` (`02456cee`, `282cb2c8`): an implementation must sit in
-its trait's module or in the module of the type at its subject's coherence
-head, or in a module that sees that module and is seen by it, so every module
-that can state a goal sees every implementation that could decide it. A
-standard library counts as one unit. -/
+/-- The declarations whose own module names them in `pragma coherence-wrapper`.
+A module's pragma does not make another module's type a wrapper. -/
+private def coherenceWrappers (environment : ProgramEnvironment) :
+    List Resolved.DeclarationId :=
+  let named := environment.modules.map fun module =>
+    (module.id, coherenceWrapperNames module)
+  environment.declarations.filterMap fun declaration => do
+    let name ← declaration.name
+    let entry ← named.find? fun entry => decide (entry.1 = declaration.id.moduleId)
+    guard (entry.2.contains name)
+    return declaration.id
+
+/-- The user-defined types upstream's `instance_owners` meets on a subject: the
+declared type at the subject's head, then, while the type is transparent, the
+same for its inner type. A coherence wrapper is transparent to its first type
+argument, a product to its first component and `comptime<t>` to `t`. -/
+private def coherenceOwnerDeclarations (wrappers : List Resolved.DeclarationId) :
+    TypeSystem.Ty → List Resolved.DeclarationId
+  | .product first _ => coherenceOwnerDeclarations wrappers first
+  | .comptime inner => coherenceOwnerDeclarations wrappers inner
+  | .constructor (.declaration id) => [id]
+  | .application (.constructor (.declaration id)) argument =>
+      id :: if wrappers.contains id then coherenceOwnerDeclarations wrappers argument else []
+  | .application function _ => coherenceOwnerDeclarations wrappers function
+  | _ => []
+
+/-- Upstream's `SC0246` (`check_instance_locality`): an implementation must sit
+next to one of its owners, its trait unless the trait is built in, or a type
+`coherenceOwnerDeclarations` gives for its subject. It is next to an owner in
+the owner's module, or in a module that sees the owner's module and is seen by
+it, so every module that can state a goal sees every implementation that could
+decide it. -/
 private def orphanImplementationErrors (environment : ProgramEnvironment)
     (implementations : List ProgramImplementationSignature) :
     List ProgramSignatureError :=
@@ -3439,12 +3468,11 @@ private def orphanImplementationErrors (environment : ProgramEnvironment)
     | some entry => entry.2.contains target
     | none => false
   let nextTo (module owner : Workspace.ModuleId) : Bool :=
-    decide (module = owner) || (sees module owner && sees owner module) ||
-      (module.library == Workspace.LibraryId.standard &&
-        owner.library == Workspace.LibraryId.standard)
+    decide (module = owner) || (sees module owner && sees owner module)
+  let wrappers := coherenceWrappers environment
   implementations.filterMap fun implementation =>
     let owners := implementation.head.trait.declaration?.toList ++
-      (coherenceTypeDeclaration? implementation.head.subject).toList
+      coherenceOwnerDeclarations wrappers implementation.head.subject
     if owners.any fun owner => nextTo implementation.id.moduleId owner.moduleId then none
     else some (ProgramSignatureError.orphanImplementation implementation.id)
 
@@ -3492,6 +3520,13 @@ private def pragmaLifts (environment : ProgramEnvironment) (module : Workspace.M
               declaration.value.items.any fun named => named.value == trait)
       | _ => false
 
+/-- Whether a declaration is one its module derives: preparation adds those after the module's
+written items, so its index is past them. -/
+def derivedDeclaration (environment : ProgramEnvironment) (id : Resolved.DeclarationId) : Bool :=
+  match environment.modules.find? fun module => decide (module.id = id.moduleId) with
+  | some module => module.source.items.length ≤ id.declarationIndex
+  | none => false
+
 /-- Upstream's checks of an implementation's head and declared conditions
 (`check_instance_soundness`), on the resolved types, so aliases are expanded:
 - `SC0219`: a default implementation's subject, the trait's main argument, holds
@@ -3504,11 +3539,15 @@ private def pragmaLifts (environment : ProgramEnvironment) (module : Workspace.M
   module's `no-patterson-condition` pragma lifts it for the trait. A condition
   is measured with the fewest parameters and the head with the most
   (`pattersonTypeMeasure`), so a function type there never refuses what
-  upstream accepts. -/
+  upstream accepts.
+
+A derived implementation (`derivedDeclaration`) is left out: upstream derives its
+implementations as solver clauses, which `check_instance_soundness` never sees. -/
 private def implementationConditionErrors (environment : ProgramEnvironment)
     (implementations : List ProgramImplementationSignature) :
     List ProgramSignatureError :=
-  implementations.flatMap fun implementation =>
+  (implementations.filter fun implementation =>
+      !derivedDeclaration environment implementation.id).flatMap fun implementation =>
     let head := implementation.head
     let lifts (pragma : String) : Bool :=
       pragmaLifts environment implementation.id.moduleId pragma

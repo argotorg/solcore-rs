@@ -234,6 +234,18 @@ theorem valid
   | negativeInteger meaning evidence => exact .negative meaning (.inr (.inl rfl)) evidence
   | negativeFixed meaning _ evidence => exact .negative meaning (.inr (.inr ⟨_, rfl⟩)) evidence
 
+/-- A construction proves the literal's `Int` requirement. -/
+theorem proves
+    {context : Context} {source : Syntax.CoreLiteralValue}
+    {resolution : IntegerLiteralResolution} {value : Value}
+    (construction :
+      ResolvedIntegerLiteralConstructs context source resolution value) :
+    RequirementProves context resolution.requirement resolution.predicate := by
+  cases construction with
+  | word _ evidence | integer _ evidence | negativeWord _ evidence
+  | negativeInteger _ evidence => exact evidence
+  | fixed _ _ evidence | negativeFixed _ _ evidence => exact evidence
+
 theorem functional
     {context : Context} {source : Syntax.CoreLiteralValue}
     {resolution : IntegerLiteralResolution} {left right : Value}

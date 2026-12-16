@@ -227,3 +227,8 @@ lean_lib SolcoreSource where
 lean_lib SolcoreSourceChecked where
   roots := #[`SolcoreSource.Checked]
   plugins := #[sourceChecker]
+
+-- std published for proofs over `SolcoreSourceChecked`'s checked program, without checking it again.
+lean_lib SolcoreSourcePublished where
+  roots := #[`SolcoreSource.Published]
+  plugins := #[sourceChecker]

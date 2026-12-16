@@ -66,7 +66,7 @@
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 0}}]}}], "initial": {"memorySize": 96, "memory": [[95, 128]]}},
     "compiledWord": 1,
-    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 1}], "ctor": "uint256", "type": "std:std.uint256"}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
+    "expect": {"verdict": {"kind": "missingBody", "nativeStatus": "missingBody", "sailStatus": "executed"}, "native": {"status": "missingBody"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 1}], "ctor": "uint256", "type": "std:std.uint256", "types": []}}}}
   },
   {
     "id": "zeroize-1",
@@ -74,7 +74,7 @@
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 1}}]}}], "initial": {"memorySize": 96, "memory": [[95, 128]]}},
     "compiledWord": 1,
-    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 1}], "ctor": "uint256", "type": "std:std.uint256"}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
+    "expect": {"verdict": {"kind": "missingBody", "nativeStatus": "missingBody", "sailStatus": "executed"}, "native": {"status": "missingBody"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 1}], "ctor": "uint256", "type": "std:std.uint256", "types": []}}}}
   },
   {
     "id": "zeroize-31",
@@ -82,7 +82,7 @@
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 31}}]}}], "initial": {"memorySize": 96, "memory": [[95, 128]]}},
     "compiledWord": 1,
-    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 1}], "ctor": "uint256", "type": "std:std.uint256"}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
+    "expect": {"verdict": {"kind": "missingBody", "nativeStatus": "missingBody", "sailStatus": "executed"}, "native": {"status": "missingBody"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 1}], "ctor": "uint256", "type": "std:std.uint256", "types": []}}}}
   },
   {
     "id": "zeroize-32",
@@ -90,7 +90,7 @@
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 32}}]}}], "initial": {"memorySize": 96, "memory": [[95, 128]]}},
     "compiledWord": 1,
-    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 1}], "ctor": "uint256", "type": "std:std.uint256"}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
+    "expect": {"verdict": {"kind": "missingBody", "nativeStatus": "missingBody", "sailStatus": "executed"}, "native": {"status": "missingBody"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 1}], "ctor": "uint256", "type": "std:std.uint256", "types": []}}}}
   },
   {
     "id": "zeroize-33",
@@ -98,7 +98,7 @@
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 33}}]}}], "initial": {"memorySize": 96, "memory": [[95, 128]]}},
     "compiledWord": 1,
-    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 1}], "ctor": "uint256", "type": "std:std.uint256"}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
+    "expect": {"verdict": {"kind": "missingBody", "nativeStatus": "missingBody", "sailStatus": "executed"}, "native": {"status": "missingBody"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 1}], "ctor": "uint256", "type": "std:std.uint256", "types": []}}}}
   },
   {
     "id": "zeroize-65",
@@ -106,7 +106,7 @@
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 65}}]}}], "initial": {"memorySize": 96, "memory": [[95, 128]]}},
     "compiledWord": 1,
-    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 1}], "ctor": "uint256", "type": "std:std.uint256"}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
+    "expect": {"verdict": {"kind": "missingBody", "nativeStatus": "missingBody", "sailStatus": "executed"}, "native": {"status": "missingBody"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 1}], "ctor": "uint256", "type": "std:std.uint256", "types": []}}}}
   },
   {
     "id": "zeroize-memory-range-written",
@@ -287,7 +287,7 @@
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.main"},
     "compiledWord": 3,
-    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"word": 3}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
+    "expect": {"verdict": {"kind": "evaluatorRefusal", "nativeStatus": "evaluatorRefusal", "sailStatus": "executed"}, "native": {"status": "evaluatorRefusal", "reason": "Solcore.Prove.Eval.Refusal.notCovered \"method selection\""}, "sail": {"status": "executed", "outcome": {"returned": {"word": 3}}}}
   },
   {
     "id": "lifetimes-true-corrected",
@@ -295,7 +295,7 @@
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ControlFlowLocalLifetimes.assemblyLexicalScopes", "args": [{"bool": {"value": true}}]},
     "compiledWord": 21,
-    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 21}], "ctor": "uint256", "type": "std:std.uint256"}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
+    "expect": {"verdict": {"kind": "missingBody", "nativeStatus": "missingBody", "sailStatus": "executed"}, "native": {"status": "missingBody"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 21}], "ctor": "uint256", "type": "std:std.uint256", "types": []}}}}
   },
   {
     "id": "lifetimes-false-corrected",
@@ -303,7 +303,7 @@
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ControlFlowLocalLifetimes.assemblyLexicalScopes", "args": [{"bool": {"value": false}}]},
     "compiledWord": 14,
-    "expect": {"native": {"status": "producerRefusal"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 14}], "ctor": "uint256", "type": "std:std.uint256"}}}, "verdict": {"kind": "producerRefusal", "nativeStatus": "producerRefusal", "sailStatus": "executed"}}
+    "expect": {"verdict": {"kind": "missingBody", "nativeStatus": "missingBody", "sailStatus": "executed"}, "native": {"status": "missingBody"}, "sail": {"status": "executed", "outcome": {"returned": {"args": [{"word": 14}], "ctor": "uint256", "type": "std:std.uint256", "types": []}}}}
   },
   {
     "id": "control-flow-corrected-written",

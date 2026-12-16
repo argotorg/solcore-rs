@@ -18,10 +18,13 @@ abbrev Guide := Context → State → Except Error State
 Use the ordinary full-source local and assembly checker for its statements, after the
 written body's source checks and operator elaboration (`prepareFullSourceSignature`).
 `leading?` checks statements before the body's (`Leading`), `guide?` runs before the body is
-finished (`Guide`); both need the full-source profile. -/
+finished (`Guide`); both need the full-source profile. `imports` holds the modules' import
+visibility, built once by a program check (`ImportTable.build`). -/
 def checkFunctionBody (environment : ProgramEnvironment) (signatures : ProgramSignatures)
     (signature : ProgramFunctionSignature) (fuel : Nat := 1024)
-    (leading? : Option Leading := none) (guide? : Option Guide := none) :
+    (leading? : Option Leading := none) (guide? : Option Guide := none)
+    (imports : ImportTable := {})
+    (importsSound : ImportTable.Sound environment imports := by exact ImportTable.sound_empty) :
     Except Error CheckedFunction := do
   if environment.profile != .fullSource then
     if leading?.isSome || guide?.isSome then
@@ -30,7 +33,7 @@ def checkFunctionBody (environment : ProgramEnvironment) (signatures : ProgramSi
   let signature ← prepareFullSourceSignature environment signatures signature fuel
   if let some op := Strings.intrinsic? environment signature then
     return ← Strings.wrapper environment signature op
-  let aliases := Callable.aliases environment
+  let aliases := Callable.aliases environment imports
   let (statements, sites) := Prepare.body fuel signatures aliases signature
   let inferBody (context : Context) (_ : List Syntax.Statement) (expected : Ty) (state : State) := do
     let (led, state) ← match leading? with
@@ -53,6 +56,7 @@ def checkFunctionBody (environment : ProgramEnvironment) (signatures : ProgramSi
     let (state, selections) ← Callable.finish context signature state roots sites.lambdas
     finalizeFullSource context type state roots (Callable.solve selections)
   let body ← checkFullSourceFunctionBodyWith environment signatures signature fuel inferBody finish
+    imports importsSound
   Callable.validate aliases signatures signature body.typedBody sites.lambdas
   return body
 

@@ -117,9 +117,9 @@ negative for a negative literal. -/
   | integerLiteralOutOfRange
       (expression : ExpressionId) (type : Ty) (value : Int)
   /-- A numeric pattern outside the range of its type, `uint256`, with its
-  value. -/
+  value: negative for a negative pattern. -/
   | integerPatternOutOfRange
-      (span : Syntax.SourceSpan) (type : Ty) (value : Nat)
+      (span : Syntax.SourceSpan) (type : Ty) (value : Int)
   /-- A compound assignment whose target type does not take its operator once
   inference is done (`Detail.compoundTargetFits`): the target is still open, or
   `integer`, or another type that is neither `word` nor, for the operators
@@ -209,6 +209,18 @@ structure Context where
   /-- Lexical loop nesting used to reject control statements which would
   otherwise escape a function or lambda boundary. -/
   loopDepth : Nat := 0
+  /-- The modules' import visibility, built once for a program check; a module without an entry
+  is built at each lookup. -/
+  imports : ImportTable := {}
+  importsSound : ImportTable.Sound environment imports := by exact ImportTable.sound_empty
+
+/-- The current module's import visibility (`buildProgramImports`, `Context.visibility_eq`). -/
+def Context.visibility (context : Context) : Except (List ProgramImportError) ProgramImports :=
+  context.imports.lookup context.environment context.scope.currentModule
+
+theorem Context.visibility_eq (context : Context) :
+    context.visibility = buildProgramImports context.environment context.scope.currentModule :=
+  ImportTable.lookup_eq context.importsSound _
 
 /-- The lexical portion of inference state.  Restoring this snapshot leaves
 identity allocators and every accumulated semantic fact untouched. -/
@@ -243,7 +255,10 @@ structure IntegerPatternOrigin where
   metavariable : TypeVarId
   span : Syntax.SourceSpan
   requirement : RequirementId
+  /-- The magnitude of the pattern's literal. -/
   rawValue : Nat
+  /-- Whether the literal is negative (`case -1`). -/
+  negative : Bool
   deriving Repr, BEq, DecidableEq
 
 /-- Mutable inference information threaded through a source body. -/

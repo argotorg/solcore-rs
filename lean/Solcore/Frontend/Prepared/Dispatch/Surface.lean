@@ -121,6 +121,8 @@ structure Method where
   nameType : Resolved.DeclarationId
   inputs : List ABIValue
   outputs : List ABIValue
+  /-- The method's adapter, which the runtime passes in its place. -/
+  adapter : Option Resolved.DeclarationId := none
   deriving Repr
 
 structure Surface where
@@ -159,7 +161,7 @@ private def inputs (b : Bindings) (key : Key) (p : Position) (params : List Func
     | .typed _ name t => do return { (← position b key p t) with parameterName := name.value }
     | .error => throw (.unresolved "invalid ABI parameter")
 
-private def methodRows (b : Bindings) (plan : RuntimePlan) : Except Error (List Method) := do
+private def methodRows (module : Module) (b : Bindings) (plan : RuntimePlan) : Except Error (List Method) := do
   let mut methods : Array Method := #[]
   for m in plan.methods do
     let key : Key := ⟨m.member, none⟩
@@ -173,7 +175,9 @@ private def methodRows (b : Bindings) (plan : RuntimePlan) : Except Error (List 
     if let some first := methods.find? (·.row.selector == selector) then
       throw (.selectorCollision selector first.row.signature signature)
     let row := ⟨name, ← b.id key, selector, signature, m.signature.modifiers.payableMarker.isSome⟩
-    methods := methods.push ⟨m.member, row, ← b.id m.nameType, args, results⟩
+    let adapterKey : Key := ⟨m.member, some .dispatchAdapter⟩
+    let adapter ← (module.find? adapterKey).mapM fun _ => b.id adapterKey
+    methods := methods.push ⟨m.member, row, ← b.id m.nameType, args, results, adapter⟩
   return methods.toList
 
 /-- Field and deployment references use the prepared keys. Their bodies belong
@@ -204,7 +208,7 @@ def surface (m : Module) (b : Bindings) (owner : Key) : Except Error Surface := 
     | .function _ (.deployment ..) => deploy := some (← b.id k)
     | .function _ (.runtime plan) =>
       runtime := some (← b.id k)
-      methods ← methodRows b plan
+      methods ← methodRows m b plan
       if let some (a, f) := plan.fallback then
         fallback := some ⟨← b.id ⟨a, none⟩, f.value.payableMarker.isSome⟩
     | _ => pure ()

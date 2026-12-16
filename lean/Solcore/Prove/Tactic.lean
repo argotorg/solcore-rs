@@ -14,6 +14,7 @@ import Solcore.Prove.Tactic.Trace
 import Solcore.Prove.Tactic.Opcode
 import Solcore.Prove.Tactic.Callback
 import Solcore.Prove.Tactic.Every
+import Solcore.Prove.Tactic.RuntimeEvery
 import Solcore.Prove.Tactic.Frame
 import Solcore.Prove.Tactic.Values
 import Solcore.Prove.Tactic.StringAllocation
@@ -39,6 +40,7 @@ entry (`EntryReturns`, `EntryRevertsExact`). The files, in the order a proof mee
 - `Opcode`: `solcore_opcode`, a law of a wrapper around an EVM opcode, by running its Yul block.
 - `Callback`: a callee passed as a value, and `solcore_obtain_call`.
 - `Every`: `Returns.atEntry` and the other lifts to every run from an entry.
+- `RuntimeEvery`: `Returns.atRuntime` and the other lifts to how a contract's runtime entry ends.
 - `Frame`: `solcore_method_frame` and `solcore_function_frame`, the frame `Every` takes.
 - `Values`: `solcore_data`, `implEvidence`, `nominalWord`, `storageRef`: values and evidence from ids.
 - `StringAllocation`: the memory a string allocation leaves. -/

@@ -641,37 +641,118 @@ structure ContextValid (compilation : Compilation) (context : Context) : Prop wh
   ledger : context.solvedRequirements = compilation.solvedRequirements
   valid : RequirementLedgerWellFormed context
 
+private theorem literalConstructsWord {context : Context} {literal : Syntax.CoreLiteralValue}
+    {resolution : IntegerLiteralResolution} (target : resolution.targetType = .word)
+    (meaning : NumericLiteralDenotes literal resolution.rawValue)
+    (proves : RequirementProves context resolution.requirement resolution.predicate) :
+    Dynamic.ResolvedIntegerLiteralConstructs context literal resolution
+      (.word (Word.ofNatModulo resolution.rawValue)) := by
+  cases resolution with
+  | mk raw type requirementId constant =>
+    dsimp at target
+    subst type
+    exact .word meaning proves
+
+private theorem literalConstructsNegativeWord {context : Context} {literal : Syntax.CoreLiteralValue}
+    {resolution : IntegerLiteralResolution} (target : resolution.targetType = .word)
+    (meaning : NegativeLiteralDenotes literal resolution.rawValue)
+    (proves : RequirementProves context resolution.requirement resolution.predicate) :
+    Dynamic.ResolvedIntegerLiteralConstructs context literal resolution
+      (.word (negativeLiteralWord resolution.rawValue)) := by
+  cases resolution with
+  | mk raw type requirementId constant =>
+    dsimp at target
+    subst type
+    exact .negativeWord meaning proves
+
+private theorem literalConstructsInteger {context : Context} {literal : Syntax.CoreLiteralValue}
+    {resolution : IntegerLiteralResolution} (target : resolution.targetType = .integer)
+    (meaning : NumericLiteralDenotes literal resolution.rawValue)
+    (proves : RequirementProves context resolution.requirement resolution.predicate) :
+    Dynamic.ResolvedIntegerLiteralConstructs context literal resolution
+      (.integer (Int.ofNat resolution.rawValue)) := by
+  cases resolution with
+  | mk raw type requirementId constant =>
+    dsimp at target
+    subst type
+    exact .integer meaning proves
+
+private theorem literalConstructsNegativeInteger {context : Context} {literal : Syntax.CoreLiteralValue}
+    {resolution : IntegerLiteralResolution} (target : resolution.targetType = .integer)
+    (meaning : NegativeLiteralDenotes literal resolution.rawValue)
+    (proves : RequirementProves context resolution.requirement resolution.predicate) :
+    Dynamic.ResolvedIntegerLiteralConstructs context literal resolution
+      (.integer (-(Int.ofNat resolution.rawValue))) := by
+  cases resolution with
+  | mk raw type requirementId constant =>
+    dsimp at target
+    subst type
+    exact .negativeInteger meaning proves
+
+private theorem literalConstructsUint256 {context : Context} {literal : Syntax.CoreLiteralValue}
+    {resolution : IntegerLiteralResolution} (target : resolution.targetType = .fixed .uint256)
+    (meaning : NumericLiteralDenotes literal resolution.rawValue)
+    (fits : resolution.rawValue ≤ TypeSystem.FixedInteger.uint256.maxNat)
+    (proves : RequirementProves context resolution.requirement resolution.predicate) :
+    Dynamic.ResolvedIntegerLiteralConstructs context literal resolution
+      (.word (Word.ofNatModulo resolution.rawValue)) := by
+  cases resolution with
+  | mk raw type requirementId constant =>
+    dsimp at target fits
+    subst type
+    exact .fixed meaning fits proves
+
+private theorem literalConstructsNegativeUint256 {context : Context} {literal : Syntax.CoreLiteralValue}
+    {resolution : IntegerLiteralResolution} (target : resolution.targetType = .fixed .uint256)
+    (meaning : NegativeLiteralDenotes literal resolution.rawValue)
+    (fits : resolution.rawValue ≤ TypeSystem.FixedInteger.uint256.minMagnitude)
+    (proves : RequirementProves context resolution.requirement resolution.predicate) :
+    Dynamic.ResolvedIntegerLiteralConstructs context literal resolution
+      (.word (negativeLiteralWord resolution.rawValue)) := by
+  cases resolution with
+  | mk raw type requirementId constant =>
+    dsimp at target fits
+    subst type
+    exact .negativeFixed meaning fits proves
+
+/-- The matcher of a numeric pattern compares the scrutinee with the literal's
+value, of either sign: the value every construction of the literal gives. -/
 inductive LiteralCode (compilation : Compilation) (literal : Syntax.CoreLiteralValue)
     (resolution : IntegerLiteralResolution) : TypeSystem.Ty → Expr → Prop where
   | word
-      (target : resolution.targetType = .word)
-      (meaning : NumericLiteralDenotes literal resolution.rawValue)
+      (target : resolution.targetType = .word) (value : Word)
+      (constructs : ∀ {context : Context},
+        RequirementProves context resolution.requirement resolution.predicate →
+        Dynamic.ResolvedIntegerLiteralConstructs context literal resolution (.word value))
       (requirement : ∃ solved ∈ compilation.solvedRequirements, solved.id = resolution.requirement ∧
         solved.predicate = ProgramSignatures.builtinIntPredicate .word) :
       LiteralCode compilation literal resolution .word
         (.lambda .word (.sum .unit .unit)
-          (.ifE (.binary .wordEq (.var 0) (.word (Word.ofNatModulo resolution.rawValue)))
+          (.ifE (.binary .wordEq (.var 0) (.word value))
             (.inRight .unit .unit) (.inLeft .unit .unit)))
   | integer
-      (target : resolution.targetType = .integer)
-      (meaning : NumericLiteralDenotes literal resolution.rawValue)
+      (target : resolution.targetType = .integer) (value : Int)
+      (constructs : ∀ {context : Context},
+        RequirementProves context resolution.requirement resolution.predicate →
+        Dynamic.ResolvedIntegerLiteralConstructs context literal resolution (.integer value))
       (requirement : ∃ solved ∈ compilation.solvedRequirements, solved.id = resolution.requirement ∧
         solved.predicate = ProgramSignatures.builtinIntPredicate .integer) :
       LiteralCode compilation literal resolution .integer
         (.lambda .integer (.sum .unit .unit)
-          (.ifE (.binary .integerEq (.var 0) (.integer (Int.ofNat resolution.rawValue)))
+          (.ifE (.binary .integerEq (.var 0) (.integer value))
             (.inRight .unit .unit) (.inLeft .unit .unit)))
   /-- A numeric pattern at `uint256`, the type an open literal defaults to,
   compares the scrutinee's word with the literal's, which is in range. -/
   | uint256
-      (target : resolution.targetType = .fixed .uint256)
-      (meaning : NumericLiteralDenotes literal resolution.rawValue)
-      (fits : resolution.rawValue ≤ TypeSystem.FixedInteger.uint256.maxNat)
+      (target : resolution.targetType = .fixed .uint256) (value : Word)
+      (constructs : ∀ {context : Context},
+        RequirementProves context resolution.requirement resolution.predicate →
+        Dynamic.ResolvedIntegerLiteralConstructs context literal resolution (.word value))
       (requirement : ∃ solved ∈ compilation.solvedRequirements, solved.id = resolution.requirement ∧
         solved.predicate = ProgramSignatures.builtinIntPredicate (.fixed .uint256)) :
       LiteralCode compilation literal resolution (.fixed .uint256)
         (.lambda .word (.sum .unit .unit)
-          (.ifE (.binary .wordEq (.var 0) (.word (Word.ofNatModulo resolution.rawValue)))
+          (.ifE (.binary .wordEq (.var 0) (.word value))
             (.inRight .unit .unit) (.inLeft .unit .unit)))
 
 theorem literalMatcher_sound (compilation : Compilation) (site : StatementId) (span : Syntax.SourceSpan)
@@ -692,47 +773,105 @@ theorem literalMatcher_sound (compilation : Compilation) (site : StatementId) (s
           first | (simp [literalMatcher, bind, Except.bind] at accepted; done) | skip
         let node : ExpressionNode := ⟨⟨site.occurrence⟩, span, .constructor (.builtin (.fixed ⟨false, .w256⟩)),
           .integerLiteral literal resolution, [resolution.requirement], [], none⟩
-        cases validated : SourceCoreElaboration.validateFixedIntegerLiteral compilation.solvedRequirements node literal
-            resolution .uint256 with
-        | error error =>
-          simp only [node] at validated
-          simp [literalMatcher, validated, Except.mapError, bind, Except.bind] at accepted
-        | ok validatedValue =>
-          simp only [node] at validated
-          have certificate := SourceCoreElaboration.validateFixedIntegerLiteral_sound validated
-          have same : matcher = .lambda .word (.sum .unit .unit)
-              (.ifE (.binary .wordEq (.var 0) (.word validatedValue.value)) (.inRight .unit .unit) (.inLeft .unit .unit)) := by
-            simpa [literalMatcher, validated, Except.mapError, bind, Except.bind, pure, Except.pure] using accepted.symm
-          rw [same, certificate.value]
-          exact .uint256 certificate.targetType certificate.meaning certificate.fits certificate.solved
+        by_cases negative : isNegativeLiteral literal = true
+        · cases validated : SourceCoreElaboration.validateNegativeFixedIntegerLiteral compilation.solvedRequirements
+              node literal resolution .uint256 with
+          | error error =>
+            simp only [node] at validated
+            simp [literalMatcher, negative, validated, Except.mapError, bind, Except.bind] at accepted
+          | ok validatedValue =>
+            simp only [node] at validated
+            have certificate := SourceCoreElaboration.validateNegativeFixedIntegerLiteral_sound validated
+            have same : matcher = .lambda .word (.sum .unit .unit)
+                (.ifE (.binary .wordEq (.var 0) (.word validatedValue.value)) (.inRight .unit .unit) (.inLeft .unit .unit)) := by
+              simpa [literalMatcher, negative, validated, Except.mapError, bind, Except.bind, pure, Except.pure]
+                using accepted.symm
+            rw [same, certificate.value]
+            exact .uint256 certificate.targetType _
+              (literalConstructsNegativeUint256 certificate.targetType certificate.meaning certificate.fits)
+              certificate.solved
+        · cases validated : SourceCoreElaboration.validateFixedIntegerLiteral compilation.solvedRequirements node literal
+              resolution .uint256 with
+          | error error =>
+            simp only [node] at validated
+            simp [literalMatcher, negative, validated, Except.mapError, bind, Except.bind] at accepted
+          | ok validatedValue =>
+            simp only [node] at validated
+            have certificate := SourceCoreElaboration.validateFixedIntegerLiteral_sound validated
+            have same : matcher = .lambda .word (.sum .unit .unit)
+                (.ifE (.binary .wordEq (.var 0) (.word validatedValue.value)) (.inRight .unit .unit) (.inLeft .unit .unit)) := by
+              simpa [literalMatcher, negative, validated, Except.mapError, bind, Except.bind, pure, Except.pure]
+                using accepted.symm
+            rw [same, certificate.value]
+            exact .uint256 certificate.targetType _
+              (literalConstructsUint256 certificate.targetType certificate.meaning certificate.fits)
+              certificate.solved
       | word =>
         let node : ExpressionNode := ⟨⟨site.occurrence⟩, span, .word, .integerLiteral literal resolution, [resolution.requirement], [], none⟩
-        cases validated : SourceCoreElaboration.validateWordIntegerLiteral compilation.solvedRequirements node literal resolution with
-        | error error =>
-          simp only [node, TypeSystem.Ty.word] at validated
-          simp [literalMatcher, validated, Except.mapError, bind, Except.bind] at accepted
-        | ok validatedValue =>
-          simp only [node, TypeSystem.Ty.word] at validated
-          have certificate := SourceCoreElaboration.validateWordIntegerLiteral_sound validated
-          have same : matcher = .lambda .word (.sum .unit .unit)
-              (.ifE (.binary .wordEq (.var 0) (.word validatedValue.value)) (.inRight .unit .unit) (.inLeft .unit .unit)) := by
-            simpa [literalMatcher, validated, Except.mapError, bind, Except.bind, pure, Except.pure] using accepted.symm
-          rw [same, certificate.value]
-          exact .word certificate.targetType certificate.meaning certificate.solved
+        by_cases negative : isNegativeLiteral literal = true
+        · cases validated : SourceCoreElaboration.validateNegativeWordIntegerLiteral compilation.solvedRequirements
+              node literal resolution with
+          | error error =>
+            simp only [node, TypeSystem.Ty.word] at validated
+            simp [literalMatcher, negative, validated, Except.mapError, bind, Except.bind] at accepted
+          | ok validatedValue =>
+            simp only [node, TypeSystem.Ty.word] at validated
+            have certificate := SourceCoreElaboration.validateNegativeWordIntegerLiteral_sound validated
+            have same : matcher = .lambda .word (.sum .unit .unit)
+                (.ifE (.binary .wordEq (.var 0) (.word validatedValue.value)) (.inRight .unit .unit) (.inLeft .unit .unit)) := by
+              simpa [literalMatcher, negative, validated, Except.mapError, bind, Except.bind, pure, Except.pure]
+                using accepted.symm
+            rw [same, certificate.value]
+            exact .word certificate.targetType _
+              (literalConstructsNegativeWord certificate.targetType certificate.meaning) certificate.solved
+        · cases validated : SourceCoreElaboration.validateWordIntegerLiteral compilation.solvedRequirements node literal
+              resolution with
+          | error error =>
+            simp only [node, TypeSystem.Ty.word] at validated
+            simp [literalMatcher, negative, validated, Except.mapError, bind, Except.bind] at accepted
+          | ok validatedValue =>
+            simp only [node, TypeSystem.Ty.word] at validated
+            have certificate := SourceCoreElaboration.validateWordIntegerLiteral_sound validated
+            have same : matcher = .lambda .word (.sum .unit .unit)
+                (.ifE (.binary .wordEq (.var 0) (.word validatedValue.value)) (.inRight .unit .unit) (.inLeft .unit .unit)) := by
+              simpa [literalMatcher, negative, validated, Except.mapError, bind, Except.bind, pure, Except.pure]
+                using accepted.symm
+            rw [same, certificate.value]
+            exact .word certificate.targetType _
+              (literalConstructsWord certificate.targetType certificate.meaning) certificate.solved
       | integer =>
         let node : ExpressionNode := ⟨⟨site.occurrence⟩, span, .integer, .integerLiteral literal resolution, [resolution.requirement], [], none⟩
-        cases validated : SourceCoreElaboration.validateNativeIntegerLiteral compilation.solvedRequirements node literal resolution with
-        | error error =>
-          simp only [node, TypeSystem.Ty.integer] at validated
-          simp [literalMatcher, validated, Except.mapError, bind, Except.bind] at accepted
-        | ok validatedValue =>
-          simp only [node, TypeSystem.Ty.integer] at validated
-          have certificate := SourceCoreElaboration.validateNativeIntegerLiteral_sound validated
-          have same : matcher = .lambda .integer (.sum .unit .unit)
-              (.ifE (.binary .integerEq (.var 0) (.integer validatedValue.value)) (.inRight .unit .unit) (.inLeft .unit .unit)) := by
-            simpa [literalMatcher, validated, Except.mapError, bind, Except.bind, pure, Except.pure] using accepted.symm
-          rw [same, certificate.value]
-          exact .integer certificate.targetType certificate.meaning certificate.solved
+        by_cases negative : isNegativeLiteral literal = true
+        · cases validated : SourceCoreElaboration.validateNegativeNativeIntegerLiteral compilation.solvedRequirements
+              node literal resolution with
+          | error error =>
+            simp only [node, TypeSystem.Ty.integer] at validated
+            simp [literalMatcher, negative, validated, Except.mapError, bind, Except.bind] at accepted
+          | ok validatedValue =>
+            simp only [node, TypeSystem.Ty.integer] at validated
+            have certificate := SourceCoreElaboration.validateNegativeNativeIntegerLiteral_sound validated
+            have same : matcher = .lambda .integer (.sum .unit .unit)
+                (.ifE (.binary .integerEq (.var 0) (.integer validatedValue.value)) (.inRight .unit .unit) (.inLeft .unit .unit)) := by
+              simpa [literalMatcher, negative, validated, Except.mapError, bind, Except.bind, pure, Except.pure]
+                using accepted.symm
+            rw [same, certificate.value]
+            exact .integer certificate.targetType _
+              (literalConstructsNegativeInteger certificate.targetType certificate.meaning) certificate.solved
+        · cases validated : SourceCoreElaboration.validateNativeIntegerLiteral compilation.solvedRequirements node literal
+              resolution with
+          | error error =>
+            simp only [node, TypeSystem.Ty.integer] at validated
+            simp [literalMatcher, negative, validated, Except.mapError, bind, Except.bind] at accepted
+          | ok validatedValue =>
+            simp only [node, TypeSystem.Ty.integer] at validated
+            have certificate := SourceCoreElaboration.validateNativeIntegerLiteral_sound validated
+            have same : matcher = .lambda .integer (.sum .unit .unit)
+                (.ifE (.binary .integerEq (.var 0) (.integer validatedValue.value)) (.inRight .unit .unit) (.inLeft .unit .unit)) := by
+              simpa [literalMatcher, negative, validated, Except.mapError, bind, Except.bind, pure, Except.pure]
+                using accepted.symm
+            rw [same, certificate.value]
+            exact .integer certificate.targetType _
+              (literalConstructsInteger certificate.targetType certificate.meaning) certificate.solved
   | «variable» | parameter | application | product | function | mapping | proxy | comptime | error =>
     simp [literalMatcher, bind, Except.bind] at accepted
 
@@ -768,6 +907,14 @@ private theorem proves {compilation : Compilation} {context : Context} (valid : 
   obtain ⟨solved, member, identifier, same⟩ := retained
   have member : solved ∈ context.solvedRequirements := by rw [valid.ledger]; exact member
   exact ⟨solved, ⟨member, identifier⟩, same, valid.valid.entriesValid solved member⟩
+
+/-- A retained `Int` row at a literal's target proves the literal's requirement. -/
+private theorem provesAt {compilation : Compilation} {context : Context} (valid : ContextValid compilation context)
+    {resolution : IntegerLiteralResolution} {type : TypeSystem.Ty} (target : resolution.targetType = type)
+    (retained : ∃ solved ∈ compilation.solvedRequirements, solved.id = resolution.requirement ∧
+      solved.predicate = ProgramSignatures.builtinIntPredicate type) :
+    RequirementProves context resolution.requirement resolution.predicate := by
+  simpa only [IntegerLiteralResolution.predicate, target] using proves valid retained
 
 theorem LiteralCode.constructs_word {compilation : Compilation} {context : Context}
     {literal : Syntax.CoreLiteralValue} {resolution : IntegerLiteralResolution}
@@ -853,7 +1000,7 @@ theorem leaf_preserves {compilation : Compilation} {context : Context}
     | literal projection validated =>
       have code := literalMatcher_sound compilation site span expected literal resolution _ validated
       cases code with
-      | word target meaning retained =>
+      | word target wordValue constructs retained =>
         have coreType := projection
         rw [projected_word] at coreType
         cases coreType
@@ -862,8 +1009,8 @@ theorem leaf_preserves {compilation : Compilation} {context : Context}
           cases represented with
           | word =>
             rename_i actual
-            have constructs := LiteralCode.constructs_word valid target meaning retained
-            by_cases same : actual = Word.ofNatModulo resolution.rawValue
+            have constructs := constructs (provesAt valid target retained)
+            by_cases same : actual = wordValue
             · subst actual
               refine ⟨.inRight .unit .unit, .matched (values := []) (.intro sourceRep (.integerLiteral constructs)) .nil, ?_⟩
               exact .apply .lambda (.var rfl)
@@ -874,7 +1021,7 @@ theorem leaf_preserves {compilation : Compilation} {context : Context}
                 | integerLiteral construction => exact same (Dynamic.Value.word.inj (construction.functional constructs))
               · exact .apply .lambda (.var rfl)
                   (.ifFalse (.binary (.var rfl) .word (by simp [BinaryOp.apply, same])) (.inLeft .unit))
-      | uint256 target meaning fits retained =>
+      | uint256 target wordValue constructs retained =>
         have coreType := projection
         rw [projected_uint256] at coreType
         cases coreType
@@ -883,8 +1030,8 @@ theorem leaf_preserves {compilation : Compilation} {context : Context}
           cases represented with
           | word =>
             rename_i actual
-            have constructs := LiteralCode.constructs_uint256 valid target meaning fits retained
-            by_cases same : actual = Word.ofNatModulo resolution.rawValue
+            have constructs := constructs (provesAt valid target retained)
+            by_cases same : actual = wordValue
             · subst actual
               refine ⟨.inRight .unit .unit, .matched (values := []) (.intro sourceRep (.integerLiteral constructs)) .nil, ?_⟩
               exact .apply .lambda (.var rfl)
@@ -895,7 +1042,7 @@ theorem leaf_preserves {compilation : Compilation} {context : Context}
                 | integerLiteral construction => exact same (Dynamic.Value.word.inj (construction.functional constructs))
               · exact .apply .lambda (.var rfl)
                   (.ifFalse (.binary (.var rfl) .word (by simp [BinaryOp.apply, same])) (.inLeft .unit))
-      | integer target meaning retained =>
+      | integer target integerValue constructs retained =>
         have coreType := projection
         rw [projected_integer] at coreType
         cases coreType
@@ -904,8 +1051,8 @@ theorem leaf_preserves {compilation : Compilation} {context : Context}
           cases represented with
           | integer =>
             rename_i actual
-            have constructs := LiteralCode.constructs_integer valid target meaning retained
-            by_cases same : actual = Int.ofNat resolution.rawValue
+            have constructs := constructs (provesAt valid target retained)
+            by_cases same : actual = integerValue
             · subst actual
               refine ⟨.inRight .unit .unit, .matched (values := []) (.intro sourceRep (.integerLiteral constructs)) .nil, ?_⟩
               exact .apply .lambda (.var rfl)
@@ -1109,35 +1256,21 @@ private theorem literal_success {compilation : Compilation} {context : Context}
     (constructed : Dynamic.ResolvedIntegerLiteralConstructs context literal resolution source)
     (represented : ValueRep compilation.checked.catalog source value) :
     MatcherRuns ⟨type, [], [resolution.requirement], matcher⟩ value [] := by
-  cases constructed with
-  | word meaning evidence =>
-    cases code with
-    | word target numeric retained =>
-      cases represented
-      intro environment store expression selected
-      exact .apply .lambda (selected.evaluates store)
-        (.ifTrue (.binary (.var rfl) .word (by simp [BinaryOp.apply])) (.inRight .unit))
-    | integer target | uint256 target => cases target
-  | integer meaning evidence =>
-    cases code with
-    | word target | uint256 target => cases target
-    | integer target numeric retained =>
-      cases represented
-      intro environment store expression selected
-      exact .apply .lambda (selected.evaluates store)
-        (.ifTrue (.binary (.var rfl) .integer (by simp [BinaryOp.apply])) (.inRight .unit))
-  | fixed _ _ _ =>
-    cases code with
-    | word target => cases target
-    | integer target => cases target
-    | uint256 target numeric fits retained =>
-      cases represented
-      intro environment store expression selected
-      exact .apply .lambda (selected.evaluates store)
-        (.ifTrue (.binary (.var rfl) .word (by simp [BinaryOp.apply])) (.inRight .unit))
-  | negativeWord meaning _ | negativeInteger meaning _ | negativeFixed meaning _ _ =>
-    cases code with
-    | word _ numeric _ | integer _ numeric _ | uint256 _ numeric _ _ => exact absurd numeric meaning.not_numeric
+  cases code with
+  | word target wordValue constructs retained | uint256 target wordValue constructs retained =>
+    have sameValue := constructed.functional (constructs constructed.proves)
+    subst sameValue
+    cases represented
+    intro environment store expression selected
+    exact .apply .lambda (selected.evaluates store)
+      (.ifTrue (.binary (.var rfl) .word (by simp [BinaryOp.apply])) (.inRight .unit))
+  | integer target integerValue constructs retained =>
+    have sameValue := constructed.functional (constructs constructed.proves)
+    subst sameValue
+    cases represented
+    intro environment store expression selected
+    exact .apply .lambda (selected.evaluates store)
+      (.ifTrue (.binary (.var rfl) .integer (by simp [BinaryOp.apply])) (.inRight .unit))
 
 /-- A successful source prefix can be consumed only over the same suffix as
 the compiler certificate. The binder bundle remains ordered and unmodified. -/
@@ -2422,35 +2555,35 @@ theorem Tree.decides {compilation : Compilation} {context : Context} {source : T
     intro sourceValue value represented
     have code := literalMatcher_sound compilation site span _ _ _ _ validated
     cases code with
-    | word target meaning retained =>
+    | word target wordValue constructs retained =>
       cases represented with
       | constructed nominal => simp [SourceCoreDataCatalog.nominalParts, TypeSystem.Ty.word] at nominal
       | word actual =>
-        by_cases same : actual = Word.ofNatModulo resolution.rawValue
+        by_cases same : actual = wordValue
         · subst actual
-          exact .inl ⟨[], [], .integerLiteral (LiteralCode.constructs_word valid target meaning retained), .nil,
+          exact .inl ⟨[], [], .integerLiteral (constructs (provesAt valid target retained)), .nil,
             fun _ store _ path => .apply .lambda (path.evaluates store)
               (.ifTrue (.binary (.var rfl) .word (by simp [BinaryOp.apply])) (.inRight .unit))⟩
         · exact .inr (fun _ store _ path => .apply .lambda (path.evaluates store)
             (.ifFalse (.binary (.var rfl) .word (by simp [BinaryOp.apply, same])) (.inLeft .unit)))
-    | uint256 target meaning fits retained =>
+    | uint256 target wordValue constructs retained =>
       cases represented with
       | constructed nominal => simp [SourceCoreDataCatalog.nominalParts, TypeSystem.Ty.fixed] at nominal
       | fixed actual =>
-        by_cases same : actual = Word.ofNatModulo resolution.rawValue
+        by_cases same : actual = wordValue
         · subst actual
-          exact .inl ⟨[], [], .integerLiteral (LiteralCode.constructs_uint256 valid target meaning fits retained), .nil,
+          exact .inl ⟨[], [], .integerLiteral (constructs (provesAt valid target retained)), .nil,
             fun _ store _ path => .apply .lambda (path.evaluates store)
               (.ifTrue (.binary (.var rfl) .word (by simp [BinaryOp.apply])) (.inRight .unit))⟩
         · exact .inr (fun _ store _ path => .apply .lambda (path.evaluates store)
             (.ifFalse (.binary (.var rfl) .word (by simp [BinaryOp.apply, same])) (.inLeft .unit)))
-    | integer target meaning retained =>
+    | integer target integerValue constructs retained =>
       cases represented with
       | constructed nominal => simp [SourceCoreDataCatalog.nominalParts, TypeSystem.Ty.integer] at nominal
       | integer actual =>
-        by_cases same : actual = Int.ofNat resolution.rawValue
+        by_cases same : actual = integerValue
         · subst actual
-          exact .inl ⟨[], [], .integerLiteral (LiteralCode.constructs_integer valid target meaning retained), .nil,
+          exact .inl ⟨[], [], .integerLiteral (constructs (provesAt valid target retained)), .nil,
             fun _ store _ path => .apply .lambda (path.evaluates store)
               (.ifTrue (.binary (.var rfl) .integer (by simp [BinaryOp.apply])) (.inRight .unit))⟩
         · exact .inr (fun _ store _ path => .apply .lambda (path.evaluates store)

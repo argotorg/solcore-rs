@@ -1,5 +1,6 @@
 import Solcore.Frontend.Prepared.Module
 import Solcore.Frontend.Prepared.Checking
+import Solcore.Frontend.Prepared.DerivedAbi
 
 /-! The opt-in declaration overlay and its post-resolution Generic heads. -/
 
