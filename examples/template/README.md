@@ -11,3 +11,7 @@
 `std/proofs` to `proofs/.solcore/StdProofs/` (std's loader `SolStd.Std` and std's laws), and
 runs `lake build`. The first build of `StdProofs` takes a while. After changing only Lean
 proofs, run `lake build` in `proofs/`.
+
+Put your proofs in `proofs/Main.lean` and under `proofs/Main/`: `solcore prove` fails, naming
+the file, when Lake did not check a `.lean` file of `proofs/` (outside `.lake` and `.solcore`),
+and Lake knows only the modules of the lakefile's libraries.

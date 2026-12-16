@@ -32,7 +32,7 @@ fn prove_refreshes_generated_files_without_rewriting_unchanged_files() {
     assert_eq!(
         stderr(&output),
         format!(
-            "solcore prove: {} files written\n",
+            "solcore prove: {} files written\nsolcore prove: nothing was checked (--no-build)\n",
             2 + count_files(&generated.join("StdProofs"))
         )
     );
@@ -72,7 +72,10 @@ fn prove_refreshes_generated_files_without_rewriting_unchanged_files() {
 
     let output = run(prove(root).arg("--no-build"));
     assert_success(&output);
-    assert_eq!(stderr(&output), "solcore prove: 0 files written\n");
+    assert_eq!(
+        stderr(&output),
+        "solcore prove: 0 files written\nsolcore prove: nothing was checked (--no-build)\n"
+    );
     for file in &files {
         assert_eq!(fs::metadata(file).unwrap().modified().unwrap(), old_time);
     }
@@ -86,7 +89,10 @@ fn prove_refreshes_generated_files_without_rewriting_unchanged_files() {
     .unwrap();
     let output = run(prove(root).args(["--no-build", "--std-root", STD_ROOT]));
     assert_success(&output);
-    assert_eq!(stderr(&output), "solcore prove: 2 files written\n");
+    assert_eq!(
+        stderr(&output),
+        "solcore prove: 2 files written\nsolcore prove: nothing was checked (--no-build)\n"
+    );
     assert_ne!(
         check_loader(&sol, "main", "Main", Some(("std", "SolStd.Std"))),
         main
@@ -341,40 +347,177 @@ fn prove_reports_missing_lakefile_and_lake_after_generation() {
 #[cfg(unix)]
 #[test]
 fn prove_runs_lake_in_the_proofs_directory_and_forwards_output_and_status() {
-    use std::os::unix::fs::PermissionsExt;
-
     let project = project();
     let root = project.path();
-    let bin = root.join("bin");
-    fs::create_dir(&bin).unwrap();
-    let lake = bin.join("lake");
+    let lake = FakeLake::new(root);
     for code in [0, 37] {
         if code != 0 {
             fs::remove_file(root.join("proofs/lakefile.toml")).unwrap();
             fs::write(root.join("proofs/lakefile.lean"), "import Lake\n").unwrap();
         }
-        fs::write(
-            &lake,
-            format!(
-                "\
-#!/bin/sh
-[ \"$#\" -eq 1 ] && [ \"$1\" = build ] || exit 90
-[ -f Main.lean ] && [ -f .solcore/Sol/Main.lean ] || exit 91
-[ -f .solcore/StdProofs/lakefile.lean ] && [ -f .solcore/StdProofs/.solcore/SolStd/Std.lean ] || exit 92
-[ -f .solcore/StdProofs/.solcore/SolStd/std.sail.json ] && [ ! -e .solcore/StdProofs/.solcore/Sol ] || exit 93
-echo 'lake stdout'
-echo 'lake stderr' >&2
-exit {code}
-"
-            ),
-        )
-        .unwrap();
-        fs::set_permissions(&lake, fs::Permissions::from_mode(0o755)).unwrap();
-        let output = run(prove(root).env("PATH", &bin));
+        let output = run(lake.prove(root).env("LAKE_CODE", code.to_string()));
         assert_eq!(output.status.code(), Some(code), "{output:?}");
         assert_eq!(output.stdout, b"lake stdout\n");
-        assert!(stderr(&output).ends_with("lake stderr\n"));
+        let std = std_copy_files(&root.join("proofs"));
+        let last = if code == 0 {
+            format!(
+                "solcore prove: checked 1 proof file, 1 generated loader and {} files of std's proofs\n",
+                std.len()
+            )
+        } else {
+            "solcore prove: every proof file was checked, but `lake build` failed\n".to_owned()
+        };
+        assert!(
+            stderr(&output).ends_with(&format!("lake stderr\n{last}")),
+            "{}",
+            stderr(&output)
+        );
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn prove_builds_every_proof_file_by_its_path() {
+    let project = project();
+    let root = project.path();
+    let proofs = root.join("proofs");
+    // Files no default target or import reaches, a lakefile and Lake's output.
+    write_file(
+        &proofs.join("Main/Extra.lean"),
+        "theorem extra : True := trivial\n",
+    );
+    write_file(
+        &proofs.join("Notes.lean"),
+        "theorem notes : True := trivial\n",
+    );
+    write_file(
+        &proofs.join("Deep/Er/X.lean"),
+        "theorem x : True := trivial\n",
+    );
+    write_file(&proofs.join(".lake/build/Old.lean"), "built");
+    write_file(&proofs.join("Deep/.lake/Old.lean"), "built");
+    write_file(&proofs.join("Main/notes.txt"), "not Lean");
+    fs::remove_file(proofs.join("lakefile.toml")).unwrap();
+    fs::write(proofs.join("lakefile.lean"), "import Lake\n").unwrap();
+
+    let lake = FakeLake::new(root);
+    let output = run(&mut lake.prove(root));
+    assert_success(&output);
+    let std = std_copy_files(&proofs);
+    assert!(std.contains(&".solcore/StdProofs/.solcore/SolStd/Std.lean".to_owned()));
+    assert!(!std.iter().any(|file| file.ends_with("lakefile.lean")));
+    let mut build = vec![
+        "build",
+        "@",
+        "Deep/Er/X.lean",
+        "Main/Extra.lean",
+        "Main.lean",
+        "Notes.lean",
+        ".solcore/Sol/Main.lean",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect::<Vec<_>>();
+    build.extend(std.iter().cloned());
+    assert_eq!(lake.calls(), [build.join(" ")]);
+    assert!(stderr(&output).ends_with(&format!(
+        "solcore prove: checked 4 proof files, 1 generated loader and {} files of std's proofs\n",
+        std.len()
+    )));
+}
+
+#[cfg(unix)]
+#[test]
+fn prove_names_each_file_lake_did_not_check() {
+    let project = project();
+    let root = project.path();
+    let proofs = root.join("proofs");
+    // An ill-typed theorem in a file that nothing imports: Lake builds it, and it fails.
+    write_file(
+        &proofs.join("Unimported.lean"),
+        "theorem wrong : 1 = 2 := rfl\n",
+    );
+    let lake = FakeLake::new(root);
+    let output = run(lake
+        .prove(root)
+        .env("LAKE_CODE", "1")
+        .env("LAKE_STALE", "Unimported.lean"));
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let error = stderr(&output);
+    assert!(
+        error.ends_with("lake stderr\nsolcore prove: not checked: Unimported.lean\n"),
+        "{error}"
+    );
+    // The proofs are asked about together, then one by one; the loaders and std's proofs are
+    // checked together.
+    let calls = lake.calls();
+    let probes = calls[1..]
+        .iter()
+        .map(|call| call.strip_prefix("build --no-build --quiet ").unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        probes[..4],
+        [
+            "Main.lean Unimported.lean",
+            "Main.lean",
+            "Unimported.lean",
+            ".solcore/Sol/Main.lean",
+        ]
+    );
+    assert_eq!(probes[4], std_copy_files(&proofs).join(" "));
+    assert_eq!(probes.len(), 5);
+
+    // A lakefile whose libraries leave the proofs out: Lake refuses them as targets.
+    let std = std_copy_files(&proofs);
+    let output = run(lake
+        .prove(root)
+        .env("LAKE_CODE", "1")
+        .env("LAKE_UNKNOWN", "Main.lean Unimported.lean")
+        .env("LAKE_STALE", format!(".solcore/Sol/Main.lean {}", std[0])));
+    assert_eq!(output.status.code(), Some(1));
+    let error = stderr(&output);
+    for line in [
+        "solcore prove: not checked: Main.lean (Lake: unknown target `Main.lean`)\n",
+        "solcore prove: not checked: Unimported.lean (Lake: unknown target `Unimported.lean`)\n",
+        "solcore prove: not checked: .solcore/Sol/Main.lean\n",
+        "solcore prove: not checked: std's proofs in .solcore/StdProofs\n",
+        "must be a module of one of the lakefile's libraries",
+    ] {
+        assert!(error.contains(line), "{line}\n{error}");
+    }
+    assert!(!error.contains("solcore prove: checked"), "{error}");
+}
+
+#[cfg(unix)]
+#[test]
+fn prove_checks_std_proofs_in_std_package() {
+    let dir = tempfile::tempdir().unwrap();
+    let std = dir.path().join("std");
+    copy_sol_files(Path::new(STD_ROOT), &std);
+    fs::write(
+        std.join("solcore.toml"),
+        "[package]\nname = 'std'\nlibrary = 'std'\n",
+    )
+    .unwrap();
+    let proofs = std.join("proofs");
+    write_file(&proofs.join("lakefile.lean"), "import Lake\n");
+    write_file(&proofs.join("StdProofs.lean"), "import StdProofs.Law\n");
+    write_file(
+        &proofs.join("StdProofs/Law.lean"),
+        "theorem law : True := trivial\n",
+    );
+    let lake = FakeLake::new(dir.path());
+    let output = run(&mut lake.prove(&proofs));
+    assert_success(&output);
+    assert_eq!(
+        lake.calls(),
+        ["build @ StdProofs/Law.lean StdProofs.lean .solcore/SolStd/Std.lean"]
+    );
+    assert!(
+        stderr(&output).ends_with("solcore prove: checked 2 proof files and 1 generated loader\n"),
+        "{}",
+        stderr(&output)
+    );
 }
 
 #[test]
@@ -407,7 +550,10 @@ fn prove_copies_std_proofs_into_a_project_and_checks_its_toolchain() {
 
     let output = invoke();
     assert_success(&output);
-    assert_eq!(stderr(&output), "solcore prove: 8 files written\n");
+    assert_eq!(
+        stderr(&output),
+        "solcore prove: 8 files written\nsolcore prove: nothing was checked (--no-build)\n"
+    );
     // The project has no std loader of its own: `import SolStd.Std` is the copy's.
     assert_names(&proofs.join(".solcore"), &["Sol", "StdProofs"]);
     assert_names(
@@ -446,7 +592,10 @@ fn prove_copies_std_proofs_into_a_project_and_checks_its_toolchain() {
 
     let output = invoke();
     assert_success(&output);
-    assert_eq!(stderr(&output), "solcore prove: 0 files written\n");
+    assert_eq!(
+        stderr(&output),
+        "solcore prove: 0 files written\nsolcore prove: nothing was checked (--no-build)\n"
+    );
 
     // The copy's build stays; a file that is not in std's proofs leaves, and so does a loader
     // under the root `Sol`, which is the project's.
@@ -455,7 +604,10 @@ fn prove_copies_std_proofs_into_a_project_and_checks_its_toolchain() {
     write_file(&copy.join(".solcore/Sol/Std.lean"), "stale");
     let output = invoke();
     assert_success(&output);
-    assert_eq!(stderr(&output), "solcore prove: 0 files written\n");
+    assert_eq!(
+        stderr(&output),
+        "solcore prove: 0 files written\nsolcore prove: nothing was checked (--no-build)\n"
+    );
     assert_names(&copy.join("StdProofs"), &["Law.lean"]);
     assert_names(&copy.join(".solcore"), &["SolStd"]);
     assert_eq!(
@@ -509,7 +661,10 @@ fn prove_writes_std_alone_and_loads_it_for_the_std_package() {
 
     let output = run(prove(&proofs).arg("--no-build"));
     assert_success(&output);
-    assert_eq!(stderr(&output), "solcore prove: 2 files written\n");
+    assert_eq!(
+        stderr(&output),
+        "solcore prove: 2 files written\nsolcore prove: nothing was checked (--no-build)\n"
+    );
     assert_names(&proofs.join(".solcore"), &["SolStd"]);
     let sol = proofs.join(".solcore/SolStd");
     assert_names(&sol, &["Std.lean", "std.sail.json"]);
@@ -539,7 +694,10 @@ fn prove_writes_std_alone_and_loads_it_for_the_std_package() {
         .arg("--std-root")
         .arg(&edited));
     assert_success(&output);
-    assert_eq!(stderr(&output), "solcore prove: 2 files written\n");
+    assert_eq!(
+        stderr(&output),
+        "solcore prove: 2 files written\nsolcore prove: nothing was checked (--no-build)\n"
+    );
     let doc: Value = serde_json::from_slice(&fs::read(sol.join("std.sail.json")).unwrap()).unwrap();
     assert_ne!(doc["hash"].as_str().unwrap(), hash);
 }
@@ -692,6 +850,97 @@ fn count_files(dir: &Path) -> usize {
             }
         })
         .sum()
+}
+
+/// A `lake` that logs its arguments, one line a call, and answers from the environment: a build
+/// writes to stdout and stderr and exits with `LAKE_CODE`; a probe (`build --no-build --quiet`)
+/// refuses the paths in `LAKE_UNKNOWN` as targets and finds those in `LAKE_STALE` out of date.
+#[cfg(unix)]
+struct FakeLake {
+    bin: PathBuf,
+    log: PathBuf,
+}
+
+#[cfg(unix)]
+impl FakeLake {
+    fn new(root: &Path) -> Self {
+        use std::os::unix::fs::PermissionsExt;
+
+        let bin = root.join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        let lake = bin.join("lake");
+        fs::write(
+            &lake,
+            r#"#!/bin/sh
+echo "$*" >> "$LAKE_LOG"
+if [ "$1 $2 $3" = "build --no-build --quiet" ]; then
+    shift 3
+    for file in "$@"; do
+        case " $LAKE_UNKNOWN " in *" $file "*) echo "error: unknown target \`$file\`" >&2; exit 1;; esac
+    done
+    for file in "$@"; do
+        case " $LAKE_STALE " in *" $file "*) echo "error: target is out-of-date"; exit 3;; esac
+    done
+    exit 0
+fi
+[ "$1" = build ] && [ "$2" = @ ] || exit 90
+[ -f .solcore/StdProofs/lakefile.lean ] || [ -f .solcore/SolStd/Std.lean ] || exit 91
+echo 'lake stdout'
+echo 'lake stderr' >&2
+exit "${LAKE_CODE:-0}"
+"#,
+        )
+        .unwrap();
+        fs::set_permissions(&lake, fs::Permissions::from_mode(0o755)).unwrap();
+        let log = root.join("lake.log");
+        Self { bin, log }
+    }
+
+    fn prove(&self, dir: &Path) -> Command {
+        let _ = fs::remove_file(&self.log);
+        let mut command = prove(dir);
+        command.env("PATH", &self.bin).env("LAKE_LOG", &self.log);
+        command
+    }
+
+    fn calls(&self) -> Vec<String> {
+        fs::read_to_string(&self.log)
+            .unwrap()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
+}
+
+/// The `.lean` files of the project's copy of std's proofs that a run checks, in its order.
+fn std_copy_files(proofs: &Path) -> Vec<String> {
+    fn walk(dir: &Path, relative: &str, top: bool, files: &mut Vec<String>) {
+        let mut entries = fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap())
+            .collect::<Vec<_>>();
+        entries.sort_by_key(fs::DirEntry::file_name);
+        for entry in entries {
+            let name = entry.file_name().into_string().unwrap();
+            if name == ".lake" || top && name == "lakefile.lean" {
+                continue;
+            }
+            let path = format!("{relative}/{name}");
+            if entry.file_type().unwrap().is_dir() {
+                walk(&entry.path(), &path, false, files);
+            } else if name.ends_with(".lean") {
+                files.push(path);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(
+        &proofs.join(".solcore/StdProofs"),
+        ".solcore/StdProofs",
+        true,
+        &mut files,
+    );
+    files
 }
 
 fn write_file(path: &Path, text: &str) {

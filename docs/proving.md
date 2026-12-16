@@ -59,6 +59,12 @@ runs `lake build` in `proofs/`. The first build compiles std's proofs and takes 
 changing only Lean files, run `lake build` in `proofs/`; after changing the contract, run
 `solcore prove` again.
 
+`solcore prove` succeeds only when Lake has checked every `.lean` file of `proofs/` outside
+`.lake` and `.solcore`, the loaders and std's proofs. It gives Lake each of them by its path,
+imported or not, and names each file Lake did not check. So each file must be a module of one of
+the lakefile's libraries; the tutorial's `lean_lib Vault` takes `Vault.lean` and every file under
+`Vault/`. `solcore prove --no-build` writes the files and checks nothing.
+
 A **SAIL document** (`*.sail.json`) is the compiler's typed program: every function body with its
 types resolved and every call bound to the function or impl it reaches. The **loader**
 (`Sol.Main`) reads it into solcore-lean's source semantics as `Sol.Main.program`, and checks it
@@ -440,7 +446,9 @@ ran before the loop, `solcore_generalize_fresh` first makes their cells variable
 
 ## 11. Checking
 
-- `lake build` in `proofs/` builds every module; the lakefile turns warnings into errors.
+- `solcore prove` fails unless every `.lean` file of `proofs/` was checked (section 2); `lake
+  build` in `proofs/` builds the lakefile's default targets. The lakefile turns warnings into
+  errors.
 - `#print axioms T` lists what a theorem rests on. It should be `propext`, `Classical.choice`
   and `Quot.sound` only: no `sorryAx`, no axiom of your own. solcore-lean's own tests turn this
   into an error with `#solcore_check_axioms T₁ T₂ …` (`Solcore/Prove/Tactic/Test/Axioms.lean`); it

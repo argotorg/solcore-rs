@@ -17,9 +17,12 @@ require «solcore-lean» from run_io do
 std. -/
 require StdProofs from ".solcore/StdProofs"
 
-/-- Your proofs: `Main.lean` and the modules it imports. -/
+/-- Your proofs: `Main.lean` and every module under `Main/`, imported or not. `solcore prove`
+checks every `.lean` file of this directory outside `.lake` and `.solcore`, so each must be a
+module of a library here. -/
 @[default_target]
-lean_lib Main
+lean_lib Main where
+  globs := #[.andSubmodules `Main]
 
 /-- The documents the generated loaders read: an input of each of their modules, so that a
 changed document rebuilds them. -/

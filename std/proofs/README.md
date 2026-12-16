@@ -8,8 +8,9 @@ solcore prove
 ```
 
 `solcore prove` reads `std/solcore.toml` (`library = "std"`), writes std's document and its
-loader `SolStd.Std` to `.solcore/SolStd/`, and runs `lake build`. The loader loads std as the
-namespace `Sol.Std`. solcore-lean is the sibling checkout `../solcore-lean` of this
+loader `SolStd.Std` to `.solcore/SolStd/`, and runs `lake build`. It succeeds only when Lake
+has checked the loader and every `.lean` file here outside `.lake` and `.solcore`. The loader
+loads std as the namespace `Sol.Std`. solcore-lean is the sibling checkout `../solcore-lean` of this
 repository, or the directory `SOLCORE_LEAN` names.
 
 In a user's project, `solcore prove` copies this directory to `proofs/.solcore/StdProofs/`

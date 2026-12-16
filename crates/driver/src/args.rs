@@ -902,10 +902,15 @@ Generate SAIL documents and Lean loaders in the proof directory's .solcore folde
 then run lake build. A project's folder also gets a copy of <std root>/proofs as
 StdProofs, which provides SolStd.Std; the project's lakefile requires it.
 
+Lake builds the lakefile's default targets and every .lean file of the proof
+directory (outside .lake and .solcore), the loaders and the copy, each by its
+path, so each must be a module of one of the lakefile's libraries. The run
+succeeds only if Lake checked them all; otherwise it names each file it did not.
+
 Options:
   --manifest-path PATH   Use PATH instead of searching for solcore.toml from the current directory up
   --std-root DIR        Set the std library root
-  --no-build            Generate files without running Lake
+  --no-build            Write the files without running Lake; nothing is checked
   -h, --help            Show this help text
   -V, --version         Show version information
 "

@@ -103,10 +103,7 @@ impl ProofBuild {
         let document = crate::emit::sail_std_document(std_root, &args)?;
         let written = generate(&self.dir, vec![document], Generated::Std)?;
         eprintln!("solcore prove: {written} files written");
-        if self.no_build {
-            return Ok(0);
-        }
-        self.lake_build()
+        self.check(Generated::Std)
     }
 
     /// Write a project's documents and loaders, copy `<std_root>/proofs` into the project as
@@ -144,13 +141,24 @@ impl ProofBuild {
         eprintln!("solcore prove: {written} files written");
 
         check_toolchain(&copy, &self.dir)?;
-        if self.no_build {
-            return Ok(0);
-        }
-        self.lake_build()
+        self.check(Generated::Project)
     }
 
-    fn lake_build(&self) -> Result<i32, String> {
+    /// Build with Lake unless `--no-build` was given, and say what was checked.
+    fn check(&self, generated: Generated) -> Result<i32, String> {
+        if self.no_build {
+            eprintln!("solcore prove: nothing was checked (--no-build)");
+            return Ok(0);
+        }
+        self.lake_build(generated)
+    }
+
+    /// Run `lake build` on the lakefile's default targets and on every file of `ProofFiles`,
+    /// each named by its path, so that Lake checks each file whether or not a default target or
+    /// an import reaches it. Lake succeeds only if it built every target it was given, so its
+    /// success is the run's. After a failure Lake is asked, without building, which files are
+    /// not up to date, and the run names them.
+    fn lake_build(&self, generated: Generated) -> Result<i32, String> {
         if !["lakefile.toml", "lakefile.lean"]
             .iter()
             .any(|file| self.dir.join(file).is_file())
@@ -160,21 +168,229 @@ impl ProofBuild {
                 self.dir.display()
             ));
         }
-        let status = Command::new("lake")
-            .arg("build")
-            .current_dir(&self.dir)
-            .status();
-        match status {
-            Ok(status) => Ok(exit_code(status)),
-            Err(err) if err.kind() == io::ErrorKind::NotFound => {
-                Err("could not find `lake` on PATH".to_owned())
-            }
-            Err(err) => Err(format!(
-                "failed to run `lake build` in `{}`: {err}",
+        let files = ProofFiles::collect(&self.dir, generated).map_err(|err| {
+            format!(
+                "failed to list the proofs' files in `{}`: {err}",
                 self.dir.display()
-            )),
+            )
+        })?;
+        let status = Command::new("lake")
+            .args(["build", "@"])
+            .args(files.all())
+            .current_dir(&self.dir)
+            .status()
+            .map_err(|err| self.lake_error(err))?;
+        let code = exit_code(status);
+        if code == 0 {
+            eprintln!("solcore prove: checked {}", files.describe());
+            return Ok(0);
+        }
+        let unchecked = files.unchecked(|paths| self.probe(paths))?;
+        if unchecked.is_empty() {
+            eprintln!("solcore prove: every proof file was checked, but `lake build` failed");
+        }
+        let mut refused = false;
+        for (what, reason) in &unchecked {
+            match reason {
+                Some(reason) => {
+                    refused = true;
+                    eprintln!("solcore prove: not checked: {what} (Lake: {reason})");
+                }
+                None => eprintln!("solcore prove: not checked: {what}"),
+            }
+        }
+        if refused {
+            eprintln!(
+                "solcore prove: each `.lean` file of the proofs must be a module of one of the \
+                 lakefile's libraries, as `Main.lean` and the files under `Main/` are of \
+                 `lean_lib Main where globs := #[.andSubmodules `Main]`"
+            );
+        }
+        Ok(code)
+    }
+
+    /// Ask Lake, without building, whether `files` are built and up to date.
+    fn probe(&self, files: &[&Path]) -> Result<Probe, String> {
+        let output = Command::new("lake")
+            .args(["build", "--no-build", "--quiet"])
+            .args(files)
+            .current_dir(&self.dir)
+            .output()
+            .map_err(|err| self.lake_error(err))?;
+        Ok(match output.status.code() {
+            Some(0) => Probe::Checked,
+            Some(LAKE_OUT_OF_DATE) => Probe::OutOfDate,
+            _ => {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                let line = stderr
+                    .lines()
+                    .find_map(|line| line.strip_prefix("error: "))
+                    .or_else(|| stderr.lines().find(|line| !line.trim().is_empty()))
+                    .map_or_else(
+                        || {
+                            format!(
+                                "`lake build --no-build` exited with {}",
+                                exit_code(output.status)
+                            )
+                        },
+                        str::to_owned,
+                    );
+                Probe::Refused(line)
+            }
+        })
+    }
+
+    fn lake_error(&self, err: io::Error) -> String {
+        if err.kind() == io::ErrorKind::NotFound {
+            "could not find `lake` on PATH".to_owned()
+        } else {
+            format!("failed to run `lake` in `{}`: {err}", self.dir.display())
         }
     }
+}
+
+/// The exit status of `lake build --no-build` when a target is not up to date.
+const LAKE_OUT_OF_DATE: i32 = 3;
+
+/// What `lake build --no-build` says of some files.
+enum Probe {
+    /// Built, and up to date with their sources and imports.
+    Checked,
+    /// Not built since they or their imports last changed, or their build failed.
+    OutOfDate,
+    /// Lake does not take them as targets; its error.
+    Refused(String),
+}
+
+/// The `.lean` files a run checks, by their paths relative to the proof directory.
+struct ProofFiles {
+    /// The proofs: every `.lean` file outside `.lake` and `.solcore`, the lakefile aside.
+    own: Vec<PathBuf>,
+    /// The generated loaders, in `.solcore/Sol` (`.solcore/SolStd` in std's own proofs).
+    loaders: Vec<PathBuf>,
+    /// The copy of std's proofs in `.solcore/StdProofs`, std's loader included.
+    std: Vec<PathBuf>,
+}
+
+impl ProofFiles {
+    fn collect(dir: &Path, generated: Generated) -> io::Result<Self> {
+        let generated_dir = Path::new(".solcore");
+        let mut files = Self {
+            own: Vec::new(),
+            loaders: Vec::new(),
+            std: Vec::new(),
+        };
+        lean_files(
+            dir,
+            Path::new(""),
+            &[".solcore", "lakefile.lean"],
+            &mut files.own,
+        )?;
+        lean_files(
+            dir,
+            &generated_dir.join(generated.root()),
+            &[],
+            &mut files.loaders,
+        )?;
+        if matches!(generated, Generated::Project) {
+            lean_files(
+                dir,
+                &generated_dir.join(STD_PROOFS),
+                &["lakefile.lean"],
+                &mut files.std,
+            )?;
+        }
+        Ok(files)
+    }
+
+    fn all(&self) -> impl Iterator<Item = &PathBuf> {
+        self.own.iter().chain(&self.loaders).chain(&self.std)
+    }
+
+    fn describe(&self) -> String {
+        let mut parts = vec![
+            count(self.own.len(), "proof file"),
+            count(self.loaders.len(), "generated loader"),
+        ];
+        if !self.std.is_empty() {
+            parts.push(format!("{} of std's proofs", count(self.std.len(), "file")));
+        }
+        let last = parts.pop().unwrap_or_default();
+        if parts.is_empty() {
+            last
+        } else {
+            format!("{} and {last}", parts.join(", "))
+        }
+    }
+
+    /// What `probe` does not find checked, with Lake's error where it refused a file: each of
+    /// the proofs and loaders by its path, std's proofs as a whole. A group Lake finds checked
+    /// at once is not asked about file by file.
+    fn unchecked(
+        &self,
+        probe: impl Fn(&[&Path]) -> Result<Probe, String>,
+    ) -> Result<Vec<(String, Option<String>)>, String> {
+        let mut unchecked = Vec::new();
+        let mut record = |what: String, result: Probe| match result {
+            Probe::Checked => {}
+            Probe::OutOfDate => unchecked.push((what, None)),
+            Probe::Refused(reason) => unchecked.push((what, Some(reason))),
+        };
+        for group in [&self.own, &self.loaders] {
+            let paths: Vec<&Path> = group.iter().map(PathBuf::as_path).collect();
+            if paths.is_empty() || matches!(probe(&paths)?, Probe::Checked) {
+                continue;
+            }
+            for path in paths {
+                record(path.display().to_string(), probe(&[path])?);
+            }
+        }
+        if !self.std.is_empty() {
+            let paths: Vec<&Path> = self.std.iter().map(PathBuf::as_path).collect();
+            let copy = Path::new(".solcore").join(STD_PROOFS);
+            record(
+                format!("std's proofs in {}", copy.display()),
+                probe(&paths)?,
+            );
+        }
+        Ok(unchecked)
+    }
+}
+
+fn count(n: usize, noun: &str) -> String {
+    if n == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{n} {noun}s")
+    }
+}
+
+/// Push the `.lean` files under `dir/relative` to `files`, by their paths relative to `dir`, in
+/// order. Lake's output `.lake` is left out at any depth, and the names in `skip` at the top.
+fn lean_files(
+    dir: &Path,
+    relative: &Path,
+    skip: &[&str],
+    files: &mut Vec<PathBuf>,
+) -> io::Result<()> {
+    let mut entries = fs::read_dir(dir.join(relative))?.collect::<io::Result<Vec<_>>>()?;
+    entries.sort_by_key(fs::DirEntry::file_name);
+    for entry in entries {
+        let name = entry.file_name();
+        if name == ".lake" || skip.iter().any(|skipped| name == *skipped) {
+            continue;
+        }
+        let path = relative.join(&name);
+        if entry.file_type()?.is_dir() {
+            lean_files(dir, &path, &[], files)?;
+        } else if path
+            .extension()
+            .is_some_and(|extension| extension == "lean")
+        {
+            files.push(path);
+        }
+    }
+    Ok(())
 }
 
 /// Write `documents` and their loaders to `proof_dir`'s `.solcore/Sol` or `.solcore/SolStd`.
