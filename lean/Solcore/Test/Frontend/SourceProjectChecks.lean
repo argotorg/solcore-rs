@@ -24,6 +24,10 @@ names is refused with SC0239, with its other refusals, and the report gives its 
 An implementation whose condition is not smaller than its head is refused with SC0213 as written,
 and formed as a derived declaration, one past its module's written items: the compiler never
 checks the conditions of the implementations it derives.
+
+A program checked as one with std and as a project after std has the same outcome both ways. A
+data type that contains itself is refused with SC0261, directly, through std's type's stored
+parameter or in a contract; a constructor argument of `comptime` type with SC0258 at the top.
 -/
 
 open Solcore Solcore.Frontend Solcore.TypeSystem Solcore.Frontend.SourceInference
@@ -75,7 +79,7 @@ private def check : Except String Unit := do
   let (std, own, entry, environment) ← setup project
   let whole ← (FullSourceChecking.headers environment entry).mapError reprStr
   let appended ← (FullSourceChecking.appendedHeaders environment entry std.signatures
-    own.modules own.declarations).mapError reprStr
+    own.declarations).mapError reprStr
   unless reprStr appended == reprStr whole do throw "the appended headers differ from the whole's"
   let part ← (FullSourceChecking.checkProject std own entry).mapError reprStr
   unless part.functions.length == 4 && part.methods.length == 3 do
@@ -85,7 +89,7 @@ private def check : Except String Unit := do
   -- An overlap with std's implementation is refused as the whole program refuses it.
   let (std, own, entry, environment) ← setup overlapping
   let whole := FullSourceChecking.headers environment entry
-  let appended := FullSourceChecking.appendedHeaders environment entry std.signatures own.modules
+  let appended := FullSourceChecking.appendedHeaders environment entry std.signatures
     own.declarations
   match whole, appended with
   | .error (.signatures w), .error (.signatures a) =>
@@ -194,7 +198,7 @@ private def derivedConditions : Except String Unit := do
   let some module := own.modules.head? | throw "no module"
   let some derived := programDeclarationOfTopItem? module.id module.source.items.length item
     | throw "not a declaration"
-  let headers ← (FullSourceChecking.appendedHeaders environment entry std.signatures own.modules
+  let headers ← (FullSourceChecking.appendedHeaders environment entry std.signatures
     own.declarations).mapError reprStr
   let environment := { environment with declarations := environment.declarations ++ [derived] }
   match appendSourceProfileSignatures environment headers [derived] with
@@ -202,9 +206,62 @@ private def derivedConditions : Except String Unit := do
     unless signatures.implementations.any (·.id == derived.id) do throw "derived: not formed"
   | .error errors => throw s!"derived: {reprStr errors}"
 
+/-- A refusal's coded diagnostics and its other errors by stage, sorted; none when accepted. -/
+private def outcome {α : Type} : Except (List FullSourceChecking.Error) α → List String
+  | .ok _ => []
+  | .error errors => (errors.flatMap fun e => match e.diagnostics, e with
+      | ds@(_ :: _), _ => ds.map (·.code)
+      | [], .prelude _ => ["prelude"] | [], .imports _ => ["imports"]
+      | [], .signatures _ => ["signatures"] | [], .formation _ => ["formation"]
+      | [], .program _ => ["program"] | [], .derive .. => ["derive"]
+      | [], .function .. => ["function"] | [], .method .. => ["method"]
+      | [], .contract .. => ["contract"] | [], _ => ["member"]).mergeSort (· ≤ ·)
+
+/-- `source` checked as one program with std and as a project after std checked alone, beside the
+project's other files `siblings`: the same outcome both ways, `expected` when it is given. The
+project's functions checked each way, by name. -/
+private def bothWaysIn (siblings : List Workspace.RawSourceFile) (source : String)
+    (expected : Option (List String) := none) : Except String (List String × List String) := do
+  let lib ← (StandardWorkspace.prepareStandard [⟨"std.sol", standard⟩]).mapError reprStr
+  let raw : Workspace.RawWorkspace := ⟨"main.sol", ⟨"main.sol", source⟩ :: siblings, []⟩
+  let loaded ← (StandardWorkspace.load raw lib).mapError reprStr
+  let whole := FullSourceChecking.checkProgram loaded
+  let (env, root) ← lib.environment
+  let std ← (FullSourceChecking.checkEnvironment env root).mapError reprStr
+  let (workspace, own) ← (StandardWorkspace.loadOwn raw).mapError reprStr
+  let project := FullSourceChecking.checkProject std own workspace.entry.toModuleId
+  unless outcome whole == outcome project do
+    throw s!"{source}\n  whole {outcome whole}, project {outcome project}"
+  if let some expected := expected then
+    unless outcome whole == expected do throw s!"{source}\n  {outcome whole}, not {expected}"
+  let names (functions : List SourceInference.CheckedFunction) (signatures : ProgramSignatures) :=
+    functions.filterMap fun f => do
+      guard (f.declaration.moduleId.library != .standard)
+      (signatures.functions.find? (·.id == f.declaration)).map (·.name)
+  match whole, project with
+  | .ok whole, .ok project =>
+    return (names whole.functions whole.signatures, names project.functions project.signatures)
+  | _, _ => return ([], [])
+
+private def bothWays (source : String) (expected : Option (List String) := none) :
+    Except String Unit := do
+  discard <| bothWaysIn [] source expected
+
+private def routes : Except String Unit := do
+  let pragma := "pragma solcore;\n import * from std;\n "
+  bothWays (pragma ++ "enum Loop { Last, Next(Loop) }") (some ["SC0261"])
+  bothWays (pragma ++ "enum Wrap { Wrap(Box<Wrap>) }") (some ["SC0261"])
+  bothWays (pragma ++ "contract C { enum E { Last, Next(E) } function main() {} }")
+    (some ["SC0261"])
+  bothWays (pragma ++ "enum E { E(comptime<word>) }") (some ["SC0258"])
+  bothWays (pragma ++ "contract C { enum E { E(comptime<word>) } function main() {} }")
+  bothWays "pragma solcore; contract C {}"
+  bothWays (pragma ++ "contract C { function f(x: word) public {} }")
+
 run_cmd if let .error e := check then throwError "{e}"
 run_cmd if let .error e := writtenChecks then throwError "{e}"
 run_cmd if let .error e := derivedCheck then throwError "{e}"
 run_cmd if let .error e := derivedConditions then throwError "{e}"
+run_cmd if let .error e := routes then throwError "{e}"
 
 end Solcore.Test.SourceProjectChecks

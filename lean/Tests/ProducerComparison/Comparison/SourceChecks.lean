@@ -6,8 +6,9 @@ import Solcore.Frontend.StandardWorkspace
 namespace Comparison
 open Lean Solcore Solcore.Frontend Solcore.Frontend.SourceChecks
 
-/-- The executable comparison runs the source commands' check. Survey-only and pre-validation
-observations never enter a run. -/
+/-- The executable comparison's check of a project beside a std other than the built one: the two
+checked as one program, by the same checks as the source commands' project check. Survey-only and
+pre-validation observations never enter a run. -/
 def checkExecutableSource (loaded : LoadedProgram) : Except String CheckedProgram :=
   (FullSourceChecking.checkProgram loaded).mapError fun errors =>
     String.intercalate "\n" (errors.map reprStr)

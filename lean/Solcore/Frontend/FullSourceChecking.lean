@@ -16,9 +16,11 @@ implementations) after them, each implementation's superclasses where it is decl
 reported together, the names each contract's generated code spells
 (`SourceChecks.GeneratedNames`), every function and implementation method body with the
 written-source checks before and after inference, and each contract's members; last the goals
-that two declared givens reach. The bodies read each module's import visibility from one table,
-built once per check after the derived declarations: every module's for a whole program
-(`ImportTable.build`), the project's own for a project after std (`importsOf`).
+that two declared givens reach. The function and implementation method bodies read each
+module's import visibility from one table, built once per check after the derived declarations:
+every module's for a whole program (`ImportTable.build`), the project's own for a project after
+std (`importsOf`). A contract's members are checked in the contract's scope, another environment,
+and build a module's visibility where they read it.
 
 A contract's members are checked in the contract's scope (`Prepared.Contract.surface`), a delta
 over the program's environment, against its catalog (`Prepared.Contract.Surface.catalog`): the
@@ -31,7 +33,8 @@ inference.
 
 std can be checked once on its own (`checkEnvironment`) and a project after it (`checkProject`):
 the project's modules follow std's, and only the project's headers are formed and only its bodies
-and contracts checked.
+and contracts checked. The declarations as written are checked by the same checks over the whole
+program on both routes.
 
 Main declarations: `checkProgram`, `checkEnvironment`, `checkProject`, `CheckedPart`,
 `CheckedContract`, `checkBody`, `checkContracts`, `headers`, `appendedHeaders`, `Error`,
@@ -61,7 +64,8 @@ inductive Error where
   | prelude (message : String)
   | imports (errors : List ProgramInterfaceError)
   /-- The checks of the declarations and export lists as written (`SourceChecks.declarations`):
-  parameter lists, names written twice, fields of `comptime` type. -/
+  parameter lists, names written twice, fields of `comptime` type, data types that contain
+  themselves. -/
   | parameters (diagnostics : List Diagnostic)
   | signatures (errors : List ProgramSignatureError)
   | formation (errors : List ProgramSignatureFormationError)
@@ -139,26 +143,15 @@ def headers (environment : ProgramEnvironment) (entry : Workspace.ModuleId)
   headersOf environment entry (fun _ => SourceChecks.declarations environment)
     (fun _ => buildSourceProfileSignatures environment) prepare
 
-/-- `SourceChecks.declarations` restricted to `declarations` and `modules`, the part a project
-adds: their parameter lists and names, the modules' export lists, and their fields of `comptime`
-type, whose aliases are read in the whole `environment`. -/
-def addedDeclarationChecks (environment : ProgramEnvironment) (modules : List ProgramModule)
-    (declarations : List ProgramDeclaration) : List Diagnostic :=
-  declarations.flatMap (fun d => SourceChecks.checkDeclarationParameters d.source) ++
-    modules.flatMap (fun m => m.source.items.flatMap fun item =>
-      match item.value with
-      | .exportDecl e => SourceChecks.checkExportList e
-      | _ => []) ++
-    declarations.flatMap (SourceChecks.checkComptimeFields environment)
-
 /-- The checked headers of a full-source environment whose catalog begins with `catalog`, the
 strict headers of the declarations before `declarations`: only `declarations`' signatures are
-formed (`appendSourceProfileSignatures`), and only they and `modules`, the modules that hold
-them, are checked as written (`addedDeclarationChecks`). -/
+formed (`appendSourceProfileSignatures`). The declarations as written are checked by the whole
+program's checks over all of `environment` (`SourceChecks.declarations`), as `headers` checks
+them, so the two refuse the same declarations. -/
 def appendedHeaders (environment : ProgramEnvironment) (entry : Workspace.ModuleId)
-    (catalog : ProgramSignatures) (modules : List ProgramModule)
-    (declarations : List ProgramDeclaration) : Except Error ProgramSignatures :=
-  headersOf environment entry (fun _ => addedDeclarationChecks environment modules declarations)
+    (catalog : ProgramSignatures) (declarations : List ProgramDeclaration) :
+    Except Error ProgramSignatures :=
+  headersOf environment entry (fun _ => SourceChecks.declarations environment)
     (fun _ => appendSourceProfileSignatures environment catalog declarations)
 
 /-- `signatures`, the strict headers of `environment`, followed by the declarations `modules`
@@ -433,10 +426,11 @@ def CheckedPart.extend (std : CheckedProgram) (part : CheckedPart) : CheckedProg
 
 /-- Check a project after a std checked alone (`checkEnvironment`). `project` holds only the
 project's modules and declarations; std's come from `std`, first. Only the project's headers are
-formed, after std's (`appendedHeaders`), followed by what the project's modules derive. Only the
-project's bodies and contracts are checked, and only its bodies are checked for goals that two
-declared givens reach: std's bodies keep the meaning they were checked with, against std's
-catalog. -/
+formed, after std's (`appendedHeaders`), followed by what the project's modules derive; the
+declarations as written are checked over the whole program, as `checkEnvironment` checks them.
+Only the project's bodies and contracts are checked, and only its bodies are checked for goals
+that two declared givens reach: std's bodies keep the meaning they were checked with, against
+std's catalog. -/
 def checkProject (std : CheckedProgram) (project : ProgramEnvironment)
     (entry : Workspace.ModuleId) (fuel : Nat := 1024) : Except (List Error) CheckedPart := do
   let part : CheckedPart := {
@@ -448,8 +442,8 @@ def checkProject (std : CheckedProgram) (project : ProgramEnvironment)
     methods := [] }
   let environment := part.environment std.environment
   let before := std.signatures
-  let signatures ← (appendedHeaders environment entry before project.modules
-    project.declarations).mapError ([·])
+  let signatures ← (appendedHeaders environment entry before project.declarations).mapError
+    ([·])
   let generated := generatedNameErrors environment project.modules
   let (environment, signatures, derived) ←
     (withDerived environment signatures project.modules).mapError ([·])
