@@ -727,6 +727,7 @@ fn parse_external_root(value: OsString) -> Result<(String, PathBuf), String> {
         }
         let name = std::str::from_utf8(name)
             .map_err(|_| "external library name must be UTF-8".to_owned())?;
+        check_library_name(name, "given with `--lib`")?;
         Ok((
             name.to_owned(),
             PathBuf::from(OsString::from_vec(path.to_vec())),
@@ -741,7 +742,25 @@ fn parse_external_root(value: OsString) -> Result<(String, PathBuf), String> {
         if name.is_empty() || path.is_empty() {
             return Err(format!("external library must be NAME=PATH, got `{value}`"));
         }
+        check_library_name(name, "given with `--lib`")?;
         Ok((name.to_owned(), PathBuf::from(path)))
+    }
+}
+
+/// `std` and `main` name the standard library and the entry's own library, in
+/// paths and in SAIL documents, so no other library takes either name.
+/// `given` says where the name came from.
+pub(crate) fn check_library_name(name: &str, given: &str) -> Result<(), String> {
+    match name {
+        "std" => Err(format!(
+            "a library {given} cannot be named `std`, the standard library's name; use \
+             `--std-root PATH` to compile against another std"
+        )),
+        "main" => Err(format!(
+            "a library {given} cannot be named `main`, the name SAIL documents give the \
+             entry's own library; give the library another name"
+        )),
+        _ => Ok(()),
     }
 }
 
@@ -840,6 +859,7 @@ Options:
   --std-root DIR                     Set the std library root
   -i, --include DIR                  Alias for --std-root
   --external-lib NAME=PATH           Register an external library root for @NAME imports
+                                     (NAME is neither `std` nor `main`)
   --lib NAME=PATH                    Alias for --external-lib
   -o, --output-dir DIR               Directory for emitted artifact and ABI files
   --abi                              Emit a JSON ABI file for each contract

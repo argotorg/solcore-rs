@@ -280,6 +280,15 @@ fn prove_refuses_missing_or_invalid_manifests() {
             "[libraries]\nMain = 'libs/one'",
             "both map to Lean module `Sol.Main`",
         ),
+        (
+            "[libraries]\nstd = 'libs/one'",
+            "a library under `[libraries]` cannot be named `std`, the standard library's name; \
+             use `--std-root PATH`",
+        ),
+        (
+            "[libraries]\nmain = 'libs/one'",
+            "a library under `[libraries]` cannot be named `main`",
+        ),
     ] {
         fs::write(root.join("solcore.toml"), format!("{MANIFEST}\n{config}\n")).unwrap();
         let output = run(prove(root).arg("--no-build"));

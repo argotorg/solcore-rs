@@ -10,7 +10,7 @@ use std::{
 use serde_json::{Value, value::RawValue};
 
 use crate::{
-    args::{Args, ProveArgs},
+    args::{Args, ProveArgs, check_library_name},
     manifest::{Manifest, Package},
     paths::absolutize,
 };
@@ -75,6 +75,9 @@ impl ProofBuild {
         };
         match manifest.package {
             Package::Main { entry, libraries } => {
+                for (name, _) in &libraries {
+                    check_library_name(name, "under `[libraries]`")?;
+                }
                 validate_library_names(libraries.iter().map(|(name, _)| name.as_str()))?;
                 let args = Args::for_prove(entry, options.std_root, libraries)?;
                 Ok(ProveTarget::Program(Box::new(args), build))
