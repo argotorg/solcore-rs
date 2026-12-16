@@ -55,6 +55,13 @@ def check(case, doc):
         p = instance(main + "impl#P<$0,$1>", ["word", "bool"])
         fixed = instance(main + "impl#Fix<word,bool>")
         assert call(main + "entry")["evidence"] == [instance(main + "impl#Q<$0>", ["word", "bool"], [p, fixed])]
+    elif case == "head":
+        pair = instance(main + "impl#Shape<Pair>")
+        box = {"impl": main + "impl#Shape<Box($0)>", "tyArgs": [{"var": 0}], "sub": [given]}
+        assert call(main + "impl#Shape<Pair>.wide")["evidence"] == {"super": {"of": pair, "index": 0}}
+        assert call(main + "impl#Shape<Pair>.even")["evidence"] == {"super": {"of": {"super": {"of": pair, "index": 0}}, "index": 0}}
+        assert call(main + "impl#Shape<Box($0)>.wide")["evidence"] == {"super": {"of": box, "index": 0}}
+        assert call(main + "impl#Mark<$0>.marked")["evidence"] == given
     elif case == "flag":
         assert call(main + "entry")["evidence"]["sub"] == [instance(main + "impl#Flag<word>")]
     elif case == "reexport":
