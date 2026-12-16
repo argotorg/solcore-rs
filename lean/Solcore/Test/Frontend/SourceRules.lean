@@ -659,6 +659,163 @@ private def declarationRules : Except String Unit := do
 
 run_cmd if let .error e := declarationRules then throwError "{e}"
 
+/-- `typeck/dispatch_name_collision_full`, `std.dispatch`'s import left out: the check reads the
+module as written. -/
+private def dispatchNameCollision := "pragma solcore;
+
+import * from std;
+// std.dispatch is left out: the check reads the module as written.
+
+enum DispatchNameTy_C_ping {
+    Collision
+}
+
+contract C {
+    function ping() public returns (uint256) {
+        return uint256(0);
+    }
+}
+"
+
+/-- A collision with each kind of declaration, and two names no contract generates; the positions
+are the pinned compiler's, which also gives SC0105 at the trait and SC0207 at `C`. -/
+private def dispatchNameKinds := "pragma solcore;
+import * from std;
+// std.dispatch is left out: the check reads the module as written.
+// Each declaration named as a dispatch name type that a contract of this
+// module generates is refused at its name (SC0229).
+type DispatchNameTy_C_alias = word;
+trait DispatchNameTy_C_tr<a> {}
+contract DispatchNameTy_C_own {}
+contract C {
+    enum DispatchNameTy_C_local {
+        L
+    }
+    type DispatchNameTy_C_inner = word;
+    function alias() public {}
+    function tr() public {}
+    function own() public {}
+    function local() public {}
+    function inner() public {}
+    function hidden() {}
+}
+// Not generated: a function that is not public, and a contract with `main`.
+enum DispatchNameTy_C_hidden {
+    H
+}
+enum DispatchNameTy_M_f {
+    F
+}
+contract M {
+    function main() {}
+}
+// A name with an underscore ends with the two names' lengths.
+enum DispatchNameTy_U_V_do_it__3_5 {
+    U
+}
+contract U_V {
+    function do_it() public {}
+}
+"
+
+/-- The `SC0229` diagnostics of `SourceChecks.declarations` on the loaded program are the
+snapshot's. Without std the generated code's names are undefined, which the same checks report
+(`undefinedGeneratedNames`). -/
+private def expectDispatchCollisions (name : String) (sources : List (String × String))
+    (expected : List String) : Except String Unit := do
+  let found := ((SourceChecks.declarations (← load noStd sources).environment).filter
+    (·.code == "SC0229")).map (located sources)
+  unless found.mergeSort (· ≤ ·) == expected.mergeSort (· ≤ ·) do throw s!"{name}: found {found}"
+
+/-- Rule: a declaration named as a dispatch name type a contract of its module generates
+(`SC0229`). -/
+private def dispatchNameRules : Except String Unit := do
+  expectDispatchCollisions "dispatch_name_collision_full" [("main.sol", dispatchNameCollision)]
+    ["SC0229 main.sol:6:6"]
+  expectDispatchCollisions "dispatch_name_kinds" [("main.sol", dispatchNameKinds)]
+    ["SC0229 main.sol:6:6", "SC0229 main.sol:7:7", "SC0229 main.sol:8:10",
+      "SC0229 main.sol:10:10", "SC0229 main.sol:13:10", "SC0229 main.sol:32:6"]
+
+run_cmd if let .error e := dispatchNameRules then throwError "{e}"
+
+/-- A data type with a `Generic` implementation by hand in its module, one with it in a module of
+an import cycle, and one the module's pragma excludes, without std: the module declares
+`Generic`. -/
+private def manualGeneric := "pragma solcore;
+
+import * from swapped;
+
+export { S(*), Generic };
+
+trait Generic<a, rep> {
+    function from(x: a) returns (rep);
+    function to(x: rep) returns (a);
+}
+
+// `swapped` implements `Generic` for `S` by hand; `E` is implemented here; `F` is excluded.
+struct S {
+    a: word;
+}
+
+enum E {
+    A(word)
+}
+
+impl Generic<E, word> {
+    function from(x: E) returns (word) {
+        match (x) {
+            case E.A(a) { return a; }
+        }
+    }
+    function to(r: word) returns (E) {
+        return E.A(r);
+    }
+}
+
+pragma no-generic-instance-for F;
+
+enum F {
+    F(word)
+}
+
+impl Generic<F, word> {
+    function from(x: F) returns (word) {
+        match (x) {
+            case F.F(a) { return a; }
+        }
+    }
+    function to(r: word) returns (F) {
+        return F.F(r);
+    }
+}
+"
+
+private def manualGenericSwapped := "pragma solcore;
+
+import { S, Generic } from main;
+
+impl Generic<S, word> {
+    function from(x: S) returns (word) {
+        match (x) {
+            case S(a) { return a; }
+        }
+    }
+    function to(r: word) returns (S) {
+        return S(r);
+    }
+}
+"
+
+/-- Rule: a data type with a `Generic` implementation by hand that its module sees, and no
+`pragma no-generic-instance-for` naming it, is refused at its name (`SC0227`); the positions are
+the pinned compiler's. -/
+private def manualGenericRules : Except String Unit :=
+  expectDeclarations "manual_generic" noStd
+    [("main.sol", manualGeneric), ("swapped.sol", manualGenericSwapped)]
+    ["SC0227 main.sol:13:8", "SC0227 main.sol:17:6"]
+
+run_cmd if let .error e := manualGenericRules then throwError "{e}"
+
 /-- A std with the modules and declarations the generated code names: std's root, `std.dispatch`,
 and the two modules the marker fixture imports. -/
 private def generatedStandard : List (String × String) :=
