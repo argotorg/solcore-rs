@@ -2149,6 +2149,7 @@ theorem inferMatchPatternFlatFuel_integerLiteral_metadata
                 requirement := ⟨state.nextRequirement⟩
                 rawValue
                 negative := Frontend.isNegativeLiteral (.decimal spelling)
+                spelling
               } : IntegerPatternOrigin), ?_⟩
             simp_all
       | hexadecimal spelling =>
@@ -2178,6 +2179,7 @@ theorem inferMatchPatternFlatFuel_integerLiteral_metadata
                 requirement := ⟨state.nextRequirement⟩
                 rawValue
                 negative := Frontend.isNegativeLiteral (.hexadecimal spelling)
+                spelling
               } : IntegerPatternOrigin), ?_⟩
             simp_all
 

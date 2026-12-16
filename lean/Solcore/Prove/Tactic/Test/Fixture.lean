@@ -14,7 +14,10 @@ update both hashes below.
 This file holds the loaded libraries, the prepared bodies, the memory `fail` writes, and the laws of
 the bodies other bodies call: the assembly wrappers, `nonzero`, `check`
 at `false` and `Same<word>`'s `same`. Each topic
-file proves the laws of its own bodies; `#solcore_check_axioms` (`Axioms`) checks every test. -/
+file proves the laws of its own bodies. `scripts/check-kernel.mjs` checks every named test with
+the proof policy (`Axioms`); an anonymous `example` adds no constant, so the kernel checks it when
+it is elaborated and the policy's source scan refuses the forms that would let it rest on native
+evaluation. -/
 
 solcore_load Sol.TestStd from "fixtures/base.sail.json"
   hash "e6ae694d296787f1955de8d1c653eed2bf6acfbacfb64cd664aaa656ecce8543"
