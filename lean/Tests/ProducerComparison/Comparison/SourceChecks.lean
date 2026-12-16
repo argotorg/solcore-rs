@@ -185,7 +185,7 @@ def sourceCheckRows (j : Json) : IO Unit := do
           IO.ofExcept (unchangedAssemblies ctx head d.id f blocks)
         else pure (0, 0)
       let writtenPlaces := a.collect (fun _ node => match node with
-        | .place lhs _ => [lhs.span]
+        | .place _ lhs _ => [lhs.span]
         | _ => []) false
       let fields := contractFields ctx d
       let (status, diagnostics, reason, coverage) := Id.run do
