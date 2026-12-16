@@ -608,13 +608,19 @@ pub fn reachable_typeck_diagnostics<'db>(
 }
 
 /// Returns type-checking diagnostics for one module.
+///
+/// A std module is trusted on import, except that a data type which contains
+/// itself is refused there too: no later stage can lay it out.
 #[salsa::tracked(returns(ref))]
 pub fn module_typeck_diagnostics<'db>(
     db: &'db dyn Db,
     module: ModuleId<'db>,
 ) -> Vec<AnyDiagnostic> {
     if matches!(module.library(db), LibraryId::Std) {
-        return Vec::new();
+        return recursive_data_diagnostics(db, module)
+            .into_iter()
+            .map(|diagnostic| AnyDiagnostic::Typeck(diagnostic.lower()))
+            .collect();
     }
     check_module_types(db, module)
 }
