@@ -4,8 +4,10 @@
 ordered heads before name resolution. `Dispatch.withAdapters` puts a dispatch
 adapter before each contract's runtime for every public method with a tuple or
 `()` argument or result. `Module.withGenerics` adds eligible `Generic` method
-plans under the ADT's binders. Apply both, in that order, wherever declaration
-IDs are taken from the prepared module. `Module.checkBodies` visits the written
+plans under the ADT's binders. `Module.withDerivedAbi` adds the ABI
+implementations the compiler derives beside them; `DerivedAbi.impl` writes each
+one as syntax for the ordinary checker. Apply the three, in that order, wherever
+declaration IDs are taken from the prepared module. `Module.checkBodies` visits the written
 and generated obligations.
 
 In the full-source profile, call `Contract.surface` on the workspace environment

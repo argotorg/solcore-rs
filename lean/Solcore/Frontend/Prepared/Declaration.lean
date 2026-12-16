@@ -14,11 +14,24 @@ structure Anchor where
   member : Option Nat := none
   deriving Repr, DecidableEq
 
+/-- The ABI implementations the compiler derives beside a `Generic` one. -/
+inductive AbiFamily where
+  | attribs | encode | decode | methodFields
+  deriving Repr, DecidableEq
+
+/-- The family's name in the compiler's published origins and paths (`impl#AbiAttribs`). -/
+def AbiFamily.name : AbiFamily → String
+  | .attribs => "AbiAttribs"
+  | .encode => "AbiEncode"
+  | .decode => "AbiDecode"
+  | .methodFields => "MethodFields"
+
 inductive GeneratedKind where
   | dispatchName | sigStringImpl | sigStringMethod | fieldRef
   | constructorInit | copyArguments | deployment | runtime
   | genericImpl | genericFrom | genericTo
   | dispatchAdapter
+  | derivedAbi (family : AbiFamily)
   deriving Repr, DecidableEq
 
 /-- Generated siblings of a written declaration have distinct keys even if the
@@ -97,6 +110,23 @@ inductive Body where
   | adapter (plan : AdapterPlan)
   deriving Repr
 
+/-- How a derived codec reaches its type's representation: the one constructor's fields framed
+as std's `ABITuple`, each of several constructors tagged by its signature, or the bare
+representation (several constructors where `ABIEncode` is not visible). -/
+inductive AbiCodec where
+  | tuple | variant | bare
+  deriving Repr, DecidableEq
+
+/-- A derived ABI implementation of the type `generic` plans. `shape` is `MethodFields`'
+assumption, as written: each constructor's fields with every `()` as `TupleValue<()>`, the
+constructors as nested `sum`s, framed as `TupleValue` for one constructor. -/
+structure AbiPlan where
+  family : AbiFamily
+  generic : Generic.Plan
+  codec : AbiCodec
+  shape : Option TypeExpr := none
+  deriving Repr
+
 /-- Source items keep their full syntax (including impl methods and trait
 signatures). A generated function has a real signature and a body recipe. -/
 inductive Head where
@@ -107,6 +137,7 @@ inductive Head where
   | localData (decl : EnumDecl)
   | genericImpl (plan : Generic.Plan)
   | genericMethod (plan : Generic.Plan) (direction : Generic.Direction)
+  | derivedAbi (plan : AbiPlan)
   | nameType
   | sigStringImpl (subject method : Key)
   | function (signature : FunctionSignature) (body : Body)
@@ -182,6 +213,7 @@ def Module.publishedOrigin (m : Module) (d : Declaration) : Option PublishedOrig
   | .dispatchAdapter => return .generated "ContractDispatchAdapter" owner
   | .genericImpl => return .generated "DerivedGeneric" d.path.dropLast
   | .genericFrom | .genericTo => return .generated "DerivedGeneric" d.path.dropLast.dropLast
+  | .derivedAbi family => return .generated ("Derived" ++ family.name) d.path.dropLast
   | .dispatchName => none
   | .constructorInit => return .source
 
