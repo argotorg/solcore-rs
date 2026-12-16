@@ -4,6 +4,7 @@ import Solcore.Prove.Load.NativeNames
 import Solcore.Frontend.StandardSources
 import Solcore.Frontend.StandardWorkspace.Command
 import Solcore.Prove.Load.SourcePrelude.Labels
+import Solcore.Prove.Load.SourcePrelude.Contracts
 
 namespace Solcore.Prove.Load.SourcePrelude
 open Lean Elab Command Frontend
@@ -138,13 +139,16 @@ head). The library is named `library`; its hash is the SHA-256 of each of `files
 digests and of `base`'s identity, so two publications share an identity only when they checked
 the same bytes over the same library. A published body's origin is its declaration's file among
 `files` (a derived impl's method: its data type, as the writer gives it); a body left out has
-none. `leftOut` lists the bodies the producer did not check; their declarations keep their
-identities and signatures. The
+none. A generated body's origin is the writer's, as `generatedOrigins` gives it by declaration (an
+impl's: of its methods). `contracts` is the library's contract metadata. `leftOut` lists the
+bodies the producer did not check; their declarations keep their identities and signatures. The
 invocation dictionaries the bodies select are supplied, the library is scoped by its own
 modules where it can be (`withOwnModules`), and the fault catalog is certified. -/
 def publishSource (id : Ident) (checked : CheckedProgram) (base : Loaded)
     (library : String) (module : Workspace.ModuleId) (files : List Workspace.RawSourceFile)
     (generated : List NativeNames.Generated := []) (leftOut : Array LeftOut := #[])
+    (contracts : Array ContractInfo := #[])
+    (generatedOrigins : List (Resolved.DeclarationId × Contracts.GeneratedOrigin) := [])
     (directory : Option System.FilePath := none) : CommandElabM Unit := do
   let inherited ← Load.prefixEntries (some base)
   let imported : Std.HashSet Name := inherited.foldl (init := {}) fun s lib =>
@@ -170,8 +174,10 @@ def publishSource (id : Ident) (checked : CheckedProgram) (base : Loaded)
   let origin := fun (declaration : Resolved.DeclarationId) (span : Syntax.SourceSpan) (name : String) =>
     hashed.find? (·.1 == span.source.path) |>.map fun (path, hash) =>
       let modulePath := ".".intercalate (declaration.moduleId.path.segments.map (·.text))
-      ({ path, hash, item := itemName [modulePath] name
-         generated := none, statementEnds := #[] } : BodyOrigin)
+      match generatedOrigins.lookup declaration with
+      | some g => ({ path, hash, item := g.item, generated := some g.kind, statementEnds := #[] } : BodyOrigin)
+      | none => ({ path, hash, item := itemName [modulePath] name
+                   generated := none, statementEnds := #[] } : BodyOrigin)
   let resolved ← resolveLabels checked own names inherited
   let leftOutName := fun (name : String) => match resolved[name]? with
     | some (.error _) => true
@@ -191,7 +197,7 @@ def publishSource (id : Ident) (checked : CheckedProgram) (base : Loaded)
         | some owner => { o with item := owner, generated := some "DerivedGeneric" }
         | none => o
   let info : FragmentInfo := { identity, dependency := some base.library.identity, module, names,
-                               origins, leftOut }
+                               contracts, origins, leftOut }
   let resolve := fun (name : String) (body : SourceSemantics.BodyDefinition) =>
     (.ok (resolved[name]?.getD (.ok body)) : Except String (Except String SourceSemantics.BodyDefinition))
   Load.publishChecked id info checked (some base) directory (resolve := resolve)
@@ -214,9 +220,9 @@ def publishCheckedStandard (id : Ident) (base : Loaded) (directory : Option Syst
   publishSource id checked base "std" module standard.sources (directory := directory)
 
 /-- Publish the project that `solcore_load_project_source` checked under `name` as `id` over the
-published std `std`: the whole checked program (`StandardWorkspace.checkedProject?`), of which
-the library is what `std` and the libraries under it do not hold. Origins hash the bytes the
-check read (`CheckedPart.sources`). -/
+published std `std`: the whole checked program (`StandardWorkspace.checkedProject?`) with its
+checked contracts (`Contracts.ofChecked`), of which the library is what `std` and the libraries
+under it do not hold. Origins hash the bytes the check read (`CheckedPart.sources`). -/
 def publishCheckedProject (id : Ident) (name : Name) (std : Loaded)
     (directory : Option System.FilePath := none) : CommandElabM Unit := do
   let env ← getEnv
@@ -225,7 +231,10 @@ def publishCheckedProject (id : Ident) (name : Name) (std : Loaded)
     | throwError "no checked source project {name} over one checked std"
   let some module := checked.environment.sourceEntry?
     | throwError "the checked project {name} has no entry module"
-  publishSource id checked std "main" module part.sources (directory := directory)
+  let contracts ← ofExcept (Contracts.ofChecked checked part.modules part.contracts)
+  publishSource id (contracts.extend checked) std "main" module part.sources
+    (contracts := contracts.contracts.toArray) (generatedOrigins := contracts.generated)
+    (directory := directory)
 
 /-- The natively published library named `name` (`preludeName` for the source prelude, `std` for
 the checked std), if one is loaded. -/

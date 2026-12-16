@@ -88,7 +88,9 @@ parameter order, as a document does (`declaredOrder`; `DeclaredOrder.valid` keep
 instantiation valid). A derived impl takes the name the compiler's writer gives it
 (`SourcePrelude.derivedNames`). A source publisher resolves a body's labels and literal constants
 as the reader does (`SourcePrelude.Labels`), and leaves a body out where the reader would, with
-the reader's reason.
+the reader's reason. A project's source publisher adds its checked contracts as the writer
+publishes them: their members, the generated runtime dispatch and `SigString` instances, and
+their metadata (`SourcePrelude.Contracts`).
 `NativeNames.publicNames` gives a checked native program's public names, spelled as the
 compiler's writer spells them.
 `canonicalBody` numbers the native occurrence forest in preorder. Its preservation
