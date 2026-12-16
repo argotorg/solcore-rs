@@ -30,8 +30,10 @@ A program checked as one with std and as a project after std has the same outcom
 data type that contains itself is refused with SC0261, directly, through std's type's stored
 parameter or in a contract; a constructor argument of `comptime` type with SC0258 at the top. A
 superclass that two givens reach is accepted, and a premise that two givens solve with different
-arguments refused. A project file that the entry does not import is neither checked nor kept. A
-written implementation over a function type that requires itself is refused with SC0213, with no
+arguments refused. A default that an open goal takes is refused when another default could take
+it over once the type parameters are instantiated, and not when that default's condition cannot
+hold. A project file that the entry does not import is neither checked nor kept. A written
+implementation over a function type that requires itself is refused with SC0213, with no
 parameter or two and through an alias. A function type renamed where it is imported keeps its two
 parameters.
 -/
@@ -285,6 +287,23 @@ private def routes : Except String Unit := do
  function f<a>(x: a) returns (a) where a: Q { return x; }
  function use<a>(x: a) returns (a) where a: P<word>, a: P<bool> { return f(x); }"
     (some ["function"])
+  -- A default chosen for an open goal that another default could take over once the type
+  -- parameters are instantiated is undecided; one whose rival's condition fails is not.
+  let defaults := "pragma solcore; pragma no-patterson-condition;
+ enum Wrap<a> { Wrap(a) }
+ trait Q<a> {} trait R<a> {} trait S<a> {}
+ trait T<a> { function f(x: a) returns (bool); }
+ impl<a> R<a> {} impl Q<word> {}
+ default impl<a> T<a> where a: R { function f(x: a) returns (bool) { return false; } }"
+  let rival := "
+ default impl<a> T<Wrap<a>> where a: Q { function f(x: Wrap<a>) returns (bool) { return true; } }"
+  bothWays (defaults ++ rival ++ "
+ function generic<a>(x: Wrap<a>) returns (bool) { return T.f(x); }") (some ["function"])
+  bothWays (defaults ++ rival ++ "
+ function closed(x: Wrap<bool>) returns (bool) { return T.f(x); }") (some [])
+  bothWays (defaults ++ "
+ default impl<a> T<Wrap<a>> where Wrap<a>: S { function f(x: Wrap<a>) returns (bool) { return true; } }
+ function generic<a>(x: Wrap<a>) returns (bool) { return T.f(x); }") (some [])
 
 run_cmd if let .error e := check then throwError "{e}"
 run_cmd if let .error e := writtenChecks then throwError "{e}"

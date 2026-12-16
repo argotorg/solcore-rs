@@ -202,6 +202,72 @@ private def preference (rules : List ImplRule) (a b : Evidence) : Option Orderin
   | _,_ => return none
 termination_by sizeOf a
 
+private def rulePriority (rule : ImplRule) : Nat :=
+  if rule.isDefault then (if standardDefault rule.id then 4 else 3) else 1
+
+/-- The default implementations a proof uses, each with the goal it decides there. -/
+private def defaultsUsed (rules : List ImplRule) : Evidence → List (ImplId × Predicate)
+  | .byAssumption _ => []
+  | .byImpl goal id children =>
+    (if (rules.find? (·.id == id)).any (·.isDefault) then [(id, goal)] else []) ++
+      children.attach.flatMap fun ⟨child, _⟩ => defaultsUsed rules child
+termination_by e => sizeOf e
+
+/-- `goal` with its type parameters opened to variables past its own. -/
+private def opened (goal : Predicate) : Predicate :=
+  let next := predicateNextVariable goal
+  applyParameterSubstitution
+    ((predicateParameters goal).zipIdx.map fun (p, i) => (p, Ty.variable ⟨next + i⟩)) goal
+
+/-- A rule's conditions where its head meets `goal` with the goal's type parameters opened, or
+none when the two cannot meet. -/
+private def conditionsAt (rule : ImplRule) (goal : Predicate) : Option (List Predicate) := do
+  let goal := opened goal
+  let rule := freshenRuleFor rule goal
+  let constraints ← headConstraints? rule.head goal
+  let u ← (Unification.unify constraints).toOption
+  return rule.wherePredicates.map (applySubstitution u)
+
+/-- Whether no instantiation of `condition`'s variables can make it hold, as the compiler's
+`condition_refuted` decides it: a ground condition by solving it without givens; otherwise only
+one of a trait declared in the program whose subject has a type at its head, by no rule's head
+meeting it. -/
+private def refuted (table : Scope) (rules : List ImplRule) (depth : Nat)
+    (condition : Predicate) : Bool :=
+  let types := condition.subject :: condition.arguments
+  if types.all (·.freeVariables.isEmpty) && (predicateParameters condition).isEmpty then
+    let first := predicateNextVariable condition
+    match solve table first depth [] rules [] ⟨first, []⟩ condition with
+    | .ok [] => true
+    | _ => false
+  else
+    let rec head : Ty → Ty
+      | .application f _ => head f
+      | t => t
+    match condition.trait, head condition.subject with
+    | _, .variable _ | _, .parameter _ | _, .error => false
+    | .declaration _, _ => !rules.any (headCanUnify · condition)
+    | _, _ => false
+
+/-- The compiler's undecided default (`undecided_default`, `SC0207`): the selected proof uses a
+default implementation for a goal over the body's type parameters, and another default of the
+same or a preferred tier could take it over once they are instantiated. Its head meets the goal,
+no proof found uses it there, and none of its conditions is refuted. The goal, the default used,
+and the competitor. -/
+private def undecidedDefault (table : Scope) (rules : List ImplRule) (depth : Nat)
+    (answers : List Evidence) (selected : Evidence) : Option (Predicate × ImplId × ImplId) :=
+  let applied := answers.flatMap (defaultsUsed rules)
+  (defaultsUsed rules selected).findSome? fun (chosen, goal) => do
+    guard !(predicateParameters goal).isEmpty
+    let used ← rules.find? (·.id == chosen)
+    let competitor ← rules.find? fun c =>
+      c.isDefault && c.head.trait == goal.trait && c.id != chosen &&
+        rulePriority c ≤ rulePriority used && !applied.contains (c.id, goal) &&
+        match conditionsAt c goal with
+        | some conditions => !conditions.any (refuted table rules depth)
+        | none => false
+    return (goal, chosen, competitor.id)
+
 /-- A unique evidence tree for the unmodified caller goal. No fresh
 implementation variable may escape, even when it occurs only in a premise. -/
 def resolve (table : Scope) (owner : Workspace.ModuleId) (depth : Nat) (givens : List Predicate)
@@ -222,7 +288,10 @@ def resolve (table : Scope) (owner : Workspace.ModuleId) (depth : Nat) (givens :
   let best := results.filter fun a => !(results.any fun b => preference rules b.val a.val == some .lt)
   match best with
   | [] => return none
-  | [one] => return some one
+  | [one] =>
+    match undecidedDefault table (table.visible owner) depth (results.map (·.val)) one.val with
+    | some (goal, used, competitor) => throw (.ambiguous goal used competitor)
+    | none => return some one
   | a :: b :: _ =>
     match a.val, b.val with
     | .byImpl _ i _, .byImpl _ j _ => throw (.ambiguous goal i j)
