@@ -4379,7 +4379,7 @@ private def rejectedOutOfRange (label : String) (name : String) (value : Int) (l
   | .ok _ => throw (IO.userError s!"{label} was accepted")
   | .error errors => throw (IO.userError s!"{label} gave {reprStr errors}")
 
-/-- Step 7's fixture: an open literal defaults to `uint256` in an operator, a
+/-- The defaulting fixture: an open literal defaults to `uint256` in an operator, a
 comparison, a requirement or a match, and numeric patterns are admitted at
 `uint256`. -/
 private def defaultingWorkspace : Workspace.RawWorkspace := workspaceOf [
@@ -4449,7 +4449,7 @@ private def rejectedPatternOutOfRange (label : String) (spelling : String) (line
   | .ok _ => throw (IO.userError s!"{label} was accepted")
   | .error errors => throw (IO.userError s!"{label} gave {reprStr errors}")
 
-/-- Step 7, the `uint256` default, through the public API. -/
+/-- The `uint256` default of open literals and numeric patterns, through the public API. -/
 def runDefaulting : IO Unit := do
   let program ← get "uint256 default check" (checkProgram defaultingWorkspace)
   let seeds ← defaultingNames.mapM (seed program)
