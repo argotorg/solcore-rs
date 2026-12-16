@@ -1,4 +1,4 @@
-import Solcore.Frontend.Prepared.Dispatch.Surface
+import Solcore.Frontend.Prepared.Dispatch.Adapter
 import Solcore.Frontend.ProgramChecking
 
 /-! Typed method descriptors, their name dictionaries, and the generated call to std. -/
@@ -19,6 +19,7 @@ structure Standard where
   method : ProgramDataSignature
   fallback : ProgramDataSignature
   contract : ProgramDataSignature
+  tupleValue : ProgramDataSignature
   payable : Resolved.DeclarationId
   nonpayable : Resolved.DeclarationId
   defaultFallback : ProgramFunctionSignature
@@ -36,6 +37,7 @@ def Standard.resolve (s : ProgramSignatures)
   return {
     proxy := ← data "std:std.Proxy", method := ← data "std:dispatch.Method"
     fallback := ← data "std:dispatch.Fallback", contract := ← data "std:dispatch.Contract"
+    tupleValue := ← data "std:dispatch.TupleValue"
     payable := (← data "std:dispatch.Payable").id, nonpayable := (← data "std:dispatch.NonPayable").id
     defaultFallback := ← need (s.functions.find? (fun f => spelling f.id f.name == defaultName)) defaultName
     sigString := ← method "std:dispatch.SigString" "sigStr"
@@ -164,7 +166,9 @@ def runtimeBody (std : Standard) (s : Surface) (sig : ProgramFunctionSignature)
   unless s.info.runtime == some sig.id && sig.parameterTypes.isEmpty && Ty.productMany sig.returnTypes == Ty.unit do
     throw (.unresolved "expected the generated runtime signature")
   let span := sig.source.span
-  let callbacks ← s.methods.mapM fun m => need (function m.row.function) ("missing callback " ++ m.row.name)
+  let callbacks ← s.methods.mapM fun m =>
+    need (function (m.adapter.getD m.row.function)) ("missing callback " ++ m.row.name)
+  let tupleValue := fun (w : Bool) (t : Ty) => if w then Ty.nominal std.tupleValue.id [t] else t
   let fb ← match s.info.fallback with
     | none => pure std.defaultFallback
     | some f => need (function f.function) "missing declared fallback"
@@ -172,8 +176,11 @@ def runtimeBody (std : Standard) (s : Surface) (sig : ProgramFunctionSignature)
   let ((contract, call), nodes) ← (do
     let mut descriptors := #[]
     for m in s.methods, f in callbacks do
-      let args := m.inputs.map (·.type)
-      let ret := Ty.productMany (m.outputs.map (·.type))
+      -- An adapter's positions are the method's with each tuple or `()` as `TupleValue<t>`.
+      let adapted := m.adapter.isSome
+      let args := m.inputs.map fun v => tupleValue (adapted && wrapsArgument v.type) v.type
+      let results := m.outputs.map (·.type)
+      let ret := Ty.productMany (results.map fun t => tupleValue (adapted && wrapsResult results.length t) t)
       let ps := [Ty.nominal m.nameType, guardType m.row.payable, Ty.productMany args, ret]
       descriptors := descriptors.push (← descriptor std sig.id span std.method ps f args ret)
     let methods ← pack sig.id span descriptors.toList
@@ -191,12 +198,12 @@ def runtimeBody (std : Standard) (s : Surface) (sig : ProgramFunctionSignature)
     let u ← expr sig.id span .unit (.tuple [])
     return [invoke, ← stmt sig.id span .unit (.returnStmt (some u.id))]
 
-/-- Source provenance for the two generated body kinds. Each emitted statement
+/-- Source provenance for the three generated body kinds. Each emitted statement
 occupies one consecutive subtree, in the same statement order after publication. -/
 def bodyOrigin (m : Module) (d : Declaration) (sourceHash : String) (body : CheckedFunction) :
     Option BodyOrigin := do
   let .generated kind path ← m.publishedOrigin d | none
-  guard (d.origin.key.generated == some .runtime || d.origin.key.generated == some .sigStringMethod)
+  guard ([some .runtime, some .sigStringMethod, some .dispatchAdapter].contains d.origin.key.generated)
   return { path := d.origin.span.source.path, hash := sourceHash, item := ".".intercalate path,
            generated := some kind, statementEnds := body.typedBody.roots.toArray.map (·.occurrenceId.index + 1) }
 

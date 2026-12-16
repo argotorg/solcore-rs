@@ -1,6 +1,7 @@
 import Solcore.Frontend.Prepared.Contract.FieldType
 import Solcore.Frontend.Prepared.Contract.Fields
 import Solcore.Frontend.Prepared.Contract.Constructor
+import Solcore.Frontend.Prepared.Contract.Adapter
 import Solcore.Frontend.SourceInference.Program
 import Solcore.Frontend.SourcePrelude.Check
 import Solcore.Frontend.StandardReach
@@ -142,6 +143,9 @@ private def lowerBody (m : Prepared.Module) (fields : Fields) (d : Declaration)
     let cs ← signatureOf m copier
     return ⟨deploymentBody s contract is.name.value cs.name.value (← argType cs)
       is.parameters.elements.length payable, [], [], [], [], none⟩
+  | .adapter plan =>
+    let method ← signatureOf m plan.method
+    return ⟨adapterBody s method.name.value plan, [], [], [], [], none⟩
   | _ => throw (.missingHead d.origin.key)
 
 /-- Build the contract-local overlay before resolving any call. Written functions

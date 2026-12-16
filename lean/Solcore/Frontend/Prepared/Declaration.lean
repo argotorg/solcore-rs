@@ -18,6 +18,7 @@ inductive GeneratedKind where
   | dispatchName | sigStringImpl | sigStringMethod | fieldRef
   | constructorInit | copyArguments | deployment | runtime
   | genericImpl | genericFrom | genericTo
+  | dispatchAdapter
   deriving Repr, DecidableEq
 
 /-- Generated siblings of a written declaration have distinct keys even if the
@@ -77,6 +78,14 @@ structure RuntimePlan where
   fallback : Option (Anchor × FallbackDecl)
   deriving Repr
 
+/-- A public method whose ABI positions travel as `TupleValue<t>`: which arguments and which
+written results the adapter wraps, in order. Wrapped results replace the method's result list. -/
+structure AdapterPlan where
+  method : Key
+  arguments : List Bool
+  results : List Bool
+  deriving Repr
+
 inductive Body where
   | written (block : Block) (comptimeLets : List SourceSpan)
   | fieldRef (place : FieldPlace)
@@ -85,6 +94,7 @@ inductive Body where
   | copyArguments (constructor : Option ConstructorDecl)
   | deployment (initializer copier : Key) (payable : Bool)
   | runtime (dispatch : RuntimePlan)
+  | adapter (plan : AdapterPlan)
   deriving Repr
 
 /-- Source items keep their full syntax (including impl methods and trait
@@ -169,6 +179,7 @@ def Module.publishedOrigin (m : Module) (d : Declaration) : Option PublishedOrig
   | .copyArguments => return .generated "ContractConstructorCopyArguments" owner
   | .deployment => return .generated "ContractDeploymentMain" owner
   | .runtime => return .generated "ContractDispatchMain" owner
+  | .dispatchAdapter => return .generated "ContractDispatchAdapter" owner
   | .genericImpl => return .generated "DerivedGeneric" d.path.dropLast
   | .genericFrom | .genericTo => return .generated "DerivedGeneric" d.path.dropLast.dropLast
   | .dispatchName => none
