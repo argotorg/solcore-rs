@@ -300,11 +300,37 @@ theorem requirementProves_sound {context : SourceSemantics.Context} {id : Requir
 
 /-! ## Closing evidence with a dictionary -/
 
-/-- The first entry of a dictionary for this goal. -/
+mutual
+  /-- Whether two evidence trees are the same tree. -/
+  def evidenceSame : TraitEvidence → TraitEvidence → Bool
+    | .assumption first, .assumption second => decide (first = second)
+    | .implementation first firstId firstPremises, .implementation second secondId secondPremises =>
+        decide (first = second) && decide (firstId = secondId) &&
+          premisesSame firstPremises secondPremises
+    | _, _ => false
+
+  /-- Whether two lists of evidence trees are the same, tree by tree. -/
+  def premisesSame : List TraitEvidence → List TraitEvidence → Bool
+    | [], [] => true
+    | first :: firstRest, second :: secondRest =>
+        evidenceSame first second && premisesSame firstRest secondRest
+    | _, _ => false
+end
+
+/-- The first entry of a dictionary for this goal, when every later entry for the same goal holds
+the same evidence. A dictionary that holds one goal with two evidences has no answer here, though
+the relation's lookup takes the first: two givens of a callee become one goal when the SAIL reader
+reads two of solcore-rs's function types as one (an argument list and a tuple of the same types),
+and solcore-rs passes each given by its position, so the first entry need not be the evidence the
+compiled code uses. -/
 def lookupEvidence? : EvidenceEnvironment → ProgramPredicate → Option TraitEvidence
   | [], _ => none
   | (candidate, evidence) :: rest, goal =>
-      if candidate = goal then some evidence else lookupEvidence? rest goal
+      if candidate = goal then
+        if rest.all (fun entry => !decide (entry.1 = goal) || evidenceSame entry.2 evidence) then
+          some evidence
+        else none
+      else lookupEvidence? rest goal
 
 theorem lookupEvidence?_sound :
     ∀ {environment : EvidenceEnvironment} {goal : ProgramPredicate} {evidence : TraitEvidence},
@@ -314,9 +340,11 @@ theorem lookupEvidence?_sound :
       rw [lookupEvidence?] at found
       split at found
       · next same =>
-          cases found
-          cases same
-          exact .head
+          split at found
+          · cases found
+            cases same
+            exact .head
+          · cases found
       · next different => exact .tail different (lookupEvidence?_sound found)
 
 mutual

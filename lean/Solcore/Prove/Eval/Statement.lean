@@ -280,6 +280,14 @@ def functionStatementsStep (frame : Frame) (evalExpression : ExpressionId → Ev
             ⟨frame.program, result.1, frame.evidence, frame.source, next⟩ (following :: rest)
       | _ => pure result
 
+/-- Why a dictionary is not a body's: it holds one goal with two different evidences, which
+`lookupEvidence?` does not choose between, or it does not cover the body's context. -/
+def dictionaryRefusal (evidence : EvidenceEnvironment) : Refusal :=
+  if evidence.any fun entry => evidence.any fun other =>
+      decide (other.1 = entry.1) && !evidenceSame other.2 entry.2 then
+    .failed "a goal with two evidences in a dictionary"
+  else .failed "dictionary of a body"
+
 /-- The body of an instance under a dictionary on argument values: the dictionary covers the
 instance's context, the parameters get their cells, and the statements run from an environment
 of the parameters alone. A body that falls through returns unit. -/
@@ -287,7 +295,7 @@ def bodyStep
     (evalFunctionStatements : Frame → List StatementId → EvalM StatementResult)
     (program : SourceSemantics.Program) (bodyInstance : BodyInstance)
     (evidence : EvidenceEnvironment) (arguments : List Value) : EvalM Value := do
-  test (evidenceCovers bodyInstance.context evidence) (.failed "dictionary of a body")
+  test (evidenceCovers bodyInstance.context evidence) (dictionaryRefusal evidence)
   let roots ← require (statementRoots? bodyInstance.source.roots)
     (.notCovered "expression root")
   let lexicalContext ← require
