@@ -125,6 +125,13 @@ impl<'db> Evaluator<'db> {
             return Some(factory.clone());
         }
         let mut function = self.functions.get(name)?.clone();
+        // A closure clone names its fixed callables as free variables until
+        // it is evaluated. They stay static in the lifted lambda.
+        let bindings = self
+            .closure_clone_envs
+            .get(name)
+            .cloned()
+            .unwrap_or_default();
         if !ty_is_function(self.db, function.ret.ty())
             || ty_is_comptime(self.db, function.ret.ty())
             || function.params.iter().any(|param| {
@@ -150,7 +157,7 @@ impl<'db> Evaluator<'db> {
             scope.visit_stmt(stmt);
         }
         let saved_types = std::mem::replace(&mut self.capture_types, scope.types);
-        let lifted = self.lift_closure(value);
+        let lifted = self.lift_closure_with_bindings(value, &bindings);
         self.capture_types = saved_types;
         let (target, captures) = lifted?;
         if captures.iter().any(|capture| {
@@ -191,7 +198,7 @@ impl<'db> Evaluator<'db> {
         };
         self.closure_factories
             .insert(name.to_owned(), factory.clone());
-        self.register_closure_function(function, VEnv::default());
+        self.register_closure_function(function, bindings);
         Some(factory)
     }
 
@@ -691,12 +698,74 @@ impl<'db> Evaluator<'db> {
                 lifted.captures.iter().cloned().map(var_expr).collect(),
             ));
         }
+        let captures = self.closure_captures(params, body);
+        let target = self.register_lifted_lambda(expr, &captures, VEnv::default())?;
+        self.lifted_closures.push(LiftedClosure {
+            expr: expr.clone(),
+            target: target.clone(),
+            captures: captures.clone(),
+        });
+        Some((target, captures.into_iter().map(var_expr).collect()))
+    }
+
+    /// `lift_closure` for a lambda whose free variables may name the static
+    /// callables in `bindings`. A binding that the enclosing scope does not
+    /// shadow is not a runtime capture: the lifted body keeps it as a static
+    /// value, and only the runtime payload it refers to is captured.
+    fn lift_closure_with_bindings(
+        &mut self,
+        expr: &MonoExpr<'db>,
+        bindings: &VEnv<'db>,
+    ) -> Option<(MonoId<'db>, Vec<MonoExpr<'db>>)> {
+        let MonoExprKind::Lambda { params, body, .. } = &expr.kind else {
+            if let MonoExprKind::TypeAnnot { expr, .. } = &expr.kind {
+                return self.lift_closure_with_bindings(expr, bindings);
+            }
+            return self.lift_closure(expr);
+        };
+        if bindings.is_empty() || bound_closure_parts(expr).is_some() {
+            return self.lift_closure(expr);
+        }
+        let mut env = VEnv::default();
+        let mut captures = Vec::new();
+        let mut seen = FxHashSet::default();
+        for capture in self.closure_captures(params, body) {
+            let free = match bindings.get(&capture.name) {
+                Some(value) if !self.capture_types.contains_key(&capture.name) => {
+                    env.insert(capture.name.clone(), value.clone());
+                    self.value_captures(value)
+                }
+                _ => vec![capture],
+            };
+            for id in free {
+                if seen.insert(id.name.clone()) {
+                    captures.push(id);
+                }
+            }
+        }
+        if env.is_empty() {
+            return self.lift_closure(expr);
+        }
+        let target = self.register_lifted_lambda(expr, &captures, env)?;
+        Some((target, captures.into_iter().map(var_expr).collect()))
+    }
+
+    /// Registers a lambda body as a function whose parameters are the
+    /// lambda's own followed by `captures`. `env` binds its static values.
+    fn register_lifted_lambda(
+        &mut self,
+        expr: &MonoExpr<'db>,
+        captures: &[MonoId<'db>],
+        env: VEnv<'db>,
+    ) -> Option<MonoId<'db>> {
+        let MonoExprKind::Lambda { params, body, .. } = &expr.kind else {
+            return None;
+        };
         let TyKind::Function { ret, .. } = strip_comptime(self.db, expr.ty.ty()).kind(self.db)
         else {
             return None;
         };
         let ret = MonoTy::new_unchecked(*ret);
-        let captures = self.closure_captures(params, body);
         let mut lifted_params = params.clone();
         lifted_params.extend(captures.iter().map(|id| MonoParam {
             name: id.name.clone(),
@@ -725,13 +794,8 @@ impl<'db> Evaluator<'db> {
             ty: function_ty(self.db, &function.params, ret),
             span: expr.span,
         };
-        self.register_closure_function(function, VEnv::default());
-        self.lifted_closures.push(LiftedClosure {
-            expr: expr.clone(),
-            target: target.clone(),
-            captures: captures.clone(),
-        });
-        Some((target, captures.into_iter().map(var_expr).collect()))
+        self.register_closure_function(function, env);
+        Some(target)
     }
 
     fn bound_closure(
@@ -908,6 +972,11 @@ impl<'db> Evaluator<'db> {
     }
 
     fn value_is_closed(&self, expr: &MonoExpr<'db>) -> bool {
+        self.value_captures(expr).is_empty()
+    }
+
+    /// The free runtime variables of a value.
+    fn value_captures(&self, expr: &MonoExpr<'db>) -> Vec<MonoId<'db>> {
         let mut visitor = CaptureCollector {
             evaluator: self,
             locals: FxHashSet::default(),
@@ -915,7 +984,7 @@ impl<'db> Evaluator<'db> {
             uses: None,
         };
         visitor.visit_expr(expr);
-        visitor.captures.is_empty()
+        visitor.captures.into_values().collect()
     }
 }
 
