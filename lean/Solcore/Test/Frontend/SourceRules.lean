@@ -2708,14 +2708,24 @@ enum uint256 {
 ")]
 
 /-- The `SC0261` diagnostics of `SourceChecks.declarations`, each as
-`code file:line:column message`. -/
+`code file:line:column message`, the message's first line. -/
 private def recursionsOf (sources : List (String × String)) : Except String (List String) := do
   let lib ← (StandardWorkspace.prepareStandard
     (recursionStandard.map fun (path, text) => ⟨path, text⟩)).mapError reprStr
   let loaded ← (StandardWorkspace.load ⟨"main.sol", sources.map fun (path, text) => ⟨path, text⟩, []⟩
     lib).mapError reprStr
   return ((SourceChecks.declarations loaded.environment).filter (·.code == "SC0261")).map
-    fun d => s!"{located sources d} {d.message}"
+    fun d => s!"{located sources d} {(d.message.splitOn "\n").headD ""}"
+
+/-- The notes of the `SC0261` diagnostics of `SourceChecks.declarations`, each after its file:
+the message's lines after the first. -/
+private def recursionNotesOf (sources : List (String × String)) : Except String (List String) := do
+  let lib ← (StandardWorkspace.prepareStandard
+    (recursionStandard.map fun (path, text) => ⟨path, text⟩)).mapError reprStr
+  let loaded ← (StandardWorkspace.load ⟨"main.sol", sources.map fun (path, text) => ⟨path, text⟩, []⟩
+    lib).mapError reprStr
+  return ((SourceChecks.declarations loaded.environment).filter (·.code == "SC0261")).flatMap
+    fun d => ((d.message.splitOn "\n").drop 1).map fun note => s!"{d.span.source.path} {note}"
 
 /-- `typeck/recursive_data_self`, at solcore-rs's rule. -/
 private def recursiveDataSelf : List (String × String) :=
@@ -2963,6 +2973,12 @@ private def recursionRule : Except String Unit := do
       "SC0261 forest.sol:8:11 data type `Forest` contains itself",
       "SC0261 main.sol:8:16 data type `Tree` contains itself"] : List String).mergeSort (· ≤ ·) do
     throw s!"recursive_data_across_modules: found {found}"
+  let found ← recursionNotesOf recursiveDataAcrossModules
+  unless found.mergeSort (· ≤ ·) == ([
+      "forest.sol note: `Forest` contains `Tree`, and `Tree` contains `Forest`",
+      "main.sol note: `Tree` contains `Forest`, and `Forest` contains `Tree`"] : List String).mergeSort
+      (· ≤ ·) do
+    throw s!"recursive_data_across_modules: notes {found}"
   let found ← recursionsOf recursiveDataStoredPositions
   unless found.mergeSort (· ≤ ·) == ([
       "SC0261 main.sol:10:11 data type `Boxed` contains itself",

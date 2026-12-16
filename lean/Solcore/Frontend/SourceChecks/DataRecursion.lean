@@ -169,9 +169,19 @@ private def fieldSpan : Nat → TypeExpr → SourceSpan
 private def typeName (environment : ProgramEnvironment) (id : Resolved.DeclarationId) : String :=
   ((environment.declaration? id).bind (·.name)).getD "?"
 
+/-- The note upstream adds when a data type contains itself through others: each "contains" step
+of the cycle, from the type through the one its field contains back to it, the last after
+"and", on a line of its own. None for a type whose field contains it directly. -/
+def cycleNote (cycle : List String) : Option String :=
+  let steps := (cycle.zip cycle.tail).map fun (a, b) => s!"`{a}` contains `{b}`"
+  match steps.reverse with
+  | last :: rest@(_ :: _) => some s!"\nnote: {", ".intercalate rest.reverse}, and {last}"
+  | _ => none
+
 /-- The stores of `types` over `base`, and a diagnostic for each of `types` that contains itself,
 at the first field, in source order, whose stored positions hold a data type from which it is
-reached again. A cycle runs only through `types`. -/
+reached again, with the cycle as upstream's note (`cycleNote`). A cycle runs only through
+`types`. -/
 def analyze (environment : ProgramEnvironment) (base : Stores) (types : List DataType) :
     Stores × List Diagnostic :=
   let ids := types.map (·.declaration.id)
@@ -188,10 +198,11 @@ def analyze (environment : ProgramEnvironment) (base : Stores) (types : List Dat
     let back := t.fields.findSome? fun (field, type) =>
       (contained s isData type).findSome? fun first =>
         (pathTo edges fuel first id).map fun path => (field, path)
-    back.map fun (field, _) =>
+    back.map fun (field, path) =>
       -- A type is nested in parentheses fewer times than its span has bytes.
       ⟨"SC0261", fieldSpan (field.span.endByte - field.span.startByte) field,
-        s!"data type `{typeName environment id}` contains itself", none, []⟩)
+        s!"data type `{typeName environment id}` contains itself" ++
+          (cycleNote ((id :: path).map (typeName environment))).getD "", none, []⟩)
 
 /-- `SC0261` over the program's data types, std's, each library's and each contract's local
 ones. A module's data type cannot contain a contract's, so the program's are checked first and
