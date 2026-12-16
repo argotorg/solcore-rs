@@ -1,13 +1,14 @@
 import Solcore.Prove.Load.Body
+import Solcore.Prove.Load.Library
 import Solcore.Prove.Load.Canonical
 import Solcore.Prove.Eval.Labels
 
 /-!
 # Labels and literal constants of a checked body
 
-A checked body holds a literal pattern at a program's type, such as `case 1` on std's `uint256`,
-as an integer literal pattern, and an expression literal at a closed program type as a literal
-with no constant. The SAIL reader resolves both (`Load/Labels.lean`); `resolveBody` gives a
+A checked body holds a literal pattern at a program's type as an integer literal pattern, and an
+expression literal at a closed program type, such as `return 1` at std's `uint256`, as a literal
+with no constant. (The frontend refuses a literal pattern at std's nominal `uint256` today.) The SAIL reader resolves both (`Load/Labels.lean`); `resolveBody` gives a
 checked body the same resolutions, with the same evaluation and the same reasons:
 
 - a label becomes `integerLiteralVia` with the structural pattern of its `fromInteger`'s value,
@@ -117,7 +118,8 @@ structure Context where
   run : Program
   dataTypes : List ProgramDataSignature
   dataName : Resolved.DeclarationId → Option String
-  fuel : Nat := 64
+  /-- The nesting a label's value may have: the reader's (`defaultFuel`). -/
+  fuel : Nat := defaultFuel
 
 /-- Whether a literal at `type` is read through its `fromInteger`, as the writer writes it with
 `via`: at a type that is no builtin integer type. -/
