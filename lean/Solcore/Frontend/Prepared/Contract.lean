@@ -2,6 +2,7 @@ import Solcore.Frontend.Prepared.Contract.FieldType
 import Solcore.Frontend.Prepared.Contract.Fields
 import Solcore.Frontend.Prepared.Contract.Constructor
 import Solcore.Frontend.Prepared.Contract.Adapter
+import Solcore.Frontend.Prepared.Contract.Dispatcher
 import Solcore.Frontend.SourceInference.Program
 import Solcore.Frontend.SourcePrelude.Check
 import Solcore.Frontend.StandardReach
@@ -25,6 +26,8 @@ inductive Error where
   | inference (span : SourceSpan) (error : SourceInference.Error)
   /-- What `SourceChecks.afterInference` reports for a member whose inference refused a write. -/
   | afterInference (diagnostics : List SourceChecks.Diagnostic)
+  /-- The generated dispatcher, at the contract's span (`checkDispatcher`). -/
+  | dispatch (span : SourceSpan) (error : Dispatch.Error)
   deriving Repr
 
 structure InitialStore where
@@ -49,6 +52,16 @@ structure Member where
   The head's body is the lowered written tail, without the stores; its spans are the written
   ones. -/
   written : Option FunctionDecl
+  /-- The generated runtime, checked as the dispatcher (`checkDispatcher`). -/
+  dispatcher : Bool := false
+  deriving Repr
+
+/-- What `checkDispatcher` needs of the contract: its module, prepared with its adapters, the
+contract's key and its generated runtime's. -/
+structure DispatcherSite where
+  module : Prepared.Module
+  contract : Key
+  runtime : Key
   deriving Repr
 
 /-- A contract's scope is the program's environment with `hidden` removed (module functions
@@ -60,6 +73,8 @@ structure Surface where
   hidden : List Resolved.DeclarationId
   added : List ProgramDeclaration
   fields : Fields
+  /-- The generated dispatcher's site, for a contract without a written `main`. -/
+  dispatcher : Option DispatcherSite := none
   deriving Repr
 
 /-- The contract's scope over `program`, which need not be the environment `surface` read. -/
@@ -168,10 +183,19 @@ def surface (m : Prepared.Module) (env : ProgramEnvironment) (contract : Key) : 
   let fields ← formFields m env contract (.ofDeclaration owner)
   let mut members := #[]
   let mut heads := #[]
+  let mut site := none
   for f in m.declarations do
     if f.origin.key.anchor.item != contract.anchor.item then continue
     let .function sig body := f.head | continue
-    if let .runtime _ := body then continue
+    if let .runtime _ := body then
+      -- The runtime's head enters the scope; its body is the dispatcher, checked apart.
+      let some fid := m.declarationId? f.origin.key | throw (.missingHead f.origin.key)
+      heads := heads.push (m.functionDecl f sig ⟨f.origin.span, []⟩ [] fid)
+      members := members.push { key := f.origin.key, path := f.path, id := fid, assignments := []
+                                stores := [], uses := [], contract := id, written := none
+                                dispatcher := true }
+      site := some ⟨m, contract, f.origin.key⟩
+      continue
     if let .sigString _ := body then continue
     let some fid := m.declarationId? f.origin.key | throw (.missingHead f.origin.key)
     let lowered ← lowerBody m fields f sig body fuel
@@ -181,9 +205,10 @@ def surface (m : Prepared.Module) (env : ProgramEnvironment) (contract : Key) : 
     let head := m.functionDecl f sig lowered.block lowered.comptimeLets fid
     let written := lowered.written.map fun b => ⟨f.origin.span, ⟨sig, b, lowered.comptimeLets⟩⟩
     members := members.push ⟨f.origin.key, f.path, fid, lowered.assignments, lowered.stores,
-      lowered.uses, id, written⟩
+      lowered.uses, id, written, false⟩
     heads := heads.push head
-  let c : Surface := ⟨program, members.toList, hidden, data ++ heads.toList, fields⟩
+  let c : Surface := { environment := program, members := members.toList, hidden
+                       added := data ++ heads.toList, fields, dispatcher := site }
   return {c with environment := c.over program}
 
 /-- The checker uses contract-local overload names. Published function signatures
@@ -315,6 +340,11 @@ including the imported checked prefix (`Surface.catalog`). -/
 def Surface.checkMember (c : Surface) (sigs : ProgramSignatures) (m : Member)
     (fuel : Nat := 1024) : Except Error CheckedMember := do
   let some sig := sigs.functions.find? (·.id == m.id) | throw (.missingHead m.key)
+  if m.dispatcher then
+    let some site := c.dispatcher | throw (.missingHead m.key)
+    let checked ← (checkDispatcher c.environment sigs site.module site.contract site.runtime).mapError
+      (Error.dispatch sig.source.span ·)
+    return ⟨m, checked, []⟩
   let leading? : Option SourcePrelude.Leading := if m.stores.isEmpty then none else some fun ctx state => do
     let src := sig.source
     let stores ← SourceOperators.prepare fuel

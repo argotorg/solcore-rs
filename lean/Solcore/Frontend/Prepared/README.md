@@ -16,6 +16,12 @@ or use `Contract.check` for a standalone strict check. `Module.checkWritten`
 also uses the overlay in this profile. `Surface.publicSignatures` gives the
 publisher qualified member names with the same declaration IDs.
 
+A contract without a written `main` has a generated runtime among its members.
+Its body is the dispatcher, checked by `Contract.checkDispatcher`: each public
+position's external ABI, the dispatch name types' `SigString` implementations,
+and the `RunContract.exec` goal over the method descriptors, selected in the
+contract's catalog.
+
 Field references call `StorageSize.size` on the right-nested prefix ending in
 unit. Indexed writes bind the computed place once. The constructor checks
 initializer assignments in field order in contract scope, then checks its
