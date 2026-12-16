@@ -33,8 +33,16 @@ def Module.withGenerics (m : Module) (env : ProgramEnvironment)
       | _, _ => 0
     let some generic ← (scope.classFor head.id e.value.name.value
       e.value.constructors.isEmpty captured).mapError DeriveError.derive | continue
-    let some adt := signatures.dataTypes.find? (fun s => s.id == head.id)
-      | throw (.missingData head.id)
+    -- A contract-local type is not in the module's catalog: its signature is formed in its
+    -- contract's type scope.
+    let adt := (signatures.dataTypes.find? (fun s => s.id == head.id)).orElse fun _ =>
+      match d.head with
+      | .localData _ => match appendSourceProfileSignatures (m.localTypeScope env d.origin.key)
+          signatures [head] with
+        | .ok inScope => inScope.dataTypes.find? (fun s => s.id == head.id)
+        | .error _ => none
+      | _ => none
+    let some adt := adt | throw (.missingData head.id)
     let some p := Generic.plan generic sumId adt | throw (.emptyResolvedAdt head.id)
     let path := d.path ++ ["impl#Generic"]
     let make := fun kind name head => Declaration.mk name

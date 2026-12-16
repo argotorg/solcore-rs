@@ -77,9 +77,14 @@ structure Surface where
   dispatcher : Option DispatcherSite := none
   deriving Repr
 
-/-- The contract's scope over `program`, which need not be the environment `surface` read. -/
+/-- The contract's scope over `program`, which need not be the environment `surface` read. A type
+of `added` shadows a type of its module of its name, as in `Module.localTypeScope`. -/
 def Surface.over (c : Surface) (program : ProgramEnvironment) : ProgramEnvironment :=
-  {program with declarations := program.declarations.filter (!c.hidden.contains ·.id) ++ c.added}
+  let types := c.added.filter (·.nameSpace == some .type)
+  let shadowed := fun (f : ProgramDeclaration) => f.nameSpace == some .type &&
+    types.any fun t => t.id.moduleId == f.id.moduleId && t.name == f.name
+  {program with declarations := ((program.declarations.filter (!c.hidden.contains ·.id)).map fun f =>
+    if shadowed f then { f with name := none } else f) ++ c.added}
 
 /-- Each field's name and resolved type, as the written-source checks take a contract's roots. -/
 def Surface.fieldRoots (c : Surface) : List (String × Ty) :=
@@ -179,7 +184,8 @@ def surface (m : Prepared.Module) (env : ProgramEnvironment) (contract : Key) : 
   let hidden := (env.declarations.filter fun f => dataIds.contains f.id ||
     (f.id.moduleId == m.written.id && f.kind == .function && !writtenIds.contains f.id)).map (·.id)
   let program := env
-  let env := {env with declarations := env.declarations.filter (!hidden.contains ·.id) ++ data}
+  let env := m.localTypeScope {env with declarations := env.declarations.filter (!hidden.contains ·.id)}
+    contract
   let fields ← formFields m env contract (.ofDeclaration owner)
   let mut members := #[]
   let mut heads := #[]

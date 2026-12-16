@@ -168,7 +168,6 @@ def runtimeBody (std : Standard) (s : Surface) (sig : ProgramFunctionSignature)
   let span := sig.source.span
   let callbacks ← s.methods.mapM fun m =>
     need (function (m.adapter.getD m.row.function)) ("missing callback " ++ m.row.name)
-  let tupleValue := fun (w : Bool) (t : Ty) => if w then Ty.nominal std.tupleValue.id [t] else t
   let fb ← match s.info.fallback with
     | none => pure std.defaultFallback
     | some f => need (function f.function) "missing declared fallback"
@@ -176,11 +175,10 @@ def runtimeBody (std : Standard) (s : Surface) (sig : ProgramFunctionSignature)
   let ((contract, call), nodes) ← (do
     let mut descriptors := #[]
     for m in s.methods, f in callbacks do
-      -- An adapter's positions are the method's with each tuple or `()` as `TupleValue<t>`.
-      let adapted := m.adapter.isSome
-      let args := m.inputs.map fun v => tupleValue (adapted && wrapsArgument v.type) v.type
-      let results := m.outputs.map (·.type)
-      let ret := Ty.productMany (results.map fun t => tupleValue (adapted && wrapsResult results.length t) t)
+      -- An adapter's positions are its own: the method's, with each tuple or `()` as
+      -- `TupleValue<t>` and each `()` inside converted.
+      let (args, ret) := if m.adapter.isSome then (f.parameterTypes, Ty.productMany f.returnTypes)
+        else (m.inputs.map (·.type), Ty.productMany (m.outputs.map (·.type)))
       let ps := [Ty.nominal m.nameType, guardType m.row.payable, Ty.productMany args, ret]
       descriptors := descriptors.push (← descriptor std sig.id span std.method ps f args ret)
     let methods ← pack sig.id span descriptors.toList

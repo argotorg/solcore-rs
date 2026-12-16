@@ -138,12 +138,20 @@ private def declared (s : SourceSpan) : Nat → List TypeExpr → Ty → Except 
     return ⟨s, .tuple [← declared s fuel [written] a, ← declared s fuel rest b]⟩
   | _ + 1, written :: _, _ => throw (.aliasedUnit written.span)
 
+private def tySize : Ty → Nat
+  | .application f a | .function f a | .product f a | .mapping f a => tySize f + tySize a + 1
+  | .proxy t | .comptime t => tySize t + 1
+  | _ => 1
+
 /-- `MethodFields`' shape: each constructor's fields (`()` for none), the constructors as nested
-`sum`s, framed as `TupleValue` for one constructor. -/
+`sum`s, framed as `TupleValue` for one constructor. Each step of `declared` takes a part or a
+nesting of the payload's type, so its size bounds the steps. -/
 def shape (s : SourceSpan) (adt : ProgramDataSignature) : Except Error TypeExpr := do
   let arms ← adt.constructors.mapM fun c =>
     if c.payloadTypes.isEmpty then pure ⟨s, .tuple []⟩
-    else declared s 64 (fieldTypes c) (productTy c.payloadTypes)
+    else
+      let ty := productTy c.payloadTypes
+      declared s (2 * tySize ty + (fieldTypes c).length + 1) (fieldTypes c) ty
   let sum := sumType s arms
   return if adt.constructors.length == 1 then tupleValue s sum else sum
 
@@ -423,6 +431,11 @@ end DerivedAbi
 `ABIAttribs`, `ABIEncode` and `ABIDecode` implementations in type order, then every
 `MethodFields` one.
 
+A type whose plans this derivation cannot write gets none, as before it was taken on the source
+checks' route: a std name the module does not spell as std's (`unnamed`), a `()` inside a tuple a
+field reaches through an alias (`aliasedUnit`), or a parameter named `reader`. The compiler derives
+them; a program that needs that evidence is refused where it is needed.
+
 The compiler's derived implementations are solver clauses, not instances, and meet no instance
 check; the signature checks leave derived declarations out likewise (`derivedDeclaration`). Two
 would not pass them: `MethodFields<T>`'s assumption `MethodFields<shape>` is no smaller than its
@@ -437,7 +450,11 @@ def Module.withDerivedAbi (m : Module) (env : ProgramEnvironment) :
   let mut fields := #[]
   for d in m.declarations do
     let .genericImpl generic := d.head | continue
-    for plan in ← DerivedAbi.plans env src generic do
+    let plans ← match DerivedAbi.plans env src generic with
+      | .ok plans => pure plans
+      | .error (.imports errors) => throw (.imports errors)
+      | .error _ => pure []
+    for plan in plans do
       let row : Declaration := ⟨d.path.dropLast ++ ["impl#" ++ plan.family.name],
         ⟨⟨d.origin.key.anchor, some (.derivedAbi plan.family)⟩, d.origin.span⟩, .derivedAbi plan⟩
       if plan.family == .methodFields then fields := fields.push row else attribs := attribs.push row

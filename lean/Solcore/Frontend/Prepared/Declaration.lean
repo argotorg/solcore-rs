@@ -91,12 +91,28 @@ structure RuntimePlan where
   fallback : Option (Anchor × FallbackDecl)
   deriving Repr
 
-/-- A public method whose ABI positions travel as `TupleValue<t>`: which arguments and which
-written results the adapter wraps, in order. Wrapped results replace the method's result list. -/
+/-- How an adapter converts one position between its type in the method (native) and its type
+in the adapter (wire), as the compiler's `ValueConversion`. -/
+inductive UnitConversion where
+  | identity
+  /-- The native `t` travels as `TupleValue<t'>`, `t'` converted from `t` by `inner`. -/
+  | wrap (inner : UnitConversion)
+  /-- A pair converted component by component. -/
+  | product (left right : UnitConversion)
+  /-- A written `TupleValue<t>` whose `t` is converted by `inner`. -/
+  | rewrap (inner : UnitConversion)
+  deriving Repr, BEq, Inhabited
+
+def UnitConversion.isIdentity : UnitConversion → Bool
+  | .identity => true
+  | _ => false
+
+/-- A public method whose ABI positions travel as `TupleValue<t>`: how the adapter converts each
+argument and each written result, in order. Converted results replace the method's result list. -/
 structure AdapterPlan where
   method : Key
-  arguments : List Bool
-  results : List Bool
+  arguments : List UnitConversion
+  results : List UnitConversion
   deriving Repr
 
 inductive Body where
@@ -266,6 +282,19 @@ def Module.additionalType? (m : Module) (caller : Key) (d : Declaration) :
     let id ← m.declarationId? d.origin.key
     programDeclarationOfTopItem? m.written.id id.declarationIndex ⟨a.span, [], .typeAlias a⟩
   | _ => none
+
+/-- `env` as the members of `caller`'s contract see its types: the contract's local types and
+aliases (and the dispatch name types) in place of their top-level forms. A local type shadows a
+type of the module of its name, the contract itself included, as the compiler looks in the
+contract's scope first; the shadowed declaration stays, unnamed, for the lookups by identity. -/
+def Module.localTypeScope (m : Module) (env : ProgramEnvironment) (caller : Key) : ProgramEnvironment :=
+  let data := m.declarations.filterMap (m.additionalType? caller)
+  let ids := data.map (·.id)
+  let names := data.filterMap (·.name)
+  let shadowed := fun (f : ProgramDeclaration) => f.id.moduleId == m.written.id &&
+    f.nameSpace == some .type && f.name.any names.contains
+  { env with declarations := ((env.declarations.filter (!ids.contains ·.id)).map fun f =>
+      if shadowed f then { f with name := none } else f) ++ data }
 
 private def Declaration.sourceFunctionName? (d : Declaration) : Option String := do
   guard d.origin.key.generated.isNone
