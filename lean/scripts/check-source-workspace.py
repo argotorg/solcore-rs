@@ -80,7 +80,11 @@ def check(tmp):
     # project's own (`Sol/Std.lean`).
 
     shutil.copyfile(FIXTURES / "SmallStd.lean", sol / "Std.lean")
-    shutil.copyfile(TEMPLATE / "proofs/Sol/Main.lean", sol / "Main.lean")
+    # The one-function std is checked, not published, so the project is loaded without the
+    # template's publication.
+    (sol / "Main.lean").write_text("".join(
+        line for line in (TEMPLATE / "proofs/Sol/Main.lean").read_text().splitlines(keepends=True)
+        if not line.startswith("solcore_publish_project_source")))
     shutil.copyfile(FIXTURES / "Checked.lean", proofs / "Main.lean")
     entry.write_text(entry.read_text().replace("return x;", "return id(x);"))
 
