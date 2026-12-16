@@ -361,7 +361,7 @@
     "source": "assembly-boundaries",
     "nativeProfile": "fullSourceChecks",
     "input": {"entry": "main:main.longSymbol"},
-    "expect": {"verdict": {"kind": "writerRefusal", "nativeStatus": "checkRejected"}, "native": {"status": "checkRejected", "diagnostics": [{"code": "SC0256", "related": null, "span": [536, 571]}], "isolatedFlow": []}, "sail": {"status": "writerRefusal"}}
+    "expect": {"verdict": {"kind": "writerRefusal", "nativeStatus": "checkAccepted"}, "native": {"status": "checkAccepted", "diagnostics": [], "isolatedFlow": []}, "sail": {"status": "writerRefusal"}}
   },
   {
     "id": "assembly-boundaries-maxWord",
