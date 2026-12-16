@@ -84,6 +84,9 @@ impl DiagnosticCode {
     pub const NAMERES_DUPLICATE_LIST_NAME: &'static str = "SC0124";
     pub const NAMERES_YUL_VARIABLE_FUNCTION: &'static str = "SC0125";
     pub const NAMERES_UNUSED_IMPL_TYPE_PARAMETER: &'static str = "SC0126";
+    /// Libraries import each other in a cycle, so their SAIL documents have no
+    /// order in which each follows the libraries it depends on.
+    pub const MODULE_LIBRARY_IMPORT_CYCLE: &'static str = "SC0127";
 
     pub const TYPECK_MISMATCH: &'static str = "SC0201";
     pub const TYPECK_RECURSIVE_TYPE_OR_UNKNOWN_INSTANCE_METHOD: &'static str = "SC0202";
@@ -286,6 +289,10 @@ impl DiagnosticCode {
         DiagnosticCodeEntry::new(
             "NAMERES_UNUSED_IMPL_TYPE_PARAMETER",
             Self::NAMERES_UNUSED_IMPL_TYPE_PARAMETER,
+        ),
+        DiagnosticCodeEntry::new(
+            "MODULE_LIBRARY_IMPORT_CYCLE",
+            Self::MODULE_LIBRARY_IMPORT_CYCLE,
         ),
         DiagnosticCodeEntry::new("TYPECK_MISMATCH", Self::TYPECK_MISMATCH),
         DiagnosticCodeEntry::new(

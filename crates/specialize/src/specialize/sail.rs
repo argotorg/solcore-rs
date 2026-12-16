@@ -268,20 +268,27 @@ fn finish_documents(
     let mut hashes = BTreeMap::<String, String>::new();
     let mut documents = Vec::new();
     while !pending.is_empty() {
+        // The driver refuses libraries that import each other in a cycle, and
+        // a document depends only on libraries its modules reach by imports.
         let ready = pending
             .iter()
             .position(|sections| sections.depends.iter().all(|dep| hashes.contains_key(dep)))
-            .unwrap_or(0);
+            .unwrap_or_else(|| {
+                let libraries = pending
+                    .iter()
+                    .map(|sections| sections.library.as_str())
+                    .collect::<Vec<_>>();
+                panic!(
+                    "internal error: the SAIL documents of {} depend on each other or on a \
+                     library without a document",
+                    libraries.join(", ")
+                )
+            });
         let sections = pending.remove(ready);
         let depends = sections
             .depends
             .iter()
-            .map(|dep| {
-                o(vec![
-                    ("library", s(dep)),
-                    ("hash", s(hashes.get(dep).cloned().unwrap_or_default())),
-                ])
-            })
+            .map(|dep| o(vec![("library", s(dep)), ("hash", s(&hashes[dep]))]))
             .collect::<Vec<_>>();
         let head = vec![
             ("format", s(SailDocument::FORMAT)),

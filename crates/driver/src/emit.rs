@@ -1,10 +1,18 @@
 use std::{
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
 };
 
-use hir::{diag::Diagnostic, input::SourceFile};
-use nameres::{Db as _, LibraryId, ModuleId, ModuleTree, module_id_from_key, module_key_for_path};
+use hir::{
+    diag::{Diagnostic, DiagnosticCode},
+    input::SourceFile,
+    span::Span,
+};
+use nameres::{
+    Db as _, LibraryId, ModuleId, ModuleTree, module_id_for_source_file, module_id_from_key,
+    module_key_for_path,
+};
 
 use crate::{
     args::{Args, EmitTarget},
@@ -108,9 +116,122 @@ pub(crate) fn sail_documents(
     entry_file: SourceFile,
     args: &Args,
 ) -> Result<Vec<specialize::SailDocument>, String> {
+    if let Some(entry) = module_id_for_source_file(db, entry_file)
+        && let Some(cycle) = library_import_cycle(db, entry)
+    {
+        return Err(render_diagnostics(db, &[cycle], args).trim_end().to_owned());
+    }
     let module = parser::parse_file_to_hir(db, entry_file).module(db);
     let std_db = checked_sail_std(db.module_tree().std_root(db), args)?;
     Ok(specialize::sail_documents(db, module, &std_db, &sha256))
+}
+
+/// A SAIL document records the hash of each library it depends on, so the
+/// documents of a run need an order in which each library follows the ones it
+/// imports. Libraries that import each other in a cycle have none: the run is
+/// refused, naming the libraries on the cycle. The modules of one library may
+/// import each other, since one document holds them all.
+fn library_import_cycle<'db>(db: &'db DriverDb, entry: ModuleId<'db>) -> Option<Diagnostic> {
+    let graph = nameres::module_graph(db, entry);
+    // For each library, the libraries its modules import or re-export from,
+    // each with the first module path that does.
+    let mut edges = BTreeMap::<LibraryId, BTreeMap<LibraryId, Span<'db>>>::new();
+    for &module in &graph.modules {
+        let Some(file) = db.module_file(module) else {
+            continue;
+        };
+        let from = module.library(db);
+        let refs = nameres::module_imports(db, file);
+        for path in refs.import_refs.into_iter().chain(refs.export_refs) {
+            let span = path.span;
+            let Ok(target) = nameres::resolve_module_path(db, module, path) else {
+                continue;
+            };
+            let to = target.library(db);
+            if to != from {
+                edges
+                    .entry(from.clone())
+                    .or_default()
+                    .entry(to.clone())
+                    .or_insert(span);
+            }
+        }
+    }
+    let cycle = first_cycle(&edges)?;
+    let names = cycle
+        .iter()
+        .map(|library| format!("`{}`", library_display(library)))
+        .collect::<Vec<_>>();
+    let (last, rest) = names.split_last()?;
+    let mut diagnostic = Diagnostic::error(format!(
+        "libraries {} and {last} import each other in a cycle, so they have no SAIL documents",
+        rest.join(", ")
+    ))
+    .with_code(DiagnosticCode::MODULE_LIBRARY_IMPORT_CYCLE);
+    for (index, from) in cycle.iter().enumerate() {
+        let to = &cycle[(index + 1) % cycle.len()];
+        let message = format!(
+            "`{}` imports `{}` here",
+            library_display(from),
+            library_display(to)
+        );
+        let span = edges[from][to];
+        diagnostic = if index == 0 {
+            diagnostic.with_primary_label(db, span, Some(message))
+        } else {
+            diagnostic.with_secondary_label(db, span, Some(message))
+        };
+    }
+    Some(
+        diagnostic
+            .with_note(
+                "a SAIL document records the hash of each library it depends on, so it follows \
+                 the documents of the libraries it imports",
+            )
+            .with_help("move what the libraries share into one library that the others import"),
+    )
+}
+
+/// The first cycle met by a depth-first search over the libraries in order,
+/// starting at its least library.
+fn first_cycle<V>(edges: &BTreeMap<LibraryId, BTreeMap<LibraryId, V>>) -> Option<Vec<LibraryId>> {
+    fn visit<V>(
+        library: &LibraryId,
+        edges: &BTreeMap<LibraryId, BTreeMap<LibraryId, V>>,
+        path: &mut Vec<LibraryId>,
+        done: &mut BTreeSet<LibraryId>,
+    ) -> Option<Vec<LibraryId>> {
+        if let Some(start) = path.iter().position(|on_path| on_path == library) {
+            return Some(path[start..].to_vec());
+        }
+        if done.contains(library) {
+            return None;
+        }
+        path.push(library.clone());
+        for target in edges.get(library).into_iter().flat_map(BTreeMap::keys) {
+            if let Some(cycle) = visit(target, edges, path, done) {
+                return Some(cycle);
+            }
+        }
+        path.pop();
+        done.insert(library.clone());
+        None
+    }
+    let mut done = BTreeSet::new();
+    edges.keys().find_map(|library| {
+        let mut cycle = visit(library, edges, &mut Vec::new(), &mut done)?;
+        let least = (0..cycle.len()).min_by_key(|&index| &cycle[index])?;
+        cycle.rotate_left(least);
+        Some(cycle)
+    })
+}
+
+fn library_display(library: &LibraryId) -> &str {
+    match library {
+        LibraryId::Main => "main",
+        LibraryId::Std => "std",
+        LibraryId::External(name) => name,
+    }
 }
 
 /// Writes std's document alone, for a package that is std itself.

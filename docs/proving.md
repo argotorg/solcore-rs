@@ -62,7 +62,9 @@ changing only Lean files, run `lake build` in `proofs/`; after changing the cont
 A **SAIL document** (`*.sail.json`) is the compiler's typed program: every function body with its
 types resolved and every call bound to the function or impl it reaches. The **loader**
 (`Sol.Main`) reads it into solcore-lean's source semantics as `Sol.Main.program`, and checks it
-against std's own document.
+against std's own document. A library under `[libraries]` in `solcore.toml` gets a document of its
+own, which the documents that use it name by its hash, so `solcore prove` refuses libraries that
+import each other in a cycle; the modules of one library may import each other.
 
 ## 3. The contract
 

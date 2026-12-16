@@ -231,6 +231,31 @@ function f() returns (uint256) { return uint256(g()); }
 }
 
 #[test]
+fn prove_refuses_libraries_that_import_each_other_before_writing_files() {
+    let project = project();
+    let root = project.path();
+    let cycle = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/library_cycles/two");
+    fs::write(
+        root.join("solcore.toml"),
+        format!("{MANIFEST}\n[libraries]\nla = 'libs/la'\nlb = 'libs/lb'\n"),
+    )
+    .unwrap();
+    copy_sol_files(&cycle.join("la"), &root.join("libs/la"));
+    copy_sol_files(&cycle.join("lb"), &root.join("libs/lb"));
+    fs::copy(cycle.join("main.sol"), root.join("src/main.sol")).unwrap();
+
+    let output = run(prove(root).arg("--no-build"));
+    assert_eq!(output.status.code(), Some(1));
+    let error = stderr(&output);
+    assert!(error.contains("error[SC0127]"), "{error}");
+    assert!(
+        error.contains("libraries `la` and `lb` import each other in a cycle"),
+        "{error}"
+    );
+    assert!(!root.join("proofs/.solcore").exists());
+}
+
+#[test]
 fn prove_refuses_missing_or_invalid_manifests() {
     let empty = tempfile::tempdir().unwrap();
     let missing = run(prove(empty.path()).arg("--no-build"));
