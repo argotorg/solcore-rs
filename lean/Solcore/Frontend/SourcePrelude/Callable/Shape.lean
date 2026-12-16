@@ -27,24 +27,42 @@ private def substitute (bindings : List (String × Shape)) : Shape → Shape
   | .unknown => .unknown
 termination_by s => sizeOf s
 
-/-- The type aliases that a module sees by unqualified name, each with its declaring module,
-its type parameters and its written body. -/
+/-- The type aliases that a module sees by a written name, its components, each with its
+declaring module, its type parameters and its written body. -/
 abbrev Aliases :=
-  Workspace.ModuleId → String → Option (Workspace.ModuleId × List String × Syntax.TypeExpr)
+  Workspace.ModuleId → List String → Option (Workspace.ModuleId × List String × Syntax.TypeExpr)
 
-/-- A module sees its own type aliases, or else those its imports select, read from `imports`
-(`ImportTable.lookup`). -/
-def aliases (environment : ProgramEnvironment) (imports : ImportTable := {}) : Aliases :=
-  let names := environment.declarations.filterMap fun d => match d.source.value with
+/-- The names a type alias can be written by: the aliases' own names and the names a selected
+import gives what it imports (`import { Binary as OpB } from lib`). -/
+private def aliasSpellings (environment : ProgramEnvironment) : List String :=
+  let own := environment.declarations.filterMap fun d => match d.source.value with
     | .typeAlias _ => d.name
     | _ => none
-  fun owner key => do
+  if own.isEmpty then [] else
+  own ++ environment.modules.flatMap fun m => m.source.items.flatMap fun item =>
+    match item.value with
+    | .importDecl ⟨_, .selected selection _ _⟩ =>
+      selection.elements.toList.filterMap (·.value.alias.map (·.value))
+    | _ => []
+
+/-- A module sees by an unqualified name its own type aliases, or else those its imports select
+under that name, a renamed one included; by a qualified name, those of the module path it
+imports. Visibility is read from `imports` (`ImportTable.lookup`). -/
+def aliases (environment : ProgramEnvironment) (imports : ImportTable := {}) : Aliases :=
+  let names := aliasSpellings environment
+  fun owner name => do
+    let key ← name.getLast?
     guard (names.contains key)
-    let locals := environment.localTypesNamed owner key
-    let candidates := if !locals.isEmpty then locals else
-      match imports.lookup environment owner with
-      | .ok visible => visible.typesNamed key
-      | .error _ => []
+    let candidates := match name with
+      | [_] =>
+        let locals := environment.localTypesNamed owner key
+        if !locals.isEmpty then locals else
+          match imports.lookup environment owner with
+          | .ok visible => visible.typesNamed key
+          | .error _ => []
+      | _ => match imports.lookup environment owner with
+        | .ok visible => visible.typesInNamespacePathNamed name.dropLast key
+        | .error _ => []
     let [d] := candidates | none
     let .typeAlias a := d.source.value | none
     return (d.id.moduleId, (a.value.parameters.map fun g => g.elements.map (·.value)).getD [],
@@ -52,8 +70,9 @@ def aliases (environment : ProgramEnvironment) (imports : ImportTable := {}) : A
 
 private def writtenFuel : Nat := 1024
 
-/-- The callable shape of a type written in `owner`. An alias named without a qualifier stands
-for its body, read in its own module with its parameters bound to the written arguments. -/
+/-- The callable shape of a type written in `owner`. An alias, named with or without a
+qualifier, stands for its body, read in its own module with its parameters bound to the written
+arguments. -/
 private def written (aliases : Aliases) (owner : Workspace.ModuleId) (generics : List String) :
     Nat → Syntax.TypeExpr → Shape
   | 0, _ => .unknown
@@ -72,7 +91,7 @@ private def written (aliases : Aliases) (owner : Workspace.ModuleId) (generics :
         | none => []
       if single && generics.contains key then
         if args.isEmpty then .parameter key else .nominal (args.map sub)
-      else match (if single then aliases owner key else none) with
+      else match aliases owner (name.value.components.toList.map (·.value)) with
         | some (module, parameters, body) =>
           substitute (parameters.zip (args.map sub)) (written aliases module parameters fuel body)
         | none => if args.isEmpty then .unknown else .nominal (args.map sub)

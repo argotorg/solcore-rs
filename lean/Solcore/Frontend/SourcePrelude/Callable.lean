@@ -54,7 +54,8 @@ def finish (context : Context) (f : ProgramFunctionSignature) (state : State)
   let source := state.toTypedSource roots
   let some trait := context.signatures.traits.find? (fun t => isBuiltinSumModule t.id.moduleId && t.name == "invokable")
     | return (state, {})
-  let shape := valueShape (aliases context.environment) context.signatures f source lambdas
+  let shape := valueShape (aliases context.environment context.imports) context.signatures f source
+    lambdas
     (source.nodes.length + 1) []
   let isGoal := fun (q : RequirementId) =>
     (state.requirements.find? (·.id == q)).any (·.predicate.trait == .declaration trait.id)

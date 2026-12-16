@@ -30,7 +30,8 @@ A program checked as one with std and as a project after std has the same outcom
 data type that contains itself is refused with SC0261, directly, through std's type's stored
 parameter or in a contract; a constructor argument of `comptime` type with SC0258 at the top. A
 written implementation over a function type that requires itself is refused with SC0213, with no
-parameter or two and through an alias.
+parameter or two and through an alias. A function type renamed where it is imported keeps its two
+parameters.
 -/
 
 open Solcore Solcore.Frontend Solcore.TypeSystem Solcore.Frontend.SourceInference
@@ -288,5 +289,21 @@ private def selfRequiring : Except String Unit := do
     impl P<F> where F: P {}" (some ["signatures"])
 
 run_cmd if let .error e := selfRequiring then throwError "{e}"
+
+/-- A function type renamed where it is imported keeps its two parameters: a function of one pair
+does not take its place, and a value of it is called with two arguments. -/
+private def renamedCallable : Except String Unit := do
+  let lib : Workspace.RawSourceFile := ⟨"lib.sol", "pragma solcore;\n export { Binary, Unary };\n \
+    type Binary = function(word, word) returns (word);\n \
+    type Unary = function((word, word)) returns (word);"⟩
+  let header := "pragma solcore;\n import * from std;\n import { Binary as OpB } from lib;\n "
+  discard <| bothWaysIn [lib] (header ++ "function f() returns (OpB) { \
+    return lam (p: (word, word)) -> word { return 0; }; }") (some ["function"])
+  discard <| bothWaysIn [lib] (header ++ "function single(p: (word, word)) returns (word) \
+    { return 0; }\n function f() returns (OpB) { return single; }") (some ["function"])
+  discard <| bothWaysIn [lib] (header ++ "function f(g: OpB, x: word) returns (word) \
+    { return g(x, x); }") (some [])
+
+run_cmd if let .error e := renamedCallable then throwError "{e}"
 
 end Solcore.Test.SourceProjectChecks
