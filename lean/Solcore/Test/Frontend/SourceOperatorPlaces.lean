@@ -72,7 +72,39 @@ private def need {α} (message : String) : Option α → Except String α
   | some x => .ok x
   | none => .error message
 
+-- The bracket result needs std's types and the inserted count and indices need its Int instance.
+private def literalWithoutImport : Except String Unit := do
+  let std := "pragma solcore;
+   enum memory<t> { Mem(word) } enum DynArray<t> {}
+   enum uint256 { uint256(word) }
+   impl Int<uint256> {
+     function fromInteger(comptime n:integer) returns(uint256) { return uint256(0); } }
+   function arrayLitNew<t>(n:uint256) returns(memory<DynArray<t>>) { return Mem(0); }
+   function arrayLitInit<t>(a:memory<DynArray<t>>,i:uint256,v:t) returns(memory<DynArray<t>>) {
+     return a; }
+   export {memory,DynArray,arrayLitNew,arrayLitInit};"
+  let lib ← (StandardWorkspace.prepareStandard [⟨"std.sol", std⟩]).mapError reprStr
+  let plain := "pragma solcore; function makePair(x:word) returns(word[]) { return [x, x]; }"
+  let raw : Workspace.RawWorkspace := ⟨"main.sol", [⟨"main.sol", plain⟩], []⟩
+  let isolated ← (StandardWorkspace.load raw lib).mapError reprStr
+  let scope := (isolated.withSourceProfile .fullSource).environment
+  let catalog ← (buildProgramSignatures scope).mapError reprStr
+  let pair ← need "missing makePair" (catalog.functions.find? (·.name == "makePair"))
+  let body ← (checkFullSourceFunctionBody scope catalog pair).mapError reprStr
+  let count ← need "missing uint256" ((SourceTypeItem.fixed .uint256).declaration? scope)
+  let goal := ProgramSignatures.builtinIntPredicate (Ty.nominal count.id [])
+  let impl ← need "missing Int<uint256>" (catalog.implementations.find? (·.head == goal))
+  unless body.solvedRequirements.any (fun row =>
+      row.predicate == goal && match row.evidence with
+        | .implementation (.byImpl _ (.declaration d) []) => d == impl.id
+        | _ => false) do
+    throw "the array literal lost std's Int<uint256> dictionary"
+  let imports ← (buildProgramImports scope pair.id.moduleId).mapError reprStr
+  unless (imports.typesNamed "memory").isEmpty && (imports.valuesNamed "arrayLitNew").isEmpty do
+    throw "an array literal opened std names"
+
 private def check : Except String Unit := do
+  literalWithoutImport
   let lib ← (StandardWorkspace.prepareStandard [⟨"std.sol", standard⟩]).mapError reprStr
   let p ← (StandardWorkspace.load ⟨"main.sol", [⟨"main.sol", project⟩], []⟩ lib).mapError reprStr
   let env := (p.withSourceProfile .fullSource).environment

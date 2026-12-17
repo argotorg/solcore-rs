@@ -28,7 +28,7 @@
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ArrayImplicitRuntime.main"},
     "compiledWord": 21020,
-    "expect": {"native": {"status": "evaluatorRefusal", "reason": "Solcore.Prove.Eval.Refusal.notCovered \"binder of a let\""}, "sail": {"status": "executed", "outcome": {"output": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 82, 28]}}, "verdict": {"kind": "evaluatorRefusal", "nativeStatus": "evaluatorRefusal", "sailStatus": "executed"}}
+    "expect": {"native": {"status": "executed", "outcome": {"output": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 82, 28]}}, "sail": {"status": "executed", "outcome": {"output": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 82, 28]}}, "verdict": {"kind": "agree"}}
   },
   {
     "id": "array-implicit-written",
@@ -334,6 +334,6 @@
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.main"},
     "compiledWord": 21020,
-    "expect": {"verdict": {"kind": "evaluatorRefusal", "nativeStatus": "evaluatorRefusal", "sailStatus": "executed"}, "native": {"status": "evaluatorRefusal", "reason": "Solcore.Prove.Eval.Refusal.notCovered \"binder of a let\""}, "sail": {"status": "executed"}}
+    "expect": {"native": {"status": "executed", "outcome": {"output": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 82, 28]}}, "sail": {"status": "executed", "outcome": {"output": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 82, 28]}}, "verdict": {"kind": "agree"}}
   }
 ]

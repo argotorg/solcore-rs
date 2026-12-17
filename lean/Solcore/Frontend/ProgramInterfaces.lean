@@ -2320,8 +2320,79 @@ def ProgramInterfaceError.owner? : ProgramInterfaceError → Option Workspace.Mo
   | .duplicateFunction owner _ _ => some owner
   | .fixedPointExhausted => none
 
-/-- The modules that a module's imports and re-exports name, where they resolve. -/
-def programModuleReferences (environment : ProgramEnvironment) (module : ProgramModule) :
+namespace ArrayLiteral
+open Syntax
+
+-- An array literal needs std's instances. Bracket types, indexing and allocation
+-- with `new` alone do not make std reachable.
+mutual
+private def inExpr : Nat → Expr → Bool
+  | 0, _ => false
+  | n + 1, e => match e.value with
+    | .array _ => true
+    | .dotConstructor _ _ args => args.any fun xs => xs.elements.any (inExpr n ·)
+    | .lambda _ _ _ body => inBlock n body.value
+    | .unary _ x | .group x | .field x _ _ | .newArray _ _ x => inExpr n x
+    | .binary a _ b | .index a _ b => inExpr n a || inExpr n b
+    | .call f xs => inExpr n f || xs.elements.any (inExpr n ·)
+    | .conditional c _ a _ b => inExpr n c || inExpr n a || inExpr n b
+    | .tuple xs => xs.elements.any (inExpr n ·)
+    | .slice x _ a _ b => inExpr n x || a.any (inExpr n ·) || b.any (inExpr n ·)
+    | .literal _ | .identifier _ | .proxy _ _ | .error => false
+
+private def inPattern : Nat → Pattern → Bool
+  | 0, _ => false
+  | n + 1, p => match p.value with
+    | .comptime _ x => inExpr n x
+    | .group x => inPattern n x
+    | .tuple xs => xs.elements.any (inPattern n ·)
+    | .constructor _ _ _ args => args.any fun xs => xs.elements.toList.any (inPattern n ·)
+    | .wildcard _ | .binder _ | .literal _ | .error => false
+
+private def inHeader : Nat → ForItem → Bool
+  | 0, _ => false
+  | n + 1, item => match item.value with
+    | .letDecl _ _ x => x.any (inExpr n ·)
+    | .expression x | .assignBitNot x _ => inExpr n x
+    | .assignValue x _ y => inExpr n x || inExpr n y
+
+private def inBlock : Nat → List Statement → Bool
+  | 0, _ => false
+  | n + 1, ss => ss.any fun s => match s.value with
+    | .letDecl _ _ x | .returnStmt x => x.any (inExpr n ·)
+    | .expression x _ | .assignBitNot x _ => inExpr n x
+    | .assignValue x _ y => inExpr n x || inExpr n y
+    | .matchWith xs arms =>
+        xs.elements.toList.any (inExpr n ·) ||
+        arms.value.cases.any (fun arm =>
+          inPattern n arm.value.pattern || inBlock n arm.value.body.value) ||
+        arms.value.defaultBody.any (fun b => inBlock n b.value)
+    | .forLoop _ init cond post b =>
+        init.any (inHeader n ·) || inExpr n cond || post.any (inHeader n ·) || inBlock n b.value
+    | .whileLoop cond b => inExpr n cond || inBlock n b.value
+    | .ifThen cond a b =>
+        inExpr n cond || inBlock n a.value || b.any (fun alt => inBlock n alt.value)
+    | .block b => inBlock n b
+    | .assembly _ | .breakStmt | .continueStmt | .error => false
+end
+
+private def inItem (item : TopItem) : Bool :=
+  let fuel := 4 * item.span.length + 16
+  let body := fun (f : FunctionDecl) => inBlock fuel f.value.body.value
+  match item.value with
+  | .function f => body f
+  | .impl i => i.value.methods.any fun m => body m.value.declaration
+  | .contract c => c.value.members.any fun member => match member.value with
+    | .field f => f.value.initializer.any (inExpr fuel)
+    | .function f => body f
+    | .constructor k => inBlock fuel k.value.body.value
+    | .fallback f => inBlock fuel f.value.body.value
+    | _ => false
+  | _ => false
+
+end ArrayLiteral
+
+private def writtenModuleReferences (environment : ProgramEnvironment) (module : ProgramModule) :
     List Workspace.ModuleId :=
   module.source.items.flatMap fun item =>
     match item.value with
@@ -2339,6 +2410,16 @@ def programModuleReferences (environment : ProgramEnvironment) (module : Program
         paths.filterMap (resolveProgramExportPath? environment module.id)
     | _ => []
 
+/-- An array literal reaches std for its helpers and instances without bringing
+any names into scope. -/
+def programModuleReferences (environment : ProgramEnvironment) (module : ProgramModule) :
+    List Workspace.ModuleId := Id.run do
+  let refs := writtenModuleReferences environment module
+  if environment.profile != .fullSource then return refs
+  let some root := resolveProgramModuleComponents? environment module.id false ["std"] | return refs
+  if module.id == root || refs.contains root then return refs
+  return if module.source.items.any ArrayLiteral.inItem then refs ++ [root] else refs
+
 private def reachableFrom (environment : ProgramEnvironment) :
     Nat → List Workspace.ModuleId → List Workspace.ModuleId
   | 0, seen => seen
@@ -2350,7 +2431,7 @@ private def reachableFrom (environment : ProgramEnvironment) :
       let added := ((seen.flatMap edges).filter fun id => !seen.contains id).eraseDups
       if added.isEmpty then seen else reachableFrom environment fuel (seen ++ added)
 
-/-- The modules reachable from `entry` through the modules that imports and re-exports name, as
+/-- The modules reachable from `entry` through written and implicit module references, as
 upstream's `reachable_modules` walks them. Upstream validates only these. -/
 def reachableProgramModules (environment : ProgramEnvironment) (entry : Workspace.ModuleId) :
     List Workspace.ModuleId :=

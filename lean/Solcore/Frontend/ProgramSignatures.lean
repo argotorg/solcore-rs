@@ -3334,34 +3334,8 @@ private def overlappingDefaultErrors :
           ProgramSignatureError.overlappingDefaultImplementation implementation.id prior.id) ++
         overlappingDefaultErrors (earlier ++ [implementation]) rest
 
-/-- The modules whose implementations a module sees directly: those that its
-imports and its re-exports name, as upstream's `file_instance_edges` reads
-them. -/
-private def moduleInstanceEdges (environment : ProgramEnvironment)
-    (module : ProgramModule) : List Workspace.ModuleId :=
-  module.source.items.flatMap fun item =>
-    match item.value with
-    | .importDecl declaration =>
-        let path := match declaration.value with
-          | .plain path => path
-          | .namespace path _ => path
-          | .wildcard path _ => path
-          | .selected _ path _ => path
-        (resolveProgramModulePath? environment module.id path).toList
-    | .exportDecl declaration =>
-        let paths : List Syntax.QualifiedName := match declaration.value with
-          | .local items => items.elements.filterMap fun item =>
-              match item.value with
-              | .moduleWildcard path _ => some path
-              | .name _ => none
-          | .module path => [path]
-          | .moduleAs path _ => [path]
-          | .itemsFrom path _ => [path]
-        paths.filterMap (resolveProgramExportPath? environment module.id)
-    | _ => []
-
-/-- The modules seen from `seen`: transitively, those that their imports and
-re-exports name (`instance_import_modules`), within `fuel` rounds. -/
+/-- Follow written and implicit module references from `seen` for up to `fuel`
+rounds, as in `instance_import_modules`. -/
 private def seenModules (edges : Workspace.ModuleId → List Workspace.ModuleId) :
     Nat → List Workspace.ModuleId → List Workspace.ModuleId
   | 0, seen => seen
@@ -3396,7 +3370,7 @@ private def overlappingImplementationErrors (environment : ProgramEnvironment)
     List ProgramSignatureError :=
   let edges (id : Workspace.ModuleId) : List Workspace.ModuleId :=
     match environment.modules.find? fun module => decide (module.id = id) with
-    | some module => moduleInstanceEdges environment module
+    | some module => programModuleReferences environment module
     | none => []
   let fuel := environment.modules.length + 1
   let indexed := (implementations.filter fun implementation => !implementation.isDefault).zipIdx
@@ -3467,7 +3441,7 @@ private def orphanImplementationErrors (environment : ProgramEnvironment)
     List ProgramSignatureError :=
   let edges (id : Workspace.ModuleId) : List Workspace.ModuleId :=
     match environment.modules.find? fun module => decide (module.id = id) with
-    | some module => moduleInstanceEdges environment module
+    | some module => programModuleReferences environment module
     | none => []
   let fuel := environment.modules.length + 1
   let seen := environment.modules.map fun module =>
@@ -3848,12 +3822,12 @@ def buildProgramSignatures (environment : ProgramEnvironment) :
       (ProgramImplementationSignature.closeUnderSuperclasses traitState.traits)))
   else .error errors
 
-/-- The module itself and all modules reached through imports and re-exports.
-Instance visibility is independent of which value names the import selects. -/
+/-- All modules reachable through written and implicit references, independently
+of which value names an import selects. -/
 def ProgramEnvironment.instanceModules (environment : ProgramEnvironment)
     (module : Workspace.ModuleId) : List Workspace.ModuleId :=
   seenModules (fun id => (environment.modules.find? (·.id == id)).toList.flatMap
-    (moduleInstanceEdges environment)) (environment.modules.length + 1) [module]
+    (programModuleReferences environment)) (environment.modules.length + 1) [module]
 
 /-- Close written prerequisites first, then append each direct superclass of the
 head. A repeated slot in these two segments has its own place in the evidence. -/
