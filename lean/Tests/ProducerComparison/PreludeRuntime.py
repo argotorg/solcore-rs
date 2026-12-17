@@ -56,4 +56,6 @@ def check(fixture, count, refusals):
 if __name__ == "__main__":
     build_resolver()
     check("callables", 6, {})
-    check("equal-givens", 1, {"example()": 'Solcore.Prove.Eval.Refusal.failed "binder arity"'})
+    check("equal-givens", 1, {
+        "example()": 'Solcore.Prove.Eval.Refusal.failed "a goal with two evidences in a dictionary"'
+    })
