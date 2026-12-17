@@ -56,7 +56,8 @@ private def checkPremises : Except String Unit := do
   ensure (x.id != y.id && x.predicate == y.predicate && x.evidence == y.evidence)
     "equal givens must retain both ledger positions"
   let [given] ← rows dup "via" | throw "duplicate-given body must perform one lookup"
-  ensure (given.evidence == .assumption given.predicate) "lookup must use the caller's first matching entry"
+  ensure (given.evidence == .assumption given.predicate)
+    "the method call must refer to its Tag assumption"
   let own ← checked (include_str "../../../Tests/FullSourceSelection/fixtures/own/main.sol")
   let dispatch := (← rows own "entry").filterMap fun r => match r.evidence with
     | .implementation e => some e | _ => none
