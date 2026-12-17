@@ -4,8 +4,8 @@ import Solcore.Frontend.SourcePrelude.Head
 
 /-! What a checked project's contracts add to its published program, as the compiler's writer
 publishes them: each member the contract check checked (written methods, field references, the
-constructor's initializer, the argument copier, the deployment entry, dispatch adapters), the
-generated runtime dispatch, the `SigString` implementation of each dispatch name type, and the
+constructor's initializer, the argument copier, the deployment entry, dispatch adapters and the
+generated runtime dispatch), the `SigString` implementation of each dispatch name type, and the
 contract's metadata (`ContractInfo`). -/
 
 set_option autoImplicit false
@@ -69,7 +69,7 @@ def ofContract (environment : ProgramEnvironment) (signatures : ProgramSignature
         | .contract .. => true
         | _ => false
     | throw s!"{contract.name}: no prepared contract"
-  let .contract _ entry := d.head | throw s!"{contract.name}: no prepared contract"
+  let .contract .. := d.head | throw s!"{contract.name}: no prepared contract"
   let owner := d.origin.key
   -- The contract's scope and catalog, as the contract check formed them.
   let scope := { environment with declarations :=
@@ -93,37 +93,12 @@ def ofContract (environment : ProgramEnvironment) (signatures : ProgramSignature
         | _ => false).mapM fun e =>
     get contract.name (Dispatch.marker prepared bindings std e.origin.key)
   let impls := markers.map (·.implementation)
-  let mut functions := members
-  let mut bodies := contract.members.map (·.checked)
+  -- The generated runtime is one of the members, checked by the contract check.
   if let some runtime := surface.info.runtime then
-    let signature ← get contract.name (Dispatch.runtimeSignature prepared bindings entry)
-    unless signature.id == runtime do throw s!"{contract.name}: the runtime is not its entry"
-    -- The runtime selects `RunContract.exec` over the members' heads, the markers' instances
-    -- and the prelude's invocation dictionary at each callback's arity.
-    let selection : ProgramSignatures := { catalog with
-      functions := catalog.functions.map fun (f : ProgramFunctionSignature) => (members.find? (·.id == f.id)).getD f
-      implementations := catalog.implementations ++ impls
-      implRules := catalog.implRules ++ impls.map (·.implRule) }
-    let some invokable := selection.traits.find? fun (t : ProgramTraitSignature) =>
-        isBuiltinSumModule t.id.moduleId && t.name == "invokable"
-      | throw s!"{contract.name}: no invocation trait"
-    let callbacks := surface.methods.map fun (m : Dispatch.Method) => m.adapter.getD m.row.function
-    let fallback := (surface.info.fallback.map fun (f : ContractFallback) => f.function).getD std.defaultFallback.id
-    let arityOf := fun (id : Resolved.DeclarationId) =>
-      (selection.functions.find? (·.id == id)).map fun (f : ProgramFunctionSignature) => f.parameters.length
-    let arities := ((callbacks ++ [fallback]).filterMap arityOf).eraseDups
-    let dictionaries := arities.map fun n =>
-      let id := Frontend.SourcePrelude.Callable.dictionaryId invokable.id n
-      (⟨.declaration id, Frontend.SourcePrelude.Callable.head invokable.id id n, [], false⟩ : ProgramImplRule)
-    let selection : ProgramSignatures := { selection with implRules := selection.implRules ++ dictionaries }
-    let context : Context := { environment := scope, signatures := selection
-                               scope := ⟨prepared.written.id, runtime, []⟩ }
-    let select := Dispatch.selectRuntime context invokable.id fun n =>
-      some (.declaration (Frontend.SourcePrelude.Callable.dictionaryId invokable.id n))
-    let body ← get contract.name (Dispatch.runtimeBody std surface signature
-      (fun id => selection.functions.find? (·.id == id)) select)
-    functions := functions ++ [signature]
-    bodies := bodies ++ [body]
+    unless contract.members.any (·.member.id == runtime) do
+      throw s!"{contract.name}: the runtime is not a checked member"
+  let functions := members
+  let bodies := contract.members.map (·.checked)
   let rules := ({ signatures with
     implementations := signatures.implementations ++ impls
     implRules := signatures.implRules ++ impls.map (·.implRule) } : ProgramSignatures).resolutionRules
