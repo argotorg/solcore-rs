@@ -1,0 +1,15 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/storage_mapping_compound_add_uint256/main.sol
+---
+error[SC0201]: type mismatch: expected indexable collection, found mapping(word => uint256)
+  --> /main/main.sol:35:9
+   |
+34 |     function f(k: word, v: uint256) {
+35 |         m[k] += v;
+   |         ^ expression has mismatched type
+36 |     }
+   |
+   = note: expected type: indexable collection
+   = note: found type: mapping(word => uint256)

@@ -50,6 +50,24 @@ fn declaration_errors_are_checked_before_emission() {
 }
 
 #[test]
+fn non_std_mapping_indices_are_checked_before_emission() {
+    for (fixture, count) in [
+        ("non_std_mapping_index", 2),
+        ("storage_mapping_compound_add_uint256", 1),
+        ("storage_mapping_compound_add_word", 1),
+    ] {
+        let checked = check_before_emission(fixture);
+        assert_eq!(
+            checked
+                .matches("error[SC0201]: type mismatch: expected indexable collection")
+                .count(),
+            count,
+            "{fixture}: {checked}"
+        );
+    }
+}
+
+#[test]
 fn comptime_assignments_are_checked_before_emission() {
     let checked = check_before_emission("comptime_assignment");
     let refused = checked

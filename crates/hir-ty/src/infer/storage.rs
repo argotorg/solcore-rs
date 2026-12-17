@@ -229,6 +229,14 @@ impl<'db> InferCtx<'db> {
             return false;
         };
         let base_ty = self.infer_expr(body, base);
+        if self.is_non_std_mapping(base_ty.clone()) {
+            // Diagnose the index as for a read. The failed write cannot
+            // determine the type of a literal in a compound assignment.
+            self.infer_expr(body, lhs);
+            let rhs_ty = self.infer_expr(body, rhs);
+            self.poison_failed_write(body, lhs, rhs, rhs_ty);
+            return true;
+        }
         if !matches!(
             self.engine.resolve(base_ty.clone()),
             InferTy::Named {
@@ -570,7 +578,8 @@ impl<'db> InferCtx<'db> {
                 ctor: TyCtor::User(_),
                 ..
             }
-        ) {
+        ) || self.is_non_std_mapping(base_ty.clone())
+        {
             return None;
         }
         self.infer_class_index_read(body, expr, index, base_ty, expected)
@@ -667,18 +676,11 @@ impl<'db> InferCtx<'db> {
         }
     }
 
-    fn storage_mapping_args(&mut self, ty: InferTy<'db>) -> Option<(InferTy<'db>, InferTy<'db>)> {
-        let storage_ctor = self.storage_type_ctor();
+    /// A mapping tag or a storage handle to one. Keep the definition so a
+    /// non-std mapping cannot fall through to the user collection traits.
+    fn mapping_index_base(&mut self, ty: InferTy<'db>) -> Option<(DefId<'db>, Vec<InferTy<'db>>)> {
+        let ty = self.storage_value_ty(ty.clone()).unwrap_or(ty);
         let ty = self.normalize_aliases(ty);
-        let mut resolved = self.engine.resolve(ty);
-        if let Some(storage_ctor) = storage_ctor
-            && let InferTy::Named { ctor, args } = &resolved
-            && *ctor == storage_ctor
-            && args.len() == 1
-        {
-            let inner = self.normalize_aliases(args[0].clone());
-            resolved = self.engine.resolve(inner);
-        }
         let InferTy::Named {
             ctor:
                 TyCtor::User(crate::UserTyCtor {
@@ -686,14 +688,25 @@ impl<'db> InferCtx<'db> {
                     kind: UserTyCtorKind::Adt,
                 }),
             args,
-        } = resolved
+        } = self.engine.resolve(ty)
         else {
             return None;
         };
-        if def.name(self.db).as_deref() != Some("mapping") || args.len() != 2 {
+        (args.len() == 2 && def.name(self.db).as_deref() == Some("mapping")).then_some((def, args))
+    }
+
+    fn is_non_std_mapping(&mut self, ty: InferTy<'db>) -> bool {
+        self.mapping_index_base(ty).is_some_and(|(def, _)| {
+            !crate::support::is_canonical_std_def_named(self.db, def, "mapping")
+        })
+    }
+
+    fn storage_mapping_args(&mut self, ty: InferTy<'db>) -> Option<(InferTy<'db>, InferTy<'db>)> {
+        let (def, args) = self.mapping_index_base(ty)?;
+        if !crate::support::is_canonical_std_def_named(self.db, def, "mapping") {
             return None;
         }
-        let value = if let Some(storage_ctor) = storage_ctor {
+        let value = if let Some(storage_ctor) = self.storage_type_ctor() {
             InferTy::Named {
                 ctor: storage_ctor,
                 args: vec![args[1].clone()],

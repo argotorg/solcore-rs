@@ -1,0 +1,27 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/non_std_mapping_index/main.sol
+---
+error[SC0201]: type mismatch: expected indexable collection, found mapping(word => word)
+  --> /main/main.sol:12:9
+   |
+11 |     function put(k: word, v: word) {
+12 |         m[k] = v;
+   |         ^ expression has mismatched type
+13 |     }
+   |
+   = note: expected type: indexable collection
+   = note: found type: mapping(word => word)
+---
+
+error[SC0201]: type mismatch: expected indexable collection, found mapping(word => word)
+  --> /main/main.sol:16:16
+   |
+15 |     function get(k: word) returns (word) {
+16 |         return m[k];
+   |                ^ expression has mismatched type
+17 |     }
+   |
+   = note: expected type: indexable collection
+   = note: found type: mapping(word => word)

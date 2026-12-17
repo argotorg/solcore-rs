@@ -1,6 +1,6 @@
 pragma solcore;
 
-export { memory(*), storage(*), calldata(*), DynArray, array(*), uint256(*), address(*), string, Encoded(*), Decoded(*), concatLit, Add, Array, ArrayPush, Length, Typedef, CanStore, CanWrite, RValueIdxAccess };
+export { memory(*), storage(*), calldata(*), DynArray, array(*), mapping(*), uint256(*), address(*), string, Encoded(*), Decoded(*), concatLit, Add, Array, ArrayPush, Length, Typedef, CanStore, CanWrite, RValueIdxAccess };
 
 enum memory<t> {
     memory(word)
@@ -14,6 +14,9 @@ enum calldata<t> {
 enum DynArray<t> {}
 enum array<t> {
     array(word)
+}
+enum mapping<k, v> {
+    mapping(word)
 }
 enum uint256 {
     uint256(word)

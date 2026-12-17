@@ -1479,9 +1479,9 @@ fn storage_string_field_read_loads_as_memory_string_without_context(fixture: Fix
 
 #[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/inference/storage_mapping_assignment_records_concrete_base_ref_type", glob: "main.sol")]
 fn storage_mapping_assignment_records_concrete_base_ref_type(fixture: Fixture<&str>) {
-    let db = TestDb::default();
-    let module = parse_module(&db, fixture.content());
-    let (body, result) = infer_function(&db, module, "main");
+    let (db, key) = db_with_array_std(fixture.content());
+    let module = module_id_from_key(&db, &key);
+    let (body, result) = infer_module_function_with_solver(&db, module, "main");
     assert_no_typeck(&result);
 
     let mapping_expr = body
@@ -1493,9 +1493,28 @@ fn storage_mapping_assignment_records_concrete_base_ref_type(fixture: Fixture<&s
         })
         .expect("mapping field expression");
     let word = Ty::word(&db);
-    let mapping = adt_ty(&db, module, "mapping", vec![word, word]);
-    let storage_mapping = adt_ty(&db, module, "storage", vec![mapping]);
+    let mapping = canonical_std_adt_ty(&db, "mapping", vec![word, word]);
+    let storage_mapping = canonical_std_adt_ty(&db, "storage", vec![mapping]);
     assert_eq!(result.expr_ty(body, mapping_expr), Some(storage_mapping));
+}
+
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/inference/non_std_mapping_index", glob: "main.sol")]
+fn non_std_mapping_rejects_indexing_but_allows_ordinary_calls(fixture: Fixture<&str>) {
+    let (db, key) = db_with_array_std(fixture.content());
+    let module = module_id_from_key(&db, &key);
+    for name in ["read", "write"] {
+        let (_, result) = infer_module_function_with_solver(&db, module, name);
+        assert!(
+            matches!(
+                result.diagnostics.as_slice(),
+                [TypeckDiagnostic::Mismatch { expected, .. }] if expected == "indexable collection"
+            ),
+            "{name}: {:?}",
+            result.diagnostics
+        );
+    }
+    let (_, ordinary) = infer_module_function_with_solver(&db, module, "ordinary");
+    assert_no_typeck(&ordinary);
 }
 
 #[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/inference/constrained_function_call_records_call_site_evidence", glob: "main.sol")]
