@@ -112,6 +112,23 @@ theorem formStep_exact {invoke : Program → BodyInstance → EvidenceEnvironmen
       have sel := selectFromInteger?_sound found
       exact literalBody a (literalInteger?_sound denotes) sel
         (bi _ _ _ _ bad a.catalog (fromInteger_frame a.catalog.bodies sel) rfl a.heap) rival
+  case fromInteger argument target =>
+    unpackFault fault
+    simp only [decide_eq_true_eq] at fault
+    obtain ⟨_, _, ⟨_, rfl⟩, _, _, ⟨rfl, rfl⟩, fault⟩ := fault
+    split at fault
+    · unpackFault fault
+      obtain ⟨_, _, ⟨_, rfl⟩, bad⟩ := fault
+      exact fromIntegerChild (xfail a bad) rival
+    · unpackFault fault
+      rcases fault with bad | ⟨_, _, run, _, _, ⟨found, rfl⟩, _, _, ⟨selects, rfl⟩, bad⟩
+      · exact fromIntegerChild (xfail a bad) rival
+      · cases integerOf?_sound found
+        have sel := selectFromInteger?_sound selects
+        have v := (xs ..).1 _ _ _ run
+        exact fromIntegerBody a lo (a.expression v) sel
+          (bi _ _ _ _ bad a.catalog (fromInteger_frame a.catalog.bodies sel) rfl
+            (a.afterExpression v).heap) rival
   case methodCall =>
     unpackFault fault
     rcases fault with bad | ⟨_, _, run, _, _, ⟨found, rfl⟩, bad⟩

@@ -724,6 +724,22 @@ theorem fixed_canonical_ofInt {type : TypeSystem.FixedInteger} {value : Int}
       cases width <;> simp only [TypeSystem.IntegerWidth.bits, Nat.reduceSub, Nat.reducePow] at lower upper ⊢ <;>
         omega
 
+/-- The builtin's conversion of an integer has its target type. -/
+theorem integerConversion?_hasType {context : Context} {heap : Heap} {target : Ty}
+    {integer : Int} {value : Value}
+    (converts : integerConversion? target integer = some value) :
+    ValueHasType context heap value target := by
+  unfold integerConversion? at converts
+  split at converts
+  · cases converts; exact .integer _
+  · cases converts; exact .word _
+  · split at converts
+    · rename_i range
+      cases converts
+      exact .fixed _ (fixed_canonical_ofInt range.1 range.2)
+    · cases converts
+  · cases converts
+
 namespace BinaryValueApplies
 
 /-- The operation at the operands' static type keeps the primitive typing: the
@@ -3381,6 +3397,20 @@ theorem preservesWith
   | fromIntegerLiteral valid =>
       exact evaluation.fromIntegerLiteralPreserves before_typed
         from_integer_preserves
+  | fromInteger argument_type _ =>
+      cases evaluation with
+      | fromIntegerBuiltin _ argument_evaluates _ converts =>
+          rcases expression_preserves _ _ _ _ _ evidence_covers
+              environment_agrees before_typed argument_type argument_evaluates with
+            ⟨_, after_typed, extension⟩
+          exact ⟨integerConversion?_hasType converts, after_typed, extension⟩
+      | fromIntegerMethod _ argument_evaluates _ selected invokes =>
+          rcases expression_preserves _ _ _ _ _ evidence_covers
+              environment_agrees before_typed argument_type argument_evaluates with
+            ⟨_, middle_typed, argument_extension⟩
+          rcases from_integer_preserves _ _ _ _ _ _ _ _ middle_typed selected invokes with
+            ⟨result_typed, after_typed, call_extension⟩
+          exact ⟨result_typed, after_typed, argument_extension.trans call_extension⟩
   | reference reference_use =>
       exact evaluation.referencePreserves environment_agrees before_typed
         (.reference reference_use)

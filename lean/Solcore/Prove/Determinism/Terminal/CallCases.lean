@@ -36,6 +36,26 @@ theorem builtinApply (vs : Compared (Args fr h es) (ArgsBad fr h es) vals mid)
   | builtinArguments _ f => exact (vs.safe f).elim
   | builtinApply _ other f => obtain ⟨rfl, rfl⟩ := vs.agrees other; exact builtinFault (fr := fr) b f
 
+/-- `Int.fromInteger` at a program's type faults only in the body of the `fromInteger` its
+requirement selects, which the selection fixes. -/
+theorem fromIntegerBody (a : Ready fr h) (layout : OrdinaryRequirementLayout ids path [requirement])
+    (v : Compared (Expr fr h e) (ExprBad fr h e) (.integer z) mid)
+    (sel : FromIntegerMethodSelected fr.program fr.context fr.evidence requirement target body dict)
+    (child : Agrees (BodyFaults fr.program body dict mid [.integer z]) r k) :
+    Agrees (FormBad fr h (.fromInteger e target) ids path) r k := by
+  intro _ _ bad; cases bad with
+  | fromIntegerArgument _ f => exact (v.safe f).elim
+  | fromIntegerUnavailable lo _ f =>
+    cases owned_eq layout lo
+    exact (FaultCalls.int_available a.covered.ledger sel f).elim
+  | fromIntegerMethodBody lo run _ other f =>
+    cases owned_eq layout lo
+    obtain ⟨same, rfl⟩ := v.agrees run
+    cases same
+    obtain ⟨rfl, rfl⟩ :=
+      MethodSelection.integer_functional a.catalog.selection a.covered.ledger sel other
+    exact child f
+
 theorem methodBody (a : Ready fr h) (layout : OrdinaryRequirementLayout ids path own)
     (vs : Compared (Args fr h es) (ArgsBad fr h es) vals mid)
     (sel : MethodSelected fr.program fr.context fr.evidence name method tys own body dict)

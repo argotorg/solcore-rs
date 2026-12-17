@@ -399,6 +399,25 @@ theorem formStep_returns {frame : Frame} {evalExpression : ExpressionId → Eval
         exact .fromIntegerLiteralMethod layout (literalInteger?_sound denotes)
           (integerLiteralCarrier_sound carrier) noConstant (selectFromInteger?_sound selects)
           ((invokeSound selected.1 selected.2 [.integer integer]).1 _ _ _ invokes)
+  case fromInteger argument target =>
+    simp only [formStep, EvalM.returns_bind, EvalM.returns_test, EvalM.returns_require,
+      decide_eq_true_eq] at returns
+    obtain ⟨requirement, _, ⟨_, rfl⟩, _, _, ⟨rfl, rfl⟩, returns⟩ := returns
+    split at returns
+    · simp only [EvalM.returns_bind, EvalM.returns_test, EvalM.returns_require] at returns
+      obtain ⟨_, _, ⟨proves, rfl⟩, _, _, argumentReturns, _, _, ⟨found, rfl⟩, converted, rfl⟩ :=
+        returns
+      cases integerOf?_sound found
+      exact .fromIntegerBuiltin layout ((expressionSound argument).1 _ _ _ argumentReturns)
+        (requirementProves_sound proves) converted
+    · next carrier =>
+      simp only [EvalM.returns_bind, EvalM.returns_require] at returns
+      obtain ⟨_, _, argumentReturns, integer, _, ⟨found, rfl⟩, selected, _, ⟨selects, rfl⟩,
+        invokes⟩ := returns
+      cases integerOf?_sound found
+      exact .fromIntegerMethod layout ((expressionSound argument).1 _ _ _ argumentReturns)
+        (integerLiteralCarrier_sound (by simpa using carrier)) (selectFromInteger?_sound selects)
+        ((invokeSound selected.1 selected.2 [.integer integer]).1 _ _ _ invokes)
   case reference name resolution =>
     simp only [formStep] at returns
     exact evalReference_sound layout returns
@@ -597,6 +616,27 @@ theorem formStep_faults {frame : Frame} {evalExpression : ExpressionId → EvalM
           ⟨selects, rfl⟩, invokeFaults⟩ := faults
         exact .fromIntegerBody layout (literalInteger?_sound denotes)
           (integerLiteralCarrier_sound carrier) noConstant (selectFromInteger?_sound selects)
+          ((invokeSound selected.1 selected.2 [.integer integer]).2 _ _ _ invokeFaults)
+  case fromInteger argument target =>
+    simp only [formStep, EvalM.faults_bind, EvalM.faults_test, EvalM.faults_require,
+      EvalM.returns_test, EvalM.returns_require, decide_eq_true_eq, false_or] at faults
+    obtain ⟨requirement, _, ⟨_, rfl⟩, _, _, ⟨rfl, rfl⟩, faults⟩ := faults
+    split at faults
+    · simp only [EvalM.faults_bind, EvalM.faults_test, EvalM.faults_require,
+        EvalM.returns_test, EvalM.returns_require, false_or, and_false, exists_false,
+        or_false] at faults
+      obtain ⟨_, _, ⟨_, rfl⟩, argumentFaults⟩ := faults
+      exact .fromIntegerArgument layout ((expressionSound argument).2 _ _ _ argumentFaults)
+    · next carrier =>
+      simp only [EvalM.faults_bind, EvalM.faults_require, EvalM.returns_require,
+        false_or] at faults
+      rcases faults with argumentFaults | ⟨_, _, argumentReturns, faults⟩
+      · exact .fromIntegerArgument layout ((expressionSound argument).2 _ _ _ argumentFaults)
+      · obtain ⟨integer, _, ⟨found, rfl⟩, selected, _, ⟨selects, rfl⟩, invokeFaults⟩ := faults
+        cases integerOf?_sound found
+        exact .fromIntegerMethodBody layout ((expressionSound argument).1 _ _ _ argumentReturns)
+          (integerLiteralCarrier_sound (by simpa using carrier))
+          (selectFromInteger?_sound selects)
           ((invokeSound selected.1 selected.2 [.integer integer]).2 _ _ _ invokeFaults)
   case reference name resolution =>
     simp only [formStep, evalReference_faults] at faults

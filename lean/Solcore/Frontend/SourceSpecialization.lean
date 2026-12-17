@@ -264,6 +264,7 @@ def applyExpressionForm (substitution : ParameterSubstitution) :
   | .fromIntegerLiteral source resolution =>
       .fromIntegerLiteral source
         (applyIntegerLiteralResolution substitution resolution)
+  | .fromInteger argument target => .fromInteger argument (substitution.apply target)
 
 def applyPlaceResolution (substitution : ParameterSubstitution)
     (place : PlaceResolution) : PlaceResolution := {
@@ -488,6 +489,7 @@ private def expressionFormTypes : ExpressionForm → List Ty
   | .reference _ resolution => referenceTypes resolution
   | .integerLiteral _ resolution => [resolution.targetType]
   | .fromIntegerLiteral _ resolution => [resolution.targetType]
+  | .fromInteger _ target => [target]
   | .lambda _ returnType _ => [returnType]
   | .call _ _ resolution => callResolutionTypes resolution
   | .constructor instantiation _ => dataInstantiationTypes instantiation
@@ -925,7 +927,8 @@ private def expressionChildTasks (variables : List TypeVarId)
   | .newArray _ inner
   | .arrayLength inner
   | .toArray _ inner
-  | .memrefLoad inner => expressionTasks variables [inner]
+  | .memrefLoad inner
+  | .fromInteger inner _ => expressionTasks variables [inner]
   | .stringPrim _ elements
   | .tuple elements => expressionTasks variables elements
   | .methodCall _ _ _ arguments => expressionTasks variables arguments

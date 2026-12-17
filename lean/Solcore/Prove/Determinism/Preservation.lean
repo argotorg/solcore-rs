@@ -45,6 +45,18 @@ private theorem headers_ok {id : StatementId} (src : sourceOK s) (mem : Contains
   rw [form] at h
   exact Bool.and_eq_true_iff.mp h
 
+/-- The builtin's conversion of an integer is a word or an integer. -/
+theorem conversion_valueOK {target : TypeSystem.Ty} {integer : Int} {value : Value}
+    (converts : integerConversion? target integer = some value) : valueOK value = true := by
+  unfold integerConversion? at converts
+  split at converts
+  · cases converts; simp [valueOK]
+  · cases converts; simp [valueOK]
+  · split at converts
+    · cases converts; simp [valueOK]
+    · cases converts
+  · cases converts
+
 mutual
   /-- A literal's constant is admitted data: it holds no closure. -/
   theorem constant_valueOK : (constant : ConstantValue) → valueOK constant.toValue = true
@@ -150,6 +162,11 @@ mutual
     | .fromIntegerLiteralMethod _ _ _ _ sel invokes =>
       body_preserves cat invokes (fromInteger_frame cat sel).source hp rfl
     | .fromIntegerLiteralConstant _ _ _ _ => ⟨constant_valueOK _, hp⟩
+    | .fromIntegerBuiltin _ arg _ converts =>
+      ⟨conversion_valueOK converts, (expression_preserves cat arg src hp).2⟩
+    | .fromIntegerMethod _ arg _ sel invokes =>
+      body_preserves cat invokes (fromInteger_frame cat sel).source
+        (expression_preserves cat arg src hp).2 rfl
   termination_by structural run
 
   theorem expressions_preserve (cat : catalogBodiesOK p) (run : ExpressionsEvaluate p c d s env h ids vs k)

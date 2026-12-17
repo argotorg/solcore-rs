@@ -1197,6 +1197,29 @@ theorem wordOpcodeValue_words {op : WordOpcode} {words : List Core.Word} {word :
     (applied : op.apply words = some word) : wordOpcodeValue op (words.map .word) = some (.word word) := by
   simp [wordOpcodeValue, opcodeWords_words, applied]
 
+/-- The builtin `Int`'s `fromInteger` at a type whose literals the builtin constructs:
+`integer` keeps the integer, `word` takes it modulo `2^256`, as `wordFromInteger` does, and a
+fixed-width type takes an integer in its range to its word. There is no value outside the range,
+and none at another type. -/
+def integerConversion? : TypeSystem.Ty → Int → Option Value
+  | .constructor (.builtin .integer), value => some (.integer value)
+  | .constructor (.builtin .word), value => some (.word (Core.Word.ofIntModulo value))
+  | .constructor (.builtin (.fixed type)), value =>
+      if type.min ≤ value ∧ value ≤ type.max then some (.word (Core.Word.ofIntModulo value))
+      else none
+  | _, _ => none
+
+/-- Only a type whose literals the builtin constructs converts an integer. -/
+theorem integerConversion?_carrier {target : TypeSystem.Ty} {value : Int} {result : Value}
+    (converts : integerConversion? target value = some result) :
+    target.IntegerLiteralCarrier := by
+  unfold integerConversion? at converts
+  split at converts
+  · exact .inr (.inl rfl)
+  · exact .inl rfl
+  · exact .inr (.inr ⟨_, rfl⟩)
+  · cases converts
+
 /-- Application of one compiler-provided source function. -/
 inductive BuiltinApplies : BuiltinFunctionId → List Value → Value → Prop where
   | integerSub (left right : Int) :

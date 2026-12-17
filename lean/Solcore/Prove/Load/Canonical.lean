@@ -92,6 +92,7 @@ private def call (r : BodyRenaming) : CallResolution → CallResolution
 private def exprForm (r : BodyRenaming) : ExpressionForm → ExpressionForm
   | .integerLiteral s v => .integerLiteral (publicLiteral s) (r.literal v)
   | .fromIntegerLiteral s v => .fromIntegerLiteral (publicLiteral s) (r.literal v)
+  | .fromInteger e t => .fromInteger (r.expr e) t
   | .reference name (.local id) => .reference name (.local (r.localId id))
   | .reference name (.declaration f) =>
     .reference ((r.functionName f.declaration).getD name) (.declaration (r.instantiation f))

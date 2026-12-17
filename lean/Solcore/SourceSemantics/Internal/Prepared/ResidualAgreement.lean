@@ -290,6 +290,7 @@ private def expressionTypes : ExpressionForm → List Ty
   | .reference _ resolution => referenceTypes resolution
   | .integerLiteral _ resolution => [resolution.targetType]
   | .fromIntegerLiteral _ resolution => [resolution.targetType]
+  | .fromInteger _ target => [target]
   | .lambda _ returnType _ => [returnType]
   | .call _ _ resolution => callTypes resolution
   | .constructor instantiation _ => constructorTypes instantiation
@@ -525,6 +526,8 @@ private theorem expression_congr {left right : Substitution} {form : ExpressionF
     exact congrArg (fun element => ExpressionForm.toArray element slice) same.head
   | methodCall trait method _ arguments =>
     exact congrArg (fun types => ExpressionForm.methodCall trait method types arguments) same.map
+  | fromInteger argument _ =>
+    exact congrArg (fun target => ExpressionForm.fromInteger argument target) same.head
   | literal | group | tuple | unary | binary | conditional | member | index | arrayLength
   | arrayIndex | arraySlice | elementRef | memrefLoad | memrefStore => rfl
 

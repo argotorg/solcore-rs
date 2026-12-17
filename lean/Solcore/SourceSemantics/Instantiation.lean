@@ -770,6 +770,7 @@ def applyExpressionForm (substitution : ParameterSubstitution) :
   | .fromIntegerLiteral source resolution =>
       .fromIntegerLiteral source
         (applyIntegerLiteralResolution substitution resolution)
+  | .fromInteger argument target => .fromInteger argument (substitution.apply target)
 
 def applyPlaceResolution (substitution : ParameterSubstitution)
     (place : PlaceResolution) : PlaceResolution := {

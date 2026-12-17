@@ -491,6 +491,7 @@ def actualOperandIds : ExpressionForm → List ExpressionId
   | .memrefLoad reference => [reference]
   | .memrefStore reference stored => [reference, stored]
   | .methodCall _ _ _ arguments => arguments
+  | .fromInteger argument _ => [argument]
   | .literal _ | .integerLiteral _ _ | .reference _ _ | .lambda _ _ _ | .proxy _
   | .fromIntegerLiteral _ _ => []
 
@@ -534,6 +535,7 @@ theorem operand_types {source : TypedSource} {context : Context}
     | memrefLoad reference => exact ⟨_, .cons reference (.nil context)⟩
     | memrefStore reference stored => exact ⟨_, .cons reference (.cons stored (.nil context))⟩
     | methodCall _ _ children => exact ⟨_, children⟩
+    | fromInteger argument _ => exact ⟨_, .cons argument (.nil context)⟩
 
 end Solcore.SourceSemantics.CoreLowering.ProtectedStateExpressionOperandTyping
 end

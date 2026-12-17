@@ -910,6 +910,22 @@ def readCall (context : BodyContext) : Nat → Json → B ExpressionId
             let left ← readExpression context fuel lhs
             let right ← readExpression context fuel rhs
             return ← placeExpression context index .word (.binary left .add right)
+          if name == "Int.fromInteger" then
+            -- The builtin `Int`'s `fromInteger` at the call's type, its operand's `comptime`
+            -- read as the type under it.
+            let [arg] := arguments | bad "Int.fromInteger expects one integer operand"
+            unless (← context.nodeType callee) == .function .integer type do
+              bad "Int.fromInteger must have type integer → the conversion's result type"
+            unless (← context.nodeType arg) == .integer do
+              bad "Int.fromInteger expects an integer operand"
+            let predicate := ProgramSignatures.builtinIntPredicate type
+            let (goal, evidence) ← readRowEvidence context.catalog context.variables
+              context.assumptions context.fuel (← field callee "evidence")
+            unless goal = predicate do
+              bad "Int.fromInteger's evidence does not prove the builtin Int at its result type"
+            let requirement ← addRow predicate evidence
+            let argument ← readExpression context fuel arg
+            return ← placeExpression context index type (.fromInteger argument type) [requirement]
           let some function := builtinFunction name
             | refuse s!"the builtin function {name}"
           let calleeId ← placeExpression context (← reserve context)

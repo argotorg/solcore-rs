@@ -1941,6 +1941,43 @@ mutual
         ExpressionFormFaults program context evidence source environment before
           (.fromIntegerLiteral literal resolution) requirements coercions reason
           after
+    /-- `Int.fromInteger(argument)` faults with its argument's fault. -/
+    | fromIntegerArgument
+        {context evidence source environment before after argument target requirement
+          requirements coercions reason}
+        (layout : OrdinaryRequirementLayout requirements coercions [requirement])
+        (fault : ExpressionFaults program context evidence source environment
+          before argument reason after) :
+        ExpressionFormFaults program context evidence source environment before
+          (.fromInteger argument target) requirements coercions reason after
+    /-- Its argument evaluated, it faults where its requirement is unavailable, as a literal
+    that its type's `fromInteger` makes does. -/
+    | fromIntegerUnavailable
+        {context evidence source environment before after argument target requirement
+          requirements coercions argumentValue}
+        (layout : OrdinaryRequirementLayout requirements coercions [requirement])
+        (argument_evaluates : ExpressionEvaluates program context evidence source
+          environment before argument argumentValue after)
+        (fault : RequirementUnavailable context evidence requirement) :
+        ExpressionFormFaults program context evidence source environment before
+          (.fromInteger argument target) requirements coercions
+          (.unsatisfiedRequirement requirement) after
+    /-- At a type that is no builtin integer type, its argument evaluated, it faults with the
+    body of the `fromInteger` its requirement selects. -/
+    | fromIntegerMethodBody
+        {context evidence source environment before middle after argument target requirement
+          requirements coercions bodyInstance calleeEvidence reason}
+        {integer : Int}
+        (layout : OrdinaryRequirementLayout requirements coercions [requirement])
+        (argument_evaluates : ExpressionEvaluates program context evidence source
+          environment before argument (.integer integer) middle)
+        (target_kind : ¬ target.IntegerLiteralCarrier)
+        (selected : FromIntegerMethodSelected program context evidence requirement target
+          bodyInstance calleeEvidence)
+        (fault : BodyFaults program bodyInstance calleeEvidence middle
+          [.integer integer] reason after) :
+        ExpressionFormFaults program context evidence source environment before
+          (.fromInteger argument target) requirements coercions reason after
 
   /-- First fault in a left-to-right expression vector. -/
   inductive ExpressionsFault (program : Program) :

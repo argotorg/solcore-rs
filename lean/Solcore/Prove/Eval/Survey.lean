@@ -191,16 +191,16 @@ private def builtinLiteral (ctx : SourceSemantics.Context) (lit : Syntax.CoreLit
   whenTrue (!requirementProves ctx res.requirement (ProgramSignatures.builtinIntPredicate res.targetType))
     (.failed "literal evidence")
 
-/-- A literal at a program's type: the `fromInteger` its requirement selects, decided here when
-the requirement's evidence closes without the caller's dictionary. -/
+/-- A literal or an `Int.fromInteger` call at a program's type: the `fromInteger` its requirement
+selects, decided here when the requirement's evidence closes without the caller's dictionary. -/
 private def fromInteger (p : Program) (ctx : SourceSemantics.Context)
-    (res : IntegerLiteralResolution) : List Finding :=
-  match findRequirement? ctx res.requirement with
+    (requirement : RequirementId) (target : TypeSystem.Ty) : List Finding :=
+  match findRequirement? ctx requirement with
   | none => [.refused "fromInteger selection"]
   | some row =>
       if (closeEvidence? [] (predicateTraitEvidence row.evidence)).isSome &&
           (TypedTraitResolution.predicateParameters row.predicate).isEmpty then
-        whenTrue ((selectFromInteger? p ctx [] res.requirement res.targetType).isNone)
+        whenTrue ((selectFromInteger? p ctx [] requirement target).isNone)
           (.refused "fromInteger selection")
       else [.dictionary]
 
@@ -232,7 +232,18 @@ private def expression (p : Program) (ctx : SourceSemantics.Context) (source : T
           builtinLiteral ctx lit res
         else
           whenTrue ((literalInteger? lit res.rawValue).isNone) (.failed "literal") ++
-            fromInteger p ctx res
+            fromInteger p ctx res.requirement res.targetType
+    | .fromInteger _ target =>
+        match owned with
+        | [requirement] =>
+            if integerLiteralCarrier target then
+              whenTrue (!requirementProves ctx requirement
+                  (ProgramSignatures.builtinIntPredicate target))
+                (.failed "Int.fromInteger evidence") ++
+              whenTrue (target.fixedInteger?.isSome)
+                (.conditional "an integer outside the range of Int.fromInteger's type")
+            else fromInteger p ctx requirement target
+        | _ => []
     | .unary op id =>
         if !owned.isEmpty then [.refused "operator method"]
         else match scalarAt source id with
@@ -260,6 +271,7 @@ private def expression (p : Program) (ctx : SourceSemantics.Context) (source : T
       .proxy _ | .lambda .. => []
   let badLayout := match n.form with
     | .integerLiteral _ r | .fromIntegerLiteral _ r => owned != [r.requirement]
+    | .fromInteger .. => owned.length != 1
     | .literal _ | .stringPrim .. | .reference _ (.local _) | .reference _ (.builtinFunction _) |
       .reference _ (.builtinBoolean _) | .group _ | .tuple _ | .conditional .. |
       .constructor .. | .member .. | .proxy _ | .lambda .. | .call _ _ (.builtinFunction _) |

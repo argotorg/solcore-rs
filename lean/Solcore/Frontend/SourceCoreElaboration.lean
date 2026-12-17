@@ -74,6 +74,8 @@ inductive UnsupportedExpression where
   /-- A literal that its type's `fromInteger` makes, which has no Core
   representation yet. -/
   | fromIntegerLiteral
+  /-- `Int.fromInteger(x)`, which has no Core representation yet. -/
+  | fromInteger
   | stringPrim
   deriving Repr, BEq, DecidableEq
 
@@ -1995,6 +1997,8 @@ private def lowerExpressionNodeWith {error : Type} (lift : Error → error)
               (.unsupportedExpression .stringPrim)
           | .fromIntegerLiteral _ _ => failWith lift (.occurrence id.occurrence)
               (.unsupportedExpression .fromIntegerLiteral)
+          | .fromInteger _ _ => failWith lift (.occurrence id.occurrence)
+              (.unsupportedExpression .fromInteger)
 
 /-- Decide whether a compile-time-classified expression is closed relative to
 the staged values currently known while building a reusable runtime draft.
@@ -3233,6 +3237,7 @@ private def evaluateStagedValueNodeWith {error : Type}
           | .stringPrim _ _ => failWith lift site (.unsupportedExpression .stringPrim)
           | .fromIntegerLiteral _ _ =>
               failWith lift site (.unsupportedExpression .fromIntegerLiteral)
+          | .fromInteger _ _ => failWith lift site (.unsupportedExpression .fromInteger)
           | .integerLiteral _ _ =>
               failWith lift site .stagedValueStatementNotClosed
 

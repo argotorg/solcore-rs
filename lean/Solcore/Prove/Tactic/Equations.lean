@@ -11,6 +11,7 @@ open Frontend Frontend.SourceInference SourceSemantics SourceSemantics.Dynamic E
 
 -- Expression forms.
 attribute [solcore_eval] evalForm_literal evalForm_integerLiteral evalForm_fromIntegerLiteral
+  evalForm_fromInteger
   evalForm_stringPrim evalForm_reference evalForm_group evalForm_tuple evalForm_unary evalForm_binary
   evalForm_conditional evalForm_constructor evalForm_member evalForm_proxy evalForm_builtinCall
   evalForm_lambda copyEnvironment

@@ -327,6 +327,7 @@ local macro "transport_rooted" "(" recursor:term "," before:term ","
       .memrefStore (reference (by rooted_live(refs))) (stored (by rooted_live(refs))))
     (fun profile evidence _ args refs => .methodCall profile evidence (args (by rooted_live(refs))))
     (fun valid _ => .fromIntegerLiteral valid)
+    (fun _ evidence argument refs => .fromInteger (argument (by rooted_live(refs))) evidence)
     (fun _ arguments refs => .stringPrim (arguments (by rooted_live(refs))))
     (fun context _ => .nil context)
     (fun _ _ head tail refs => .cons (head (by rooted_live(refs))) (tail (by rooted_live(refs))))

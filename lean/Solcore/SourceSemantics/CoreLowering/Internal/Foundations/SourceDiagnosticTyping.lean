@@ -191,6 +191,7 @@ private theorem expression_form_references {context : SourceSemantics.Context}
   | literal => simp [ExpressionForm.references] at member
   | integerLiteral => simp [ExpressionForm.references] at member
   | fromIntegerLiteral => simp [ExpressionForm.references] at member
+  | fromInteger argument => exact expression_single argument member
   | reference => simp [ExpressionForm.references] at member
   | group inner => exact expression_single inner member
   | stringPrim elements => exact expressions_references elements member

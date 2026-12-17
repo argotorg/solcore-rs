@@ -1322,6 +1322,13 @@ example := @Solcore.SourceSemantics.Dynamic.ExpressionFormEvaluates.fromIntegerL
 example := @Solcore.SourceSemantics.Dynamic.ExpressionFormEvaluates.fromIntegerLiteralMethod
 example := @Solcore.SourceSemantics.Dynamic.ExpressionFormFaults.fromIntegerRequirement
 example := @Solcore.SourceSemantics.Dynamic.ExpressionFormFaults.fromIntegerBody
+example := @Solcore.SourceSemantics.ExpressionFormHasRawType.fromInteger
+example := @Solcore.SourceSemantics.Dynamic.integerConversion?
+example := @Solcore.SourceSemantics.Dynamic.ExpressionFormEvaluates.fromIntegerBuiltin
+example := @Solcore.SourceSemantics.Dynamic.ExpressionFormEvaluates.fromIntegerMethod
+example := @Solcore.SourceSemantics.Dynamic.ExpressionFormFaults.fromIntegerArgument
+example := @Solcore.SourceSemantics.Dynamic.ExpressionFormFaults.fromIntegerUnavailable
+example := @Solcore.SourceSemantics.Dynamic.ExpressionFormFaults.fromIntegerMethodBody
 example := @Solcore.SourceSemantics.WordLiteralValid
 example :=
   @Solcore.SourceSemantics.OperatorProfileInstantiates.return_types_admissible
