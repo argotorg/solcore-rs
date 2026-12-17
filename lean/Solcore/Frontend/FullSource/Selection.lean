@@ -5,7 +5,9 @@ namespace Solcore.Frontend.FullSourceEvidence
 open SourceInference
 
 /-- Each head superclass must also have an answer in the defining module while
-its written prerequisites are the givens. Check this before accepting any use. -/
+its written prerequisites are the givens. Check this before accepting any use. The implementation
+gives the superclass from its own head and premises: a default that another default could take
+over once the type parameters are known (`resolve`'s undecided default) refuses it here. -/
 def superclassErrors (env : ProgramEnvironment) (s : ProgramSignatures) : List ProgramCheckError := Id.run do
   let table := scope env s
   let mut errors := []

@@ -32,7 +32,10 @@ parameter or in a contract; a constructor argument of `comptime` type with SC025
 superclass that two givens reach is accepted, and a premise that two givens solve with different
 arguments refused. A default that an open goal takes is refused when another default could take
 it over once the type parameters are instantiated, and not when that default's condition cannot
-hold. A project file that the entry does not import is neither checked nor kept. Two public
+hold. An implementation whose superclass rests on a default that another default could take over
+once its type parameters are known is refused where it is declared, and accepted when its premise
+makes the other default apply. A project file that the entry does not import is neither checked
+nor kept. Two public
 methods whose selectors collide are refused with SC0235 at the second, related to the first. A
 written implementation over a function type that requires itself is refused with SC0213, with no
 parameter or two and through an alias. A function type renamed where it is imported keeps its two
@@ -44,14 +47,16 @@ open Solcore Solcore.Frontend Solcore.TypeSystem Solcore.Frontend.SourceInferenc
 namespace Solcore.Test.SourceProjectChecks
 
 private def standard := "pragma solcore;
- export { string, Eq, Ord, Box, same };
+ export { string, Eq, Ord, Box, same, Size };
  enum string {}
  trait Eq<a> { function eq(x: a, y: a) returns (word); }
  trait Ord<a> where a: Eq { function gt(x: a, y: a) returns (word); }
  enum Box<t> { Box(t) }
  impl Eq<word> { function eq(x: word, y: word) returns (word) { return 1; } }
  impl<t> Eq<Box<t>> where t: Eq { function eq(x: Box<t>, y: Box<t>) returns (word) { return 1; } }
- function same<a>(x: a, y: a) returns (word) where a: Ord { return Ord.gt(x, y); }"
+ function same<a>(x: a, y: a) returns (word) where a: Ord { return Ord.gt(x, y); }
+ trait Size<a> { function size(x: a) returns (word); }
+ default impl<a> Size<a> { function size(x: a) returns (word) { return 1; } }"
 
 /-- std's `dispatch` module, with each name a contract's generated code spells
 (`SourceChecks.GeneratedNames`), so that a contract that imports it meets the later checks. -/
@@ -329,11 +334,30 @@ private def routes : Except String Unit := do
  default impl<a> T<Wrap<a>> where Wrap<a>: S { function f(x: Wrap<a>) returns (bool) { return true; } }
  function generic<a>(x: Wrap<a>) returns (bool) { return T.f(x); }") (some [])
 
+/-- An implementation gives its trait's superclass from its own head and premises. Without
+`a: Q`, the superclass `Size<Wrap<a>>` takes std's default, which the program's default for
+`Wrap<a>` could take over once `a` is known: refused where it is declared. With it, the program's
+default applies, and std's, of a later tier, is no rival. -/
+private def superclassDefaults : Except String Unit := do
+  let base := "pragma solcore; import * from std;
+ enum Wrap<a> { Wrap(a) }
+ trait Q<a> {}
+ trait B<a> where a: Size { function fb(x: a) returns (word); }
+ default impl<a> Size<Wrap<a>> where a: Q {
+   function size(x: Wrap<a>) returns (word) { return 2; } }
+ "
+  bothWays (base ++ "impl<a> B<Wrap<a>> { function fb(x: Wrap<a>) returns (word) { return 10; } }")
+    (some ["program"])
+  bothWays (base ++
+    "impl<a> B<Wrap<a>> where a: Q { function fb(x: Wrap<a>) returns (word) { return 10; } }")
+    (some [])
+
 run_cmd if let .error e := check then throwError "{e}"
 run_cmd if let .error e := writtenChecks then throwError "{e}"
 run_cmd if let .error e := derivedCheck then throwError "{e}"
 run_cmd if let .error e := derivedConditions then throwError "{e}"
 run_cmd if let .error e := routes then throwError "{e}"
+run_cmd if let .error e := superclassDefaults then throwError "{e}"
 
 /-- A project file that the entry does not import is neither checked nor its functions kept. -/
 private def unreached : Except String Unit := do
