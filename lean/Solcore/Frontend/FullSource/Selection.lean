@@ -7,7 +7,9 @@ open SourceInference
 /-- Each head superclass must also have an answer in the defining module while
 its written prerequisites are the givens. Check this before accepting any use. The implementation
 gives the superclass from its own head and premises: a default that another default could take
-over once the type parameters are known (`resolve`'s undecided default) refuses it here. -/
+over once the type parameters are known (`resolve`'s undecided default) refuses it here. A
+superclass that two of its premises reach is one dictionary, as in the compiler's
+`check_superclass_instances`; two implementations that both give it are ambiguous. -/
 def superclassErrors (env : ProgramEnvironment) (s : ProgramSignatures) : List ProgramCheckError := Id.run do
   let table := scope env s
   let mut errors := []
@@ -16,8 +18,7 @@ def superclassErrors (env : ProgramEnvironment) (s : ProgramSignatures) : List P
     for g in superclassPredicatesIn s.traits i.head do
       if i.declaredWherePredicates.contains g then continue
       let problem := match resolve table i.id.moduleId 32 givens g with
-        | .ok (some e) =>
-            (ambiguousGivenIn s i.declaredWherePredicates e.val).map fun _ => SuperclassFailure.ambiguous
+        | .ok (some _) => none
         | .ok none => some SuperclassFailure.noImplementation
         | .error (.ambiguous ..) => some .ambiguous
         | .error _ => some .gaveUp

@@ -34,7 +34,8 @@ arguments refused. A default that an open goal takes is refused when another def
 it over once the type parameters are instantiated, and not when that default's condition cannot
 hold. An implementation whose superclass rests on a default that another default could take over
 once its type parameters are known is refused where it is declared, and accepted when its premise
-makes the other default apply. A project file that the entry does not import is neither checked
+makes the other default apply, and one whose superclass two of its premises reach is accepted. A
+project file that the entry does not import is neither checked
 nor kept. Two public
 methods whose selectors collide are refused with SC0235 at the second, related to the first. A
 written implementation over a function type that requires itself is refused with SC0213, with no
@@ -351,6 +352,11 @@ private def superclassDefaults : Except String Unit := do
   bothWays (base ++
     "impl<a> B<Wrap<a>> where a: Q { function fb(x: Wrap<a>) returns (word) { return 10; } }")
     (some [])
+  -- `a: B` and `a: C` both reach `a: A`, which `A<Box<a>>`, the superclass of `B<Box<a>>`, needs.
+  bothWays "pragma solcore; import * from std;
+ trait A<a> {} trait B<a> where a: A {} trait C<a> where a: A {}
+ impl<a> A<Box<a>> where a: A {}
+ impl<a> B<Box<a>> where a: B, a: C {}" (some [])
 
 run_cmd if let .error e := check then throwError "{e}"
 run_cmd if let .error e := writtenChecks then throwError "{e}"
