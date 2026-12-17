@@ -32,7 +32,10 @@ pub(super) struct DerivedAbiClauseSource<'db> {
     pub marker: DefId<'db>,
     /// `ABIAttribs` class.
     pub abi_attribs: DefId<'db>,
-    /// Optional codec context for variant-aware multi-constructor instances.
+    /// std's `ABIEncode` and `SigString`, found by their definitions as `MethodFields` is,
+    /// whatever name the module sees them under or without it seeing them: the class of the
+    /// per-type encoder and the class that spells a constructor's tag. Each is absent when the
+    /// program loads no module of std that defines it.
     pub abi_encode: Option<DefId<'db>>,
     pub sig_string: Option<DefId<'db>>,
     /// `ABIDecode` class.
@@ -96,8 +99,8 @@ fn abi_clause_source_from_lookup<'db>(
     Some(DerivedAbiClauseSource {
         marker,
         abi_attribs,
-        abi_encode: lookup("ABIEncode"),
-        sig_string: lookup("SigString"),
+        abi_encode: crate::contract::std_abi::AbiClass::Encode.def(db),
+        sig_string: crate::contract::std_abi::AbiClass::SigString.def(db),
         abi_decode,
         word_reader,
         abi_decoder,

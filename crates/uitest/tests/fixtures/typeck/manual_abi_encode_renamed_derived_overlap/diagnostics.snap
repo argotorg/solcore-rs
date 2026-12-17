@@ -1,0 +1,22 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/manual_abi_encode_renamed_derived_overlap/main.sol
+---
+error[SC0218]: Overlapping impls are not supported
+               impl:
+               X: ABIEncode
+               overlaps with:
+               X: ABIEncode
+  --> /main/main.sol:12:6
+   |
+ 7 | // `Enc` is std's `ABIEncode`, so this impl overlaps the encoder derived for `X`.
+ 8 | enum X {
+   |      - previous overlapping impl
+ 9 |     X(uint256)
+10 | }
+11 |
+12 | impl Enc<X> {
+   |      ^^^^^^ overlapping impl
+13 |     function encodeInto(value: X, base: word, offset: word, tail: word) returns (word) {
+   |
