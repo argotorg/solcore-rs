@@ -57,24 +57,6 @@
       ]
     }
   },
-  "conditional-integer-literals": {
-    "leftOut": [
-      {
-        "name": "main:main.impl#Int<Meters>.fromInteger",
-        "reason": "the builtin function Int.fromInteger"
-      },
-      {
-        "name": "main:main.ConditionalIntegerLiterals.userInstance",
-        "reason": "the literal 11 at main:main.Meters: no fromInteger of its type is selected"
-      }
-    ],
-    "unavailable": {
-      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
-        28,
-        29
-      ]
-    }
-  },
   "constructor-as-function": {
     "readerError": "main:main.Constructors.choose: a constructor of PairChoice at a type that is not that adt's",
     "unavailable": {
@@ -394,10 +376,6 @@
   },
   "integer-literal-patterns": {
     "leftOut": [
-      {
-        "name": "main:main.impl#Int<Cents>.fromInteger",
-        "reason": "the builtin function Int.fromInteger"
-      },
       {
         "name": "main:main.price",
         "reason": "the label 1 at main:main.Cents: no fromInteger of its type is selected"
