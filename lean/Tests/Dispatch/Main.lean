@@ -136,9 +136,10 @@ def project (std : Dispatch.Standard) (src : Source) (dep refProgram : Program)
       check (!(equalBody wrong fn.body)) "structural comparison missed a plant"
       compareRun allNames refProgram (install wrong) c (some expectedPlant)
 
-/-- Exercise derived ABI spelling from the actual source data signature. As in the
-whole-std survey, collect the relevant headers while the full workspace checker is
-waiting for the other source-profile rules. -/
+/-- Exercise derived ABI spelling from the actual source data signature. The plans are
+formed from the variant's header alone, with no implementations: this package has no
+checked std, which the project check (`FullSourceChecking.checkProject`) appends a
+project to. -/
 def metadata (src : Source) (doc : Json) (lib : Library) (variant : Bool) (abi : Json) : Result Unit := do
   let some contract := src.mod.declarations.find? (fun d => match d.head with | .contract .. => true | _ => false)
     | throw "expected contract"
