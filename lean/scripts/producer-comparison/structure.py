@@ -76,8 +76,10 @@ def index(rows, sources, side, writer_names=()):
         if "name" in r:
             name = r["name"]
         elif r["impl"] is None:
-            name = ("prelude:sum" if r["stem"] == "std:builtinsum." and r["leaf"] == "sum" else
-                    r["stem"] + r["leaf"])
+            if r["stem"] == "std:builtinsum." and r["leaf"] in ("sum", "invokable", "Str"):
+                name = "prelude:" + r["leaf"]
+            else:
+                name = r["stem"] + r["leaf"]
         else:
             impl = r["impl"]
             params = {n: f"${i}" for i, n in enumerate(impl["parameters"])}

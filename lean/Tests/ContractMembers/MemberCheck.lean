@@ -120,6 +120,20 @@ private def project (std : StandardWorkspace.Standard) (base : Prefix) (test : C
     ids {c.environment with declarations := c.environment.declarations.filter fun f =>
       !(names.lookup (idKey f.id)).isSome} sig
     for (key, name) in names do emit (json% {kind:"id", key:$(key), name:$(name)})
+    -- The dispatcher selects dictionaries that have no written declaration in the scope.
+    if let some invokable := sig.traits.find? (fun t =>
+        isBuiltinSumModule t.id.moduleId && t.name == "invokable") then
+      let localFunctions := sig.functions.filter (·.id.moduleId == src.id)
+      let arities := (0 :: 1 :: localFunctions.map (·.parameters.length)).eraseDups
+      for n in arities do
+        let id := SourcePrelude.Callable.dictionaryId invokable.id n
+        emit (json% {kind:"id", key:$(idKey id), name:$(Prove.Load.invokableImplName n)})
+    for row in m.declarations do
+      if row.origin.key.anchor.item != d.origin.key.anchor.item then continue
+      let .sigStringImpl .. := row.head | continue
+      let some id := m.declarationId? row.origin.key
+        | throw (IO.userError "missing SigString identity")
+      emit (json% {kind:"id", key:$(idKey id), name:$(Dispatch.qualifiedName src.id row.path)})
     let ns := names ++ (c.environment.declarations.filterMap fun f =>
       f.name.map fun n => (idKey f.id, moduleName f.id.moduleId ++ "." ++ n))
     let publicSigs := c.publicSignatures sig

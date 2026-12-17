@@ -261,7 +261,7 @@ def results(tmp, native, strict=False):
         assert head["runtime"] == metadata.get("runtime", prefix + "main")
         assert head["publicMembers"] == [m["function"] for m in metadata["methods"]]
         assert head["fallback"] == metadata.get("fallback")
-        expected_names = {n for n in bb if n.startswith(prefix) and n != prefix + "$solcore$dispatch$main"}
+        expected_names = {n for n in bb if n.startswith(prefix)}
         if set(aa) != expected_names:
             errors.append(f"{name} unpaired {set(aa)^expected_names}")
         classes = Counter()

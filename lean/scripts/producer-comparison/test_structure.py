@@ -47,6 +47,16 @@ class Structure(unittest.TestCase):
         renumber(self.b)
         self.assertEqual(self.result()["class"], "normalized")
 
+    def test_prelude_identities(self):
+        rows = [dict(kind="id", key=str(i), impl=None, stem=stem, leaf=leaf)
+                for i, (stem, leaf) in enumerate([
+                    ("std:builtinsum.", "sum"), ("std:builtinsum.", "invokable"),
+                    ("std:builtinsum.", "Str"), ("main:main.", "invokable"),
+                    ("std:builtinsum.", "other")])]
+        self.assertEqual(index(rows, {}, "native")[0], {
+            "0": "prelude:sum", "1": "prelude:invokable", "2": "prelude:Str",
+            "3": "main:main.invokable", "4": "std:builtinsum.other"})
+
     def test_evidence_order(self):
         self.b["requirements"].reverse()
         self.assertEqual(self.result()["class"], "requirements")
