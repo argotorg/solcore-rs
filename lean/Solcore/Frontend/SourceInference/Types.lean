@@ -620,7 +620,9 @@ def requirementAssumption?
 
 /-- The type parameter at the head of a predicate's subject as upstream's
 coherence rules read it: the subject itself, or a product's first component's,
-recursively. Lean has no coherence wrappers. -/
+recursively. It does not look into a coherence wrapper's first argument
+(`pragma coherence-wrapper`), which upstream's rules and the orphan check's
+`coherenceOwnerDeclarations` do. -/
 def coherenceParameter? : Ty → Option TypeParameterId
   | .parameter parameter => some parameter
   | .product first _ => coherenceParameter? first
