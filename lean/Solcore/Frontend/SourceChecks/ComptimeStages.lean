@@ -449,6 +449,9 @@ mutual
             let (ps, r) ← signature m.parameters m.returnTypes m.returnComptime
             call ps r arguments
           | none => call [] .plain arguments
+        | .fromInteger argument _ => do
+          let r ← fresh
+          call [.staged .plain] r [argument]
         | .constructor i arguments => do
           let (r, payload) ← constructorFields ctx i.constructor none
           call payload r arguments
