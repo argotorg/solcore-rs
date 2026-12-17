@@ -1252,7 +1252,7 @@ contract C {
 }
 "
 
-/-- A13's two programs. -/
+/-- Two contracts that import nothing, one with a public function. -/
 private def generatedNoStd := "pragma solcore; contract C {}
 "
 
