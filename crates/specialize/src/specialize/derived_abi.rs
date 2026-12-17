@@ -57,7 +57,7 @@ impl<'db> Driver<'db> {
 
         let variants = key.family != DerivedAbiFamily::MethodFields
             && self.adts.get(&key.adt)?.adt.ctors(self.db).len() >= 2
-            && self.abi_codec_def(&key, "ABIEncode").is_some();
+            && self.abi_codec_def("ABIEncode").is_some();
         let fun = if variants {
             self.build_variant_abi_function(&key, &name, span, depth)
         } else {
@@ -75,7 +75,7 @@ impl<'db> Driver<'db> {
         };
         let Some(fun) = fun else {
             let mut context = format!("cannot generate {family}.{}", key.method);
-            if variants && self.abi_visible_def(&key, "SigString").is_none() {
+            if variants && !self.imports_dispatch(key.adt) {
                 context.push_str(
                     ": import std.dispatch in the ADT's defining module, whose SigString impls \
                      spell the constructors' tags",
@@ -328,7 +328,7 @@ impl<'db> Driver<'db> {
             Vec::new(),
         ));
         let attribs = if derived_abi_frames_tuple(self.db, adt_info.adt.ctors(self.db).len()) {
-            Some(self.abi_codec_def(key, "ABIAttribs")?)
+            Some(self.abi_codec_def("ABIAttribs")?)
         } else {
             None
         };
@@ -553,7 +553,7 @@ impl<'db> Driver<'db> {
                     ident_text(self.db, &ctor.name),
                 )
             })?;
-        let attribs = self.abi_codec_def(key, "ABIAttribs")?;
+        let attribs = self.abi_codec_def("ABIAttribs")?;
         let givens = main_args
             .iter()
             .flat_map(|arg| {
@@ -656,16 +656,13 @@ impl<'db> Driver<'db> {
 }
 
 impl<'db> Driver<'db> {
-    /// The class or data type named `name` that a derived codec of `key`'s type uses. The
-    /// encoder's class `ABIEncode`, the tag's class `SigString` and the data types `Proxy` and
-    /// `string` are std's, found by their definitions as the derivation finds them, whatever
-    /// name the type's module sees them under. The classes that decide whether the module
-    /// derives codecs are the ones it sees under their names.
-    fn abi_codec_def(&self, key: &DerivedAbiKey<'db>, name: &str) -> Option<DefId<'db>> {
-        let module = match name {
-            "ABIEncode" | "Proxy" | "string" => "std",
-            "SigString" => "dispatch",
-            _ => return self.abi_visible_def(key, name),
+    /// Generated codecs use std's definitions even when the type's module
+    /// imports none of the names or declares its own items with those names.
+    fn abi_codec_def(&self, name: &str) -> Option<DefId<'db>> {
+        let module = if name == "SigString" {
+            "dispatch"
+        } else {
+            "std"
         };
         self.classes
             .keys()
@@ -674,22 +671,17 @@ impl<'db> Driver<'db> {
             .find(|def| is_canonical_std_module_def_named(self.db, *def, module, name))
     }
 
-    fn abi_visible_def(&self, key: &DerivedAbiKey<'db>, name: &str) -> Option<DefId<'db>> {
-        let module = self.adts.get(&key.adt)?.module;
-        let id = module_id_for_source_file(self.db, module.def_id_value(self.db).file(self.db))?;
-        let surface = nameres::module_import_surface(self.db, id);
-        let resolution = surface.types.get(name).or_else(|| {
-            surface
-                .item_scope
-                .as_ref()?
-                .types
-                .get(name)
-                .map(|entry| &entry.resolution)
-        })?;
-        match resolution {
-            hir_nameres::Resolution::Def { def, .. } => Some(*def),
-            _ => None,
-        }
+    /// The tag needs the impls in std.dispatch, even if the trait is in scope
+    /// at the call site. Only suggest importing it if those impls are absent.
+    fn imports_dispatch(&self, adt: DefId<'db>) -> bool {
+        let Some(sig) = self.abi_codec_def("SigString") else {
+            return false;
+        };
+        module_id_for_source_file(self.db, adt.file(self.db)).is_some_and(|id| {
+            nameres::instance_import_modules(self.db, id)
+                .into_iter()
+                .any(|module| self.db.module_file(module) == Some(sig.file(self.db)))
+        })
     }
 
     fn variant_abi_givens(&self, key: &DerivedAbiKey<'db>) -> Option<Vec<Pred<'db>>> {
@@ -730,7 +722,7 @@ impl<'db> Driver<'db> {
                     for name in ["ABIAttribs", "ABIEncode", "SigString"] {
                         givens.push(Pred::in_class(
                             self.db,
-                            ClassId::User(self.abi_codec_def(key, name)?),
+                            ClassId::User(self.abi_codec_def(name)?),
                             *arg,
                             vec![],
                         ));
@@ -747,7 +739,7 @@ impl<'db> Driver<'db> {
                     for name in ["SigString", "ABIAttribs"] {
                         givens.push(Pred::in_class(
                             self.db,
-                            ClassId::User(self.abi_codec_def(key, name)?),
+                            ClassId::User(self.abi_codec_def(name)?),
                             *arg,
                             vec![],
                         ));
@@ -769,7 +761,7 @@ impl<'db> Driver<'db> {
     ) -> Option<MonoExpr<'db>> {
         let pred = Pred::in_class(
             self.db,
-            ClassId::User(self.abi_codec_def(key, target.class)?),
+            ClassId::User(self.abi_codec_def(target.class)?),
             target.main,
             target.extra,
         );
@@ -848,13 +840,8 @@ impl<'db> Driver<'db> {
         ))
     }
 
-    fn variant_abi_proxy(
-        &self,
-        key: &DerivedAbiKey<'db>,
-        ty: Ty<'db>,
-        span: Span<'db>,
-    ) -> Option<MonoExpr<'db>> {
-        let proxy = self.abi_codec_def(key, "Proxy")?;
+    fn variant_abi_proxy(&self, ty: Ty<'db>, span: Span<'db>) -> Option<MonoExpr<'db>> {
+        let proxy = self.abi_codec_def("Proxy")?;
         let proxy_ty = Ty::named(
             self.db,
             TyCtor::User(UserTyCtor {
@@ -878,7 +865,7 @@ impl<'db> Driver<'db> {
         span: Span<'db>,
         depth: usize,
     ) -> Option<MonoExpr<'db>> {
-        let proxy = self.variant_abi_proxy(key, ty, span)?;
+        let proxy = self.variant_abi_proxy(ty, span)?;
         let ret = if method == "isStatic" {
             Ty::bool(self.db)
         } else {
@@ -910,12 +897,12 @@ impl<'db> Driver<'db> {
         let string_ty = Ty::named(
             self.db,
             TyCtor::User(UserTyCtor {
-                def: self.abi_codec_def(key, "string")?,
+                def: self.abi_codec_def("string")?,
                 kind: UserTyCtorKind::Adt,
             }),
             vec![],
         );
-        let proxy = self.variant_abi_proxy(key, rep, span)?;
+        let proxy = self.variant_abi_proxy(rep, span)?;
         let sig = self.variant_abi_method(
             key,
             VariantAbiMethod {

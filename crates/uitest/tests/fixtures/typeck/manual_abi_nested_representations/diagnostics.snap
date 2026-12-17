@@ -3,7 +3,7 @@ source: crates/test-utils/src/lib.rs
 expression: rendered
 input_file: crates/uitest/tests/fixtures/typeck/manual_abi_nested_representations/main.sol
 ---
-error[SC0231]: ABI output cannot be represented in the ABI: X (its defining module does not enable compiler-owned ABI derivation; import std.ABIGeneric there)
+error[SC0231]: ABI output cannot be represented in the ABI: X (its defining module must import `ABIDeriving` from std.ABIGeneric)
   --> /main/main.sol:17:5
    |
 16 | contract C {

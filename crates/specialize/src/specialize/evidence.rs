@@ -781,6 +781,9 @@ impl<'db> Driver<'db> {
             return None;
         };
         let info = self.adts.get(def)?;
+        if self.generic_class_for_module(info.module)? != *class {
+            return None;
+        }
         let plan = derived_generic_instance_plan(self.db, info.module, info.adt, *class)?;
         let rep = TySubst::from_args(args.clone()).apply_ty(self.db, plan.rep);
         (rep == class_args[0]).then_some(Evidence::Derived {
@@ -1133,6 +1136,9 @@ impl<'db> Driver<'db> {
         let Some(info) = self.adts.get(def) else {
             return;
         };
+        if self.generic_class_for_module(info.module) != Some(class_def) {
+            return;
+        }
         let Some(plan) = derived_generic_instance_plan(self.db, info.module, info.adt, class_def)
         else {
             return;

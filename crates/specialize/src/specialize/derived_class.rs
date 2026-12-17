@@ -429,38 +429,7 @@ impl<'db> Driver<'db> {
     }
 
     pub(super) fn generic_class_for_module(&self, module: Module<'db>) -> Option<DefId<'db>> {
-        let imported =
-            module_id_for_source_file(self.db, module.def_id_value(self.db).file(self.db))
-                .and_then(|module_id| {
-                    let surface = nameres::module_import_surface(self.db, module_id);
-                    surface
-                        .types
-                        .get("Generic")
-                        .and_then(|resolution| generic_class_resolution(self.db, resolution))
-                        .or_else(|| {
-                            surface
-                                .item_scope
-                                .as_ref()
-                                .and_then(|scope| scope.types.get("Generic"))
-                                .and_then(|entry| {
-                                    generic_class_resolution(self.db, &entry.resolution)
-                                })
-                        })
-                });
-        imported.or_else(|| {
-            module.items(self.db).iter().find_map(|item| {
-                let Item::ClassDef(class) = item else {
-                    return None;
-                };
-                is_canonical_std_module_def_named(
-                    self.db,
-                    class.def_id_value(self.db),
-                    "Generic",
-                    "Generic",
-                )
-                .then_some(class.def_id_value(self.db))
-            })
-        })
+        hir_ty::solver::generic_class_for_module(self.db, module)
     }
 
     pub(super) fn derived_class_absurd_expr(
@@ -520,19 +489,6 @@ impl<'db> Driver<'db> {
             evidence_bindings: Vec::new(),
         };
         Some(self.enqueue(key, depth))
-    }
-}
-
-fn generic_class_resolution<'db>(
-    db: &'db dyn Db,
-    resolution: &hir_nameres::Resolution<'db>,
-) -> Option<DefId<'db>> {
-    match resolution {
-        hir_nameres::Resolution::Def {
-            def,
-            kind: hir_nameres::DefResolutionKind::Class,
-        } if is_canonical_std_module_def_named(db, *def, "Generic", "Generic") => Some(*def),
-        _ => None,
     }
 }
 

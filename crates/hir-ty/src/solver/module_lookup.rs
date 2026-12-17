@@ -3,6 +3,41 @@ pub(super) use hir_nameres::{ident_text, type_var_bindings};
 use super::*;
 pub(super) use crate::support::module_for_def_via_tree as module_for_def;
 
+/// A derivation is enabled by a visible std trait. Imported bindings can be
+/// renamed, qualified or re-exported, so only the resolved definition matters.
+pub(super) fn visible_std_class<'db>(
+    db: &'db dyn Db,
+    env: &nameres::ModuleImportSurface<'db>,
+    module: &str,
+    name: &str,
+) -> Option<DefId<'db>> {
+    env.types
+        .values()
+        .chain(
+            env.item_scope
+                .iter()
+                .filter_map(|scope| scope.types.get(name).map(|entry| &entry.resolution)),
+        )
+        .find_map(|resolution| std_class_from_resolution(db, resolution, module, name))
+}
+
+pub(super) fn std_class_from_resolution<'db>(
+    db: &'db dyn Db,
+    resolution: &hir_nameres::Resolution<'db>,
+    module: &str,
+    name: &str,
+) -> Option<DefId<'db>> {
+    match resolution {
+        hir_nameres::Resolution::Def {
+            def,
+            kind: hir_nameres::DefResolutionKind::Class,
+        } if crate::support::is_canonical_std_module_def_named(db, *def, module, name) => {
+            Some(*def)
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn visible_class_modules<'db>(
     db: &'db dyn Db,
     env: &nameres::ModuleImportSurface<'db>,

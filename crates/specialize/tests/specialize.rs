@@ -151,15 +151,27 @@ fn specialize_src(src: &str) -> (&'static TestDb, SpecializeOutput<'static>) {
 /// the representations the compiler derives for std's `Generic`, without the rest of std that the
 /// std root's own file imports.
 fn insert_small_std_generic(db: &mut TestDb) {
+    insert_std_module(db, "Generic", solcore_test_utils::SMALL_STD_GENERIC);
+}
+
+fn insert_small_std_abi(db: &mut TestDb) {
+    for (name, source) in solcore_test_utils::SMALL_STD_ABI {
+        insert_std_module(db, name, source);
+    }
+}
+
+fn insert_std_module(db: &mut TestDb, name: &str, source: &str) {
     let file = SourceFile::new(
         db,
-        "memory:///std/Generic.sol".parse().expect("valid URL"),
-        Some(solcore_test_utils::SMALL_STD_GENERIC.to_owned()),
+        format!("memory:///std/{name}.sol")
+            .parse()
+            .expect("valid URL"),
+        Some(source.to_owned()),
     );
     db.insert_module_file(
         ModuleKey {
             library: LibraryId::Std,
-            logical_path: vec!["Generic".to_owned()],
+            logical_path: vec![name.to_owned()],
         },
         file,
     );
@@ -167,8 +179,15 @@ fn insert_small_std_generic(db: &mut TestDb) {
 
 /// Specializes `src` as module `main` beside std's module `Generic` as a small std root holds it.
 fn specialize_src_with_std_generic(src: &str) -> (&'static TestDb, SpecializeOutput<'static>) {
+    specialize_src_in(src, insert_small_std_generic)
+}
+
+fn specialize_src_in(
+    src: &str,
+    prepare: impl FnOnce(&mut TestDb),
+) -> (&'static TestDb, SpecializeOutput<'static>) {
     let db = Box::leak(Box::new(TestDb::default()));
-    insert_small_std_generic(db);
+    prepare(db);
     let file = SourceFile::new(
         db,
         "memory:///main/main.sol".parse().expect("valid URL"),
@@ -2442,7 +2461,7 @@ pragma solcore;
 pragma no-patterson-condition;
 pragma no-bounded-variable-condition;
 
-import { Generic } from std.Generic;
+import { Generic as G } from std.Generic;
 
 trait CloneLike<a> {
   function clone(x:a) returns (a) ;
@@ -6137,45 +6156,12 @@ function main(x : word) returns (word) {
 
 #[test]
 fn derived_abi_wrappers_delegate_to_the_generic_representation_once() {
-    let (db, output) = specialize_src_with_std_generic(
+    let (db, output) = specialize_src_in(
         r#"
 pragma solcore;
-pragma no-patterson-condition;
-pragma no-bounded-variable-condition;
-pragma no-coverage-condition;
-
-import { Generic } from std.Generic;
-
-enum Proxy<t> {Proxy}
-enum ABIDecoder<ty, reader> {ABIDecoder(reader)}
-enum Reader {Reader}
-
-trait ABIDeriving<self> {}
-trait ABIAttribs<self> {
-  function headSize(ty:Proxy<self>) returns (word) ;
-  function isStatic(ty:Proxy<self>) returns (bool) ;
-}
-trait ABIDecode<decoder,decoded> {
-  function decode(ptr:decoder, headOffset:word) returns (decoded) ;
-}
-trait WordReader<reader> {}
-
-impl ABIAttribs<word> {
-  function headSize(ty:Proxy<word>) returns (word) {
-    assembly { sstore(0, 32) }
-    return 32;
-  }
-  function isStatic(ty:Proxy<word>) returns (bool) {
-    assembly { sstore(1, 1) }
-    return true;
-  }
-}
-impl WordReader<Reader> {}
-impl ABIDecode<ABIDecoder<word, Reader>,word> {
-  function decode(ptr:ABIDecoder<word, Reader>, headOffset:word) returns (word) {
-    return headOffset;
-  }
-}
+import * from std;
+import { Generic as G } from std.Generic;
+import { ABIDeriving as Codecs } from std.ABIGeneric;
 
 enum Box<a> {Box(a)}
 
@@ -6187,6 +6173,7 @@ function main(ptr:ABIDecoder<Box<word>, Reader>, headOffset:word) returns (Box<w
   return ABIDecode.decode(ptr, headOffset);
 }
 "#,
+        insert_small_std_abi,
     );
 
     assert_eq!(output.diagnostics, Vec::new(), "{:#?}", output.diagnostics);
@@ -6314,7 +6301,7 @@ function main(ptr:ABIDecoder<Box<word>, Reader>, headOffset:word) returns (Box<w
 fn derived_abi_wrappers_replay_definition_side_evidence() {
     let fixture =
         repo_root().join("crates/specialize/tests/fixtures/derived_abi_evidence_replay/main.sol");
-    let output = specialize_fixture_with_std_generic(&fixture);
+    let output = specialize_fixture_in(&fixture, insert_small_std_abi).2;
 
     assert_eq!(output.diagnostics, Vec::new(), "{:#?}", output.diagnostics);
     assert!(output.module.items.iter().any(|item| matches!(

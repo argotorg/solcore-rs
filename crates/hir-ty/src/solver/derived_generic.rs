@@ -29,18 +29,19 @@ pub(super) struct AdtDeriveInfo<'db> {
     pub(super) type_vars: Vec<hir_nameres::TypeVarBinding<'db>>,
 }
 
+/// The trait for representations in the ADT's defining module, under any name.
+pub fn generic_class_for_module<'db>(db: &'db dyn Db, module: Module<'db>) -> Option<DefId<'db>> {
+    if let Some(id) = nameres::module_id_for_source_file(db, module.def_id_value(db).file(db)) {
+        return visible_generic_class(db, &nameres::module_import_surface(db, id));
+    }
+    local_generic_class(db, module)
+}
+
 pub(super) fn visible_generic_class<'db>(
     db: &'db dyn Db,
     env: &nameres::ModuleImportSurface<'db>,
 ) -> Option<DefId<'db>> {
-    env.types
-        .get("Generic")
-        .and_then(|resolution| generic_class_from_resolution(db, resolution))
-        .or_else(|| {
-            env.item_scope
-                .as_ref()
-                .and_then(|scope| local_generic_class(db, scope.module))
-        })
+    module_lookup::visible_std_class(db, env, "Generic", "Generic")
 }
 
 pub(super) fn imported_generic_class<'db>(
@@ -50,32 +51,11 @@ pub(super) fn imported_generic_class<'db>(
     item_resolutions
         .preds
         .iter()
-        .find_map(|entry| generic_class_from_resolution(db, &entry.resolution))
-        .or_else(|| {
-            item_resolutions
-                .types
-                .iter()
-                .find_map(|entry| generic_class_from_resolution(db, &entry.resolution))
+        .map(|entry| &entry.resolution)
+        .chain(item_resolutions.types.iter().map(|entry| &entry.resolution))
+        .find_map(|resolution| {
+            module_lookup::std_class_from_resolution(db, resolution, "Generic", "Generic")
         })
-}
-
-/// std's `Generic`, the one trait the compiler derives representations for, when `resolution`
-/// names it. It is found by its definition: the trait `Generic` of std's module `Generic`, the
-/// file `Generic.sol` at the std root. A trait of another module named `Generic` is an ordinary
-/// trait.
-fn generic_class_from_resolution<'db>(
-    db: &'db dyn Db,
-    resolution: &hir_nameres::Resolution<'db>,
-) -> Option<DefId<'db>> {
-    match resolution {
-        hir_nameres::Resolution::Def {
-            def,
-            kind: hir_nameres::DefResolutionKind::Class,
-        } if crate::support::is_canonical_std_module_def_named(db, *def, "Generic", "Generic") => {
-            Some(*def)
-        }
-        _ => None,
-    }
 }
 
 pub(super) fn local_generic_class<'db>(db: &'db dyn Db, module: Module<'db>) -> Option<DefId<'db>> {
@@ -87,7 +67,9 @@ pub(super) fn local_generic_class<'db>(db: &'db dyn Db, module: Module<'db>) -> 
     hir_nameres::item_scope_facts(db, module)
         .types
         .get("Generic")
-        .and_then(|entry| generic_class_from_resolution(db, &entry.resolution))
+        .and_then(|entry| {
+            module_lookup::std_class_from_resolution(db, &entry.resolution, "Generic", "Generic")
+        })
 }
 
 pub(super) fn no_generic_instance_for<'db>(

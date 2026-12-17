@@ -5,28 +5,16 @@ pragma no-bounded-variable-condition;
 pragma no-coverage-condition;
 
 import { Generic } from std.Generic;
+import { ABIDeriving } from std.ABIGeneric;
+import { ABIAttribs } from std;
 
-trait ABIDeriving<self> {}
-trait ABIAttribs<self> {}
-trait ABIDecode<decoder, decoded> {}
-trait WordReader<reader> {}
-
-enum ABIDecoder<ty, reader> {
-    ABIDecoder(reader)
-}
-enum Reader {
-    Reader
-}
 enum Ptr<t> {
     Ptr(word)
 }
 
-impl WordReader<Reader> {}
-impl ABIAttribs<word> {}
 // `Ptr` gets this impl instead of a derived one, which it would overlap.
 pragma no-generic-instance-for Ptr;
 impl<t> ABIAttribs<Ptr<t>> {}
-impl ABIDecode<ABIDecoder<word, Reader>, word> {}
 
 pragma no-generic-instance-for Excluded;
 enum Eligible {

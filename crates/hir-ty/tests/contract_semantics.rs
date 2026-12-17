@@ -1204,9 +1204,9 @@ fn user_defined_location_name_does_not_make_an_adt_abi_safe(fixture: Fixture<&st
     assert!(
         surface.diagnostics.iter().any(|diagnostic| {
             diagnostic.code.as_deref() == Some("SC0231")
-                && diagnostic
-                    .message
-                    .contains("user-defined ADTs are not supported")
+                && diagnostic.message.contains(
+                    "must import `Generic` from std.Generic and `ABIDeriving` from std.ABIGeneric",
+                )
         }),
         "{:?}",
         surface.diagnostics
@@ -1304,9 +1304,43 @@ fn imported_output_only_adt_requires_definition_side_abi_derivation(fixture: Fix
         diagnostic.code.as_deref() == Some("SC0231")
             && diagnostic
                 .message
-                .contains("defining module does not enable compiler-owned ABI derivation")
+                .contains("defining module must import `ABIDeriving` from std.ABIGeneric")
     }));
     assert!(contract_abi_json(&db, module, contract).is_err());
+}
+
+#[test]
+fn abi_derivation_reports_a_missing_std_definition_even_with_both_traits_in_scope() {
+    for missing in ["ABIAttribs", "ABIDecode", "WordReader", "ABIDecoder"] {
+        let (mut db, key) = db_with_main(
+            "pragma solcore;
+             import std.Generic;
+             import std.ABIGeneric;
+             enum Row { Row(word) }
+             contract C { function get() public returns (Row) { return Row(7); } }",
+        );
+        for (name, source) in solcore_test_utils::SMALL_STD_ABI {
+            insert_module_source(
+                &mut db,
+                ModuleKey {
+                    library: LibraryId::Std,
+                    logical_path: vec![name.to_owned()],
+                },
+                &format!("/std/{name}.sol"),
+                &source.replace(missing, "Other"),
+            );
+        }
+        let module = parse_file_to_hir(&db, db.module_files[&key]).module(&db);
+        let surface = contract_dispatch_surface(&db, module, contract_named(&db, module, "C"));
+        assert!(
+            surface.diagnostics.iter().any(|d| {
+                d.code.as_deref() == Some("SC0231")
+                    && d.message.contains(&format!("requires std's `{missing}`"))
+            }),
+            "{missing}: {:?}",
+            surface.diagnostics
+        );
+    }
 }
 
 fn db_with_reexported_abi_adt(fixture: &Fixture<&str>) -> (TestDb, ModuleKey) {
@@ -1467,9 +1501,9 @@ fn abi_like_user_type_names_are_not_treated_as_canonical_types(fixture: Fixture<
     assert!(
         surface.diagnostics.iter().any(|diagnostic| {
             diagnostic.code.as_deref() == Some("SC0231")
-                && diagnostic
-                    .message
-                    .contains("user-defined ADTs are not supported")
+                && diagnostic.message.contains(
+                    "must import `Generic` from std.Generic and `ABIDeriving` from std.ABIGeneric",
+                )
         }),
         "{:?}",
         surface.diagnostics

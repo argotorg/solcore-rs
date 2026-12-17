@@ -577,6 +577,101 @@ function concrete(x: Rep<word>) returns (Choice<word>) { return Generic.to(x); }
     }
 }
 
+#[test]
+fn renamed_generic_respects_the_pragma_and_an_own_abi_marker_enables_no_codecs() {
+    let dir = tempfile::tempdir().unwrap();
+    let entry = dir.path().join("main.sol");
+    fs::write(
+        &entry,
+        r#"pragma solcore;
+pragma no-generic-instance-for Manual;
+import * from std;
+import * from std.dispatch;
+import { Generic as G } from std.Generic;
+
+trait ABIDeriving<t> {}
+enum Pair { Pair(word, word) }
+enum Manual { Manual(word) }
+impl G<Manual, word> {
+    function from(x: Manual) returns (word) { return 7; }
+    function to(x: word) returns (Manual) { return Manual(x); }
+}
+function convert(x: Pair) returns (pair<word, word>) { return G.from(x); }
+function manual(x: Manual) returns (word) { return G.from(x); }
+"#,
+    )
+    .unwrap();
+    let docs = emit_sail_documents(&entry);
+    check_sail_documents(&docs);
+    let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
+    assert_eq!(main["impls"].as_array().unwrap().len(), 2);
+    for (caller, instance) in [
+        ("convert", "main:main.Pair.impl#Generic"),
+        ("manual", "main:main.impl#Generic<Manual,word>"),
+    ] {
+        assert_eq!(
+            sail_impl(&main, instance)["head"]["trait"],
+            "std:Generic.Generic"
+        );
+        assert_eq!(
+            sail_function(&main, &format!("main:main.{caller}"))["body"][0]["value"]["callee"]["evidence"]
+                ["impl"],
+            instance
+        );
+    }
+}
+
+#[test]
+fn derived_codecs_use_std_definitions_even_with_local_namesakes() {
+    let dir = tempfile::tempdir().unwrap();
+    let entry = dir.path().join("main.sol");
+    fs::write(
+        &entry,
+        r#"pragma solcore;
+import { uint256, ABIEncode as Enc, ABIAttribs as Attr, ABIDecode as Dec,
+         ABIDecoder as Decoder, WordReader as Reader } from std;
+import { SigString as Tags } from std.dispatch;
+import { Generic as G } from std.Generic;
+import { ABIDeriving as Codecs } from std.ABIGeneric;
+
+trait Generic<a, rep> {}
+trait ABIDeriving<t> {}
+trait ABIAttribs<t> {}
+trait ABIDecode<d, t> {}
+trait WordReader<t> {}
+type ABIDecoder = word;
+enum Choice { First(uint256), Second(uint256) }
+function main() returns (word) {
+    return Enc.encodeInto(Choice.Second(uint256(7)), 128, 0, 192);
+}
+"#,
+    )
+    .unwrap();
+    let docs = emit_sail_documents(&entry);
+    check_sail_documents(&docs);
+    let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
+    for (family, class) in [
+        ("Generic", "std:Generic.Generic"),
+        ("AbiAttribs", "std:std.ABIAttribs"),
+        ("AbiEncode", "std:std.ABIEncode"),
+        ("AbiDecode", "std:std.ABIDecode"),
+    ] {
+        let instance = sail_impl(&main, &format!("main:main.Choice.impl#{family}"));
+        assert_eq!(instance["head"]["trait"], class);
+        for slot in instance["methods"].as_array().unwrap() {
+            let method = sail_function(&main, sail::string(&slot["function"]));
+            assert!(method["body"].is_array(), "{method:#?}");
+        }
+    }
+    let decode = sail_impl(&main, "main:main.Choice.impl#AbiDecode");
+    assert_eq!(decode["preds"][0]["trait"], "std:std.WordReader");
+    assert_eq!(decode["head"]["main"]["adt"], "std:std.ABIDecoder");
+    assert_eq!(
+        sail_function(&main, "main:main.main")["body"][0]["value"]["callee"]["evidence"]["impl"],
+        "main:main.Choice.impl#AbiEncode"
+    );
+}
+
 /// A program's own trait named `Generic` is an ordinary trait. The compiler derives no instance of
 /// it, so the impl the program writes is the one impl of its document and the evidence of its call.
 #[test]

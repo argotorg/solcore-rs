@@ -1,0 +1,13 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/own_abi_deriving_trait/main.sol
+---
+error[SC0231]: ABI output cannot be represented in the ABI: Row (its defining module must import `ABIDeriving` from std.ABIGeneric)
+  --> /main/main.sol:15:5
+   |
+14 | contract C {
+15 |     function get() public returns (Row) {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsupported ABI type
+16 |         return Row(7);
+   |

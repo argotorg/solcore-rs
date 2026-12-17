@@ -1,5 +1,5 @@
 //! Write the bodies of the solver's derived ABI clauses of an ADT with the
-//! variant codec (two or more constructors, `ABIEncode` visible), as the
+//! variant codec (two or more constructors, std's `ABIEncode` loaded), as the
 //! specializer builds them (`specialize/derived_abi.rs`,
 //! `build_variant_abi_function`). A constructor's payload is its field product
 //! `rep_i` (`derived_generic_plan`'s arms):

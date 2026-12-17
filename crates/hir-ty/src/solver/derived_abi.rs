@@ -50,18 +50,14 @@ pub(super) fn visible_abi_clause_source<'db>(
     db: &'db dyn Db,
     env: &nameres::ModuleImportSurface<'db>,
 ) -> Option<DerivedAbiClauseSource<'db>> {
-    let lookup = |name: &str| {
-        env.types
-            .get(name)
-            .and_then(|resolution| def_from_resolution_named(db, resolution, name))
-            .or_else(|| {
-                env.item_scope
-                    .as_ref()
-                    .and_then(|scope| scope.types.get(name))
-                    .and_then(|entry| def_from_resolution_named(db, &entry.resolution, name))
-            })
-    };
-    abi_clause_source_from_lookup(db, lookup)
+    abi_clause_source(db, visible_abi_marker(db, env)?).ok()
+}
+
+fn visible_abi_marker<'db>(
+    db: &'db dyn Db,
+    env: &nameres::ModuleImportSurface<'db>,
+) -> Option<DefId<'db>> {
+    module_lookup::visible_std_class(db, env, "ABIGeneric", "ABIDeriving")
 }
 
 pub(super) fn resolved_abi_clause_source<'db>(
@@ -69,96 +65,71 @@ pub(super) fn resolved_abi_clause_source<'db>(
     module: Module<'db>,
     item_resolutions: &hir_nameres::ItemResolutionFacts<'db>,
 ) -> Option<DerivedAbiClauseSource<'db>> {
-    let lookup = |name: &str| {
-        local_named_def(db, module, name).or_else(|| {
-            item_resolutions
-                .preds
-                .iter()
-                .map(|entry| &entry.resolution)
-                .chain(item_resolutions.types.iter().map(|entry| &entry.resolution))
-                .find_map(|resolution| def_from_resolution_named(db, resolution, name))
-        })
-    };
-    abi_clause_source_from_lookup(db, lookup)
+    let marker = resolved_abi_marker(db, module, item_resolutions)?;
+    abi_clause_source(db, marker).ok()
 }
 
-fn abi_clause_source_from_lookup<'db>(
+fn resolved_abi_marker<'db>(
     db: &'db dyn Db,
-    mut lookup: impl FnMut(&str) -> Option<DefId<'db>>,
-) -> Option<DerivedAbiClauseSource<'db>> {
-    let marker = lookup("ABIDeriving")?;
-    let abi_attribs = lookup("ABIAttribs")?;
-    let abi_decode = lookup("ABIDecode")?;
-    let word_reader = lookup("WordReader")?;
-    let abi_decoder = lookup("ABIDecoder")?;
-    class_named(db, marker, "ABIDeriving")?;
-    class_named(db, abi_attribs, "ABIAttribs")?;
-    class_named(db, abi_decode, "ABIDecode")?;
-    class_named(db, word_reader, "WordReader")?;
-    adt_named(db, abi_decoder, "ABIDecoder")?;
-    Some(DerivedAbiClauseSource {
+    module: Module<'db>,
+    item_resolutions: &hir_nameres::ItemResolutionFacts<'db>,
+) -> Option<DefId<'db>> {
+    let scope = hir_nameres::item_scope_facts(db, module);
+    scope
+        .types
+        .get("ABIDeriving")
+        .map(|entry| &entry.resolution)
+        .into_iter()
+        .chain(item_resolutions.preds.iter().map(|entry| &entry.resolution))
+        .chain(item_resolutions.types.iter().map(|entry| &entry.resolution))
+        .find_map(|resolution| {
+            module_lookup::std_class_from_resolution(db, resolution, "ABIGeneric", "ABIDeriving")
+        })
+}
+
+/// Only the marker must be visible. Generated predicates use std's definitions,
+/// including when a small std root supplies just the decoder and layout traits.
+fn abi_clause_source<'db>(
+    db: &'db dyn Db,
+    marker: DefId<'db>,
+) -> Result<DerivedAbiClauseSource<'db>, &'static str> {
+    use crate::contract::std_abi::AbiClass;
+
+    let abi_attribs = AbiClass::Attribs.def(db).ok_or("ABIAttribs")?;
+    let abi_decode = AbiClass::Decode.def(db).ok_or("ABIDecode")?;
+    Ok(DerivedAbiClauseSource {
         marker,
         abi_attribs,
-        abi_encode: crate::contract::std_abi::AbiClass::Encode.def(db),
-        sig_string: crate::contract::std_abi::AbiClass::SigString.def(db),
+        abi_encode: AbiClass::Encode.def(db),
+        sig_string: AbiClass::SigString.def(db),
         abi_decode,
-        word_reader,
-        abi_decoder,
+        word_reader: crate::support::sibling_class(db, abi_decode, "WordReader")
+            .ok_or("WordReader")?,
+        abi_decoder: crate::support::canonical_std_adt_def(db, "ABIDecoder").ok_or("ABIDecoder")?,
     })
 }
 
-/// Returns whether `module` enables the compiler-owned ABI instances emitted
-/// alongside an automatically derived `Generic` representation.
-///
-/// This intentionally inspects the ADT's defining module. Importing
-/// `std.ABIGeneric` only at a use site must not retroactively manufacture the
-/// concrete `ABIAttribs`/`ABIDecode` instances that DeriveGeneric would have
-/// emitted for the definition.
-pub(crate) fn definition_supports_derived_abi<'db>(db: &'db dyn Db, module: Module<'db>) -> bool {
-    if let Some(module_id) =
-        nameres::module_id_for_source_file(db, module.def_id_value(db).file(db))
-    {
-        return visible_abi_clause_source(db, &nameres::module_import_surface(db, module_id))
-            .is_some();
-    }
-
-    let item_resolutions = hir_nameres::resolve_item_type_facts(db, module);
-    resolved_abi_clause_source(db, module, &item_resolutions).is_some()
+pub(crate) enum MissingAbiDerivation {
+    Marker,
+    StdItem(&'static str),
 }
 
-fn def_from_resolution_named<'db>(
+/// Check the ADT's module, even when the contract imports the marker itself.
+pub(crate) fn definition_abi_derivation<'db>(
     db: &'db dyn Db,
-    resolution: &hir_nameres::Resolution<'db>,
-    name: &str,
-) -> Option<DefId<'db>> {
-    match resolution {
-        hir_nameres::Resolution::Def { def, .. } if def.name(db).as_deref() == Some(name) => {
-            Some(*def)
-        }
-        _ => None,
+    module: Module<'db>,
+) -> Result<(), MissingAbiDerivation> {
+    let file = module.def_id_value(db).file(db);
+    let marker = if let Some(id) = nameres::module_id_for_source_file(db, file) {
+        visible_abi_marker(db, &nameres::module_import_surface(db, id))
+    } else {
+        let item_resolutions = hir_nameres::resolve_item_type_facts(db, module);
+        resolved_abi_marker(db, module, &item_resolutions)
     }
-}
-
-fn local_named_def<'db>(db: &'db dyn Db, module: Module<'db>, name: &str) -> Option<DefId<'db>> {
-    module.items(db).iter().find_map(|item| match item {
-        Item::ClassDef(class) if class.def_id_value(db).name(db).as_deref() == Some(name) => {
-            Some(class.def_id_value(db))
-        }
-        Item::AdtDef(adt) if adt.def_id_value(db).name(db).as_deref() == Some(name) => {
-            Some(adt.def_id_value(db))
-        }
-        _ => None,
-    })
-}
-
-fn class_named<'db>(db: &'db dyn Db, def: DefId<'db>, name: &str) -> Option<()> {
-    (def.name(db).as_deref() == Some(name) && matches!(def.kind(db), hir::anchor::DefKind::Class))
-        .then_some(())
-}
-
-fn adt_named<'db>(db: &'db dyn Db, def: DefId<'db>, name: &str) -> Option<()> {
-    (def.name(db).as_deref() == Some(name) && matches!(def.kind(db), hir::anchor::DefKind::Adt))
-        .then_some(())
+    .ok_or(MissingAbiDerivation::Marker)?;
+    abi_clause_source(db, marker)
+        .map(|_| ())
+        .map_err(MissingAbiDerivation::StdItem)
 }
 
 /// Solves the dictionaries actually used by a selected derived ABI method.

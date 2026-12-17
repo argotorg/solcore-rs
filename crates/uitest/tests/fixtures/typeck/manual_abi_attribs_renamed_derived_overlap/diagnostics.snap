@@ -1,0 +1,22 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/manual_abi_attribs_renamed_derived_overlap/main.sol
+---
+error[SC0218]: Overlapping impls are not supported
+               impl:
+               Row: ABIAttribs
+               overlaps with:
+               Row: ABIAttribs
+  --> /main/main.sol:11:6
+   |
+ 6 |
+ 7 | enum Row {
+   |      --- previous overlapping impl
+ 8 |     Row(uint256)
+ 9 | }
+10 |
+11 | impl Attr<Row> {
+   |      ^^^^^^^^^ overlapping impl
+12 |     function headSize(ty: Proxy<Row>) returns (word) { return 32; }
+   |

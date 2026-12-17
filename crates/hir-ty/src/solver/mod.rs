@@ -94,8 +94,8 @@ pub(crate) use coherence::{
     default_skipped_for_type_parameter, instance_head_source, without_comptime,
 };
 pub(crate) use derived_abi::{
-    AbiEvidenceRole, definition_supports_derived_abi, derived_abi_delegated_evidence,
-    ty_mentions_adt as derived_abi_rep_mentions_adt,
+    AbiEvidenceRole, MissingAbiDerivation, definition_abi_derivation,
+    derived_abi_delegated_evidence, ty_mentions_adt as derived_abi_rep_mentions_adt,
 };
 use derived_abi::{
     DerivedAbiClauseSource, push_derived_abi_clauses, resolved_abi_clause_source,
@@ -108,7 +108,8 @@ use derived_class::derived_class_plans_with_resolutions;
 use derived_class::derived_class_target_span;
 pub(crate) use derived_generic::MethodFieldsShape;
 pub use derived_generic::{
-    derived_generic_instance_plan, derived_generic_plan, generic_derivation_diagnostics,
+    derived_generic_instance_plan, derived_generic_plan, generic_class_for_module,
+    generic_derivation_diagnostics,
 };
 use derived_generic::{
     derived_generic_instance_plan_with_resolutions, derived_generic_plan_with_resolutions,

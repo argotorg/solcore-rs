@@ -10,6 +10,7 @@ use rustc_hash::FxHashSet;
 
 use crate::{
     BuiltinTyCtor, Db, Ty, TyCtor, TyKind, UserTyCtor,
+    solver::{MissingAbiDerivation, definition_abi_derivation, generic_class_for_module},
     support::{is_canonical_std_def_named, is_canonical_std_module_def_named},
 };
 
@@ -853,15 +854,32 @@ fn compiler_owned_generic_sig_string<'db>(
             args.len()
         ));
     }
-    let generic = visible_generic_class(db, module)
-        .ok_or_else(|| unsupported_user_adt_abi_type(db, user, args))?;
+    let abi = definition_abi_derivation(db, module);
+    let Some(generic) = generic_class_for_module(db, module) else {
+        let imports = if matches!(abi, Err(MissingAbiDerivation::Marker)) {
+            "`Generic` from std.Generic and `ABIDeriving` from std.ABIGeneric"
+        } else {
+            "`Generic` from std.Generic"
+        };
+        return Err(format!(
+            "{name} (its defining module must import {imports})"
+        ));
+    };
     let plan = crate::solver::derived_generic_instance_plan(db, module, adt, generic).ok_or_else(
         || format!("{name} (cannot derive its compiler-owned Generic ABI representation)"),
     )?;
-    if !crate::solver::definition_supports_derived_abi(db, module) {
-        return Err(format!(
-            "{name} (its defining module does not enable compiler-owned ABI derivation; import std.ABIGeneric there)"
-        ));
+    match abi {
+        Err(MissingAbiDerivation::Marker) => {
+            return Err(format!(
+                "{name} (its defining module must import `ABIDeriving` from std.ABIGeneric)"
+            ));
+        }
+        Err(MissingAbiDerivation::StdItem(item)) => {
+            return Err(format!(
+                "{name} (compiler-owned ABI derivation requires std's `{item}`)"
+            ));
+        }
+        Ok(()) => {}
     }
     if crate::solver::derived_abi_rep_mentions_adt(db, plan.rep, user.def) {
         return Err(format!(
@@ -912,7 +930,7 @@ fn compiler_owned_struct_components<'db>(
     if adt.ctors(db).len() != 1 {
         return Ok(None);
     }
-    let Some(generic) = visible_generic_class(db, module) else {
+    let Some(generic) = generic_class_for_module(db, module) else {
         return Ok(None);
     };
     let Some(plan) = crate::solver::derived_generic_instance_plan(db, module, adt, generic) else {
@@ -1028,26 +1046,6 @@ fn method_shape_signature<'db>(
     }
 }
 
-fn visible_generic_class<'db>(db: &'db dyn Db, module: Module<'db>) -> Option<DefId<'db>> {
-    let module_id = module_id_for_source_file(db, module.def_id_value(db).file(db))?;
-    let env = nameres::module_import_surface(db, module_id);
-    env.types
-        .get("Generic")
-        .or_else(|| {
-            env.item_scope
-                .as_ref()
-                .and_then(|scope| scope.types.get("Generic"))
-                .map(|entry| &entry.resolution)
-        })
-        .and_then(|resolution| match resolution {
-            hir_nameres::Resolution::Def {
-                def,
-                kind: hir_nameres::DefResolutionKind::Class,
-            } if is_canonical_std_module_def_named(db, *def, "Generic", "Generic") => Some(*def),
-            _ => None,
-        })
-}
-
 fn has_local_manual_generic_instance<'db>(
     db: &'db dyn Db,
     module: Module<'db>,
@@ -1143,7 +1141,7 @@ fn contains_canonical_calldata_array_inner<'db>(
             let Some(adt) = find_adt_by_def(db, module, user.def) else {
                 return false;
             };
-            let Some(generic) = visible_generic_class(db, module) else {
+            let Some(generic) = generic_class_for_module(db, module) else {
                 return false;
             };
             let Some(plan) = crate::solver::derived_generic_instance_plan(db, module, adt, generic)
@@ -1246,18 +1244,6 @@ fn reject_structural_std_abi_fallback<'db>(
         "{} (standard-library type `{name}` has no canonical external ABI evidence)",
         Ty::named(db, TyCtor::User(*user), args.to_vec()).display(db)
     ))
-}
-
-fn unsupported_user_adt_abi_type<'db>(
-    db: &'db dyn Db,
-    user: &UserTyCtor<'db>,
-    args: &[Ty<'db>],
-) -> String {
-    let ty = Ty::named(db, TyCtor::User(*user), args.to_vec());
-    format!(
-        "{} (user-defined ADTs are not supported by the canonical external ABI)",
-        crate::display::display_ty_source(db, ty, &[])
-    )
 }
 
 fn user_adt_product_fields<'db>(

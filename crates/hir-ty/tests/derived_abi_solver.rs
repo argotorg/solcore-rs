@@ -12,11 +12,39 @@ use solcore_hir_ty::{
     trait_env_from_module_resolution_and_imports,
 };
 use solcore_test_utils::{
-    define_frontend_test_db, insert_small_std_generic, load_fixture_case, load_main_source,
+    FrontendTestDb, SMALL_STD_ABI, define_frontend_test_db, load_fixture_case, load_main_source,
     load_reachable_modules, repo_root_from_manifest,
 };
 
 define_frontend_test_db!(TestDb, solcore_hir_ty);
+
+fn insert_small_std_abi(db: &mut TestDb) {
+    for (name, source) in SMALL_STD_ABI {
+        let file = hir::input::SourceFile::new(
+            db,
+            format!("memory:///std/{name}.sol").parse().unwrap(),
+            Some(source.to_owned()),
+        );
+        db.insert_module_file(
+            ModuleKey {
+                library: LibraryId::Std,
+                logical_path: vec![name.to_owned()],
+            },
+            file,
+        );
+    }
+}
+
+fn std_module<'db>(db: &'db TestDb, name: &str) -> Module<'db> {
+    let key = ModuleKey {
+        library: LibraryId::Std,
+        logical_path: vec![name.to_owned()],
+    };
+    let file = db
+        .module_file(module_id_from_key(db, &key))
+        .expect("std source");
+    parse_file_to_hir(db, file).module(db)
+}
 
 fn class_def<'db>(db: &'db TestDb, module: Module<'db>, name: &str) -> DefId<'db> {
     module
@@ -68,7 +96,7 @@ fn decoder_ty<'db>(
 fn derives_parameterized_abi_evidence_once(fixture: dir_test::Fixture<&str>) {
     let mut db = TestDb::default();
     let key = load_main_source(&mut db, fixture.content());
-    insert_small_std_generic(&mut db);
+    insert_small_std_abi(&mut db);
     let module_id = module_id_from_key(&db, &key);
     let file = db.module_file(module_id).expect("main source file");
     let module = parse_file_to_hir(&db, file).module(&db);
@@ -78,12 +106,13 @@ fn derives_parameterized_abi_evidence_once(fixture: dir_test::Fixture<&str>) {
         "{:?}",
         resolution.diagnostics
     );
+    let abi = std_module(&db, "std");
     let env = trait_env_for_module(&db, module_id);
 
     let boxed_word = adt_ty(&db, module, "Box", vec![Ty::word(&db)]);
     let attribs = Pred::in_class(
         &db,
-        ClassId::User(class_def(&db, module, "ABIAttribs")),
+        ClassId::User(class_def(&db, abi, "ABIAttribs")),
         boxed_word,
         Vec::new(),
     );
@@ -109,11 +138,11 @@ fn derives_parameterized_abi_evidence_once(fixture: dir_test::Fixture<&str>) {
         "revisiting the same ADT must not introduce a duplicate derived clause",
     );
 
-    let reader = adt_ty(&db, module, "Reader", Vec::new());
+    let reader = adt_ty(&db, abi, "Reader", Vec::new());
     let decode = Pred::in_class(
         &db,
-        ClassId::User(class_def(&db, module, "ABIDecode")),
-        decoder_ty(&db, module, boxed_word, reader),
+        ClassId::User(class_def(&db, abi, "ABIDecode")),
+        decoder_ty(&db, abi, boxed_word, reader),
         vec![boxed_word],
     );
     let Solution::Unique { evidence, .. } = solve(&db, env, canonical_goal(&db, decode)) else {
@@ -131,7 +160,7 @@ fn derives_parameterized_abi_evidence_once(fixture: dir_test::Fixture<&str>) {
     let boxed_bool = adt_ty(&db, module, "Box", vec![Ty::bool(&db)]);
     let unsupported = Pred::in_class(
         &db,
-        ClassId::User(class_def(&db, module, "ABIAttribs")),
+        ClassId::User(class_def(&db, abi, "ABIAttribs")),
         boxed_bool,
         Vec::new(),
     );
@@ -145,12 +174,13 @@ fn derives_parameterized_abi_evidence_once(fixture: dir_test::Fixture<&str>) {
 fn excludes_recursive_no_generic_and_manual_generic_adts(fixture: dir_test::Fixture<&str>) {
     let mut db = TestDb::default();
     let key = load_main_source(&mut db, fixture.content());
-    insert_small_std_generic(&mut db);
+    insert_small_std_abi(&mut db);
     let module_id = module_id_from_key(&db, &key);
     let file = db.module_file(module_id).expect("main source file");
     let module = parse_file_to_hir(&db, file).module(&db);
+    let abi = std_module(&db, "std");
     let env = trait_env_for_module(&db, module_id);
-    let class = ClassId::User(class_def(&db, module, "ABIAttribs"));
+    let class = ClassId::User(class_def(&db, abi, "ABIAttribs"));
 
     for (name, expected) in [
         ("Eligible", true),
@@ -187,17 +217,10 @@ fn derives_abi_evidence_for_an_imported_adt_closure(fixture: dir_test::Fixture<&
     let repo_root = repo_root_from_manifest(env!("CARGO_MANIFEST_DIR"));
     let mut db = TestDb::default();
     let entry = load_fixture_case(&mut db, fixture, &repo_root, BTreeMap::new());
-    insert_small_std_generic(&mut db);
+    insert_small_std_abi(&mut db);
     load_reachable_modules(&mut db, entry.clone());
 
     let main_id = module_id_from_key(&db, &entry);
-    let abi_id = module_id_from_key(
-        &db,
-        &ModuleKey {
-            library: LibraryId::Main,
-            logical_path: vec!["abi".to_owned()],
-        },
-    );
     let types_id = module_id_from_key(
         &db,
         &ModuleKey {
@@ -205,7 +228,7 @@ fn derives_abi_evidence_for_an_imported_adt_closure(fixture: dir_test::Fixture<&
             logical_path: vec!["types".to_owned()],
         },
     );
-    let abi = parse_file_to_hir(&db, db.module_file(abi_id).expect("abi source")).module(&db);
+    let abi = std_module(&db, "std");
     let types = parse_file_to_hir(&db, db.module_file(types_id).expect("types source")).module(&db);
     let boxed_word = adt_ty(&db, types, "Box", vec![Ty::word(&db)]);
     let reader = adt_ty(&db, abi, "Reader", Vec::new());
@@ -239,17 +262,10 @@ fn importing_the_marker_does_not_retroactively_activate_an_imported_adt(
     let repo_root = repo_root_from_manifest(env!("CARGO_MANIFEST_DIR"));
     let mut db = TestDb::default();
     let entry = load_fixture_case(&mut db, fixture, &repo_root, BTreeMap::new());
-    insert_small_std_generic(&mut db);
+    insert_small_std_abi(&mut db);
     load_reachable_modules(&mut db, entry.clone());
 
     let main_id = module_id_from_key(&db, &entry);
-    let abi_id = module_id_from_key(
-        &db,
-        &ModuleKey {
-            library: LibraryId::Main,
-            logical_path: vec!["abi".to_owned()],
-        },
-    );
     let types_id = module_id_from_key(
         &db,
         &ModuleKey {
@@ -257,7 +273,7 @@ fn importing_the_marker_does_not_retroactively_activate_an_imported_adt(
             logical_path: vec!["types".to_owned()],
         },
     );
-    let abi = parse_file_to_hir(&db, db.module_file(abi_id).expect("abi source")).module(&db);
+    let abi = std_module(&db, "std");
     let types = parse_file_to_hir(&db, db.module_file(types_id).expect("types source")).module(&db);
     let boxed_word = adt_ty(&db, types, "Box", vec![Ty::word(&db)]);
     let goal = Pred::in_class(
@@ -280,7 +296,7 @@ fn importing_the_marker_does_not_retroactively_activate_an_imported_adt(
 fn excludes_contract_local_adts_with_inherited_type_binders(fixture: dir_test::Fixture<&str>) {
     let mut db = TestDb::default();
     let key = load_main_source(&mut db, fixture.content());
-    insert_small_std_generic(&mut db);
+    insert_small_std_abi(&mut db);
     let module_id = module_id_from_key(&db, &key);
     let file = db.module_file(module_id).expect("main source file");
     let module = parse_file_to_hir(&db, file).module(&db);
@@ -291,18 +307,6 @@ fn excludes_contract_local_adts_with_inherited_type_binders(fixture: dir_test::F
         &resolution,
         &nameres::module_import_surface(&db, module_id),
     );
-    let std_generic_id = module_id_from_key(
-        &db,
-        &ModuleKey {
-            library: LibraryId::Std,
-            logical_path: vec!["Generic".to_owned()],
-        },
-    );
-    let std_generic = parse_file_to_hir(
-        &db,
-        db.module_file(std_generic_id).expect("std Generic source"),
-    )
-    .module(&db);
     let local = module
         .items(&db)
         .iter()
@@ -339,11 +343,7 @@ fn excludes_contract_local_adts_with_inherited_type_binders(fixture: dir_test::F
             &db,
             ClassId::User(class_def(
                 &db,
-                if class == "Generic" {
-                    std_generic
-                } else {
-                    module
-                },
+                std_module(&db, if class == "Generic" { "Generic" } else { "std" }),
                 class,
             )),
             local_word,
