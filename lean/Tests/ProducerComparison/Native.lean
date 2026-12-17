@@ -8,8 +8,21 @@ import Solcore.Frontend.StandardWorkspace.Command
 
 open Lean Solcore Solcore.Frontend Solcore.SourceSemantics Comparison
 
-def projectRows (checked : CheckedProgram) : IO Unit := do
+/-- A contract's members named by their path in the contract (`C.f`), as the SAIL writer names
+them. -/
+def namedMembers (k : FullSourceChecking.CheckedContract) (d : ProgramDeclaration) : ProgramDeclaration :=
+  match k.members.find? (·.member.id == d.id) with
+  | some m => {d with name := some (".".intercalate m.member.path)}
+  | none => d
+
+/-- The ids of a program and of its contracts' members. -/
+def programIds (checked : CheckedProgram) (contracts : List FullSourceChecking.CheckedContract) : IO Unit := do
   ids checked.environment checked.signatures
+  let members := contracts.flatMap fun k => (k.added.filter fun d => k.members.any (·.member.id == d.id)).map (namedMembers k)
+  unless members.isEmpty do ids {checked.environment with declarations := members} checked.signatures
+
+def projectRows (checked : CheckedProgram) (contracts : List FullSourceChecking.CheckedContract := []) : IO Unit := do
+  programIds checked contracts
   for f in checked.functions do
     if f.declaration.moduleId.library == .standard then continue
     let some sig := checked.signatures.functions.find? (·.id == f.declaration)
@@ -43,19 +56,33 @@ unsafe def checkedStd (standard : List Workspace.RawSourceFile) : IO (Option Che
   return if imported.sources.mergeSort order == standard.mergeSort order then some checked else none
 
 /-- A full-source case, as the source commands check a project: after std checked on its own, only
-the project's headers and bodies (`checkProject`). A std other than the built one is checked with
-the project, as one program. -/
+the project's headers, bodies and contracts (`checkProject`). A std other than the built one is
+checked with the project, as one program. The checked contracts come with the program. -/
 unsafe def checkFullSource (raw : Workspace.RawWorkspace) (standard : List Workspace.RawSourceFile) :
-    IO (Except String CheckedProgram) := do
+    IO (Except String (CheckedProgram × List FullSourceChecking.CheckedContract)) := do
   let render := fun (errors : List FullSourceChecking.Error) => String.intercalate "\n" (errors.map reprStr)
   match ← checkedStd standard with
   | some std => return do
     let (workspace, project) ← (StandardWorkspace.loadOwn raw).mapError reprStr
     let part ← (FullSourceChecking.checkProject std project workspace.entry.toModuleId).mapError render
-    return part.extend std
+    return (part.extend std, part.contracts)
   | none => return do
     let std ← (StandardWorkspace.prepareStandard standard).mapError reprStr
-    checkExecutableSource (← (StandardWorkspace.load raw std).mapError reprStr)
+    let loaded ← (StandardWorkspace.load raw std).mapError reprStr
+    (FullSourceChecking.checkEnvironmentWithContracts loaded.environment
+      loaded.workspace.entry.toModuleId).mapError render
+
+/-- The program in which a contract's checked members run: the contract's scope over the checked
+program, its `hidden` declarations left out and its `added` ones after
+(`Prepared.Contract.Surface.over`), its catalog (`Prepared.Contract.Surface.catalog`), and its
+members' checked bodies. -/
+def withMembers (c : CheckedProgram) (k : FullSourceChecking.CheckedContract) : Except String CheckedProgram := do
+  let environment := {c.environment with
+    declarations := c.environment.declarations.filter (!k.hidden.contains ·.id) ++ k.added.map (namedMembers k)}
+  let signatures ← (appendSourceProfileSignatures environment {c.signatures with
+    functions := c.signatures.functions.filter (!k.hidden.contains ·.id)
+    dataTypes := c.signatures.dataTypes.filter (!k.hidden.contains ·.id)} k.added).mapError reprStr
+  return {c with environment, signatures, functions := c.functions ++ k.members.map (·.checked)}
 
 /-- The prelude's invocation dictionaries that `signatures` lacks, after its own. Each checked
 method keeps the rules it was checked with as a prefix of the program's
@@ -77,11 +104,15 @@ unsafe def main (args : List String) : IO Unit := do
   let entry ← IO.ofExcept (j.getObjValAs? String "sourceEntry")
   let raw : Workspace.RawWorkspace := ⟨entry, ← rawFiles j "sources", []⟩
   let profile ← IO.ofExcept (j.getObjValAs? String "nativeProfile")
+  let full ← if profile == "fullSource" then some <$> checkFullSource raw (← rawFiles j "std") else pure none
+  let contracts := match full with
+    | some (.ok (_, contracts)) => contracts
+    | _ => []
   let checked ← match profile.splitOn ":" with
     | ["fullSourceSelection"] => pure (Solcore.Test.FullSourceSelection.fixture raw)
     | ["fullSourceSelection", dep] => pure (Solcore.Test.FullSourceSelection.fixture raw (some dep))
     | ["fullSourceBodies"] => pure (checkSourceBodies raw (← rawFiles j "std"))
-    | ["fullSource"] => checkFullSource raw (← rawFiles j "std")
+    | ["fullSource"] => pure ((full.getD (.error "unchecked")).map (·.1))
     | _ => do
       let standard ← match profile with
         | "compiler" => pure []
@@ -94,9 +125,9 @@ unsafe def main (args : List String) : IO Unit := do
   match checked with
   | .error why => emit (unavailable "producerRefusal" why)
   | .ok c =>
-    if mode == "structure" then return ← projectRows c
+    if mode == "structure" then return ← projectRows c contracts
     let ns ← if batch then do
-        ids c.environment c.signatures
+        programIds c contracts
         emit (json% {kind:"endOfNames"})
         (← IO.getStdout).flush
         IO.ofExcept (Json.parse (← input.getLine) >>= fromJson? (α := Names))
@@ -110,7 +141,11 @@ unsafe def main (args : List String) : IO Unit := do
     let program := if profile == "sourcePrelude" then Prelude.program c
       else if profile == "fullSource" then withDictionaries c
       else Program.ofChecked c
+    -- A contract's member runs in its contract's scope.
+    let perContract ← IO.ofExcept (contracts.mapM fun k => do return (k, withDictionaries (← withMembers c k)))
     for i in inputs do
+      let program := (perContract.find? fun (k, _) => k.members.any fun m => ns.lookup (idKey m.member.id) == some i.entry)
+        |>.map (·.2) |>.getD program
       emit (match execute program ns i with
         | .error why => unavailable "inputOrObservationRefusal" why
         | .ok r => r)
