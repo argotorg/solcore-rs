@@ -139,8 +139,10 @@ def ofChecked (checked : CheckedProgram) (modules : List ProgramModule)
     if own.isEmpty then continue
     let prepared ← get "preparation" (Prepared.prepareModule module)
     let prepared ← get "adapters" (Dispatch.withAdapters prepared environment)
+    -- An implementation the program derives is not a written one: it leaves the plan in, as in
+    -- the contract check (`Contract.checkDispatcher`).
     let plans ← get "ABI plans" (Dispatch.visibleABIPlans environment module.id derived
-      signatures.implementations)
+      generics.implementations)
     for contract in own do
       let one ← ofContract environment signatures std prepared plans contract
       part := { functions := part.functions ++ one.functions
