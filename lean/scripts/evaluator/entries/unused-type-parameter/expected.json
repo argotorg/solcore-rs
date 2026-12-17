@@ -1,0 +1,9 @@
+{
+  "contract": "main:main.C",
+  "calls": [
+    {"input": {"calldata": "0x"},
+     "outcome": {"status": "stop", "data": "0x", "balance": 0, "hostUsed": 0, "storage": [], "logs": []}},
+    {"input": {"calldata": "0xffffffff", "value": 3, "balance": 5, "caller": 15, "address": 1},
+     "outcome": {"status": "stop", "data": "0x", "balance": 8, "hostUsed": 0, "storage": [], "logs": []}}
+  ]
+}

@@ -6,12 +6,14 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
-from corpus import ROOT, WORK, emit, inventory, sources
+from corpus import ROOT, WORK, checkout, compiler, emit, inventory, sources
 
 BASE = ROOT / "Tests/Prove/evaluator-record.json.gz"
 EXCEPTIONS = ROOT / "Tests/Prove/evaluator-exceptions.json"
 RUNNER = ROOT / ".lake/build/bin/sail-runtime"
+ENTRIES = Path(__file__).resolve().parent / "entries"
 
 
 def execute(name, case):
@@ -68,6 +70,31 @@ def execute(name, case):
     return result
 
 
+def entries():
+    """Runtime entries the e2e corpus has none of. Each directory's `expected.json` gives the
+    contract, the calls and the outcome of each: what the compiled runtime does, read from its
+    code (the source's comment says how). Returns the number of calls."""
+    calls = 0
+    for directory in sorted(p for p in ENTRIES.iterdir() if p.is_dir()):
+        spec = json.loads((directory / "expected.json").read_bytes())
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = subprocess.run([compiler(), directory / "main.sol", "--std-root", checkout() / "std",
+                                   "--emit-sail", "--color", "never", "-o", tmp], capture_output=True, text=True)
+            if proc.returncode:
+                sys.exit(f"{directory.name}: the compiler refused it: {proc.stderr.strip()}")
+            lines = [json.dumps(dict(c["input"], slots=[])) + "\n" for c in spec["calls"]]
+            run = subprocess.run([RUNNER, Path(tmp) / "std.sail.json", Path(tmp) / "main.sail.json", spec["contract"]],
+                                 input="".join(lines), capture_output=True, text=True, timeout=60)
+        if run.returncode or run.stderr.strip():
+            sys.exit(f"{directory.name}: runner exited {run.returncode}: {run.stderr}")
+        observed = [json.loads(line) for line in run.stdout.splitlines()]
+        expected = [c["outcome"] for c in spec["calls"]]
+        if observed != expected:
+            sys.exit(f"{directory.name}: expected {json.dumps(expected)}, observed {json.dumps(observed)}")
+        calls += len(expected)
+    return calls
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--record", type=Path, default=BASE)
@@ -110,6 +137,8 @@ def main():
     gaps = sum(len(steps) for case in actual.values() for steps in case.get("unavailable", {}).values())
     diffs = sum(len(case.get("differences", [])) for case in actual.values())
     print(f"{len(current)} inputs, {len(cases)} whole, {seen} calls: {seen-diffs-gaps} agree, {diffs} differ, {gaps} unavailable")
+    if not args.fixture:
+        print(f"{entries()} calls of the local runtime entries agree")
 
 
 if __name__ == "__main__":

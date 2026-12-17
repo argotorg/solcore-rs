@@ -45,13 +45,33 @@ def invocation(entry, case):
     return row
 
 
+RAW = re.compile(r'#\[raw\(0x([0-9a-f]*)((?:, [a-z]+ = (?:[0-9]+|"(?:[^"\\]|\\.)*"))*)\) -> (success|revert)\(0x([0-9a-f]*)\)\]')
+FIELD = re.compile(r', ([a-z]+) = ([0-9]+|"(?:[^"\\]|\\.)*")')
+
+
 def scenarios(path, refused):
     """The `#[raw(…)]` scenarios written in a source; `refused` maps a label to the evaluator's
-    refusal of both programs on that input."""
+    refusal of both programs on that input. An annotation this reader cannot take whole, a field
+    other than `value` and `label`, or a refused label that names no single scenario stops the
+    check."""
+    text = path.read_text()
+    found = list(RAW.finditer(text))
+    if len(found) != text.count("#[raw("):
+        read = {m.start() for m in found}
+        at = [text.count("\n", 0, i) + 1 for i in (m.start() for m in re.finditer(r"#\[raw\(", text)) if i not in read]
+        raise ValueError(f"{path}: raw annotations not read at lines {at}")
     cases = []
-    pattern = r'#\[raw\(0x([0-9a-f]+)(?:, label = "([^"]*)")?\) -> (success|revert)\(0x([0-9a-f]*)\)\]'
-    for data, label, kind, result in re.findall(pattern, path.read_text()):
-        case = {"label": label or data[:8], "raw": data}
+    for m in found:
+        data, fields, kind, result = m.groups()
+        case = {"raw": data}
+        for name, value in FIELD.findall(fields):
+            if name == "value":
+                case["value"] = int(value)
+            elif name == "label":
+                case["label"] = json.loads(value)
+            else:
+                raise ValueError(f"{path}: raw annotation field {name} is not supported")
+        case.setdefault("label", data[:8])
         if kind == "success":
             data = bytes.fromhex(result)
             case["output"] = [int.from_bytes(data[i:i + 32], "big") for i in range(0, len(data), 32)]
@@ -60,6 +80,10 @@ def scenarios(path, refused):
         if case["label"] in refused:
             case["refused"] = refused[case["label"]]
         cases.append(case)
+    labels = [c["label"] for c in cases]
+    unnamed = sorted(label for label in refused if labels.count(label) != 1)
+    if unnamed:
+        raise ValueError(f"{path}: refused labels name no single scenario: {', '.join(unnamed)}")
     return cases
 
 

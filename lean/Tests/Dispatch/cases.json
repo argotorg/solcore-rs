@@ -50,10 +50,10 @@
     {"label":"take", "selector":"0186e817", "words":[7,1], "output":[]}
   ],
   "tuple-abi-output": [
-    {"label":"give", "selector":"9e96a23a", "output":[1,1], "refused":"Solcore.Prove.Eval.Refusal.failed \"function instance\""}
+    {"label":"give", "selector":"9e96a23a", "output":[1,1]}
   ],
   "tuple-abi-empty": [
     {"label":"empty", "selector":"9b235af6", "output":[]}
   ],
-  "abi_tuple_wire": {"refused": {"array-nested-C13":"Solcore.Prove.Eval.Refusal.failed \"function instance\""}}
+  "abi_tuple_wire": {"refused": {}}
 }
