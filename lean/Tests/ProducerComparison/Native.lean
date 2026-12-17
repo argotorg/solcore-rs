@@ -57,6 +57,15 @@ unsafe def checkFullSource (raw : Workspace.RawWorkspace) (standard : List Works
     let std ← (StandardWorkspace.prepareStandard standard).mapError reprStr
     checkExecutableSource (← (StandardWorkspace.load raw std).mapError reprStr)
 
+/-- The prelude's invocation dictionaries that `signatures` lacks, after its own. Each checked
+method keeps the rules it was checked with as a prefix of the program's
+(`MethodDictionary.headerSource?`). -/
+def withInvocationDictionaries (signatures : ProgramSignatures) : ProgramSignatures :=
+  let missing := Prove.Load.SourcePrelude.fragment.program.signatures.implementations.filter fun d =>
+    !signatures.implementations.any (·.id == d.id)
+  {signatures with implementations := signatures.implementations ++ missing
+                   implRules := signatures.implRules ++ missing.map (·.implRule)}
+
 unsafe def main (args : List String) : IO Unit := do
   let input ← IO.getStdin
   let batch := args == ["--runs"]
@@ -96,11 +105,10 @@ unsafe def main (args : List String) : IO Unit := do
       else List.singleton <$> IO.ofExcept (j.getObjValAs? Invocation "invocation")
     -- A full-source program calls a function value through the prelude's `invokable`
     -- dictionaries, so it runs with their implementations and methods, as `Prelude.check`'s does.
-    let dictionaries := Prove.Load.SourcePrelude.fragment.program.signatures.implementations
-    let withDictionaries : CheckedProgram :=
-      { c with signatures := Prove.Load.SourcePrelude.withInheritedImplementations dictionaries c.signatures }
+    let withDictionaries := fun (c : CheckedProgram) =>
+      Prelude.program { c with signatures := withInvocationDictionaries c.signatures }
     let program := if profile == "sourcePrelude" then Prelude.program c
-      else if profile == "fullSource" then Prelude.program withDictionaries
+      else if profile == "fullSource" then withDictionaries c
       else Program.ofChecked c
     for i in inputs do
       emit (match execute program ns i with
