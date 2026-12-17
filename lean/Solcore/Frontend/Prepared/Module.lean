@@ -209,16 +209,23 @@ def prepareModule (written : ProgramModule) : Except Error Module := do
     | .trait t => items := items.push (ordinary [t.value.name.value])
     | .impl _ => items := items.push (ordinary [])
     | .importDecl _ | .exportDecl _ | .pragmaDecl _ => pure ()
+  -- A dispatch name is reserved in the whole module, as the compiler reserves it: a contract,
+  -- type, alias or trait of that name collides, and so does a contract-local type or alias,
+  -- whose path is qualified by its contract. The written name's span is reported.
   for phantom in preamble do
     if let .nameType := phantom.head then
-      if let some other := items.find? (fun d => d.path == phantom.path && (match d.head with
-          | .contract .. => true
-          | .source item => match item.value with
-            | .enum _ | .typeAlias _ | .trait _ => true
-            | _ => false
-          | _ => false)) then
-        throw (.duplicateGeneratedType (String.intercalate "." phantom.path)
-          phantom.origin.span other.origin.span)
+      let some name := phantom.path.getLast? | continue
+      if let some span := items.findSome? (fun d => match d.head with
+          | .contract c _ => if d.path == [name] then some c.value.name.span else none
+          | .source item => if d.path != [name] then none else match item.value with
+            | .enum e => some e.value.name.span
+            | .typeAlias a => some a.value.name.span
+            | .trait t => some t.value.name.span
+            | _ => none
+          | .localData e => if d.path.getLast? == some name then some e.value.name.span else none
+          | .localAlias a => if d.path.getLast? == some name then some a.value.name.span else none
+          | _ => none) then
+        throw (.duplicateGeneratedType (String.intercalate "." phantom.path) phantom.origin.span span)
   return ⟨written, (preamble ++ items).toList⟩
 
 end Solcore.Frontend.Prepared
