@@ -1240,7 +1240,8 @@ theorem inferExprFuel_success_newArray_facts
         recordExpressionWithExpected context expression id (Ty.array element)
           (.newArray element lengthResult.id) [] expected lengthState = .ok result := by
   unfold inferExprFuel at success
-  simp only [allocationEq, expressionEq, bind, Except.bind] at success
+  simp only [allocationEq, expressionEq, bind, Except.bind, compiler_newArrayTarget,
+    compiler_newArrayLength, compiler_newArrayRecord] at success
   cases resolution : resolveSourceType context sourceType with
   | error error => simp [resolution] at success
   | ok arrayType =>
@@ -12020,7 +12021,7 @@ private theorem inferFuel_inferenceProperties_internal :
       validated canonical
       (by
         intro expectedType member
-        simp only [Option.mem_def, Option.some.injEq] at member
+        simp only [compiler_newArrayLength, Option.mem_def, Option.some.injEq] at member
         subst expectedType
         exact Ty.variablesBelow_constructor _ _)
       (inferredLength, lengthState) lengthResult

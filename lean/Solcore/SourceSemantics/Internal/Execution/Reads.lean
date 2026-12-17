@@ -683,7 +683,7 @@ private theorem match_scrutinee_local_suffix
 uses previously proved allocator monotonicity for its remaining recursive calls. -/
 macro "finish_local_suffix" accepted:ident : tactic => `(tactic|
   first |
-    all_goals try simp_all only [bind, Except.bind, pure, Pure.pure, Except.pure, compiler_logicalBranches]
+    all_goals try simp_all only [bind, Except.bind, pure, Pure.pure, Except.pure, compiler_logicalBranches, compiler_newArrayTarget, compiler_newArrayLength, compiler_newArrayRecord]
     all_goals repeat' first | split at $accepted:ident
     all_goals try cases $accepted:ident
     all_goals try simp_all only [exceptPure_eq_ok, exceptThrow_ne_ok]

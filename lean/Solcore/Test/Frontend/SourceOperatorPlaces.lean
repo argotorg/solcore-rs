@@ -27,6 +27,8 @@ private def standard := "pragma solcore;
  function arrayLitNew<t>(n:word) returns(memory<DynArray<t>>) { return Mem(n); }
  function arrayLitInit<t>(a:memory<DynArray<t>>,i:word,v:t) returns(memory<DynArray<t>>) {
    return a; }
+ function newArray<t>(n:word) returns(memory<DynArray<t>>) { return Mem(n); }
+ function newNestedArray<t>(n:word) returns(memory<DynArray<memory<t>>>) { return Mem(n); }
  trait Add<t> { function add(x:t,y:t) returns(t); }
  trait UncheckedAdd<t> { function add(x:t,y:t) returns(t); }
  trait ShiftAmount<n> { function amount(x:n) returns(word); }
@@ -37,7 +39,8 @@ private def standard := "pragma solcore;
  impl<n> Shl<word,n> where n:ShiftAmount {
    function bshl(x:word,y:n) returns(word) { return ShiftAmount.amount(y); } }
  export {memory,DynArray,array,storage,calldata,memref,Eq,LValueIdxAccess,CanWrite,CanStore,Assign,
-   Add,UncheckedAdd,ShiftAmount,Shl,lidx,assignRef,arrayLitNew,arrayLitInit};"
+   Add,UncheckedAdd,ShiftAmount,Shl,lidx,assignRef,arrayLitNew,arrayLitInit,
+   newArray,newNestedArray};"
 
 private def project := "pragma solcore;
  import {storage as S, memory as M, calldata as C, Eq} from std;
@@ -61,7 +64,9 @@ private def project := "pragma solcore;
  function viewed(i:word) { let a = [i, i]; a[i] += 1; }
  function andGroup(b:bool) returns(bool) { let v = b && (.false); return v; }
  function orCall(b:bool) returns(bool) { let v = b || (.false()); return v; }
- function andConditional(b:bool) returns(bool) { let v = b && (b ? .true : .false); return v; }"
+ function andConditional(b:bool) returns(bool) { let v = b && (b ? .true : .false); return v; }
+ function fresh(n:word) { let m: word[] = new word[](n); m[n] = n; }
+ function nested(n:word) { let m = new V[](n); }"
 
 private def need {α} (message : String) : Option α → Except String α
   | some x => .ok x
@@ -152,6 +157,14 @@ private def check : Except String Unit := do
   -- unannotated initializer.
   for function in ["andGroup", "orCall", "andConditional"] do
     if let .error e := checked function then throw s!"{function}: {e}"
+  -- `new T[](n)` is std's allocation, as upstream lowers it: `newNestedArray` when the element is
+  -- itself in memory, an alias's included, else `newArray`.
+  for (function, helper) in [("fresh", "newArray"), ("nested", "newNestedArray")] do
+    let body ← checked function
+    let callee ← f helper
+    unless body.typedBody.nodes.any (fun
+      | .expression {form := .call _ _ (.declaration i), ..} => i.declaration == callee.id
+      | _ => false) do throw s!"{function}: `new` lost its {helper}"
 
 run_cmd if let .error e := check then throwError "{e}"
 
