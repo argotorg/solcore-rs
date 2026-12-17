@@ -4,6 +4,8 @@ pragma no-patterson-condition;
 pragma no-bounded-variable-condition;
 pragma no-coverage-condition;
 
+import { Generic } from std.Generic;
+
 export {
     Generic,
     ABIDeriving,
@@ -14,7 +16,6 @@ export {
     Reader
 };
 
-trait Generic<a, rep> {}
 trait ABIDeriving<self> {}
 trait ABIAttribs<self> {}
 trait ABIDecode<decoder, decoded> {}

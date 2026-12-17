@@ -1,0 +1,15 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/own_generic_trait_has_no_derived_instance/main.sol
+---
+error[SC0207]: cannot satisfy trait constraint: Pair: Generic<pair<word, word>>
+  --> /main/main.sol:15:12
+   |
+14 | function convert(x: Pair) returns (pair<word, word>) {
+15 |     return Generic.from(x);
+   |            ^^^^^^^^^^^^^^^ constraint originates here
+16 | }
+   |
+   = note: no visible impl matches `Pair: Generic<pair<word, word>>`
+   = help: add a matching impl or strengthen the surrounding type context

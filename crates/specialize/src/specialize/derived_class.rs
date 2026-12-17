@@ -452,8 +452,13 @@ impl<'db> Driver<'db> {
                 let Item::ClassDef(class) = item else {
                     return None;
                 };
-                (class.def_id_value(self.db).name(self.db).as_deref() == Some("Generic"))
-                    .then_some(class.def_id_value(self.db))
+                is_canonical_std_module_def_named(
+                    self.db,
+                    class.def_id_value(self.db),
+                    "Generic",
+                    "Generic",
+                )
+                .then_some(class.def_id_value(self.db))
             })
         })
     }
@@ -526,7 +531,7 @@ fn generic_class_resolution<'db>(
         hir_nameres::Resolution::Def {
             def,
             kind: hir_nameres::DefResolutionKind::Class,
-        } if def.name(db).as_deref() == Some("Generic") => Some(*def),
+        } if is_canonical_std_module_def_named(db, *def, "Generic", "Generic") => Some(*def),
         _ => None,
     }
 }

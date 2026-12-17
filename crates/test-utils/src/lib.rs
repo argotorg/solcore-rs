@@ -311,6 +311,33 @@ where
     key
 }
 
+/// std's module `Generic` as a small std root holds it: the trait alone, without the rest of std.
+/// A program exercises the representations the compiler derives for std's `Generic` by importing
+/// it from here; a trait of its own named `Generic` is an ordinary trait.
+pub const SMALL_STD_GENERIC: &str = "pragma solcore;
+
+export { Generic };
+
+trait Generic<a, rep> {
+    function from(x: a) returns (rep);
+    function to(x: rep) returns (a);
+}
+";
+
+/// Puts [`SMALL_STD_GENERIC`] in the database as std's module `Generic`. Call it before
+/// [`load_reachable_modules`], which then reads it in place of the std root's own file.
+pub fn insert_small_std_generic<Db>(db: &mut Db)
+where
+    Db: FrontendTestDb,
+{
+    let key = ModuleKey {
+        library: LibraryId::Std,
+        logical_path: vec!["Generic".to_owned()],
+    };
+    let file = SourceFile::new(db, fixture_url(&key), Some(SMALL_STD_GENERIC.to_owned()));
+    db.insert_module_file(key, file);
+}
+
 pub fn load_reachable_modules<Db>(db: &mut Db, entry: ModuleKey)
 where
     Db: FrontendTestDb,

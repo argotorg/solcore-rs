@@ -146,6 +146,46 @@ fn specialize_src(src: &str) -> (&'static TestDb, SpecializeOutput<'static>) {
     (db, output)
 }
 
+/// Puts std's module `Generic` in the database as a small std root holds it
+/// ([`solcore_test_utils::SMALL_STD_GENERIC`]): the trait alone. A program that imports it gets
+/// the representations the compiler derives for std's `Generic`, without the rest of std that the
+/// std root's own file imports.
+fn insert_small_std_generic(db: &mut TestDb) {
+    let file = SourceFile::new(
+        db,
+        "memory:///std/Generic.sol".parse().expect("valid URL"),
+        Some(solcore_test_utils::SMALL_STD_GENERIC.to_owned()),
+    );
+    db.insert_module_file(
+        ModuleKey {
+            library: LibraryId::Std,
+            logical_path: vec!["Generic".to_owned()],
+        },
+        file,
+    );
+}
+
+/// Specializes `src` as module `main` beside std's module `Generic` as a small std root holds it.
+fn specialize_src_with_std_generic(src: &str) -> (&'static TestDb, SpecializeOutput<'static>) {
+    let db = Box::leak(Box::new(TestDb::default()));
+    insert_small_std_generic(db);
+    let file = SourceFile::new(
+        db,
+        "memory:///main/main.sol".parse().expect("valid URL"),
+        Some(src.to_owned()),
+    );
+    db.insert_module_file(
+        ModuleKey {
+            library: LibraryId::Main,
+            logical_path: vec!["main".to_owned()],
+        },
+        file,
+    );
+    let module = parse_file_to_hir(db, file).module(db);
+    let output = specialize_module(db, module, SpecializeOptions::default());
+    (db, output)
+}
+
 fn specialize_src_with_std(src: &str) -> SpecializeOutput<'static> {
     specialize_src_with_std_and_db(src).2
 }
@@ -981,6 +1021,7 @@ fn derived_generic_specialization_uses_the_imported_adt_definition_module() {
         BTreeMap::new(),
     ));
     db.module_fs_snapshot = Some(module_fs_snapshot_for_roots(db, [main_root.as_path()]));
+    insert_small_std_generic(db);
     let lib_path = main_root.join("lib.sol");
     let main_path = main_root.join("main.sol");
     let lib_file = source_file_at_path(
@@ -991,12 +1032,9 @@ pragma solcore;
 pragma no-patterson-condition;
 pragma no-bounded-variable-condition;
 
-export { Box(*), exercise };
+import { Generic } from std.Generic;
 
-trait Generic<a,rep> {
-  function from(x:a) returns (rep) ;
-  function to(x:rep) returns (a) ;
-}
+export { Box(*), exercise };
 
 enum Box {Box(word, bool)}
 
@@ -2372,15 +2410,13 @@ contract C {
 
 #[test]
 fn derived_generic_evidence_generates_from_body() {
-    let (_db, output) = specialize_src(
+    let (_db, output) = specialize_src_with_std_generic(
         r#"
 pragma solcore;
-enum Pair {Pair(word, word)}
 
-trait Generic<a,rep> {
-  function from(x:a) returns (rep) ;
-  function to(x:rep) returns (a) ;
-}
+import { Generic } from std.Generic;
+
+enum Pair {Pair(word, word)}
 
 contract C {
   function main(x:Pair) public returns (pair<word, word>) {
@@ -2400,16 +2436,13 @@ contract C {
 
 #[test]
 fn derived_class_wrapper_converts_exact_self_arguments_and_returns() {
-    let (db, output) = specialize_src(
+    let (db, output) = specialize_src_with_std_generic(
         r#"
 pragma solcore;
 pragma no-patterson-condition;
 pragma no-bounded-variable-condition;
 
-trait Generic<a,rep> {
-  function from(x:a) returns (rep) ;
-  function to(x:rep) returns (a) ;
-}
+import { Generic } from std.Generic;
 
 trait CloneLike<a> {
   function clone(x:a) returns (a) ;
@@ -2479,16 +2512,13 @@ function main(x:Box) returns (Box) {
 
 #[test]
 fn derived_class_wrapper_keeps_method_binders_distinct_from_self() {
-    let (db, output) = specialize_src(
+    let (db, output) = specialize_src_with_std_generic(
         r#"
 pragma solcore;
 pragma no-patterson-condition;
 pragma no-bounded-variable-condition;
 
-trait Generic<a,rep> {
-  function from(x:a) returns (rep) ;
-  function to(x:rep) returns (a) ;
-}
+import { Generic } from std.Generic;
 
 trait Choose<self> {
   function choose<x>(value:x, witness:self) returns (x) ;
@@ -2556,17 +2586,14 @@ function main(value:Box, witness:Box) returns (Box) {
 
 #[test]
 fn derived_class_wrapper_respects_a_manual_generic_instance() {
-    let (_db, output) = specialize_src(
+    let (_db, output) = specialize_src_with_std_generic(
         r#"
 pragma solcore;
 pragma no-patterson-condition;
 pragma no-bounded-variable-condition;
 pragma no-generic-instance-for Box;
 
-trait Generic<a,rep> {
-  function from(x:a) returns (rep) ;
-  function to(x:rep) returns (a) ;
-}
+import { Generic } from std.Generic;
 
 trait CloneLike<a> {
   function clone(x:a) returns (a) ;
@@ -2621,6 +2648,7 @@ fn derived_class_wrapper_uses_the_imported_definition_environment() {
         BTreeMap::new(),
     ));
     db.module_fs_snapshot = Some(module_fs_snapshot_for_roots(db, [main_root.as_path()]));
+    insert_small_std_generic(db);
     let lib_path = main_root.join("lib.sol");
     let main_path = main_root.join("main.sol");
     let lib_file = source_file_at_path(
@@ -2631,12 +2659,9 @@ pragma solcore;
 pragma no-patterson-condition;
 pragma no-bounded-variable-condition;
 
-export { Box(*), cloneBox };
+import { Generic } from std.Generic;
 
-trait Generic<a,rep> {
-  function from(x:a) returns (rep) ;
-  function to(x:rep) returns (a) ;
-}
+export { Box(*), cloneBox };
 
 trait CloneLike<a> {
   function clone(x:a) returns (a) ;
@@ -2715,6 +2740,7 @@ fn specializer_rejects_one_goal_resolved_to_two_impls() {
         BTreeMap::new(),
     ));
     db.module_fs_snapshot = Some(module_fs_snapshot_for_roots(db, [main_root.as_path()]));
+    insert_small_std_generic(db);
 
     let modules = [
         (
@@ -2724,12 +2750,9 @@ pragma solcore;
 pragma no-patterson-condition;
 pragma no-bounded-variable-condition;
 
-export { Pick, Wrap(*) };
+import { Generic } from std.Generic;
 
-trait Generic<a,rep> {
-  function from(x:a) returns (rep) ;
-  function to(x:rep) returns (a) ;
-}
+export { Pick, Wrap(*) };
 
 trait Pick<a> {
   function pick(x:a) returns (word) ;
@@ -2837,16 +2860,13 @@ contract C {
 
 #[test]
 fn derived_class_wrapper_preserves_adt_arguments_and_reuses_proofs() {
-    let (db, output) = specialize_src(
+    let (db, output) = specialize_src_with_std_generic(
         r#"
 pragma solcore;
 pragma no-patterson-condition;
 pragma no-bounded-variable-condition;
 
-trait Generic<a,rep> {
-  function from(x:a) returns (rep) ;
-  function to(x:rep) returns (a) ;
-}
+import { Generic } from std.Generic;
 
 trait CloneLike<a> {
   function clone(x:a) returns (a) ;
@@ -2946,16 +2966,13 @@ function main(x:List) returns (bool) {
 
 #[test]
 fn derived_class_wrapper_rejects_nested_self_without_emitting_unchecked_ir() {
-    let (_db, output) = specialize_src(
+    let (_db, output) = specialize_src_with_std_generic(
         r#"
 pragma solcore;
 pragma no-patterson-condition;
 pragma no-bounded-variable-condition;
 
-trait Generic<a,rep> {
-  function from(x:a) returns (rep) ;
-  function to(x:rep) returns (a) ;
-}
+import { Generic } from std.Generic;
 
 trait NestedSelf<a> {
   function inspect(x:a, nested:(a, word)) returns (bool) ;
@@ -5486,6 +5503,19 @@ fn specialize_fixture(path: &Path) -> SpecializeOutput<'static> {
 fn specialize_fixture_with_db(
     path: &Path,
 ) -> (&'static TestDb, SourceFile, SpecializeOutput<'static>) {
+    specialize_fixture_in(path, |_| {})
+}
+
+/// Specializes a fixture whose modules import std's module `Generic`, with that module as a small
+/// std root holds it ([`insert_small_std_generic`]) in place of the std root's own file.
+fn specialize_fixture_with_std_generic(path: &Path) -> SpecializeOutput<'static> {
+    specialize_fixture_in(path, insert_small_std_generic).2
+}
+
+fn specialize_fixture_in(
+    path: &Path,
+    prepare: impl FnOnce(&mut TestDb),
+) -> (&'static TestDb, SourceFile, SpecializeOutput<'static>) {
     let db = Box::leak(Box::new(TestDb::default()));
     let main_root = path.parent().expect("fixture parent").to_path_buf();
     let repo = repo_root();
@@ -5509,6 +5539,7 @@ fn specialize_fixture_with_db(
         Some(source),
     );
     db.insert_module_file(key.clone(), file);
+    prepare(db);
     let unresolved = load_reachable_modules(db, key.clone());
     assert!(unresolved.is_empty(), "{unresolved:?}");
     let module = parse_file_to_hir(db, file).module(db);
@@ -6106,21 +6137,19 @@ function main(x : word) returns (word) {
 
 #[test]
 fn derived_abi_wrappers_delegate_to_the_generic_representation_once() {
-    let (db, output) = specialize_src(
+    let (db, output) = specialize_src_with_std_generic(
         r#"
 pragma solcore;
 pragma no-patterson-condition;
 pragma no-bounded-variable-condition;
 pragma no-coverage-condition;
 
+import { Generic } from std.Generic;
+
 enum Proxy<t> {Proxy}
 enum ABIDecoder<ty, reader> {ABIDecoder(reader)}
 enum Reader {Reader}
 
-trait Generic<a,rep> {
-  function from(x:a) returns (rep) ;
-  function to(x:rep) returns (a) ;
-}
 trait ABIDeriving<self> {}
 trait ABIAttribs<self> {
   function headSize(ty:Proxy<self>) returns (word) ;
@@ -6285,7 +6314,7 @@ function main(ptr:ABIDecoder<Box<word>, Reader>, headOffset:word) returns (Box<w
 fn derived_abi_wrappers_replay_definition_side_evidence() {
     let fixture =
         repo_root().join("crates/specialize/tests/fixtures/derived_abi_evidence_replay/main.sol");
-    let output = specialize_fixture(&fixture);
+    let output = specialize_fixture_with_std_generic(&fixture);
 
     assert_eq!(output.diagnostics, Vec::new(), "{:#?}", output.diagnostics);
     assert!(output.module.items.iter().any(|item| matches!(
@@ -6493,20 +6522,18 @@ contract Sums {
 
 #[test]
 fn derived_storage_wrappers_delegate_to_the_generic_representation_once() {
-    let (db, output) = specialize_src(
+    let (db, output) = specialize_src_with_std_generic(
         r#"
 pragma solcore;
 pragma no-patterson-condition;
 pragma no-bounded-variable-condition;
 pragma no-coverage-condition;
 
+import { Generic } from std.Generic;
+
 enum Proxy<t> {Proxy}
 enum storage<t> {storage(word)}
 
-trait Generic<a,rep> {
-  function from(x:a) returns (rep) ;
-  function to(x:rep) returns (a) ;
-}
 trait StorageDeriving<self> {}
 trait StorageSize<self> {
   function size(x:Proxy<self>) returns (word) ;
@@ -6638,20 +6665,18 @@ function main(r:storage<Box<word>>, v:Box<word>) returns (Box<word>) {
 
 #[test]
 fn derived_can_store_rejects_a_mapping_value_leaf_during_specialization() {
-    let (_db, output) = specialize_src(
+    let (_db, output) = specialize_src_with_std_generic(
         r#"
 pragma solcore;
 pragma no-patterson-condition;
 pragma no-bounded-variable-condition;
 pragma no-coverage-condition;
 
+import { Generic } from std.Generic;
+
 enum storage<t> {storage(word)}
 enum mapping<k, v> {mapping(word)}
 
-trait Generic<a,rep> {
-  function from(x:a) returns (rep) ;
-  function to(x:rep) returns (a) ;
-}
 trait StorageDeriving<self> {}
 trait StorageSize<self> {}
 trait CanStore<slot,value> {
@@ -6686,7 +6711,7 @@ function main(r:storage<Wrapper>) returns (Wrapper) {
 fn derived_storage_wrappers_replay_definition_side_evidence() {
     let fixture = repo_root()
         .join("crates/specialize/tests/fixtures/derived_storage_evidence_replay/main.sol");
-    let output = specialize_fixture(&fixture);
+    let output = specialize_fixture_with_std_generic(&fixture);
 
     assert_eq!(output.diagnostics, Vec::new(), "{:#?}", output.diagnostics);
     for method in ["StorageSize.size", "CanStore.store", "CanStore.load"] {

@@ -577,6 +577,51 @@ function concrete(x: Rep<word>) returns (Choice<word>) { return Generic.to(x); }
     }
 }
 
+/// A program's own trait named `Generic` is an ordinary trait. The compiler derives no instance of
+/// it, so the impl the program writes is the one impl of its document and the evidence of its call.
+#[test]
+fn an_own_generic_trait_has_only_its_written_impls() {
+    let dir = tempfile::tempdir().unwrap();
+    let entry = dir.path().join("main.sol");
+    fs::write(
+        &entry,
+        r#"pragma solcore;
+trait Generic<a, rep> {
+    function from(x: a) returns (rep);
+    function to(x: rep) returns (a);
+}
+enum Pair { Pair(word, word) }
+impl Generic<Pair, word> {
+    function from(x: Pair) returns (word) { return 7; }
+    function to(x: word) returns (Pair) { return Pair(x, x); }
+}
+function convert(x: Pair) returns (word) { return Generic.from(x); }
+"#,
+    )
+    .unwrap();
+    let docs = emit_sail_documents(&entry);
+    check_sail_documents(&docs);
+    let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
+    let impls = main["impls"].as_array().unwrap();
+    assert_eq!(impls.len(), 1, "{impls:#?}");
+    let written = sail_impl(&main, "main:main.impl#Generic<Pair,word>");
+    assert_eq!(written["head"]["trait"], "main:main.Generic");
+    assert_eq!(written["default"], false);
+    for method in ["from", "to"] {
+        assert!(
+            sail_function(
+                &main,
+                &format!("main:main.impl#Generic<Pair,word>.{method}")
+            )["body"]
+                .is_array()
+        );
+    }
+    assert_eq!(
+        sail_function(&main, "main:main.convert")["body"][0]["value"]["callee"]["evidence"],
+        serde_json::json!({"impl": "main:main.impl#Generic<Pair,word>", "tyArgs": [], "sub": []})
+    );
+}
+
 #[test]
 fn derived_storage_of_a_struct_field_is_written_as_impls_with_bodies() {
     let (docs, main) = derived_storage_documents(

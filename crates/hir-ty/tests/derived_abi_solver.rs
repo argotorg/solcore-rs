@@ -9,11 +9,11 @@ use parser::parse_file_to_hir;
 use solcore_hir_ty::{
     ClassId, DerivedClauseKind, Evidence, Pred, Solution, Ty, TyCtor, UserTyCtor, UserTyCtorKind,
     canonical_goal, canonical_goal_with_allowed, solve, trait_env_for_module,
-    trait_env_from_module_resolution,
+    trait_env_from_module_resolution_and_imports,
 };
 use solcore_test_utils::{
-    define_frontend_test_db, load_fixture_case, load_main_source, load_reachable_modules,
-    repo_root_from_manifest,
+    define_frontend_test_db, insert_small_std_generic, load_fixture_case, load_main_source,
+    load_reachable_modules, repo_root_from_manifest,
 };
 
 define_frontend_test_db!(TestDb, solcore_hir_ty);
@@ -68,6 +68,7 @@ fn decoder_ty<'db>(
 fn derives_parameterized_abi_evidence_once(fixture: dir_test::Fixture<&str>) {
     let mut db = TestDb::default();
     let key = load_main_source(&mut db, fixture.content());
+    insert_small_std_generic(&mut db);
     let module_id = module_id_from_key(&db, &key);
     let file = db.module_file(module_id).expect("main source file");
     let module = parse_file_to_hir(&db, file).module(&db);
@@ -77,7 +78,7 @@ fn derives_parameterized_abi_evidence_once(fixture: dir_test::Fixture<&str>) {
         "{:?}",
         resolution.diagnostics
     );
-    let env = trait_env_from_module_resolution(&db, module, &resolution);
+    let env = trait_env_for_module(&db, module_id);
 
     let boxed_word = adt_ty(&db, module, "Box", vec![Ty::word(&db)]);
     let attribs = Pred::in_class(
@@ -144,11 +145,11 @@ fn derives_parameterized_abi_evidence_once(fixture: dir_test::Fixture<&str>) {
 fn excludes_recursive_no_generic_and_manual_generic_adts(fixture: dir_test::Fixture<&str>) {
     let mut db = TestDb::default();
     let key = load_main_source(&mut db, fixture.content());
+    insert_small_std_generic(&mut db);
     let module_id = module_id_from_key(&db, &key);
     let file = db.module_file(module_id).expect("main source file");
     let module = parse_file_to_hir(&db, file).module(&db);
-    let resolution = hir::nameres::resolve_module(&db, module);
-    let env = trait_env_from_module_resolution(&db, module, &resolution);
+    let env = trait_env_for_module(&db, module_id);
     let class = ClassId::User(class_def(&db, module, "ABIAttribs"));
 
     for (name, expected) in [
@@ -186,6 +187,7 @@ fn derives_abi_evidence_for_an_imported_adt_closure(fixture: dir_test::Fixture<&
     let repo_root = repo_root_from_manifest(env!("CARGO_MANIFEST_DIR"));
     let mut db = TestDb::default();
     let entry = load_fixture_case(&mut db, fixture, &repo_root, BTreeMap::new());
+    insert_small_std_generic(&mut db);
     load_reachable_modules(&mut db, entry.clone());
 
     let main_id = module_id_from_key(&db, &entry);
@@ -237,6 +239,7 @@ fn importing_the_marker_does_not_retroactively_activate_an_imported_adt(
     let repo_root = repo_root_from_manifest(env!("CARGO_MANIFEST_DIR"));
     let mut db = TestDb::default();
     let entry = load_fixture_case(&mut db, fixture, &repo_root, BTreeMap::new());
+    insert_small_std_generic(&mut db);
     load_reachable_modules(&mut db, entry.clone());
 
     let main_id = module_id_from_key(&db, &entry);
@@ -277,11 +280,29 @@ fn importing_the_marker_does_not_retroactively_activate_an_imported_adt(
 fn excludes_contract_local_adts_with_inherited_type_binders(fixture: dir_test::Fixture<&str>) {
     let mut db = TestDb::default();
     let key = load_main_source(&mut db, fixture.content());
+    insert_small_std_generic(&mut db);
     let module_id = module_id_from_key(&db, &key);
     let file = db.module_file(module_id).expect("main source file");
     let module = parse_file_to_hir(&db, file).module(&db);
     let resolution = hir::nameres::resolve_module(&db, module);
-    let env = trait_env_from_module_resolution(&db, module, &resolution);
+    let env = trait_env_from_module_resolution_and_imports(
+        &db,
+        module,
+        &resolution,
+        &nameres::module_import_surface(&db, module_id),
+    );
+    let std_generic_id = module_id_from_key(
+        &db,
+        &ModuleKey {
+            library: LibraryId::Std,
+            logical_path: vec!["Generic".to_owned()],
+        },
+    );
+    let std_generic = parse_file_to_hir(
+        &db,
+        db.module_file(std_generic_id).expect("std Generic source"),
+    )
+    .module(&db);
     let local = module
         .items(&db)
         .iter()
@@ -316,7 +337,15 @@ fn excludes_contract_local_adts_with_inherited_type_binders(fixture: dir_test::F
         };
         let goal = Pred::in_class(
             &db,
-            ClassId::User(class_def(&db, module, class)),
+            ClassId::User(class_def(
+                &db,
+                if class == "Generic" {
+                    std_generic
+                } else {
+                    module
+                },
+                class,
+            )),
             local_word,
             args,
         );

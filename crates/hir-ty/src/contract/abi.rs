@@ -1043,7 +1043,7 @@ fn visible_generic_class<'db>(db: &'db dyn Db, module: Module<'db>) -> Option<De
             hir_nameres::Resolution::Def {
                 def,
                 kind: hir_nameres::DefResolutionKind::Class,
-            } if def.name(db).as_deref() == Some("Generic") => Some(*def),
+            } if is_canonical_std_module_def_named(db, *def, "Generic", "Generic") => Some(*def),
             _ => None,
         })
 }
@@ -1066,7 +1066,7 @@ fn has_local_manual_generic_instance<'db>(
                     hir_nameres::Resolution::Def {
                         def,
                         kind: hir_nameres::DefResolutionKind::Class,
-                    } if def.name(db).as_deref() == Some("Generic")
+                    } if is_canonical_std_module_def_named(db, *def, "Generic", "Generic")
                 )
         });
         if !class_is_generic {

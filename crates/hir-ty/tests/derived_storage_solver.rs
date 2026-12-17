@@ -8,11 +8,11 @@ use nameres::{Db as _, LibraryId, ModuleKey, module_id_from_key};
 use parser::parse_file_to_hir;
 use solcore_hir_ty::{
     ClassId, DerivedClauseKind, Evidence, Pred, Solution, Ty, TyCtor, UserTyCtor, UserTyCtorKind,
-    canonical_goal, solve, trait_env_for_module, trait_env_from_module_resolution,
+    canonical_goal, solve, trait_env_for_module,
 };
 use solcore_test_utils::{
-    define_frontend_test_db, load_fixture_case, load_main_source, load_reachable_modules,
-    repo_root_from_manifest,
+    define_frontend_test_db, insert_small_std_generic, load_fixture_case, load_main_source,
+    load_reachable_modules, repo_root_from_manifest,
 };
 
 define_frontend_test_db!(TestDb, solcore_hir_ty);
@@ -62,6 +62,7 @@ fn storage_ty<'db>(db: &'db TestDb, storage_module: Module<'db>, stored: Ty<'db>
 fn derives_parameterized_storage_evidence_once(fixture: dir_test::Fixture<&str>) {
     let mut db = TestDb::default();
     let key = load_main_source(&mut db, fixture.content());
+    insert_small_std_generic(&mut db);
     let module_id = module_id_from_key(&db, &key);
     let file = db.module_file(module_id).expect("main source file");
     let module = parse_file_to_hir(&db, file).module(&db);
@@ -71,7 +72,7 @@ fn derives_parameterized_storage_evidence_once(fixture: dir_test::Fixture<&str>)
         "{:?}",
         resolution.diagnostics
     );
-    let env = trait_env_from_module_resolution(&db, module, &resolution);
+    let env = trait_env_for_module(&db, module_id);
 
     let boxed_word = adt_ty(&db, module, "Box", vec![Ty::word(&db)]);
     let size = Pred::in_class(
@@ -158,11 +159,11 @@ fn derives_parameterized_storage_evidence_once(fixture: dir_test::Fixture<&str>)
 fn recursive_storage_derivation_is_a_per_type_skip(fixture: dir_test::Fixture<&str>) {
     let mut db = TestDb::default();
     let key = load_main_source(&mut db, fixture.content());
+    insert_small_std_generic(&mut db);
     let module_id = module_id_from_key(&db, &key);
     let file = db.module_file(module_id).expect("main source file");
     let module = parse_file_to_hir(&db, file).module(&db);
-    let resolution = hir::nameres::resolve_module(&db, module);
-    let env = trait_env_from_module_resolution(&db, module, &resolution);
+    let env = trait_env_for_module(&db, module_id);
     let size = ClassId::User(class_def(&db, module, "StorageSize"));
 
     for (name, expected) in [("Point", true), ("Recursive", false)] {
@@ -190,6 +191,7 @@ fn derives_storage_evidence_for_a_qualified_imported_adt(fixture: dir_test::Fixt
     let repo_root = repo_root_from_manifest(env!("CARGO_MANIFEST_DIR"));
     let mut db = TestDb::default();
     let entry = load_fixture_case(&mut db, fixture, &repo_root, BTreeMap::new());
+    insert_small_std_generic(&mut db);
     load_reachable_modules(&mut db, entry.clone());
 
     let main_id = module_id_from_key(&db, &entry);
@@ -239,6 +241,7 @@ fn reexport_edges_expose_derived_storage_instances(fixture: dir_test::Fixture<&s
     let repo_root = repo_root_from_manifest(env!("CARGO_MANIFEST_DIR"));
     let mut db = TestDb::default();
     let entry = load_fixture_case(&mut db, fixture, &repo_root, BTreeMap::new());
+    insert_small_std_generic(&mut db);
     load_reachable_modules(&mut db, entry.clone());
 
     let main_id = module_id_from_key(&db, &entry);
@@ -284,6 +287,7 @@ fn importing_storage_marker_does_not_retroactively_activate_an_adt(
     let repo_root = repo_root_from_manifest(env!("CARGO_MANIFEST_DIR"));
     let mut db = TestDb::default();
     let entry = load_fixture_case(&mut db, fixture, &repo_root, BTreeMap::new());
+    insert_small_std_generic(&mut db);
     load_reachable_modules(&mut db, entry.clone());
 
     let main_id = module_id_from_key(&db, &entry);

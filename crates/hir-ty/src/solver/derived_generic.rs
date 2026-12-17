@@ -59,6 +59,10 @@ pub(super) fn imported_generic_class<'db>(
         })
 }
 
+/// std's `Generic`, the one trait the compiler derives representations for, when `resolution`
+/// names it. It is found by its definition: the trait `Generic` of std's module `Generic`, the
+/// file `Generic.sol` at the std root. A trait of another module named `Generic` is an ordinary
+/// trait.
 fn generic_class_from_resolution<'db>(
     db: &'db dyn Db,
     resolution: &hir_nameres::Resolution<'db>,
@@ -67,7 +71,9 @@ fn generic_class_from_resolution<'db>(
         hir_nameres::Resolution::Def {
             def,
             kind: hir_nameres::DefResolutionKind::Class,
-        } if def.name(db).as_deref() == Some("Generic") => Some(*def),
+        } if crate::support::is_canonical_std_module_def_named(db, *def, "Generic", "Generic") => {
+            Some(*def)
+        }
         _ => None,
     }
 }

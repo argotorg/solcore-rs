@@ -764,7 +764,9 @@ impl<'db> Driver<'db> {
         else {
             return None;
         };
-        if class.name(self.db).as_deref() != Some("Generic") || class_args.len() != 1 {
+        if !is_canonical_std_module_def_named(self.db, *class, "Generic", "Generic")
+            || class_args.len() != 1
+        {
             return None;
         }
         let TyKind::Named {
@@ -1112,7 +1114,9 @@ impl<'db> Driver<'db> {
         let ClassId::User(class_def) = class else {
             return;
         };
-        if class_def.name(self.db).as_deref() != Some("Generic") || extras.len() != 1 {
+        if !is_canonical_std_module_def_named(self.db, class_def, "Generic", "Generic")
+            || extras.len() != 1
+        {
             return;
         }
         let TyKind::Named {

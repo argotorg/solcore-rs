@@ -4,7 +4,8 @@ pragma no-patterson-condition;
 pragma no-bounded-variable-condition;
 pragma no-coverage-condition;
 
-trait Generic<a, rep> {}
+import { Generic } from std.Generic;
+
 trait ABIDeriving<self> {}
 trait ABIAttribs<self> {}
 trait ABIDecode<decoder, decoded> {}

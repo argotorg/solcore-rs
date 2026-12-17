@@ -4,6 +4,8 @@ pragma no-patterson-condition;
 pragma no-bounded-variable-condition;
 pragma no-coverage-condition;
 
+import { Generic } from std.Generic;
+
 export {
     Generic,
     StorageDeriving,
@@ -20,10 +22,6 @@ enum storage<t> {
     storage(word)
 }
 
-trait Generic<a, rep> {
-    function from(x: a) returns (rep);
-    function to(x: rep) returns (a);
-}
 trait StorageDeriving<self> {}
 trait StorageSize<self> {
     function size(x: Proxy<self>) returns (word);
