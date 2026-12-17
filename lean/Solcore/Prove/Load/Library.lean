@@ -202,8 +202,18 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
   for function in functions do
     let functionName ← stringField function "name"
     functionJson := functionJson.insert functionName function
+    let hasBody := (field? function "body").isSome
+    let hasRefusal := (field? function "refused").isSome
+    if hasBody && hasRefusal then
+      bad s!"{functionName} has both a body and a refusal"
     match ← inDefinition functionName (recognizedStringIntrinsic? name functionName function) with
-    | some op => stringIntrinsics := stringIntrinsics.insert functionName op
+    | some op =>
+        -- A compiler primitive means only what the primitive does: the writer gives it neither.
+        if hasBody then
+          bad s!"{functionName} is a compiler primitive and has a body"
+        if hasRefusal then
+          bad s!"{functionName} is a compiler primitive and has a refusal"
+        stringIntrinsics := stringIntrinsics.insert functionName op
     | none =>
         if (field? function "body").isNone && (field? function "intrinsic").isSome then
           catalog := { catalog with intrinsics := catalog.intrinsics ++ [functionName] }
@@ -414,9 +424,8 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
         let read := do
           let head ← readFunctionHead catalog owner fuel function
           if let some op := stringIntrinsics[documentName]? then
-            if (field? function "body").isNone then
-              let (body, ends) ← stringIntrinsicBody catalog owner head fuel op
-              return (body, ends, ({} : BodyLabels))
+            let (body, ends) ← stringIntrinsicBody catalog owner head fuel op
+            return (body, ends, ({} : BodyLabels))
           readBodyWithLabels catalog owner head fuel (← listField function "body") profile labels
         match inDefinition functionName read with
         | .ok (body, ends, found) =>

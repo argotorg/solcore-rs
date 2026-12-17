@@ -15,8 +15,13 @@ the checked program in `StandardWorkspace.checkedStandards`. It is a library of 
 own (`SolcoreSourceChecked`): it reads std only through `SolcoreSource.Std`'s module
 file, so it is checked again only when that file, the checker or the plugin changes.
 
-The source-project template imports `SolcoreSource.Checked` and runs
-`solcore_load_project_source` with the `sourceChecker` Lake plugin. Relative paths
+`SolcoreSource.Published` (library `SolcoreSourcePublished`) publishes the source prelude as
+`Sol.Prelude` and that checked std as `Sol.Std` for proofs, without checking std again.
+
+The source-project template imports `SolcoreSource.Published` and runs
+`solcore_load_project_source` with the `sourceChecker` Lake plugin, then
+`solcore_publish_project_source`, which publishes the checked project as proof constants over
+`Sol.Std`. Relative paths
 and raw file contents participate in Lake's dependency trace. The command adds the
 project's modules after std's, forms the project's headers after std's catalog,
 adds what the project's modules derive (dispatch name types and `Generic`
@@ -24,5 +29,5 @@ implementations), and checks the project's bodies and contract members only
 (`FullSourceChecking.checkProject`). It keeps the project's part, with its checked
 contracts and the source files it read, in `StandardWorkspace.checkedProjects`;
 `StandardWorkspace.checkedProject?` reads the whole checked program. std's files as
-read are `Standard.sources` (`StandardWorkspace.importedStandard?`). These commands
-do not publish proof constants.
+read are `Standard.sources` (`StandardWorkspace.importedStandard?`). Checking publishes
+no proof constants; publishing is the second command's.

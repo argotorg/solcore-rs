@@ -201,6 +201,16 @@ run_cmd
 example : Shapes.shapes.mappingSugar.signature.returnTypes =
     [.mapping (.parameter ⟨Shapes.shapes.mappingSugar.id, 0⟩) (.parameter ⟨Shapes.shapes.mappingSugar.id, 1⟩)] := rfl
 
+private def patternSources (s : TypedSource) := s.nodes.flatMap fun
+  | .statement { form := .matchWith m, .. } => m.cases.map (·.pattern.source)
+  | _ => []
+
+-- A qualified or parenthesized pattern publishes the reader's source, as a document gives it.
+example : patternSources Shapes.shapes.qualifiedWord.source =
+    [.constructor emptySpan none [] "storage" 1] := rfl
+example : patternSources Shapes.shapes.groupedWord.source =
+    [.constructor emptySpan none [] "storage" 1] := rfl
+
 local notation "sizeImpl" => Shapes.shapes.«impl#StorageSize<mapping($0,$1)>».id
 local notation "sizeSource" => Shapes.shapes.«impl#StorageSize<mapping($0,$1)>».size.source
 

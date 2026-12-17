@@ -15,8 +15,9 @@ solcore_load Sol.Main from "main.sail.json" hash "…"
 #solcore_left_out Sol.Main summary
 ```
 
-The path is relative to the Lean file. The loader checks the format, stated hash
-and dependency hashes. A library with no dependency loads on the prelude. A
+The path is relative to the Lean file. The loader checks the format, the stated hash,
+the digest it recomputes from the document (`Digest.document`) and dependency hashes.
+A library read again from its document for a label has the digest it was loaded at. A library with no dependency loads on the prelude. A
 library with one dependency loads on that library. Lake tracks the load command,
 so a regenerated document needs its new hash in the command.
 
@@ -88,7 +89,9 @@ parameter order, as a document does (`declaredOrder`; `DeclaredOrder.valid` keep
 instantiation valid). A derived impl takes the name the compiler's writer gives it
 (`SourcePrelude.derivedNames`). A source publisher resolves a body's labels and literal constants
 as the reader does (`SourcePrelude.Labels`), and leaves a body out where the reader would, with
-the reader's reason.
+the reader's reason. A project's source publisher adds its checked contracts as the writer
+publishes them: their members, the generated runtime dispatch and `SigString` instances, and
+their metadata (`SourcePrelude.Contracts`).
 `NativeNames.publicNames` gives a checked native program's public names, spelled as the
 compiler's writer spells them.
 `canonicalBody` numbers the native occurrence forest in preorder. Its preservation
@@ -148,8 +151,10 @@ document, the diagnostic uses the parsed source to locate the form.
 The reader reports unrecognized bodyless intrinsics and their uses. Unsupported
 input includes builtin `Str` dictionaries passed outside conversions, unapplied
 methods and constructor values with fields. A lambda needs its function type in
-the document. The reader compares the supplied document hash with the header's,
-which it does not recompute, and supports a single dependency chain. A document
+the document. The reader supports a single dependency chain. It checks a document's form, not
+the typing of its bodies, which is solcore-rs's: a row with a body and a refusal, a compiler
+primitive with either, a method call not at its evidence's types, an impl without its trait's
+methods or superclass evidence, and a wrong or repeated selector or field name are refused. A document
 is a Lake input only where a project's lakefile names it (solcore-rs's `examples/template`). The loader tests cover the real
 documents and individual refusals. Execution and typing judgments belong to
 the semantics.

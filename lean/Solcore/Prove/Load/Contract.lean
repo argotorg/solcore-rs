@@ -1,4 +1,6 @@
+import Solcore.Abi.Keccak256
 import Solcore.Prove.Load.Catalog
+import Solcore.Prove.Load.Digest
 
 /-! Contract metadata from the SAIL document, beside the semantic program. -/
 
@@ -52,6 +54,11 @@ def ContractInfo.sourceFunction? (contract : ContractInfo) (name : String) :
     Option Resolved.DeclarationId :=
   contract.sourceFunctions.lookup name
 
+/-- An ABI selector as the writer spells it: `0x` and the first four bytes of the Keccak-256 of
+the signature, in lowercase hexadecimal. -/
+def selectorOf (signature : String) : String :=
+  "0x" ++ Digest.hex ((Abi.V1.Keccak256.hash signature.toUTF8).extract 0 4)
+
 def readContract (catalog : Catalog) (functions : Array Json) (fuel : Nat) (json : Json) :
     D ContractInfo := do
   if let some reason := field? json "refused" then
@@ -59,18 +66,32 @@ def readContract (catalog : Catalog) (functions : Array Json) (fuel : Nat) (json
   let name ← stringField json "name"
   let id ← catalog.id .contract name
   let function := catalog.id .function
+  -- Deploy, runtime and constructor are functions of the document; their bodies may be left out.
+  let rows ← functions.toList.mapM (stringField · "name")
   let optionalFunction (key : String) := (field? json key).mapM fun value => do
-    function (← ofJson value.getStr?)
+    let entry ← ofJson value.getStr?
+    unless rows.contains entry do
+      bad s!"its {key} {entry} is no function of the document"
+    function entry
   let fields ← (← arrayField json "fields").toList.mapM fun entry => do
     return { name := ← stringField entry "name"
              type := ← readType catalog (variablesOf id 0) fuel (← field entry "ty")
              ref := ← function (← stringField entry "ref") : ContractField }
   let methods ← (← arrayField json "methods").toList.mapM fun entry => do
+    let signature ← stringField entry "signature"
+    let selector ← stringField entry "selector"
+    unless selector = selectorOf signature do
+      bad s!"the selector of {signature} is {selectorOf signature}, not {selector}"
     return { name := ← stringField entry "name"
              function := ← function (← stringField entry "function")
-             selector := ← stringField entry "selector"
-             signature := ← stringField entry "signature"
+             selector, signature
              payable := ← boolField entry "payable" : ContractMethod }
+  let selectors := methods.map (·.selector)
+  if let some twice := selectors.find? fun selector => selectors.count selector > 1 then
+    bad s!"two of its methods have the selector {twice}"
+  let fieldNames := fields.map (·.name)
+  if let some twice := fieldNames.find? fun field => fieldNames.count field > 1 then
+    bad s!"two of its fields are named {twice}"
   let fallback ← (field? json "fallback").mapM fun entry => do
     unless entry.getObj?.isOk do
       bad "fallback must be an object with function and payable fields"
@@ -89,7 +110,7 @@ def readContract (catalog : Catalog) (functions : Array Json) (fuel : Nat) (json
     if some signature.id = constructor then return none
     return some (member.toString, signature.id)
   return { id, name, fields, constructor, methods, fallback, sourceFunctions
-           deploy := ← function (← stringField json "deploy")
+           deploy := ← (← optionalFunction "deploy").getDM (bad "it has no deploy function")
            runtime := ← optionalFunction "runtime" }
 
 end Solcore.Prove.Load

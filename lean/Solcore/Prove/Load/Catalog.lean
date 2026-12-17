@@ -551,6 +551,9 @@ def readTrait (catalog : Catalog) (fuel : Nat) (json : Json) : D ProgramTraitSig
       wherePredicates := catalog.close declared
       source := emptyTraitMethod
       declaredWherePredicates := declared }
+  let names := methods.toList.map (·.name)
+  if let some twice := names.find? fun method => names.count method > 1 then
+    bad s!"the trait {name} has two methods named {twice}"
   let supers := match field? json "supers" with
     | some (.arr supers) => supers.toList
     | _ => []
@@ -620,6 +623,20 @@ def readImplementation (catalog : Catalog) (functions : Std.HashMap String Json)
       wherePredicates := catalog.close (functionHead.predicates.drop predicates.length)
       source := emptyImplMethod
       declaredWherePredicates := functionHead.predicates.drop predicates.length }
+  -- The impl gives each of its trait's methods once, and evidence of each superclass.
+  if let some trait := trait? then
+    let names := methods.toList.map (·.name)
+    if let some twice := names.find? fun method => names.count method > 1 then
+      bad s!"the impl {name} lists the method {twice} twice"
+    if let some missing := trait.methods.find? fun method => !names.contains method.name then
+      bad s!"the impl {name} has no method {missing.name} of its trait"
+  let stated := match field? json "supers" with
+    | some (.arr supers) => supers.size
+    | _ => 0
+  let expected := (catalog.superclasses head).length
+  unless stated = expected do
+    bad s!"the impl {name} has {stated} pieces of superclass evidence, and its trait \
+      {expected} superclasses"
   pure {
     id
     isDefault := ← boolField json "default"

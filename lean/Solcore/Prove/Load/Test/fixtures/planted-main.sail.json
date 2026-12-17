@@ -2,12 +2,12 @@
  "format": "solcore.sail/1",
  "library": "main",
  "compiler": "planted",
- "hash": "planted-main",
+ "hash": "ea931971edf7399ffb9691236333e8cbe0b4582c3a879a0806f56cf20abf0800",
  "sources": [],
  "depends": [
   {
    "library": "std",
-   "hash": "planted-small"
+   "hash": "6a6bfcb9fecf7a2e7f94c8d946e681923b5801a6bab68749f0ca2d91f7e15754"
   }
  ],
  "adts": [],

@@ -2,7 +2,7 @@
  "format": "solcore.sail/1",
  "library": "std",
  "compiler": "planted",
- "hash": "planted-dangling",
+ "hash": "20e6bdb251a7584cd6d13d90b74ffbba475a5c877ee86f84a759a7e5e091311e",
  "sources": [],
  "depends": [],
  "adts": [],

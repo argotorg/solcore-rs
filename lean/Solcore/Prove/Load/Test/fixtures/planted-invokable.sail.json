@@ -2,7 +2,7 @@
  "format": "solcore.sail/1",
  "library": "lib",
  "compiler": "planted",
- "hash": "planted-invokable",
+ "hash": "a0a3c10b4ca73bbd388cc5d1810c461118d8e9f016224f6c56dfe629b5e4c474",
  "sources": [],
  "depends": [],
  "adts": [],

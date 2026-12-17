@@ -9,6 +9,15 @@ on [its own page](core-lowering.md).
 - **Input.** The judgments are stated over the frontend's typed source
   (`Frontend.SourceInference.TypedSource`) and its signatures; `Program.ofChecked` turns a checked
   program into a `Program`. Values use Core's words.
+- **SAIL documents.** [Prove/Load](../../Solcore/Prove/Load/DESIGN.md) also reads a `Program` from
+  a document solcore-rs writes (`--emit-sail`). It refuses a document solcore-rs does not write: a
+  name that resolves to nothing, a row with both a body and a refusal, a compiler primitive with
+  either, a method call whose evidence is not at its argument and result types, an impl that does
+  not give its trait's methods and superclass evidence, a wrong or repeated ABI selector, and a
+  digest that differs from the header's. The digest is recomputed from the document, so it catches
+  a stale or edited one; it is an integrity check and no authentication, as whoever edits a
+  document can state its new digest. The loader does not type the bodies it reads: on this route a
+  body's typing is solcore-rs's.
 - **Builds on.** [Syntax](syntax.md), the type system and resolved syntax
   ([Foundations](foundations.md)), the frontend's typed IR, checker and inference
   ([Frontend](frontend.md)), and Core's primitives ([Core](core.md)).

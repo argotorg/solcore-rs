@@ -42,3 +42,19 @@ impl<index, member> StorageSize<NominalMap<index, member>> {
 }
 
 function mappingSugar<k, v>(x: mapping(k => v)) returns (mapping(k => v)) { return x; }
+
+function qualifiedWord(x: storage<word>) returns (word) {
+    match (x) {
+        case storage.storage(w) {
+            return w;
+        }
+    }
+}
+
+function groupedWord(x: storage<word>) returns (word) {
+    match (x) {
+        case (storage(w)) {
+            return w;
+        }
+    }
+}

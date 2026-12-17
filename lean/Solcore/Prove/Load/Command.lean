@@ -1,4 +1,5 @@
 import Lean
+import Solcore.Prove.Load.Digest
 import Solcore.Prove.Load.PreludeDocument
 import Solcore.Prove.Load.Fragment
 import Solcore.Prove.Load.Labels
@@ -562,6 +563,10 @@ def programOf (base : Loaded) : CommandElabM SourceSemantics.Program := do
       let json ← match Json.parse text with
         | .ok json => pure json
         | .error error => throwError "{path}: {error}"
+      let digest := Digest.document json
+      unless digest == entry.library.hash do
+        throwError "library {entry.library.name}'s document {path} has digest {digest}; \
+          it was loaded at {entry.library.hash}"
       read (readLibraryWithLabels program lower json)
     unless library.hash == entry.library.hash &&
         library.definitions.map Prod.fst == entry.definitions &&
@@ -571,7 +576,7 @@ def programOf (base : Loaded) : CommandElabM SourceSemantics.Program := do
     lower := some library
   return program
 
-/-- Read the document and check the format, stated hash and imported dependency. -/
+/-- Read the document and check the format, stated hash, digest and imported dependency. -/
 def readDocument (path hash : TSyntax `str) : CommandElabM Document := do
   let fail {α : Type} (message : String) : CommandElabM α :=
     throwErrorAt path "{path.getString}: {message}"
@@ -601,7 +606,9 @@ def readDocument (path hash : TSyntax `str) : CommandElabM Document := do
   let loaded := (libraries.getState (← getEnv)).filter (·.sailCatalog.isSome)
   if loaded.any (·.library.name == name) then
     fail s!"library {name} is already loaded"
-  let depends ← ofD do (← listField json "depends").mapM (stringField · "library")
+  let dependencies ← ofD do (← listField json "depends").mapM fun dependency => do
+    pure (← stringField dependency "library", ← stringField dependency "hash")
+  let depends := dependencies.map (·.1)
   -- A library is on the one it depends on, and on the prelude when it depends on none.
   let base ← match depends with
     | [] =>
@@ -613,6 +620,15 @@ def readDocument (path hash : TSyntax `str) : CommandElabM Document := do
         | some base => pure base
         | none => fail s!"it depends on library {dependency}, which is not loaded"
     | _ => fail s!"it depends on {depends.length} libraries; only one dependency loads yet"
+  -- A document written against another reading of its dependency is told before its digest.
+  if let [(library, dependencyHash)] := dependencies then
+    unless dependencyHash = base.library.hash do
+      fail s!"it was written against library {library} of hash {dependencyHash}; \
+        the one loaded has hash {base.library.hash}"
+  -- An integrity check: the digest tells an edited or stale document, not who wrote it.
+  let digest := Digest.document json
+  unless digest = documentHash do
+    fail s!"the document's digest is {digest}; its header states {documentHash}"
   let some catalog := base.sailCatalog | fail s!"library {base.library.name} has no SAIL resolver catalog"
   let lower : Library := { base.library with catalog, dependency := base.dependency }
   let first ← ofD (readLibrary (some lower) json)

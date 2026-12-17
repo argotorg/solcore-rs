@@ -4,6 +4,7 @@ import Solcore.Prove.Load.NativeNames
 import Solcore.Frontend.StandardSources
 import Solcore.Frontend.StandardWorkspace.Command
 import Solcore.Prove.Load.SourcePrelude.Labels
+import Solcore.Prove.Load.SourcePrelude.Contracts
 
 namespace Solcore.Prove.Load.SourcePrelude
 open Lean Elab Command Frontend
@@ -56,12 +57,17 @@ def derivedNames (checked : CheckedProgram) (own : Resolved.DeclarationId → Bo
   | none => []
   | some sum => environment.modules.flatMap fun module =>
     if !FullSource.Derived.derives module then [] else
+    -- Prepared as `FullSource.Derived.derived` prepares it, so that each identity is the one the
+    -- check gave the declaration: dispatch adapters come before the `Generic` rows.
     match Prepared.prepareModule module with
     | .error _ => []
     | .ok prepared =>
-      match prepared.withGenerics environment signatures sum.id with
+      match Prepared.Dispatch.withAdapters prepared environment with
       | .error _ => []
-      | .ok prepared => (NativeNames.generatedImpls prepared).filter (own ·.id)
+      | .ok prepared =>
+        match prepared.withGenerics environment signatures sum.id with
+        | .error _ => []
+        | .ok prepared => (NativeNames.generatedImpls prepared).filter (own ·.id)
 
 /-- The labels and literal constants of the bodies of `checked` that `own` accepts, resolved as
 the SAIL reader resolves them (`Labels.resolveBody`), by published name: the resolved body, or the
@@ -129,13 +135,20 @@ def resolveLabels (checked : CheckedProgram) (own : Resolved.DeclarationId → B
 /-- Publish a checked source library under `id`, on `base`. The library is every declaration of
 `checked` that `base` and the libraries under it do not hold. Names are the compiler's
 (`NativeNames.publicNames`, with `generated` for impls the checked program does not name by a
-head). A body's origin is its declaration's file among `files`. `leftOut` lists the bodies the
-producer did not check; their declarations keep their identities and signatures. The
+head). The library is named `library`; its hash is the SHA-256 of each of `files`' paths and
+digests and of `base`'s identity, so two publications share an identity only when they checked
+the same bytes over the same library. A published body's origin is its declaration's file among
+`files` (a derived impl's method: its data type, as the writer gives it); a body left out has
+none. A generated body's origin is the writer's, as `generatedOrigins` gives it by declaration (an
+impl's: of its methods). `contracts` is the library's contract metadata. `leftOut` lists the
+bodies the producer did not check; their declarations keep their identities and signatures. The
 invocation dictionaries the bodies select are supplied, the library is scoped by its own
 modules where it can be (`withOwnModules`), and the fault catalog is certified. -/
 def publishSource (id : Ident) (checked : CheckedProgram) (base : Loaded)
-    (identity : LibraryIdentity) (module : Workspace.ModuleId) (files : List Workspace.RawSourceFile)
+    (library : String) (module : Workspace.ModuleId) (files : List Workspace.RawSourceFile)
     (generated : List NativeNames.Generated := []) (leftOut : Array LeftOut := #[])
+    (contracts : Array ContractInfo := #[])
+    (generatedOrigins : List (Resolved.DeclarationId × Contracts.GeneratedOrigin) := [])
     (directory : Option System.FilePath := none) : CommandElabM Unit := do
   let inherited ← Load.prefixEntries (some base)
   let imported : Std.HashSet Name := inherited.foldl (init := {}) fun s lib =>
@@ -148,23 +161,43 @@ def publishSource (id : Ident) (checked : CheckedProgram) (base : Loaded)
   -- Each file is hashed once.
   let hashed := files.map fun file =>
     (file.path, StandardSources.hex (StandardSources.sha256 file.content.toUTF8))
+  -- The library's hash pins what was checked: each file's path and digest, in path order, and
+  -- the library it was checked over.
+  let pinned := (hashed.toArray.qsort (·.1 < ·.1)).toList.map fun (path, hash) => s!"{path}\n{hash}\n"
+  let base' := base.library.identity
+  let identity : LibraryIdentity := ⟨library, StandardSources.hex (StandardSources.sha256
+    (String.join (s!"solcore-source/1\n{library}\n{base'.name}\n{base'.hash}\n" :: pinned)).toUTF8)⟩
+  -- A derived impl's methods have the writer's origin: their data type, and the kind.
+  let derivedOwner := fun (impl : Resolved.DeclarationId) =>
+    (generated.find? (·.id == impl)).bind fun g => if g.path.getLast? == some "impl#Generic"
+      then g.path.head? else none
   let origin := fun (declaration : Resolved.DeclarationId) (span : Syntax.SourceSpan) (name : String) =>
     hashed.find? (·.1 == span.source.path) |>.map fun (path, hash) =>
       let modulePath := ".".intercalate (declaration.moduleId.path.segments.map (·.text))
-      ({ path, hash, item := itemName [modulePath] name
-         generated := none, statementEnds := #[] } : BodyOrigin)
+      match generatedOrigins.lookup declaration with
+      | some g => ({ path, hash, item := g.item, generated := some g.kind, statementEnds := #[] } : BodyOrigin)
+      | none => ({ path, hash, item := itemName [modulePath] name
+                   generated := none, statementEnds := #[] } : BodyOrigin)
+  let resolved ← resolveLabels checked own names inherited
+  let leftOutName := fun (name : String) => match resolved[name]? with
+    | some (.error _) => true
+    | _ => false
   let mut origins := {}
   for (name, kind, declaration) in names.declarations do
+    if leftOutName name then continue
     unless kind == .function do continue
     let some f := checked.signatures.functions.find? (·.id == declaration) | continue
     if let some o := origin declaration f.source.span name then origins := origins.insert name o
   for impl in checked.signatures.implementations.filter (own ·.id) do
     for m in impl.methods do
       let some (name, _) := names.methods.find? (·.2 == m.id) | continue
-      if let some o := origin impl.id m.source.span name then origins := origins.insert name o
+      if leftOutName name then continue
+      let some o := origin impl.id m.source.span name | continue
+      origins := origins.insert name <| match derivedOwner impl.id with
+        | some owner => { o with item := owner, generated := some "DerivedGeneric" }
+        | none => o
   let info : FragmentInfo := { identity, dependency := some base.library.identity, module, names,
-                               origins, leftOut }
-  let resolved ← resolveLabels checked own names inherited
+                               contracts, origins, leftOut }
   let resolve := fun (name : String) (body : SourceSemantics.BodyDefinition) =>
     (.ok (resolved[name]?.getD (.ok body)) : Except String (Except String SourceSemantics.BodyDefinition))
   Load.publishChecked id info checked (some base) directory (resolve := resolve)
@@ -184,12 +217,12 @@ def publishCheckedStandard (id : Ident) (base : Loaded) (directory : Option Syst
   let some module := (checked.signatures.functions.find? fun f =>
       f.id.moduleId.library == .standard && f.id.moduleId.path.render == "std").map (·.id.moduleId)
     | throwError "the checked std has no module std"
-  publishSource id checked base ⟨"std", "native"⟩ module standard.sources (directory := directory)
+  publishSource id checked base "std" module standard.sources (directory := directory)
 
 /-- Publish the project that `solcore_load_project_source` checked under `name` as `id` over the
-published std `std`: the whole checked program (`StandardWorkspace.checkedProject?`), of which
-the library is what `std` and the libraries under it do not hold. Origins hash the bytes the
-check read (`CheckedPart.sources`). -/
+published std `std`: the whole checked program (`StandardWorkspace.checkedProject?`) with its
+checked contracts (`Contracts.ofChecked`), of which the library is what `std` and the libraries
+under it do not hold. Origins hash the bytes the check read (`CheckedPart.sources`). -/
 def publishCheckedProject (id : Ident) (name : Name) (std : Loaded)
     (directory : Option System.FilePath := none) : CommandElabM Unit := do
   let env ← getEnv
@@ -198,7 +231,10 @@ def publishCheckedProject (id : Ident) (name : Name) (std : Loaded)
     | throwError "no checked source project {name} over one checked std"
   let some module := checked.environment.sourceEntry?
     | throwError "the checked project {name} has no entry module"
-  publishSource id checked std ⟨"main", "native"⟩ module part.sources (directory := directory)
+  let contracts ← ofExcept (Contracts.ofChecked checked part.modules part.contracts)
+  publishSource id (contracts.extend checked) std "main" module part.sources
+    (contracts := contracts.contracts.toArray) (generatedOrigins := contracts.generated)
+    (directory := directory)
 
 /-- The natively published library named `name` (`preludeName` for the source prelude, `std` for
 the checked std), if one is loaded. -/
