@@ -4779,13 +4779,13 @@ private def testDeclarationConditions : IO Unit := do
       some isPatterson),
     ("a function type's smaller tuple parameter",
       ["impl<A, B> Pick<function((A, B)) returns (word)> where Box<Box<Box<A>>>: Neg {}"], none),
-    -- Lean resolves `function(A, B)` as `function((A, B))` and `function()` as
-    -- `function(())`, so it counts their parameters as one tuple, where
-    -- upstream refuses these two.
-    ("a function type's two parameters, counted as a tuple",
-      ["impl<A, B> Pick<function(A, B) returns (word)> where Box<Box<Box<A>>>: Neg {}"], none),
-    ("a function type with no parameter, counted as ()",
-      ["impl<A> Pick<function() returns (A)> where Box<A>: Neg {}"], none),
+    -- The measure reads a function type's written parameters, as upstream's: two parameters
+    -- count apart, not as one tuple, and no parameter counts nothing.
+    ("a function type's two parameters",
+      ["impl<A, B> Pick<function(A, B) returns (word)> where Box<Box<Box<A>>>: Neg {}"],
+      some isPatterson),
+    ("a function type with no parameter",
+      ["impl<A> Pick<function() returns (A)> where Box<A>: Neg {}"], some isPatterson),
     ("a default's condition", ["default impl<A> Pick<A> where A: Neg {}"], some isPatterson),
     ("an implied superclass", ["impl<A> Up<Box<A>> {}", "impl<A> Down<Box<A>> {}"], none),
     ("a restated superclass",
