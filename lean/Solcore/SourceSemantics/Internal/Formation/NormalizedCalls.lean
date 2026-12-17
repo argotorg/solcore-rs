@@ -2941,7 +2941,7 @@ private theorem inferFuel_formation_internal (semantic : SourceSemantics.Context
     have expectedAllocated : ∀ type ∈ expected, type.VariablesBelow allocated.inference.next := by
       simpa only [allocation.2.2.2] using expectedBelow
     unfold inferExprFuel at success
-    simp only [allocationEq, expressionEq, bind, Except.bind] at success
+    simp only [allocationEq, expressionEq, bind, Except.bind, compiler_logicalBranches] at success
     cases conditionRun : inferExprFuel fuel context condition (some .bool) allocated with
     | error error => simp [conditionRun] at success
     | ok pair =>

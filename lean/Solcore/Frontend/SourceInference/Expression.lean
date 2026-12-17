@@ -3471,6 +3471,80 @@ private def sourceIndexCall (context : Context) (source callee : Syntax.Expr) (i
       | some t => unify state ref.type t
     return (ref, state)
 
+/-- `new T[](n)` in a full-source body is a call of std's allocation, as upstream lowers it
+(`new_array_expr`): `newNestedArray` when the element type is itself in memory, each element then
+starting as the empty array, else `newArray`, at `type`, the resolved `T[]`. -/
+private def sourceNewArrayCall (context : Context) (source : Syntax.Expr) (keyword : Syntax.SourceSpan)
+    (id : ExpressionId) (type : Ty) (length : InferredExpression) (expected : Option Ty)
+    (state : State) : Except Error (InferredExpression × State) := do
+  let some element := memoryArrayElement? context type
+    | throw (.unsupportedExpression "new requires a memory array type")
+  let name := if (sourceTypeArgs? context .memory element).isSome then "newNestedArray"
+    else "newArray"
+  let some decl := context.environment.standardFunction? ["std"] name
+    | throw (.noMatchingOverload name [])
+  let callee : Syntax.Expr := ⟨keyword, .identifier ⟨keyword, name⟩⟩
+  let attempt ← selectFunctionCandidateFrom context name (signaturesForDeclarations context [decl])
+    [length] (relevantIntegerLiterals state 0 [length]) id (some type) state
+  let (call, state) := recordSelectedCall source callee name [length] attempt
+  let state ← unify state call.type type
+  let state ← match expected with
+    | none => pure state
+    | some t => unify state call.type t
+  return (call, state)
+
+/-- What `new T[](n)` takes from the resolved `T[]`: in a full-source body the array type itself,
+for `newArrayRecord` to select std's allocation at; else its element (`newArrayElement`). A
+function of the resolved type, not a branch, so `.newArray` stays one case of
+`inferExprFuel.mutual_induct`. -/
+def newArrayTarget [p : StatementInferenceProfile] (context : Context) (type : Ty) :
+    Except Error Ty :=
+  if p.sourceAssemblyAndLocals && context.environment.profile == .fullSource then pure type
+  else newArrayElement type
+
+@[simp] theorem compiler_newArrayTarget (context type) :
+    @newArrayTarget compilerStatements context type = newArrayElement type := rfl
+
+/-- The type `new T[](n)`'s length is inferred at: in a full-source body std's `uint256`, the one
+std's allocation takes, or none without it; else the builtin `uint256`. -/
+def newArrayLength [p : StatementInferenceProfile] (context : Context) : Option Ty :=
+  if p.sourceAssemblyAndLocals && context.environment.profile == .fullSource then
+    ((SourceTypeItem.fixed .uint256).declaration? context.environment).map fun d =>
+      Ty.nominal d.id []
+  else some (.fixed .uint256)
+
+@[simp] theorem compiler_newArrayLength (context) :
+    @newArrayLength compilerStatements context = some (.fixed .uint256) := rfl
+
+/-- What `new T[](n)` records once its length is inferred: in a full-source body std's
+allocation at `target`, the resolved `T[]` (`sourceNewArrayCall`); else the `newArray` node over
+`target`, the element. -/
+def newArrayRecord [p : StatementInferenceProfile] (context : Context) (source : Syntax.Expr)
+    (keyword : Syntax.SourceSpan) (id : ExpressionId) (target : Ty) (length : InferredExpression)
+    (expected : Option Ty) (state : State) : Except Error (InferredExpression × State) :=
+  if p.sourceAssemblyAndLocals && context.environment.profile == .fullSource then
+    sourceNewArrayCall context source keyword id target length expected state
+  else
+    recordExpressionWithExpected context source id (Ty.array target)
+      (.newArray target length.id) [] expected state
+
+@[simp] theorem compiler_newArrayRecord (context source keyword id target length expected state) :
+    @newArrayRecord compilerStatements context source keyword id target length expected state =
+      recordExpressionWithExpected context source id (Ty.array target)
+        (.newArray target length.id) [] expected state := rfl
+
+/-- The type a conditional's branches are inferred at. A full-source body's `l && r` and `l || r`
+are conditionals whose `?` and `:` are both the operator (`SourceOperators`), which no written
+one has: their operands are at `bool` whatever the context, as upstream types a logical
+operator's. Any other conditional's are at the context's type. -/
+def logicalBranches [p : StatementInferenceProfile] (context : Context)
+    (question colon : Syntax.SourceSpan) (expected : Option Ty) : Option Ty :=
+  if p.sourceAssemblyAndLocals && context.environment.profile == .fullSource && question == colon
+  then some .bool else expected
+
+@[simp] theorem compiler_logicalBranches (context question colon expected) :
+    @logicalBranches compilerStatements context question colon expected = expected := rfl
+
 def qualifiedSourceMethod [p : StatementInferenceProfile] (context : Context)
     (source callee : Syntax.Expr) (id : ExpressionId) (tr : ProgramTraitSignature)
     (m : ProgramTraitMethodSignature) (args : List InferredExpression) (expected : Option Ty) (state : State) :
@@ -3715,13 +3789,13 @@ mutual
                   recordExpressionWithExpected context expression id inferred.type
                     (.binary left.id operator.value right.id) inferred.requirements
                     expected inferred.state
-      | .conditional condition _ thenBranch _ elseBranch => do
+      | .conditional condition question thenBranch colon elseBranch => do
           let (condition, state) ← inferExprFuel fuel context condition
             (some .bool) state
           let (thenBranch, state) ← inferExprFuel fuel context thenBranch
-            expected state
+            (logicalBranches context question colon expected) state
           let (elseBranch, state) ← inferExprFuel fuel context elseBranch
-            expected state
+            (logicalBranches context question colon expected) state
           let state ← unify state thenBranch.type elseBranch.type
           recordExpressionWithExpected context expression id
             (state.resolve thenBranch.type)
@@ -4032,12 +4106,11 @@ mutual
             (Ty.productMany (List.replicate values.length element))
           recordExpressionWithExpected context expression id (Ty.array element)
             (.arrayLiteral element (values.map (·.id))) [] expected state
-      | .newArray _ sourceType length => do
-          let element ← newArrayElement (← resolveSourceType context sourceType)
+      | .newArray keyword sourceType length => do
+          let element ← newArrayTarget context (← resolveSourceType context sourceType)
           let (length, state) ← inferExprFuel fuel context length
-            (some (.fixed .uint256)) state
-          recordExpressionWithExpected context expression id (Ty.array element)
-            (.newArray element length.id) [] expected state
+            (newArrayLength context) state
+          newArrayRecord context expression keyword id element length expected state
       -- A slice infers its base, then its present bounds, with no expected type, as
       -- a tuple's elements, takes its base only when the base's type is a memory array
       -- or a slice there, as a read decides on its base, and unifies the bounds' types

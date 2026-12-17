@@ -1244,7 +1244,7 @@ private theorem finishConditional
     (lifetime : GeneralizationLifetime event entryNext elseResult.2 [thenResult.1.type, elseResult.1.type]) :
     GeneralizationLifetime event entryNext final.2 [final.1.type] := by
   unfold inferExprFuel at accepted
-  simp only [allocation, form, conditionAccepted, thenAccepted, elseAccepted, bind, Except.bind] at accepted
+  simp only [allocation, form, compiler_logicalBranches, conditionAccepted, thenAccepted, elseAccepted, bind, Except.bind] at accepted
   cases fitting : Detail.unify elseResult.2 thenResult.1.type elseResult.1.type with
   | error error => simp [fitting] at accepted
   | ok fitted =>
