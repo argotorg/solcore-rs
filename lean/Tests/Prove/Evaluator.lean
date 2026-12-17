@@ -90,7 +90,11 @@ private def runtime (lib : Load.Library) (p : Program) (contract : String) : Exc
     if info.methods.isEmpty then info.sourceFunction? "main" else none
   let some runtime := entry | throw s!"{contract} has no runtime entry"
   let some (name,sig) := lib.functions.find? (·.2.id == runtime) | throw "runtime signature missing"
-  let inst ← readD (Load.instantiateFunction sig sig.scheme.body (some []))
+  -- A type parameter that the entry's type leaves open is one its compiled body does not need at
+  -- a concrete type: solcore-rs refuses a body that does (SC0401). Any type serves; `()` is taken.
+  let found := (Load.matchType sig.scheme.body sig.scheme.body []).getD []
+  let stated := sig.scheme.parameters.map fun p => (found.lookup? p).getD TypeSystem.Ty.unit
+  let inst ← readD (Load.instantiateFunction sig sig.scheme.body (some stated))
   let some body := functionInstance? p inst | do
     let reason := (lib.leftOut.find? (·.name == name)).map (·.reason) |>.getD "runtime body missing"
     throw s!"{name}: {reason}"

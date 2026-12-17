@@ -457,16 +457,6 @@
       ]
     }
   },
-  "sail-phantom-contract": {
-    "unavailable": {
-      "loader: a type argument that the use's type does not determine": [
-        1,
-        2,
-        3,
-        4
-      ]
-    }
-  },
   "sail-resolved-bodies": {
     "leftOut": [
       {
