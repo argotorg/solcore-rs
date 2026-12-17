@@ -14,12 +14,21 @@ from run import CORPUS, PKG, ROOT, WORK, inventory, worker
 FIXTURES = CORPUS / "source-checks"
 
 
+def module(name):
+    # A prefix keeps a fixture named by a keyword (`comptime`) a module name.
+    return "fixture_" + name.replace("-", "_")
+
+
 def run(standard, fixtures, std):
-    sources = [("main.sol", "pragma solcore; import * from std;")]
+    entry = "pragma solcore; import * from std;"
+    sources = []
     if not std:
         for name in fixtures:
-            path = name.replace("-", "_") + ".sol"
-            sources.append((path, (FIXTURES / name / "main.sol").read_text()))
+            sources.append((module(name) + ".sol", (FIXTURES / name / "main.sol").read_text()))
+        # Only the modules the entry reaches are checked. A qualified import reaches a fixture
+        # without bringing its names into the entry's scope or another fixture's.
+        entry += "".join(f" import {module(name)};" for name in fixtures)
+    sources.insert(0, ("main.sol", entry))
     request = dict(mode="sourceChecks", standard=std, std=list(standard.items()), sources=sources,
                    sourceEntry="main.sol")
     return worker("compareNative", ROOT, request)
@@ -47,7 +56,7 @@ def check_pin(directory, expected):
 def fixtures_test(rows, expected):
     by_file = defaultdict(list)
     for row in rows:
-        by_file[Path(row["file"]).stem.replace("_", "-")].append(row)
+        by_file[Path(row["file"]).stem.removeprefix("fixture_").replace("_", "-")].append(row)
     if set(by_file) != set(expected):
         raise ValueError(f"fixture inventory differs: {set(by_file) ^ set(expected)}")
     phases = Counter()
