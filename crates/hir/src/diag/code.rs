@@ -87,6 +87,10 @@ impl DiagnosticCode {
     /// Libraries import each other in a cycle, so their SAIL documents have no
     /// order in which each follows the libraries it depends on.
     pub const MODULE_LIBRARY_IMPORT_CYCLE: &'static str = "SC0127";
+    /// A module declares a contract, a trait or a data type named like one of
+    /// its child modules that the program loads, so a name under the item's
+    /// name would name both a member of the item and an item of the module.
+    pub const MODULE_ITEM_NAMED_LIKE_CHILD_MODULE: &'static str = "SC0128";
 
     pub const TYPECK_MISMATCH: &'static str = "SC0201";
     pub const TYPECK_RECURSIVE_TYPE_OR_UNKNOWN_INSTANCE_METHOD: &'static str = "SC0202";
@@ -293,6 +297,10 @@ impl DiagnosticCode {
         DiagnosticCodeEntry::new(
             "MODULE_LIBRARY_IMPORT_CYCLE",
             Self::MODULE_LIBRARY_IMPORT_CYCLE,
+        ),
+        DiagnosticCodeEntry::new(
+            "MODULE_ITEM_NAMED_LIKE_CHILD_MODULE",
+            Self::MODULE_ITEM_NAMED_LIKE_CHILD_MODULE,
         ),
         DiagnosticCodeEntry::new("TYPECK_MISMATCH", Self::TYPECK_MISMATCH),
         DiagnosticCodeEntry::new(

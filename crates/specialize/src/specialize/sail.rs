@@ -201,6 +201,38 @@ struct Sections {
     refused: Vec<(String, String)>,
 }
 
+impl Sections {
+    /// Each entry of a list is named apart from the list's other entries, as a
+    /// reader of the document looks entries up by name. The compiler refuses
+    /// the programs whose names would meet, so a name met twice is the
+    /// writer's error.
+    fn assert_distinct_names(&self) {
+        for (list, entries) in [
+            ("adts", &self.adts),
+            ("traits", &self.traits),
+            ("impls", &self.impls),
+            ("functions", &self.functions),
+            ("contracts", &self.contracts),
+        ] {
+            let mut names = BTreeSet::new();
+            for entry in entries {
+                let SailJson::Obj(fields) = entry else {
+                    continue;
+                };
+                let Some((_, SailJson::Str(name))) = fields.iter().find(|(key, _)| key == "name")
+                else {
+                    continue;
+                };
+                assert!(
+                    names.insert(name.as_str()),
+                    "internal error: the SAIL document of {} names two entries of `{list}` `{name}`",
+                    self.library
+                );
+            }
+        }
+    }
+}
+
 /// Writes the complete std document and the entry's reachable application libraries.
 ///
 /// Each std module is its own inference entry in a database containing only std.
@@ -285,6 +317,7 @@ fn finish_documents(
                 )
             });
         let sections = pending.remove(ready);
+        sections.assert_distinct_names();
         let depends = sections
             .depends
             .iter()
