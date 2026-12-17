@@ -97,6 +97,72 @@ fn a_library_named_std_or_main_is_refused_when_the_arguments_are_read() {
     }
 }
 
+/// Library names are compared up to case: two libraries whose names differ only
+/// by case would write their documents to one file where file names ignore case.
+#[test]
+fn library_names_equal_up_to_case_are_refused_when_the_arguments_are_read() {
+    let sources = tempfile::tempdir().expect("create source dir");
+    let library = sources.path().join("lib");
+    write(
+        &library.join("util.sol"),
+        "pragma solcore;\nexport { one };\nfunction one() returns (word) {\n    return 1;\n}\n",
+    );
+    let entry = sources.path().join("main.sol");
+    write(
+        &entry,
+        "pragma solcore;\nimport { one } from @alice.util;\nimport { one as two } from @Alice.util;\n\
+         function main() returns (word) {\n    return one() + two();\n}\n",
+    );
+    let std_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std");
+
+    for (names, message) in [
+        (
+            &["alice", "Alice"][..],
+            "libraries `alice` and `Alice` given with `--lib` differ only by case: their documents \
+             `alice.sail.json` and `Alice.sail.json` are one file where file names ignore case",
+        ),
+        (
+            &["alice", "alice"],
+            "library `alice` is given with `--lib` twice",
+        ),
+        (
+            &["Std"],
+            "a library given with `--lib` cannot be named `Std`, which differs only by case from \
+             `std`",
+        ),
+        (
+            &["MAIN"],
+            "a library given with `--lib` cannot be named `MAIN`, which differs only by case from \
+             `main`",
+        ),
+    ] {
+        for form in ["--lib", "--external-lib"] {
+            let dir = tempfile::tempdir().expect("create output dir");
+            let mut args = vec![
+                "--std-root".to_owned(),
+                std_root.display().to_string(),
+                "--emit-sail".to_owned(),
+                "-o".to_owned(),
+                ".".to_owned(),
+            ];
+            for name in names {
+                args.push(format!("{form}={name}={}", library.display()));
+            }
+            args.push(entry.display().to_string());
+            let output = driver(dir.path(), &args);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let label = format!("{names:?} {form}");
+            assert_eq!(output.status.code(), Some(2), "{label}: {stderr}");
+            assert!(stderr.contains(message), "{label}: {stderr}");
+            assert!(
+                written(dir.path()).is_empty(),
+                "{label}: wrote {:?}",
+                written(dir.path())
+            );
+        }
+    }
+}
+
 #[test]
 fn another_std_root_gives_other_documents() {
     let sources = tempfile::tempdir().expect("create source dir");

@@ -280,11 +280,21 @@ fn prove_refuses_missing_or_invalid_manifests() {
         ),
         (
             "[libraries]\nfoo = 'libs/one'\nFoo = 'libs/two'",
-            "both map to Lean module `Sol.Foo`",
+            "libraries `foo` and `Foo` under `[libraries]` differ only by case",
+        ),
+        (
+            "[libraries]\nalice = 'libs/one'\nALICE = 'libs/two'",
+            "libraries `alice` and `ALICE` under `[libraries]` differ only by case",
         ),
         (
             "[libraries]\nMain = 'libs/one'",
-            "both map to Lean module `Sol.Main`",
+            "a library under `[libraries]` cannot be named `Main`, which differs only by case \
+             from `main`",
+        ),
+        (
+            "[libraries]\nSTD = 'libs/one'",
+            "a library under `[libraries]` cannot be named `STD`, which differs only by case \
+             from `std`",
         ),
         (
             "[libraries]\nstd = 'libs/one'",

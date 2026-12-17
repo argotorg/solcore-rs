@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     env,
     ffi::{OsStr, OsString},
     path::PathBuf,
@@ -519,6 +520,10 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
             return Err(format!("--link-library binds `{identifier}` twice"));
         }
     }
+    check_distinct_library_names(
+        external_roots.iter().map(|(name, _)| name.as_str()),
+        "given with `--lib`",
+    )?;
     // The sidecar is keyed by the hashes of the SAIL documents written beside it.
     let emit_sail = emit_sail || emit_sail_objects;
     Ok(ParsedArgs::Run(Box::new(Args {
@@ -755,20 +760,63 @@ fn parse_external_root(value: OsString) -> Result<(String, PathBuf), String> {
 }
 
 /// `std` and `main` name the standard library and the entry's own library, in
-/// paths and in SAIL documents, so no other library takes either name.
+/// paths and in SAIL documents, so no other library takes either name, nor a
+/// name equal to one of them up to case (see [`folded_library_name`]).
 /// `given` says where the name came from.
 pub(crate) fn check_library_name(name: &str, given: &str) -> Result<(), String> {
-    match name {
-        "std" => Err(format!(
+    match (name, folded_library_name(name).as_str()) {
+        ("std", _) => Err(format!(
             "a library {given} cannot be named `std`, the standard library's name; use \
              `--std-root PATH` to compile against another std"
         )),
-        "main" => Err(format!(
+        ("main", _) => Err(format!(
             "a library {given} cannot be named `main`, the name SAIL documents give the \
              entry's own library; give the library another name"
         )),
+        (_, reserved @ ("std" | "main")) => Err(format!(
+            "a library {given} cannot be named `{name}`, which differs only by case from \
+             `{reserved}`: their documents `{name}.sail.json` and `{reserved}.sail.json` are one \
+             file where file names ignore case; give the library another name"
+        )),
         _ => Ok(()),
     }
+}
+
+/// Refuses two of `names` that are equal up to case (see [`folded_library_name`]),
+/// the same name twice among them. `given` says where the names came from.
+pub(crate) fn check_distinct_library_names<'a>(
+    names: impl IntoIterator<Item = &'a str>,
+    given: &str,
+) -> Result<(), String> {
+    let mut seen = BTreeMap::new();
+    for name in names {
+        if let Some(other) = seen.insert(folded_library_name(name), name) {
+            return Err(if other == name {
+                format!("library `{name}` is {given} twice")
+            } else {
+                format!(
+                    "libraries `{other}` and `{name}` {given} differ only by case: their \
+                     documents `{other}.sail.json` and `{name}.sail.json` are one file where file \
+                     names ignore case; give one of them another name"
+                )
+            });
+        }
+    }
+    Ok(())
+}
+
+/// A library's name with its case folded, the form in which library names are
+/// compared: each character is mapped to its upper case and that to its lower
+/// case, so `Alice` is `alice` and `STRASSE` is `straße`. A library's document
+/// is the file `<name>.sail.json`, and `solcore prove` writes its loader under
+/// the name with the first letter in upper case. The file systems macOS and
+/// Windows use by default ignore case in file names, so two names equal up to
+/// case would name one file.
+fn folded_library_name(name: &str) -> String {
+    name.chars()
+        .flat_map(char::to_uppercase)
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 fn parse_color_choice(value: &str) -> Result<ColorChoice, String> {
