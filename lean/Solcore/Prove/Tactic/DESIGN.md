@@ -153,7 +153,9 @@ For a contract's runtime entry, `Returns.atRuntime` (`Tactic/RuntimeEvery.lean`)
 to `RuntimeStops`, the frame ending with STOP; `Outputs.atRuntime`, `Stops.atRuntime` and
 `Reverts.atRuntimeExact` give the other runtime statements. They take the catalog and the
 runtime body's frame; the entry takes no argument. `Determinism/Test/RuntimeTerminal.lean` uses
-them over a contract whose `main` is written.
+each of them, and `RuntimeTerminal.unique`, over contracts whose `main` is written, one of them
+returning a word after writing storage. That the body is the contract's runtime entry is a
+premise of their use, not something they check.
 
 `solcore_prepare` also prepares a builtin Int implementation's `fromInteger`
 body directly, with the context specified by `FromIntegerMethodSelected`. A

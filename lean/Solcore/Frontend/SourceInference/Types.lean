@@ -117,9 +117,10 @@ negative for a negative literal. -/
   | integerLiteralOutOfRange
       (expression : ExpressionId) (type : Ty) (value : Int)
   /-- A numeric pattern outside the range of its type, `uint256`, with its
-  value: negative for a negative pattern. -/
+  spelling, sign included: every negative pattern, `-0` too, and a positive one
+  above the greatest value. -/
   | integerPatternOutOfRange
-      (span : Syntax.SourceSpan) (type : Ty) (value : Int)
+      (span : Syntax.SourceSpan) (type : Ty) (spelling : String)
   /-- A compound assignment whose target type does not take its operator once
   inference is done (`Detail.compoundTargetFits`): the target is still open, or
   `integer`, or another type that is neither `word` nor, for the operators
@@ -195,6 +196,19 @@ negative for a negative literal. -/
   | nestingLimit
   deriving Repr, DecidableEq
 
+/-- For a body whose declaration is an implementation, which only its methods' bodies are: the
+superclasses of the implementation's head, with theirs, that its `where` predicates closed under
+their superclasses do not reach, and that closure. For any other body, none. -/
+def implementationHeadGivens (signatures : ProgramSignatures) (owner : Resolved.DeclarationId) :
+    List ProgramPredicate × List ProgramPredicate :=
+  match signatures.implementation? owner with
+  | some implementation =>
+      let givens := superclassClosure signatures.traits implementation.declaredWherePredicates
+      let heads := superclassClosure signatures.traits
+        (superclassPredicatesIn signatures.traits implementation.head)
+      (heads.filter fun predicate => !givens.contains predicate, givens)
+  | none => ([], [])
+
 /-- Static information shared by all expressions in one declaration. -/
 structure Context where
   environment : ProgramEnvironment
@@ -213,6 +227,15 @@ structure Context where
   is built at each lookup. -/
   imports : ImportTable := {}
   importsSound : ImportTable.Sound environment imports := by exact ImportTable.sound_empty
+  /-- In an implementation method's body, the superclasses of the implementation's head, with
+  theirs, that the implementation's `where` predicates do not reach. In the full-source profile a
+  goal equal to one takes the proof the declaration check finds for it
+  (`FullSourceEvidence.superclassErrors`), not the assumption of it. -/
+  headPredicates : List ProgramPredicate := (implementationHeadGivens signatures scope.genericOwner).1
+  /-- The givens of that proof: the implementation's own `where` predicates closed under their
+  superclasses. Only those among `assumptions` are used. -/
+  implementationGivens : List ProgramPredicate :=
+    (implementationHeadGivens signatures scope.genericOwner).2
 
 /-- The current module's import visibility (`buildProgramImports`, `Context.visibility_eq`). -/
 def Context.visibility (context : Context) : Except (List ProgramImportError) ProgramImports :=
@@ -259,6 +282,8 @@ structure IntegerPatternOrigin where
   rawValue : Nat
   /-- Whether the literal is negative (`case -1`). -/
   negative : Bool
+  /-- The literal as written, sign included (`-0x0`). -/
+  spelling : String
   deriving Repr, BEq, DecidableEq
 
 /-- Mutable inference information threaded through a source body. -/
@@ -654,7 +679,7 @@ as upstream's local givens do.  The assumptions are the body's `where`
 predicates closed under their superclasses.  Its evidence is refused when it
 decides a goal with a default that upstream does not use for a type parameter
 (`defaultForParameter?`). -/
-def solveNormalizedPredicate (context : Context) (state : State)
+def solveAssumedOrResolved (context : Context) (state : State)
     (goal : ProgramPredicate) : Except Error PredicateEvidence :=
   if requirementAssumption? context state goal then
     .ok (.assumption goal)
@@ -677,6 +702,26 @@ def solveNormalizedPredicate (context : Context) (state : State)
         | none => .ok (.implementation evidence)
     | { outcome := .noSolution, .. } => .error (.noTraitImplementation goal)
     | { outcome := .inconclusive reason, .. } => .error (.inconclusiveTrait reason)
+
+/-- The givens of a head superclass's proof that the body assumes (`Context.implementationGivens`). -/
+def implementationGivensIn (context : Context) (state : State) : List ProgramPredicate :=
+  (context.implementationGivens.filter fun given =>
+    context.assumptions.any fun assumption => decide (assumption = given)).map (applyPredicate state)
+
+/-- Solve one normalized goal. In the full-source profile, a goal that is one of the head's
+superclasses an implementation method's body assumes (`Context.headPredicates`) takes the proof
+from the implementation's own givens, as upstream's evidence takes it from the implementation
+(`super` of the `impl`); its superclass slots then come from that proof. Otherwise, and when no
+such proof is found, `solveAssumedOrResolved`. -/
+def solveNormalizedPredicate (context : Context) (state : State)
+    (goal : ProgramPredicate) : Except Error PredicateEvidence :=
+  if context.environment.profile = .fullSource ∧ context.headPredicates.contains goal = true then
+    match FullSourceEvidence.resolve (FullSourceEvidence.scope context.environment context.signatures)
+        context.scope.currentModule context.traitDepth (implementationGivensIn context state) goal with
+    | .ok (some e) => .ok (.implementation e.val)
+    | _ => solveAssumedOrResolved context state goal
+  else
+    solveAssumedOrResolved context state goal
 
 def solvePredicate (context : Context) (state : State)
     (source : ProgramPredicate) : Except Error PredicateEvidence :=

@@ -501,6 +501,7 @@ private def numericPatternOrigin : SourceInference.IntegerPatternOrigin := {
   requirement := ⟨0⟩
   rawValue := 0
   negative := false
+  spelling := "0"
 }
 
 private def numericPatternState : SourceInference.State := {
@@ -2266,6 +2267,7 @@ private def testClosedUnsupportedIntegerPatternTarget : IO Unit := do
     requirement := ⟨0⟩
     rawValue := 0
     negative := false
+    spelling := "0"
   }
   let initial := SourceInference.State.initial solverRegressionOwner
   let state : SourceInference.State := {
@@ -2296,17 +2298,19 @@ private def testClosedUint256IntegerPatternRange : IO Unit := do
       substitution := [(metavariable, .fixed .uint256)]
     }
   }
-  let origin (rawValue : Nat) (negative := false) : SourceInference.IntegerPatternOrigin := {
+  let origin (rawValue : Nat) (negative := false) (spelling := toString rawValue) :
+      SourceInference.IntegerPatternOrigin := {
     metavariable
     span := solverRegressionSpan
     requirement := ⟨0⟩
     rawValue
     negative
+    spelling
   }
   match SourceInference.Detail.validateIntegerPatternTarget (origin (2 ^ 256)) state with
-  | .error (.integerPatternOutOfRange span type value) =>
+  | .error (.integerPatternOutOfRange span type spelling) =>
       assertTrue (span == solverRegressionSpan && type == TypeSystem.Ty.fixed .uint256 &&
-          value == 2 ^ 256)
+          spelling == toString (2 ^ 256))
         "an out-of-range uint256 pattern lost its exact diagnostic"
   | .error error => throw (IO.userError
       s!"an out-of-range uint256 pattern produced {reprStr error}")
@@ -2316,20 +2320,19 @@ private def testClosedUint256IntegerPatternRange : IO Unit := do
   | .ok _ => pure ()
   | .error error => throw (IO.userError
       s!"the greatest uint256 pattern produced {reprStr error}")
-  -- `case -1` is out of range with its signed value; `case -0` is `0`.
-  match SourceInference.Detail.validateIntegerPatternTarget (origin 1 true) state with
-  | .error (.integerPatternOutOfRange span type value) =>
-      assertTrue (span == solverRegressionSpan && type == TypeSystem.Ty.fixed .uint256 &&
-          value == -1)
-        "a negative uint256 pattern lost its signed diagnostic"
-  | .error error => throw (IO.userError
-      s!"a negative uint256 pattern produced {reprStr error}")
-  | .ok _ => throw (IO.userError
-      "a negative uint256 pattern passed final validation")
-  match SourceInference.Detail.validateIntegerPatternTarget (origin 0 true) state with
-  | .ok _ => pure ()
-  | .error error => throw (IO.userError
-      s!"the pattern -0 at uint256 produced {reprStr error}")
+  -- Every negative pattern is out of range at `uint256` with its signed spelling, `-0` and
+  -- `-0x0` too.
+  for (magnitude, spelled) in [(1, "-1"), (0, "-0"), (0, "-0x0")] do
+    match SourceInference.Detail.validateIntegerPatternTarget (origin magnitude true spelled)
+        state with
+    | .error (.integerPatternOutOfRange span type spelling) =>
+        assertTrue (span == solverRegressionSpan && type == TypeSystem.Ty.fixed .uint256 &&
+            spelling == spelled)
+          s!"the uint256 pattern {spelled} lost its signed diagnostic"
+    | .error error => throw (IO.userError
+        s!"the uint256 pattern {spelled} produced {reprStr error}")
+    | .ok _ => throw (IO.userError
+        s!"the uint256 pattern {spelled} passed final validation")
 
 private def testSourceNamedLiteralTraitsDoNotAuthorize : IO Unit := do
   let source := String.intercalate "\n" [

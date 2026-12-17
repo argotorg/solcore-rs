@@ -19161,20 +19161,18 @@ private theorem requirementId_contains_iff_mem
       rw [List.contains_cons, List.mem_cons]
       rw [Bool.or_eq_true, requirementId_beq_iff_eq, induction]
 
-/-- Successful normalized predicate solving retains declaratively valid
-evidence.  The available assumptions are normalized exactly once by the same
-inference substitution used by the executable solver. -/
-theorem solveNormalizedPredicate_sound
+/-- An assumption or trait resolution retains declaratively valid evidence. -/
+private theorem solveAssumedOrResolved_sound
     {context : Frontend.SourceInference.Context}
     {state : Frontend.SourceInference.State}
     {goal : ProgramPredicate}
     {retained : PredicateEvidence}
-    (success : Detail.solveNormalizedPredicate context state goal =
+    (success : Detail.solveAssumedOrResolved context state goal =
       .ok retained) :
     RetainedEvidenceValid
       (context.assumptions.map (Detail.applyPredicate state))
       context.signatures.resolutionRules goal retained := by
-  unfold Detail.solveNormalizedPredicate at success
+  unfold Detail.solveAssumedOrResolved at success
   cases assumed : Detail.requirementAssumption? context state goal with
   | true =>
       simp only [assumed, ↓reduceIte, Except.ok.injEq] at success
@@ -19221,6 +19219,37 @@ theorem solveNormalizedPredicate_sound
                         (goal := goal)
                         (retained := evidence)
                         (by simp [resolved])
+
+/-- Successful normalized predicate solving retains declaratively valid
+evidence.  The available assumptions are normalized exactly once by the same
+inference substitution used by the executable solver; a head superclass's
+proof, valid under the implementation's givens, is valid under the body's
+assumptions, which include them. -/
+theorem solveNormalizedPredicate_sound
+    {context : Frontend.SourceInference.Context}
+    {state : Frontend.SourceInference.State}
+    {goal : ProgramPredicate}
+    {retained : PredicateEvidence}
+    (success : Detail.solveNormalizedPredicate context state goal =
+      .ok retained) :
+    RetainedEvidenceValid
+      (context.assumptions.map (Detail.applyPredicate state))
+      context.signatures.resolutionRules goal retained := by
+  unfold Detail.solveNormalizedPredicate at success
+  split at success
+  · split at success
+    · rename_i e _
+      cases success
+      have included : ∀ predicate, predicate ∈ Detail.implementationGivensIn context state →
+          predicate ∈ context.assumptions.map (Detail.applyPredicate state) := by
+        intro predicate member
+        obtain ⟨given, kept, rfl⟩ := List.mem_map.mp member
+        obtain ⟨assumption, member, equal⟩ := List.any_eq_true.mp (List.mem_filter.mp kept).2
+        exact List.mem_map.mpr ⟨given, of_decide_eq_true equal ▸ member, rfl⟩
+      exact RetainedEvidenceValid.weakenAssumptions included
+        (by simpa only [e.property.1, FullSourceEvidence.scope] using e.property.2.retained)
+    · exact solveAssumedOrResolved_sound success
+  · exact solveAssumedOrResolved_sound success
 
 /-- `solvePredicate` first normalizes its source predicate and then delegates
 to `solveNormalizedPredicate`, so its successful result has the same retained

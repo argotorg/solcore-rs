@@ -46,7 +46,7 @@ jobs:
           use-mathlib-cache: 'false'
       - name: Kernel policy and adapter regressions
         run: |
-          node scripts/check-kernel.mjs
+          node scripts/check-kernel.mjs --source-only
           for test in scripts/test-semantic-*.py scripts/test-prepare-semantic-tools.py scripts/test-export-rust-*.py; do
             python3 "$test"
           done
@@ -54,6 +54,7 @@ jobs:
       - name: Build and test all registered Lean modules
         run: |
           lake build
+          node scripts/check-kernel.mjs
           lake test
 
   differential:

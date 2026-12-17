@@ -114,7 +114,48 @@ private def checkDefaults : Except String Unit := do
     let .error msg := checked text | throw s!"expected {reason} refusal"
     ensure (msg.contains reason) s!"expected {reason}, got {msg}"
 
+/-- The ledger row of trait `traitName` in the method `name` of the implementation of
+`implementationTrait` that `which` picks. -/
+private def methodRow (c : CheckedProgram) (implementationTrait name traitName : String)
+    (which : ProgramImplementationSignature → Bool) : Except String SolvedRequirement := do
+  let some m := c.methods.find? fun m =>
+      (c.signatures.implMethod? m.id).any (·.name == name) &&
+      (c.signatures.implementation? m.id.implementation).any fun i =>
+        i.source.value.traitName.value == implementationTrait && which i
+    | throw s!"no method {implementationTrait}.{name}"
+  let some row := m.checked.solvedRequirements.find? fun r =>
+      (r.predicate.trait.declaration?.bind c.signatures.trait?).any (·.name == traitName)
+    | throw s!"{implementationTrait}.{name} has no {traitName} row"
+  return row
+
+/-- A superclass of an implementation's head that its `where` list does not state, or a
+superclass of one, takes the implementation that the declaration check finds, as solcore-rs
+takes it from the implementation (`super` of the `impl`); an implementation's own predicate
+stays a given. -/
+private def checkHeadPredicates : Except String Unit := do
+  let c ← checked (include_str "../../../Tests/FullSourceSelection/fixtures/head/main.sol")
+  let concrete := fun (i : ProgramImplementationSignature) => i.parameters.isEmpty
+  let generic := fun (i : ProgramImplementationSignature) => !i.parameters.isEmpty
+  let .implementation wide := (← methodRow c "Shape" "wide" "Order" concrete).evidence
+    | throw "Shape<Pair>.wide took Order<Pair> as a given"
+  let some (order, [same]) := root c wide | throw "Order<Pair> is not by its implementation"
+  ensure (order.source.value.traitName.value == "Order" && names c [same] == ["Same"])
+    "Order<Pair> must be impl Order<Pair> over impl Same<Pair>"
+  let .implementation even := (← methodRow c "Shape" "even" "Same" concrete).evidence
+    | throw "Shape<Pair>.even took Same<Pair> as a given"
+  ensure (names c [even] == ["Same"]) "Same<Pair> must be impl Same<Pair>"
+  let .implementation boxed := (← methodRow c "Shape" "wide" "Order" generic).evidence
+    | throw "Shape<Box<a>>.wide took Order<Box<a>> as a given"
+  let some (_, given :: _) := root c boxed | throw "Order<Box<a>> is not by its implementation"
+  ensure (given matches .byAssumption _) "Order<Box<a>> must rest on the given Order<a>"
+  let .implementation evenBoxed := (← methodRow c "Shape" "even" "Same" generic).evidence
+    | throw "Shape<Box<a>>.even took Same<Box<a>> as a given"
+  ensure (names c [evenBoxed] == ["Same"]) "Same<Box<a>> must be impl Same<Box<a>>"
+  let own ← methodRow c "Mark" "marked" "Order" fun _ => true
+  ensure (own.evidence == .assumption own.predicate) "Mark's own Order<a> must stay a given"
+
 run_cmd
-  if let .error msg := checkPremises *> checkScopes *> checkDefaults then throwError "{msg}"
+  if let .error msg := checkPremises *> checkScopes *> checkDefaults *> checkHeadPredicates then
+    throwError "{msg}"
 
 end Solcore.Test.FullSourceSelection

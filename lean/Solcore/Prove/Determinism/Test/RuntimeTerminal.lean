@@ -6,14 +6,16 @@ import Solcore.Prove.Tactic.RuntimeEvery
 `fixtures/runtime/gate.sol` is the source, module `gate` of the library `runtime`;
 `fixtures/runtime.sol` only imports it. `Gate`'s `main` reverts with the word 42 for calldata
 whose selector is `0x12345678`, and returns for any other calldata: the frame then ends with
-STOP, with the state unchanged.
+STOP, with the state unchanged. `Store`'s `main` writes storage slot 1 and returns the word 9:
+the frame stops with the write kept and the word dropped. `Emit`'s `main` ends the frame with
+RETURN of the word 5, and `Halt`'s with STOP after writing storage slot 2.
 
 To regenerate, run the pinned compiler in `fixtures/`:
 `solcore --std-root ../../../Tactic/Test/fixtures/base --lib runtime=runtime --emit-sail -o OUT
 runtime.sol`; copy `OUT/runtime.sail.json` to `runtime.sail.json` and update the hash below. -/
 
 solcore_load_project Sol.TestRuntime from "fixtures/runtime.sail.json"
-  hash "03a7a198a3a4cdf25d1f0078c8f62d850a6c31ac6a45ea4322a5b1adf65f38a9"
+  hash "d3bba1c70b25184dadbc998fac68cfa9853b3334ac89c359ced5c527ed7aa2ec"
 
 namespace Solcore.Prove.Determinism.Test.RuntimeTerminal
 open Tactic.Test.Fixture SourceSemantics SourceSemantics.Dynamic Eval Determinism
@@ -22,6 +24,9 @@ private local instance : FormAdmission := .withFaults
 
 solcore_prepare Sol.TestRuntime.gate.selector.definition as Selector
 solcore_prepare Sol.TestRuntime.gate.Gate.main.definition as Gate
+solcore_prepare Sol.TestRuntime.gate.Store.main.definition as Store
+solcore_prepare Sol.TestRuntime.gate.Emit.main.definition as Emit
+solcore_prepare Sol.TestRuntime.gate.Halt.main.definition as Halt
 
 /-- The selector `main` reads: the first four bytes of the calldata. -/
 abbrev selectorOf (s : Evm.State) : Word :=
@@ -83,6 +88,74 @@ example (want) : ¬ EntryTerminal p (Gate.body p) [] [] (initial missCalldata) w
   obtain ⟨run, -, -⟩ := returns_every_entry Sol.TestRuntime.faultCatalog frame rfl miss_returns
   exact entry.no_source_return _ _ run
 
-#solcore_check_axioms selector_law miss_stops gate_reverts_exact
+/-! A runtime entry that returns a word after changing the state: the frame stops with the
+changed state, and the word is dropped. -/
+
+private theorem storeFrame : FrameAdmitted p (Store.body p).context (Store.body p).source :=
+  solcore_function_frame Sol.TestRuntime Store
+
+private theorem store_law (h : Heap) :
+    CallOutcome (invokeBody p (Store.body p) [] []) h (.ok (.word (Word.ofNatModulo 9)))
+      (Evm.sstore (Word.ofNatModulo 1) (Word.ofNatModulo 7) h.evm) := by
+  solcore_opcode (maxSteps := 100000) Store fuel 0
+
+private theorem store_returns (s : Evm.State) :
+    Returns p (Store.body p) [] [] s (.word (Word.ofNatModulo 9))
+      (Evm.sstore (Word.ofNatModulo 1) (Word.ofNatModulo 7) s) :=
+  returns_of_outcome fun h atState => ⟨_, store_law h, by rw [atState]⟩
+
+/-- The write is kept and the returned word dropped: every run stops at the stored state. -/
+theorem store_stops (s : Evm.State) :
+    RuntimeStops p (Store.body p) s (Evm.sstore (Word.ofNatModulo 1) (Word.ofNatModulo 7) s) :=
+  Returns.atRuntime Sol.TestRuntime.faultCatalog storeFrame (store_returns s)
+
+/-- No other final state is a runtime statement of `Store`: in particular not the initial one. -/
+theorem store_stops_only (s final : Evm.State) (stops : RuntimeStops p (Store.body p) s final) :
+    final = Evm.sstore (Word.ofNatModulo 1) (Word.ofNatModulo 7) s := by
+  cases RuntimeTerminal.unique stops (store_stops s)
+  rfl
+
+/-! A runtime entry that ends the frame itself, with RETURN or STOP. -/
+
+private theorem emitFrame : FrameAdmitted p (Emit.body p).context (Emit.body p).source :=
+  solcore_function_frame Sol.TestRuntime Emit
+
+private theorem outputMessage (msg : Word) (s : Evm.State) :
+    Evm.«return» Word.zero (Word.ofNatModulo 32) (messageState msg s) =
+      .halt (.output (Evm.wordBytes msg)) (messageState msg s) := by
+  change Evm.Result.halt (.output (Evm.readBytes (Evm.writeWord s.memory 0 msg) 0 32))
+      { messageState msg s with memorySize := max (max s.memorySize 32) 32 } = _
+  rw [read_messageState, Nat.max_assoc, Nat.max_self]
+  rfl
+
+private theorem emit_law (h : Heap) :
+    CallOutcome (invokeBody p (Emit.body p) [] []) h
+      (.error (.fault (.halted (.output (Evm.wordBytes (Word.ofNatModulo 5))))))
+      (messageState (Word.ofNatModulo 5) h.evm) := by
+  solcore_opcode Emit fuel 0 [storeMessage, outputMessage]
+
+theorem emit_outputs (s : Evm.State) :
+    RuntimeOutputs p (Emit.body p) s (Evm.wordBytes (Word.ofNatModulo 5))
+      (messageState (Word.ofNatModulo 5) s) :=
+  Outputs.atRuntime Sol.TestRuntime.faultCatalog emitFrame fun h atState => by
+    subst atState
+    exact ⟨_, EvalM.faults_iff_outcome.mpr (emit_law h), rfl⟩
+
+private theorem haltFrame : FrameAdmitted p (Halt.body p).context (Halt.body p).source :=
+  solcore_function_frame Sol.TestRuntime Halt
+
+private theorem halt_law (h : Heap) :
+    CallOutcome (invokeBody p (Halt.body p) [] []) h (.error (.fault (.halted .stop)))
+      (Evm.sstore (Word.ofNatModulo 2) (Word.ofNatModulo 3) h.evm) := by
+  solcore_opcode (maxSteps := 100000) Halt fuel 0 [Evm.stop]
+
+theorem halt_stops (s : Evm.State) :
+    RuntimeStops p (Halt.body p) s (Evm.sstore (Word.ofNatModulo 2) (Word.ofNatModulo 3) s) :=
+  Stops.atRuntime Sol.TestRuntime.faultCatalog haltFrame fun h atState => by
+    subst atState
+    exact ⟨_, EvalM.faults_iff_outcome.mpr (halt_law h), rfl⟩
+
+#solcore_check_axioms selector_law miss_stops gate_reverts_exact store_stops store_stops_only
+  emit_outputs halt_stops
 
 end Solcore.Prove.Determinism.Test.RuntimeTerminal

@@ -78,21 +78,33 @@ pure move.
 
 ## Proof rules
 
-- **No `sorry`, `admit` or new axioms.**
-  - [`scripts/check-kernel.mjs`](../../scripts/check-kernel.mjs) rejects any line that contains one
-    of these as a whole word: `sorry`, `admit`, `axiom`, `partial`, `unsafe`, `noncomputable`,
-    `extern`, `implemented_by`.
-  - It checks every file under `Solcore/Abi`, `Solcore/Core`, `Solcore/Util`,
-    `Solcore/ContractRuntime`, `Solcore/Resolved`, `Solcore/SourceSemantics`,
-    `Solcore/Synthesis/Source/ScalarMeaning`, `Solcore/TypeSystem`, `Solcore/Frontend`,
-    `Solcore/Syntax` and `Solcore/Workspace`.
-  - It also checks the umbrellas `Abi.lean`, `Resolved.lean`, `SourceSemantics.lean`,
-    `TypeSystem.lean` and `Frontend.lean`.
-  - The check is textual, so the words also fail in comments and docstrings. Prose such as "a
-    partial result" fails there too: write "an incomplete result" instead.
-- **No `native_decide` outside tests.** It makes the proof trust compiled evaluation. No file in the
-  checked directories uses it, although the check does not look for it. Tests may decide a fixture
-  with it.
+- **No `sorry`, `admit`, new axioms or native evaluation in the protected modules.**
+  [`scripts/check-kernel.mjs`](../../scripts/check-kernel.mjs) checks them: every file under
+  `Solcore/Abi`, `Solcore/Core`, `Solcore/Util`, `Solcore/ContractRuntime`, `Solcore/Resolved`,
+  `Solcore/SourceSemantics`, `Solcore/Synthesis/Source/ScalarMeaning`, `Solcore/TypeSystem`,
+  `Solcore/Frontend`, `Solcore/Syntax`, `Solcore/Workspace`, `Solcore/Evm` and `Solcore/Prove`,
+  the umbrellas beside them, and every project module these import. A missing one is an error.
+  - **The source.** It rejects any line that contains one of these as a whole word: `sorry`,
+    `admit`, `axiom`, `partial`, `unsafe`, `noncomputable`, `extern`, `implemented_by`,
+    `native_decide`, `ofReduceBool`, `trustCompiler`, `sorryAx`, `skipKernelTC`, and `+native`.
+    The check is textual, so the words also fail in comments and docstrings. Prose such as "a
+    partial result" fails there too: write "an incomplete result" instead. `--source-only` runs
+    this part alone, before a build.
+  - **The built modules.** After `lake build` it runs
+    [`scripts/kernel-policy.lean`](../../scripts/kernel-policy.lean): no constant of a protected
+    module reaches an axiom beyond `propext`, `Classical.choice` and `Quot.sound`, and no theorem
+    reaches a project constant whose executed code may differ from its checked definition (not
+    marked safe, without a checked body, opaque, with an alternative or external implementation,
+    or without executable code). The few that Lean's `deriving` generates under a theorem are
+    listed there with their reason.
+  - **Tests.** `#solcore_check_axioms` makes the same check from the declarations it names, and
+    checks again with the kernel those of the current file they reach. Tests outside the protected
+    modules may decide a fixture with `native_decide`.
+  - **The kernel's own check.** A module's declarations were checked by the kernel when it was
+    built, unless an option switched that off.
+    [`scripts/kernel-replay.lean`](../../scripts/kernel-replay.lean) adds them again with checking
+    on: `lake env lean --run scripts/kernel-replay.lean -j2 MODULE…`. It is not part of the
+    checks above. `Solcore.Test.ProofPolicy` fails it on purpose.
 - **Warnings are errors.** The package sets `warningAsError`, so an unused variable or a deprecated
   name fails the build.
 - **Front theorems state what the project claims.** Change one only deliberately. When you do,
