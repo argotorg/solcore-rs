@@ -213,7 +213,7 @@ def main (args : List String) : IO Unit := do
   DispatchTest.negatives std tuples
   DispatchTest.abiRows std abiFixture (← IO.ofExcept (Json.parse (← IO.FS.readFile abis)))
   let pre ← IO.ofExcept (Fixture.get readPrelude)
-  let stdLib ← readDoc pre stdDoc
+  let stdLib ← IO.ofExcept (Fixture.readDoc pre (program pre) (← IO.ofExcept (Json.parse (← IO.FS.readFile stdDoc))))
   let dep := (program pre).extend (program stdLib)
   let standard ← IO.ofExcept (Fixture.get (Dispatch.Standard.resolve dep.signatures fun id _ =>
     (stdLib.ids.find? (·.2.2 == id)).map Prod.fst |>.getD ""))
@@ -222,8 +222,8 @@ def main (args : List String) : IO Unit := do
     let src ← readSource std test.source
     let doc ← IO.ofExcept (Json.parse (← IO.FS.readFile test.doc))
     let parent := if (doc.getObjValAs? (List Json) "depends").toOption == some [] then pre else stdLib
-    let lib ← IO.ofExcept (Fixture.get (readLibrary (some parent) doc))
     let prefixProgram := if parent.name == pre.name then program pre else dep
+    let lib ← IO.ofExcept (Fixture.readDoc parent prefixProgram doc)
     if test.label == "variant" || test.label == "alias" then
       let some abi := test.abi | throw (IO.userError "missing compiler ABI")
       IO.ofExcept (DispatchTest.metadata src doc lib (test.label == "variant") abi)

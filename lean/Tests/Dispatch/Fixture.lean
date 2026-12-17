@@ -2,6 +2,7 @@ import Comparison.Run
 import Solcore.Frontend.Prepared.Dispatch.Selection
 import Solcore.Frontend.StandardWorkspace
 import Solcore.Prove.Load.Canonical
+import Solcore.Prove.Load.Labels
 import Solcore.Prove.Load.PreludeDocument
 import Solcore.SourceSemantics.ProgramCheckingSoundness
 
@@ -22,12 +23,12 @@ def get {ε α : Type} [Repr ε] (v : Except ε α) : Result α := v.mapError re
 def need {α : Type} (o : Option α) (why : String) : Result α :=
   match o with | some a => pure a | none => throw why
 
-def readDoc (base : Library) (path : String) : IO Library := do
-  let json ← IO.ofExcept (Json.parse (← IO.FS.readFile path))
-  IO.ofExcept (get (readLibrary (some base) json))
-
 def program (lib : Library) : Program :=
   ⟨lib.ownSignatures, lib.definitions.toList.map Prod.snd, lib.methods.toList.map Prod.snd⟩
+
+/-- A document read with its labels' values, so a body whose patterns wait for a label is read. -/
+def readDoc (base : Library) (baseProgram : Program) (json : Json) : Result Library :=
+  get (readLibraryWithLabels baseProgram (some base) json)
 
 structure Source where
   env : ProgramEnvironment
