@@ -1190,6 +1190,39 @@ mutual
         ExpressionFormEvaluates program context evidence source environment heap
           (.fromIntegerLiteral literal resolution) requirements coercions
           constant.toValue heap
+    /-- `Int.fromInteger(argument)` at a type whose literals the builtin constructs evaluates
+    its argument to an integer and converts it as the builtin's `fromInteger` does
+    (`integerConversion?`). An integer outside a fixed-width type's range has no value, as
+    solcore-rs's compile-time evaluation of the call gives none. -/
+    | fromIntegerBuiltin
+        {context evidence source environment before after argument target requirement
+          requirements coercions value}
+        {integer : Int}
+        (layout : OrdinaryRequirementLayout requirements coercions [requirement])
+        (argument_evaluates : ExpressionEvaluates program context evidence source
+          environment before argument (.integer integer) after)
+        (evidence_row : RequirementProves context requirement
+          (ProgramSignatures.builtinIntPredicate target))
+        (converts : integerConversion? target integer = some value) :
+        ExpressionFormEvaluates program context evidence source environment before
+          (.fromInteger argument target) requirements coercions value after
+    /-- At a type that is no builtin integer type: the argument's integer, then the
+    `fromInteger` of the implementation of the builtin `Int` that its requirement selects, run
+    on it, as a literal's is (`fromIntegerLiteralMethod`). -/
+    | fromIntegerMethod
+        {context evidence source environment before middle after argument target requirement
+          requirements coercions bodyInstance calleeEvidence result}
+        {integer : Int}
+        (layout : OrdinaryRequirementLayout requirements coercions [requirement])
+        (argument_evaluates : ExpressionEvaluates program context evidence source
+          environment before argument (.integer integer) middle)
+        (target_kind : ¬ target.IntegerLiteralCarrier)
+        (selected : FromIntegerMethodSelected program context evidence requirement target
+          bodyInstance calleeEvidence)
+        (invokes : BodyInvokes program bodyInstance calleeEvidence middle
+          [.integer integer] result after) :
+        ExpressionFormEvaluates program context evidence source environment before
+          (.fromInteger argument target) requirements coercions result after
 
   /-- Left-to-right evaluation of an expression vector. -/
   inductive ExpressionsEvaluate (program : Program) :
@@ -2241,6 +2274,9 @@ mutual
     | .fromIntegerLiteralBuiltin _ _ => .refl _
     | .fromIntegerLiteralMethod _ _ _ _ _ invokes => invokes.initialization_extends
     | .fromIntegerLiteralConstant _ _ _ _ => .refl _
+    | .fromIntegerBuiltin _ argument_evaluates _ _ => argument_evaluates.initialization_extends
+    | .fromIntegerMethod _ argument_evaluates _ _ invokes =>
+        (argument_evaluates.initialization_extends).trans invokes.initialization_extends
 
   theorem ExpressionsEvaluate.initialization_extends {program : Program}
       {context : Context}

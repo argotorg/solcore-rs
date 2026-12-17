@@ -100,6 +100,9 @@ theorem constructorChild (valid : SourceSemantics.DataConstructorInstantiation.V
 theorem memberChild (ds : Dead h e r k) : AtForm h (.member e name idx) ids path r k := by
   intro _ _ bad; firstChild bad by ds
 
+theorem fromIntegerChild (ds : Dead h e r k) : AtForm h (.fromInteger e target) ids path r k := by
+  intro _ _ bad; firstChild bad by ds
+
 theorem builtinArgs (ds : DeadArgs h es r k) :
     AtForm h (.call callee es (.builtinFunction fn)) ids path r k := by
   intro _ _ bad; firstChild bad by ds

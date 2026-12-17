@@ -943,6 +943,40 @@ mutual
               (reference_typed.mono value_extension).arrayRef_of_memref.arrayElementWrite
                 after_typed read current replace stored_typed write,
               (reference_extension.trans value_extension).trans (HeapTypesExtend.of_write write)⟩
+    | .fromIntegerBuiltin layout argument_evaluates evidence_row converts => by
+        cases typing with
+        | fromInteger argument_type _ =>
+            rcases preserveExpressionRec program_well_formed runtime
+                evidence_covers environment_agrees before_typed argument_type
+                argument_evaluates with
+              ⟨_, after_typed, extension⟩
+            exact ⟨integerConversion?_hasType converts, after_typed, extension⟩
+    | .fromIntegerMethod layout argument_evaluates target_kind selected invokes => by
+        cases typing with
+        | fromInteger argument_type _ =>
+            rcases preserveExpressionRec program_well_formed runtime
+                evidence_covers environment_agrees before_typed argument_type
+                argument_evaluates with
+              ⟨_, middle_typed, argument_extension⟩
+            obtain ⟨lexicalContext, facts, certificate, result_eq⟩ :=
+              selected.certificate program_well_formed
+            have signatures_eq :=
+              certificate.signatures_eq.trans runtime.signatures.symm
+            have body_heap_typed := middle_typed.transportClosed signatures_eq
+              runtime.closed certificate.type_parameters_empty
+              runtime.variables_closed certificate.residual_type_variables_open
+            have invocation := preserveBodyRec program_well_formed
+              certificate (fromInteger_selected_covers selected) body_heap_typed
+              (.cons (.integer _) .nil) invokes
+            have result_at_caller := invocation.result_typed.transportClosed
+              signatures_eq.symm certificate.type_parameters_empty runtime.closed
+              certificate.type_variables_empty runtime.residual_variables_open
+            have heap_at_caller := invocation.heap_typed.transportClosed
+              signatures_eq.symm certificate.type_parameters_empty runtime.closed
+              certificate.type_variables_empty runtime.residual_variables_open
+            rw [result_eq] at result_at_caller
+            exact ⟨result_at_caller, heap_at_caller,
+              argument_extension.trans invocation.heap_extends⟩
     | .methodCall layout arguments_evaluate selected invokes => by
         cases typing with
         | methodCall profile requirements_prove arguments_type =>

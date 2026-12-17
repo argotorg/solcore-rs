@@ -166,6 +166,39 @@ theorem literalConstant {constant : ConstantValue} (guard : ¬ res.targetType.In
     cases constant_eq'
     exact ⟨rfl, rfl⟩
 
+/-- `Int.fromInteger` at a builtin integer type gives the builtin's conversion of its argument's
+integer. -/
+theorem fromIntegerBuiltin (argIH : Agrees (Expr h argument) (.integer z) k)
+    (converts : integerConversion? target z = some v) :
+    Agrees (Form h (.fromInteger argument target) ids path) v k := by
+  intro _ _ other
+  cases other with
+  | fromIntegerBuiltin _ a _ converts' =>
+    obtain ⟨same, rfl⟩ := argIH a
+    cases same
+    rw [converts] at converts'
+    cases converts'
+    exact ⟨rfl, rfl⟩
+  | fromIntegerMethod _ _ guard _ _ => exact (guard (integerConversion?_carrier converts)).elim
+
+/-- At another type, it gives the selected `fromInteger`'s result on its argument's integer. -/
+theorem fromIntegerMethod (laws : SelectionLaws p) (frame : DispatchFrame p c d)
+    (argIH : Agrees (Expr h argument) (.integer z) mid)
+    (guard : ¬ target.IntegerLiteralCarrier)
+    (sel : FromIntegerMethodSelected p c d requirement target body dict)
+    (layout : OrdinaryRequirementLayout ids path [requirement])
+    (bodyIH : Agrees (BodyInvokes p body dict mid [.integer z]) v k) :
+    Agrees (Form h (.fromInteger argument target) ids path) v k := by
+  intro _ _ other
+  cases other with
+  | fromIntegerBuiltin _ _ _ converts => exact (guard (integerConversion?_carrier converts)).elim
+  | fromIntegerMethod layout' a _ sel' body' =>
+    cases owned_eq layout layout'
+    obtain ⟨same, rfl⟩ := argIH a
+    cases same
+    obtain ⟨rfl, rfl⟩ := laws.fromInteger frame guard sel sel'
+    exact bodyIH body'
+
 /-- Both mapping rules evaluate the same base and key. Extra key-typing premises are irrelevant here. -/
 theorem index (baseIH : Agrees (Expr h base) (.mapping kt vt entries) mid) (keyIH : Agrees (Expr mid i) key k)
     (found : MappingLookup key entries v ∨ MappingAbsent key entries ∧ DefaultValue vt v) :

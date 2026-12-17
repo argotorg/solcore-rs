@@ -432,6 +432,10 @@ private theorem recover_expression_form (original : ExpressionForm)
       exact congrArg (ExpressionForm.fromIntegerLiteral value)
         (recover_integer leftClosed rightClosed resolution leftLocal rightLocal
           (ExpressionForm.fromIntegerLiteral.inj same).2)
+  | fromInteger argument target =>
+      exact congrArg (fun selected => ExpressionForm.fromInteger argument selected)
+        (recover_type leftClosed rightClosed target leftLocal rightLocal
+          (ExpressionForm.fromInteger.inj same).2)
 
 private theorem recover_place (original : PlaceResolution)
     (leftLocal rightLocal : Substitution)

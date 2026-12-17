@@ -787,6 +787,16 @@ mutual
         ExpressionFormHasRawType source context
           (.fromIntegerLiteral literal resolution) resolution.targetType
           (.ordinary [resolution.requirement])
+    /-- `Int.fromInteger(argument)` takes an `integer` and has its target type, and its one
+    requirement proves the builtin `Int` there. -/
+    | fromInteger
+        {context : Context} {argument : ExpressionId} {target : TypeSystem.Ty}
+        {requirement : RequirementId}
+        (argument_type : ExpressionHasType source context argument TypeSystem.Ty.integer)
+        (evidence : RequirementProves context requirement
+          (ProgramSignatures.builtinIntPredicate target)) :
+        ExpressionFormHasRawType source context (.fromInteger argument target) target
+          (.ordinary [requirement])
 
     | stringPrim {context : Context} {op : StringPrim} {arguments : List ExpressionId}
         (typed : ExpressionsHaveTypes source context arguments op.inputs) :
@@ -1475,6 +1485,7 @@ local macro "weaken_source_static" "(" recursor:term "," before:term ","
     (fun profile evidence _ argumentsInduction =>
       .methodCall profile evidence argumentsInduction)
     (fun valid => .fromIntegerLiteral valid)
+    (fun _ evidence argumentInduction => .fromInteger argumentInduction evidence)
     (fun _ arguments => .stringPrim arguments)
     (fun _ => .nil _)
     (fun head tail headInduction tailInduction =>

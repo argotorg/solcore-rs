@@ -498,6 +498,11 @@ inductive ExpressionForm where
   | fromIntegerLiteral
       (source : Syntax.CoreLiteralValue)
       (resolution : IntegerLiteralResolution)
+  /-- `Int.fromInteger(argument)`: the `fromInteger` of the builtin `Int` at `target`, applied to
+  the integer `argument`. The node's one requirement proves `Int` at `target`: the builtin's
+  conversion at `word`, `integer` and the twelve fixed-width types, an implementation's
+  `fromInteger` at another type. -/
+  | fromInteger (argument : ExpressionId) (target : Ty)
   | stringPrim (op : StringPrim) (arguments : List ExpressionId)
   deriving Repr, BEq, DecidableEq
 
@@ -639,6 +644,7 @@ def references : ExpressionForm → List NodeId
   | .memrefStore target stored => [NodeId.expression target, NodeId.expression stored]
   | .methodCall _ _ _ arguments => arguments.map NodeId.expression
   | .fromIntegerLiteral _ _ => []
+  | .fromInteger argument _ => [NodeId.expression argument]
 
 end ExpressionForm
 
@@ -886,6 +892,7 @@ def applySubstitution (substitution : Substitution) : ExpressionForm → Express
         .methodCall trait method (typeArguments.map substitution.apply) arguments
     | .fromIntegerLiteral source resolution =>
         .fromIntegerLiteral source (resolution.applySubstitution substitution)
+    | .fromInteger argument target => .fromInteger argument (substitution.apply target)
 
 end ExpressionForm
 
@@ -1194,7 +1201,7 @@ def definedLocalIds : ExpressionForm → List Resolved.LocalId
       .unary .. | .binary .. | .conditional .. | .call .. | .constructor .. |
       .member .. | .proxy _ | .index .. | .newArray .. | .arrayLength _ | .arrayIndex .. |
       .arrayLiteral .. | .arraySlice .. | .toArray .. | .elementRef .. | .memrefLoad _ |
-      .memrefStore .. | .methodCall .. | .fromIntegerLiteral .. => []
+      .memrefStore .. | .methodCall .. | .fromIntegerLiteral .. | .fromInteger .. => []
 
 end ExpressionForm
 

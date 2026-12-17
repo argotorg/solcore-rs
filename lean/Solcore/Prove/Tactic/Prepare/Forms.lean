@@ -210,11 +210,10 @@ def indexedIntegerEntry? (id : Expr) : GenM (Option (Expr × Expr)) := do
       ← reflSome defn, ← mkEqRefl (mkApp (mkConst ``MethodDefinition.id) defn)]
   return some (entry, certificate)
 
-/-- `selectFromIntegerN`: the literal at node `i` selects the `fromInteger` of the implementation
-its requirement's evidence names, and runs that body (`fromIntegerN`) under its dictionary. -/
-def prepareFromInteger (b : Build) (i : Nat) (ctx res : Expr) : GenM Name := do
-  let requirement := field ``IntegerLiteralResolution.requirement res
-  let target := field ``IntegerLiteralResolution.targetType res
+/-- `selectFromIntegerN`: the literal or `Int.fromInteger` call at node `i` selects the
+`fromInteger` of the implementation its requirement's evidence names, and runs that body
+(`fromIntegerN`) under its dictionary. -/
+def prepareFromInteger (b : Build) (i : Nat) (ctx requirement target : Expr) : GenM Name := do
   let predicate := mkApp (mkConst ``ProgramSignatures.builtinIntPredicate) target
   let closed ← loadedTerm (← valueOfSome
     (mkApp4 (mkConst ``produceEvidence?) ctx b.dict requirement predicate))
@@ -342,7 +341,8 @@ def fromIntegerFacts (b : Build) (i : Nat) (ctx literal res : Expr) : GenM (Arra
     throwError "solcore_prepare: a literal at a program's type has no integer:{indentExpr signed}"
   let integer : Int := if negative then -(Int.ofNat magnitude) else Int.ofNat magnitude
   let integerFact ← someFact (n "integer" i) signed (toExpr integer)
-  let selected ← prepareFromInteger b i ctx res
+  let selected ← prepareFromInteger b i ctx (field ``IntegerLiteralResolution.requirement res)
+    (field ``IntegerLiteralResolution.targetType res)
   return #[.fact noValue, .fact notCarrier, .fact integerFact, .fact selected]
 
 /-- The facts of the expression node `node` (index `i`) at the context `ctx` of its site, with
@@ -392,6 +392,22 @@ def expression (b : Build) (i : Nat) (ctx node : Expr) (locals : Array Expr) :
   | ExpressionForm.fromIntegerLiteral literal res =>
     rules := rules ++ (← literalFacts (n "literalEvidence" i) (n "literal" i) ctx literal res)
     rules := rules ++ (← fromIntegerFacts b i ctx literal res)
+  | ExpressionForm.fromInteger _ target =>
+    -- At a builtin integer type, its requirement's evidence (`literalEvidenceN`); at another type,
+    -- that it is none (`carrierN`) and the `fromInteger` it runs (`prepareFromInteger`).
+    let_expr List.cons _ requirement _ := owned
+      | throwError "Int.fromInteger lacks its requirement"
+    let target ← loadedTerm target
+    let carrier := mkApp (mkConst ``integerLiteralCarrier) target
+    if (← whnf carrier).isConstOf ``Bool.false then
+      let notCarrier ← fact (n "carrier" i) carrier (mkConst ``Bool.false)
+      let selected ← prepareFromInteger b i ctx requirement target
+      rules := rules ++ #[.fact notCarrier, .fact selected]
+    else
+      let isCarrier ← fact (n "carrier" i) carrier (mkConst ``Bool.true)
+      let evidence ← boolFact (n "literalEvidence" i) (mkApp3 (mkConst ``requirementProves) ctx
+        requirement (mkApp (mkConst ``ProgramSignatures.builtinIntPredicate) target))
+      rules := rules ++ #[.fact isCarrier, .fact evidence]
   | _ => pure ()
   return { b with rules }
 

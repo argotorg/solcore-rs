@@ -575,6 +575,9 @@ def analyzeExpressionFormWith (source : TypedSource) (expression : ExpressionId)
       let (_, state) ←
         analyzeExpressionListWith analyzeExpression arguments state
       pure (.deferred, state)
+  | .fromInteger argument _ => do
+      let (_, state) ← analyzeExpression state argument
+      pure (.deferred, state)
 
 /-- The statement-form decision, separated from occurrence bookkeeping for
 the proof that successful lexical transitions satisfy declarative staging. -/

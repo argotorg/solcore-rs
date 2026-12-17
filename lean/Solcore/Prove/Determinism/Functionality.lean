@@ -131,6 +131,13 @@ mutual
     | .fromIntegerLiteralMethod _ meaning guard runtime sel call =>
       ExpressionCases.literalMethod (selectionLaws cat) f.dispatch meaning guard runtime sel (body_functional cat call (fromInteger_frame cat.bodies sel) hp rfl)
     | .fromIntegerLiteralConstant _ guard constant_eq _ => ExpressionCases.literalConstant guard constant_eq
+    | .fromIntegerBuiltin _ arg _ converts =>
+      ExpressionCases.fromIntegerBuiltin (expression_functional cat arg f hp) converts
+    | .fromIntegerMethod layout arg guard sel call =>
+      let a := expression_preserves cat.bodies arg f.source hp
+      ExpressionCases.fromIntegerMethod (selectionLaws cat) f.dispatch
+        (expression_functional cat arg f hp) guard sel layout
+        (body_functional cat call (fromInteger_frame cat.bodies sel) a.2 rfl)
   termination_by structural run
 
   theorem expressions_functional (cat : ComparisonCatalog p)

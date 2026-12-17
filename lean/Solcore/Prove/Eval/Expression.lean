@@ -116,6 +116,16 @@ theorem integerLiteralCarrier_sound {type : TypeSystem.Ty}
     (refused : integerLiteralCarrier type = false) : ¬ type.IntegerLiteralCarrier := by
   rintro (rfl | rfl | ⟨_, rfl⟩) <;> cases refused
 
+/-- The integer of an `integer` value. -/
+def integerOf? : Value → Option Int
+  | .integer integer => some integer
+  | _ => none
+
+theorem integerOf?_sound {value : Value} {integer : Int}
+    (found : integerOf? value = some integer) : value = .integer integer := by
+  cases value <;> simp only [integerOf?, Option.some.injEq, reduceCtorEq] at found
+  exact congrArg Value.integer found
+
 /-- The integer a numeric literal of either sign denotes at this magnitude, as its type's
 `fromInteger` receives it (`SignedLiteralDenotes`). -/
 def literalInteger? (literal : Syntax.CoreLiteralValue) (raw : Nat) : Option Int :=
@@ -306,6 +316,23 @@ def formStep (frame : Frame) (evalExpression : ExpressionId → EvalM Value)
               resolution.requirement resolution.targetType)
             (.notCovered "fromInteger selection")
           invoke selected.1 selected.2 [.integer integer]
+  | .fromInteger argument target => do
+      let requirement ← require owned.head? (.failed "requirement layout")
+      test (decide (owned = [requirement])) (.failed "requirement layout")
+      if integerLiteralCarrier target then do
+        test (requirementProves frame.context requirement
+            (ProgramSignatures.builtinIntPredicate target)) (.failed "Int.fromInteger evidence")
+        let value ← evalExpression argument
+        let integer ← require (integerOf? value) (.failed "the argument of Int.fromInteger")
+        require (integerConversion? target integer)
+          (.failed "an integer outside the range of Int.fromInteger's type")
+      else do
+        let value ← evalExpression argument
+        let integer ← require (integerOf? value) (.failed "the argument of Int.fromInteger")
+        let selected ← require
+          (selectFromInteger? frame.program frame.context frame.evidence requirement target)
+          (.notCovered "fromInteger selection")
+        invoke selected.1 selected.2 [.integer integer]
   | .call _ arguments (.builtinFunction function) => do
       test owned.isEmpty (.failed "requirement layout")
       let values ← evalExpressions arguments

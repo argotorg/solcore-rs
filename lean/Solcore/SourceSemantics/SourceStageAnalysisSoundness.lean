@@ -1774,6 +1774,19 @@ theorem analyzeExpressionFormWith_sound
               (toSemanticScope environment) analyzeExpression expressionSound
               arguments state nextState stages valid analyzed
           exact ⟨finalValid, .methodCall contains form argumentStages⟩
+  | fromInteger argument target =>
+      simp only [analyzeExpressionFormWith, form] at success
+      cases analyzed : analyzeExpression state argument with
+      | error problem =>
+          rw [analyzed] at success
+          cases success
+      | ok pair =>
+          rcases pair with ⟨argumentStage, nextState⟩
+          rw [analyzed] at success
+          obtain ⟨rfl, rfl⟩ := success
+          obtain ⟨finalValid, argumentStages⟩ :=
+            expressionSound state argument argumentStage nextState valid analyzed
+          exact ⟨finalValid, .fromInteger contains form argumentStages⟩
 
 theorem analyzeStatementFormWith_sound
     (source : TypedSource) (id : StatementId) (node : StatementNode)

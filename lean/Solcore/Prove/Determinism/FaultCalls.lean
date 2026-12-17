@@ -10,6 +10,12 @@ theorem literal_available (frame : CoveredDispatch p c d) (lit : ResolvedInteger
   obtain ⟨_, prod⟩ := RequirementProves.produces_of_covers frame.covers row
   exact prod.excludes_unavailable frame.ledger bad
 
+/-- A requirement that proves a predicate under a covering dictionary is available. -/
+theorem row_available (frame : CoveredDispatch p c d) {id : RequirementId} {goal : ProgramPredicate}
+    (row : RequirementProves c id goal) (bad : RequirementUnavailable c d id) : False := by
+  obtain ⟨_, prod⟩ := RequirementProves.produces_of_covers frame.covers row
+  exact prod.excludes_unavailable frame.ledger bad
+
 theorem method_available (ledger : RequirementIdsUnique c) (sel : MethodSelected p c d t m args ids body dict)
     (bad : RequirementListFaults c d ids failed) : False := by
   cases sel; expose_names

@@ -113,6 +113,15 @@ theorem form_ (p : List Cell) (fr : Frame) (x y xs ys iv jv ic jc own op)
   case proxy => exact bind (test_ p _ _) fun _ => pure_ p id _
   case stringPrim => exact bind (test_ p _ _) fun _ => bind (many _) fun _ => strings p _ _
   case methodCall => exact bind (many _) fun _ => bind (require_ p _ _) fun _ => body _ _ _
+  case fromInteger =>
+    dsimp only [formStep]
+    apply bind (require_ p _ _); intro _
+    apply bind (test_ p _ _); intro _
+    split
+    · exact bind (test_ p _ _) fun _ => bind (one _) fun _ => bind (require_ p _ _) fun _ =>
+        require_ p _ _
+    · exact bind (one _) fun _ => bind (require_ p _ _) fun _ => bind (require_ p _ _) fun _ =>
+        body _ _ _
   case call c args resolution =>
     cases resolution
     case builtinFunction => exact bind (test_ p _ _) fun _ => bind (many _) fun _ => builtin p _ _

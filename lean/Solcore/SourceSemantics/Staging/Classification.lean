@@ -542,6 +542,15 @@ mutual
         (contains : SourceSemantics.ContainsExpression source id node)
         (form_eq : node.form = .fromIntegerLiteral literal resolution) :
         HasStage source scope id .comptime
+    /-- `Int.fromInteger(argument)` runs at run time, its argument staged, as a trait's method
+    called by its name does. -/
+    | fromInteger
+        {scope : StageScope} {id argument : ExpressionId} {node : ExpressionNode}
+        {target : TypeSystem.Ty} {argumentStage : Stage}
+        (contains : SourceSemantics.ContainsExpression source id node)
+        (form_eq : node.form = .fromInteger argument target)
+        (argumentStages : HasStage source scope argument argumentStage) :
+        HasStage source scope id .deferred
 
   /-- Pointwise expression classification in source order. -/
   inductive ExpressionsHaveStages (source : TypedSource) :

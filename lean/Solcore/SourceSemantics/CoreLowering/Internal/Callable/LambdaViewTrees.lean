@@ -1540,6 +1540,9 @@ local macro "transport_static" "(" recursor:term "," before:term "," after:term 
       exact .memrefStore (first h.1) (second h.2))
     (fun profile evidence _ ih h => .methodCall profile evidence (ih h))
     (fun valid _ => .fromIntegerLiteral valid)
+    (fun _ evidence argument h => by
+      simp only [ExpressionForm.references, within_cons, within_nil, and_true] at h
+      exact .fromInteger (argument h) evidence)
     (fun _ arguments refs => .stringPrim (arguments refs))
     (fun _ _ => .nil _)
     (fun _ _ head tail h => by
@@ -1903,6 +1906,7 @@ private def typingChildren : ExpressionForm → List ExpressionId
   | .memrefLoad reference => [reference]
   | .memrefStore reference stored => [reference, stored]
   | .methodCall _ _ _ arguments => arguments
+  | .fromInteger argument _ => [argument]
   | _ => []
 
 private theorem atomic_free {form : ExpressionForm} (atomic : CompatibleExpressionLiterals.Atomic form) :
@@ -2024,6 +2028,9 @@ private theorem step {id : ExpressionId} {node : ExpressionNode}
       intro children _
       exact .stringPrim (types children typed)
     | fromIntegerLiteral valid => intros; exact .fromIntegerLiteral valid
+    | fromInteger argument evidence =>
+      intro children _
+      exact .fromInteger (children _ (by simp [typingChildren]) _ _ argument) evidence
 
 
 include edited avoids unique in

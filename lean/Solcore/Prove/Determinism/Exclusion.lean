@@ -127,7 +127,19 @@ mutual
         | .fromIntegerLiteralMethod _ meaning _ _ sel call => FaultExpressions.integerMethod cat f.dispatch meaning sel
             (body_determines cat call (fromInteger_frame cat.bodies sel) hp rfl).safe
         | .fromIntegerLiteralConstant _ _ constant_eq _ => by
-          faultCases <;> (rw [constant_eq] at runtime; cases runtime) }
+          faultCases <;> (rw [constant_eq] at runtime; cases runtime)
+        | .fromIntegerBuiltin lay arg row converts => by
+          let base := expression_determines cat arg f hp
+          faultCases
+          case fromIntegerArgument => exact base.safe fault
+          case fromIntegerUnavailable =>
+            cases owned_eq lay layout
+            exact FaultCalls.row_available f.dispatch row fault
+          case fromIntegerMethodBody => exact target_kind (integerConversion?_carrier converts)
+        | .fromIntegerMethod layout arg _ sel call =>
+          FaultExpressions.fromIntegerMethod cat f.dispatch layout (expression_determines cat arg f hp)
+            sel (body_determines cat call (fromInteger_frame cat.bodies sel)
+              (expression_preserves cat.bodies arg f.source hp).2 rfl).safe }
   termination_by structural run
 
   theorem expressions_determines (cat : FaultCatalog p)

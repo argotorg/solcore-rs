@@ -546,6 +546,36 @@ mutual
         ExpressionFormEvaluates program (stepSize []) context evidence source environment heap
           (.fromIntegerLiteral literal resolution) requirements coercions
           constant.toValue heap
+    | fromIntegerBuiltin
+        {size_argument_evaluates : Nat}
+        {context evidence source environment before after argument target requirement
+          requirements coercions value}
+        {integer : Int}
+        (layout : OrdinaryRequirementLayout requirements coercions [requirement])
+        (argument_evaluates : ExpressionEvaluates program size_argument_evaluates context
+          evidence source environment before argument (.integer integer) after)
+        (evidence_row : RequirementProves context requirement
+          (ProgramSignatures.builtinIntPredicate target))
+        (converts : integerConversion? target integer = some value) :
+        ExpressionFormEvaluates program (stepSize [size_argument_evaluates]) context evidence
+          source environment before (.fromInteger argument target) requirements coercions value
+          after
+    | fromIntegerMethod
+        {size_argument_evaluates size_invokes : Nat}
+        {context evidence source environment before middle after argument target requirement
+          requirements coercions bodyInstance calleeEvidence result}
+        {integer : Int}
+        (layout : OrdinaryRequirementLayout requirements coercions [requirement])
+        (argument_evaluates : ExpressionEvaluates program size_argument_evaluates context
+          evidence source environment before argument (.integer integer) middle)
+        (target_kind : ¬ target.IntegerLiteralCarrier)
+        (selected : FromIntegerMethodSelected program context evidence requirement target
+          bodyInstance calleeEvidence)
+        (invokes : BodyInvokes program size_invokes bodyInstance calleeEvidence middle
+          [.integer integer] result after) :
+        ExpressionFormEvaluates program (stepSize [size_argument_evaluates, size_invokes])
+          context evidence source environment before (.fromInteger argument target)
+          requirements coercions result after
 
   inductive ExpressionsEvaluate (program : Program) : Nat →
       Context → EvidenceEnvironment → TypedSource → Dynamic.Environment →
@@ -1434,6 +1464,12 @@ theorem ExpressionFormEvaluates.sound {program : Program} {size : Nat} {a0 : Con
       (BodyInvokes.sound invokes)
   | .fromIntegerLiteralConstant layout target constant_eq typed =>
     exact .fromIntegerLiteralConstant layout target constant_eq typed
+  | .fromIntegerBuiltin layout argument_evaluates evidence_row converts =>
+    exact .fromIntegerBuiltin layout (ExpressionEvaluates.sound argument_evaluates) evidence_row
+      converts
+  | .fromIntegerMethod layout argument_evaluates target_kind selected invokes =>
+    exact .fromIntegerMethod layout (ExpressionEvaluates.sound argument_evaluates) target_kind
+      selected (BodyInvokes.sound invokes)
 termination_by structural trace
 
 theorem ExpressionsEvaluate.sound {program : Program} {size : Nat} {a0 : Context} {a1 : EvidenceEnvironment} {a2 : TypedSource} {a3 : Dynamic.Environment} {a4 : Heap} {a5 : List ExpressionId} {a6 : List Value} {a7 : Heap}
@@ -1805,6 +1841,15 @@ theorem ExpressionFormEvaluates.has_size {program : Program} {a0 : Context} {a1 
     exact ⟨_, .fromIntegerLiteralMethod layout meaning target runtime selected invokes⟩
   | .fromIntegerLiteralConstant layout target constant_eq typed =>
     exact ⟨_, .fromIntegerLiteralConstant layout target constant_eq typed⟩
+  | .fromIntegerBuiltin layout argument_evaluates evidence_row converts =>
+    obtain ⟨size_argument_evaluates, argument_evaluates⟩ :=
+      ExpressionEvaluates.has_size argument_evaluates
+    exact ⟨_, .fromIntegerBuiltin layout argument_evaluates evidence_row converts⟩
+  | .fromIntegerMethod layout argument_evaluates target_kind selected invokes =>
+    obtain ⟨size_argument_evaluates, argument_evaluates⟩ :=
+      ExpressionEvaluates.has_size argument_evaluates
+    obtain ⟨size_invokes, invokes⟩ := BodyInvokes.has_size invokes
+    exact ⟨_, .fromIntegerMethod layout argument_evaluates target_kind selected invokes⟩
 termination_by structural trace
 
 theorem ExpressionsEvaluate.has_size {program : Program} {a0 : Context} {a1 : EvidenceEnvironment} {a2 : TypedSource} {a3 : Dynamic.Environment} {a4 : Heap} {a5 : List ExpressionId} {a6 : List Value} {a7 : Heap}
@@ -2220,6 +2265,10 @@ theorem ExpressionFormEvaluates.children_below {program : Program} {size : Nat} 
     exact ⟨_, rfl, fun _ member => child_lt_stepSize member⟩
   | fromIntegerLiteralConstant =>
     exact ⟨[], rfl, fun _ member => child_lt_stepSize member⟩
+  | fromIntegerBuiltin =>
+    exact ⟨_, rfl, fun _ member => child_lt_stepSize member⟩
+  | fromIntegerMethod =>
+    exact ⟨_, rfl, fun _ member => child_lt_stepSize member⟩
 
 theorem ExpressionsEvaluate.positive {program : Program} {size : Nat} {a0 : Context} {a1 : EvidenceEnvironment} {a2 : TypedSource} {a3 : Dynamic.Environment} {a4 : Heap} {a5 : List ExpressionId} {a6 : List Value} {a7 : Heap}
     (trace : ExpressionsEvaluate program size a0 a1 a2 a3 a4 a5 a6 a7) : 0 < size := by
@@ -3411,6 +3460,42 @@ mutual
         ExpressionFormFaults program (stepSize [size_fault]) context evidence source
           environment before (.fromIntegerLiteral literal resolution) requirements coercions
           reason after
+    | fromIntegerArgument
+        {size_fault : Nat}
+        {context evidence source environment before after argument target requirement
+          requirements coercions reason}
+        (layout : OrdinaryRequirementLayout requirements coercions [requirement])
+        (fault : ExpressionFaults program size_fault context evidence source environment
+          before argument reason after) :
+        ExpressionFormFaults program (stepSize [size_fault]) context evidence source
+          environment before (.fromInteger argument target) requirements coercions reason after
+    | fromIntegerUnavailable
+        {size_argument_evaluates : Nat}
+        {context evidence source environment before after argument target requirement
+          requirements coercions argumentValue}
+        (layout : OrdinaryRequirementLayout requirements coercions [requirement])
+        (argument_evaluates : ExpressionEvaluates program size_argument_evaluates context
+          evidence source environment before argument argumentValue after)
+        (fault : RequirementUnavailable context evidence requirement) :
+        ExpressionFormFaults program (stepSize [size_argument_evaluates]) context evidence
+          source environment before (.fromInteger argument target) requirements coercions
+          (.unsatisfiedRequirement requirement) after
+    | fromIntegerMethodBody
+        {size_argument_evaluates size_fault : Nat}
+        {context evidence source environment before middle after argument target requirement
+          requirements coercions bodyInstance calleeEvidence reason}
+        {integer : Int}
+        (layout : OrdinaryRequirementLayout requirements coercions [requirement])
+        (argument_evaluates : ExpressionEvaluates program size_argument_evaluates context
+          evidence source environment before argument (.integer integer) middle)
+        (target_kind : ¬ target.IntegerLiteralCarrier)
+        (selected : FromIntegerMethodSelected program context evidence requirement target
+          bodyInstance calleeEvidence)
+        (fault : BodyFaults program size_fault bodyInstance calleeEvidence middle
+          [.integer integer] reason after) :
+        ExpressionFormFaults program (stepSize [size_argument_evaluates, size_fault]) context
+          evidence source environment before (.fromInteger argument target) requirements
+          coercions reason after
 
   inductive ExpressionsFault (program : Program) : Nat →
       Context → EvidenceEnvironment → TypedSource → Dynamic.Environment →
@@ -4576,6 +4661,13 @@ theorem ExpressionFormFaults.sound {program : Program} {size : Nat} {a0 : Contex
     exact .fromIntegerRequirement layout runtime fault
   | .fromIntegerBody layout meaning target runtime selected fault =>
     exact .fromIntegerBody layout meaning target runtime selected (BodyFaults.sound fault)
+  | .fromIntegerArgument layout fault =>
+    exact .fromIntegerArgument layout (ExpressionFaults.sound fault)
+  | .fromIntegerUnavailable layout argument_evaluates fault =>
+    exact .fromIntegerUnavailable layout (ExpressionEvaluates.sound argument_evaluates) fault
+  | .fromIntegerMethodBody layout argument_evaluates target_kind selected fault =>
+    exact .fromIntegerMethodBody layout (ExpressionEvaluates.sound argument_evaluates)
+      target_kind selected (BodyFaults.sound fault)
 termination_by structural trace
 
 theorem ExpressionsFault.sound {program : Program} {size : Nat} {a0 : Context} {a1 : EvidenceEnvironment} {a2 : TypedSource} {a3 : Dynamic.Environment} {a4 : Heap} {a5 : List ExpressionId} {a6 : SemanticFault} {a7 : Heap}
@@ -5118,6 +5210,18 @@ theorem ExpressionFormFaults.has_size {program : Program} {a0 : Context} {a1 : E
   | .fromIntegerBody layout meaning target runtime selected fault =>
     obtain ⟨size_fault, fault⟩ := BodyFaults.has_size fault
     exact ⟨_, .fromIntegerBody layout meaning target runtime selected fault⟩
+  | .fromIntegerArgument layout fault =>
+    obtain ⟨size_fault, fault⟩ := ExpressionFaults.has_size fault
+    exact ⟨_, .fromIntegerArgument layout fault⟩
+  | .fromIntegerUnavailable layout argument_evaluates fault =>
+    obtain ⟨size_argument_evaluates, argument_evaluates⟩ :=
+      ExpressionEvaluates.has_size argument_evaluates
+    exact ⟨_, .fromIntegerUnavailable layout argument_evaluates fault⟩
+  | .fromIntegerMethodBody layout argument_evaluates target_kind selected fault =>
+    obtain ⟨size_argument_evaluates, argument_evaluates⟩ :=
+      ExpressionEvaluates.has_size argument_evaluates
+    obtain ⟨size_fault, fault⟩ := BodyFaults.has_size fault
+    exact ⟨_, .fromIntegerMethodBody layout argument_evaluates target_kind selected fault⟩
 termination_by structural trace
 
 theorem ExpressionsFault.has_size {program : Program} {a0 : Context} {a1 : EvidenceEnvironment} {a2 : TypedSource} {a3 : Dynamic.Environment} {a4 : Heap} {a5 : List ExpressionId} {a6 : SemanticFault} {a7 : Heap}
@@ -5680,6 +5784,12 @@ theorem ExpressionFormFaults.children_below {program : Program} {size : Nat} {a0
   | fromIntegerRequirement =>
     exact ⟨[], rfl, fun _ member => child_lt_stepSize member⟩
   | fromIntegerBody =>
+    exact ⟨_, rfl, fun _ member => child_lt_stepSize member⟩
+  | fromIntegerArgument =>
+    exact ⟨_, rfl, fun _ member => child_lt_stepSize member⟩
+  | fromIntegerUnavailable =>
+    exact ⟨_, rfl, fun _ member => child_lt_stepSize member⟩
+  | fromIntegerMethodBody =>
     exact ⟨_, rfl, fun _ member => child_lt_stepSize member⟩
 
 theorem ExpressionsFault.positive {program : Program} {size : Nat} {a0 : Context} {a1 : EvidenceEnvironment} {a2 : TypedSource} {a3 : Dynamic.Environment} {a4 : Heap} {a5 : List ExpressionId} {a6 : SemanticFault} {a7 : Heap}

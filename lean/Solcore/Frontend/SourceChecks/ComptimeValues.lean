@@ -200,7 +200,7 @@ mutual
       | .reference _ (.declaration _) | .reference _ (.builtinBoolean _) => pure .comptime
       | .reference _ (.builtinFunction _) => pure .deferred
       | .group inner | .unary _ inner | .member inner _ _ | .arrayLength inner
-      | .memrefLoad inner | .toArray _ inner => expression frame fuel inner
+      | .memrefLoad inner | .toArray _ inner | .fromInteger inner _ => expression frame fuel inner
       | .tuple es | .constructor _ es | .stringPrim _ es => all es
       | .binary l _ r | .index l r | .arrayIndex l r | .elementRef l r | .memrefStore l r =>
         all [l, r]

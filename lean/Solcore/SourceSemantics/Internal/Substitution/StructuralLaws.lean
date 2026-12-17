@@ -5844,6 +5844,11 @@ theorem StatementsHaveType.applyParameters
     exact .fromIntegerLiteral
       (StructuralSubstitution.FromIntegerLiteralValid.applyParameters contextValid
         valid)
+  · intro context argument target requirement argumentType evidence argumentInduction catalog
+      contextValid
+    exact .fromInteger (argumentInduction catalog contextValid)
+      (by simpa [ProgramSignatures.builtinIntPredicate, ProgramPredicate.applyParameters] using
+        StructuralSubstitution.RequirementProves.applyParameters contextValid evidence)
   · intro context op args typed ih catalog contextValid
     have argsTyped := ih catalog contextValid
     cases op <;> exact .stringPrim argsTyped
@@ -13646,6 +13651,12 @@ theorem StatementsHaveType.applySubstitution
   · intro context literal resolution valid targetContext catalog contextValid
     exact .fromIntegerLiteral
       (FromIntegerLiteralValid.applySubstitution contextValid valid)
+  · intro context argument target requirement argumentType evidence argumentInduction
+      targetContext catalog contextValid
+    exact .fromInteger (argumentInduction targetContext catalog contextValid)
+      (by simpa [ProgramSignatures.builtinIntPredicate,
+          TypedTraitResolution.applySubstitution] using
+        RequirementProves.applySubstitution contextValid evidence)
   · intro context op args typed ih targetContext catalog contextValid
     have argsTyped := ih targetContext catalog contextValid
     cases op <;> exact .stringPrim argsTyped

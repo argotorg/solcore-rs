@@ -138,4 +138,25 @@ theorem integerMethod (cat : FaultCatalog p) (f : CoveredDispatch p c d) (meanin
     obtain ⟨rfl, rfl⟩ := MethodSelection.integer_functional cat.selection f.ledger sel other
     exact child bad
 
+/-- `Int.fromInteger` at another type than a builtin integer type faults only as its argument
+does or as the selected `fromInteger`'s body does. -/
+theorem fromIntegerMethod (cat : FaultCatalog p) (f : CoveredDispatch p c d)
+    (layout : OrdinaryRequirementLayout ids path [requirement])
+    (argIH : Compared (Expr h argument) (BadExpr h argument) (.integer z) mid)
+    (sel : FromIntegerMethodSelected p c d requirement target b dict)
+    (child : NoFault (BodyFaults p b dict mid [.integer z])) :
+    NoFault (Bad h (.fromInteger argument target) ids path) := by
+  intro _ _ bad
+  cases bad with
+  | fromIntegerArgument _ bad => exact argIH.safe bad
+  | fromIntegerUnavailable layout' _ bad =>
+    cases owned_eq layout layout'
+    exact FaultCalls.int_available f.ledger sel bad
+  | fromIntegerMethodBody layout' a _ other bad =>
+    cases owned_eq layout layout'
+    obtain ⟨same, rfl⟩ := argIH.agrees a
+    cases same
+    obtain ⟨rfl, rfl⟩ := MethodSelection.integer_functional cat.selection f.ledger sel other
+    exact child bad
+
 end Solcore.Prove.Determinism.FaultExpressions

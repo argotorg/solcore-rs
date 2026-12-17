@@ -229,6 +229,30 @@ theorem evalForm_fromIntegerLiteral (frame : Frame) (owned : List RequirementId)
   rw [evalForm.eq_1]
   rfl
 
+/-- `Int.fromInteger(argument)`: at a builtin integer type, the builtin's conversion of the
+argument's integer; otherwise the body of the `fromInteger` its requirement selects, on it. -/
+theorem evalForm_fromInteger (frame : Frame) (owned : List RequirementId)
+    (argument : ExpressionId) (target : TypeSystem.Ty) :
+    evalForm frame owned (.fromInteger argument target) = (do
+      let requirement ← require owned.head? (.failed "requirement layout")
+      test (decide (owned = [requirement])) (.failed "requirement layout")
+      if integerLiteralCarrier target then do
+        test (requirementProves frame.context requirement
+            (ProgramSignatures.builtinIntPredicate target)) (.failed "Int.fromInteger evidence")
+        let value ← evalExpression frame argument
+        let integer ← require (integerOf? value) (.failed "the argument of Int.fromInteger")
+        require (integerConversion? target integer)
+          (.failed "an integer outside the range of Int.fromInteger's type")
+      else do
+        let value ← evalExpression frame argument
+        let integer ← require (integerOf? value) (.failed "the argument of Int.fromInteger")
+        let selected ← require
+          (selectFromInteger? frame.program frame.context frame.evidence requirement target)
+          (.notCovered "fromInteger selection")
+        invokeBody frame.program selected.1 selected.2 [.integer integer]) := by
+  rw [evalForm.eq_1]
+  rfl
+
 theorem evalForm_reference (frame : Frame) (owned : List RequirementId) (name : String)
     (resolution : ReferenceResolution) :
     evalForm frame owned (.reference name resolution) =
