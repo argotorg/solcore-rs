@@ -84,7 +84,8 @@ private def load (std main : Json) : Except String (Load.Library × Program) := 
 
 private def runtime (lib : Load.Library) (p : Program) (contract : String) : Except String (EvalM Value) := do
   let some info := lib.contracts.find? (·.name == contract) | throw s!"unknown contract {contract}"
-  -- R9 emits the runtime field for generated dispatch. An explicit source main suppresses dispatch.
+  -- The SAIL writer names a contract's `runtime` only when it generates the dispatching main.
+  -- A contract that declares its own `main` gets no generated dispatch, and that `main` runs.
   let entry := info.runtime.orElse fun _ =>
     if info.methods.isEmpty then info.sourceFunction? "main" else none
   let some runtime := entry | throw s!"{contract} has no runtime entry"
