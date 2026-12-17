@@ -53,6 +53,26 @@ private def standard := "pragma solcore;
  impl<t> Eq<Box<t>> where t: Eq { function eq(x: Box<t>, y: Box<t>) returns (word) { return 1; } }
  function same<a>(x: a, y: a) returns (word) where a: Ord { return Ord.gt(x, y); }"
 
+/-- std's `dispatch` module, with each name a contract's generated code spells
+(`SourceChecks.GeneratedNames`), so that a contract that imports it meets the later checks. -/
+private def dispatch := "pragma solcore;
+ import * from std;
+ export { Proxy(*), NonPayable, Payable, Contract(*), Fallback(*), Method(*), RunContract,
+   SigString, fallback_default_implementation };
+ enum Proxy<t> { Proxy }
+ enum NonPayable {}
+ enum Payable {}
+ enum Contract<m, f> { Contract(m, f) }
+ enum Fallback<p, f> { Fallback(p, f) }
+ enum Method<n, f> { Method(n, f) }
+ trait RunContract<c> { function exec(x: c); }
+ trait SigString<t> { function sigString(x: Proxy<t>) returns (string); }
+ function fallback_default_implementation() {}"
+
+/-- The test std's files. -/
+private def standardFiles : List Workspace.RawSourceFile :=
+  [⟨"std.sol", standard⟩, ⟨"dispatch.sol", dispatch⟩]
+
 private def project := "pragma solcore;
  import * from std;
  enum Pair { Pair(word, word) }
@@ -72,7 +92,7 @@ private def overlapping := project ++ "
 /-- std checked alone, the project's own environment, its entry, and the whole environment. -/
 private def setup (source : String) :
     Except String (CheckedProgram × ProgramEnvironment × Workspace.ModuleId × ProgramEnvironment) := do
-  let lib ← (StandardWorkspace.prepareStandard [⟨"std.sol", standard⟩]).mapError reprStr
+  let lib ← (StandardWorkspace.prepareStandard standardFiles).mapError reprStr
   let (env, root) ← lib.environment
   let std ← (FullSourceChecking.checkEnvironment env root).mapError reprStr
   let (workspace, own) ← (StandardWorkspace.loadOwn ⟨"main.sol", [⟨"main.sol", source⟩], []⟩).mapError
@@ -166,8 +186,11 @@ private def writtenChecks : Except String Unit := do
     unless codes whole == ["SC0124"] && reprStr whole == reprStr part do
       throw s!"export list: {reprStr part} against {reprStr whole}"
   | _, part => throw s!"export list not refused: {reprStr part}"
+  -- The contract's generated code reads std.dispatch, which the project imports, without the
+  -- function the project declares under the generated name.
   let source := "pragma solcore;
  import * from std;
+ import * from std.dispatch hiding { fallback_default_implementation };
  function fallback_default_implementation() {}
  contract C {}"
   let (std, own, entry, _) ← setup source
@@ -177,7 +200,7 @@ private def writtenChecks : Except String Unit := do
       throw s!"generated names: {reprStr errors}"
     -- The project command's report gives the code and where it points.
     let report := FullSourceChecking.report [⟨"main.sol", source⟩] errors
-    unless (report.splitOn "\n").any (·.startsWith "SC0239 main.sol:4:") do
+    unless (report.splitOn "\n").any (·.startsWith "SC0239 main.sol:5:") do
       throw s!"generated names report: {report}"
   | .ok _ => throw "generated names: accepted"
 
@@ -240,7 +263,7 @@ project's other files `siblings`: the same outcome both ways, `expected` when it
 project's functions checked each way, by name. -/
 private def bothWaysIn (siblings : List Workspace.RawSourceFile) (source : String)
     (expected : Option (List String) := none) : Except String (List String × List String) := do
-  let lib ← (StandardWorkspace.prepareStandard [⟨"std.sol", standard⟩]).mapError reprStr
+  let lib ← (StandardWorkspace.prepareStandard standardFiles).mapError reprStr
   let raw : Workspace.RawWorkspace := ⟨"main.sol", ⟨"main.sol", source⟩ :: siblings, []⟩
   let loaded ← (StandardWorkspace.load raw lib).mapError reprStr
   let whole := FullSourceChecking.checkProgram loaded
@@ -327,8 +350,9 @@ run_cmd if let .error e := unreached then throwError "{e}"
 
 /-- Two public methods whose selectors collide: `SC0235` at the second, related to the first. -/
 private def collision : Except String Unit := do
-  let source := "pragma solcore;\n import * from std;\n contract C {\n \
-    function collision_8764(x: word) public {}\n function collision_99992(x: word) public {} }"
+  let source := "pragma solcore;\n import * from std;\n import * from std.dispatch;\n \
+    contract C {\n function collision_8764(x: word) public {}\n \
+    function collision_99992(x: word) public {} }"
   bothWays source
   let (std, own, entry, _) ← setup source
   let second := ((source.splitOn "function collision_99992").headD "").utf8ByteSize
