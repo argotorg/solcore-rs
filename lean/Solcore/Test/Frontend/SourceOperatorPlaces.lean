@@ -58,7 +58,10 @@ private def project := "pragma solcore;
  function missing(w:word) returns(word) { return Typedef.rep(w); }
  function badComparison(w:word) returns(word) { let x = w > w; return x; }
  function compound(a:word[], i:word) { a[i] += 1; }
- function viewed(i:word) { let a = [i, i]; a[i] += 1; }"
+ function viewed(i:word) { let a = [i, i]; a[i] += 1; }
+ function andGroup(b:bool) returns(bool) { let v = b && (.false); return v; }
+ function orCall(b:bool) returns(bool) { let v = b || (.false()); return v; }
+ function andConditional(b:bool) returns(bool) { let v = b && (b ? .true : .false); return v; }"
 
 private def need {α} (message : String) : Option α → Except String α
   | some x => .ok x
@@ -144,6 +147,11 @@ private def check : Except String Unit := do
     unless viewed.typedBody.nodes.any (fun
       | .expression {form := .call _ _ (.declaration i), ..} => i.declaration == callee.id
       | _ => false) do throw s!"an array literal's compound place lost its {what}"
+  -- Each operand of `&&` and `||` is inferred at `bool`, whatever the context and grouping, as
+  -- upstream types it: a grouped leading-dot boolean, or a conditional of them, in an
+  -- unannotated initializer.
+  for function in ["andGroup", "orCall", "andConditional"] do
+    if let .error e := checked function then throw s!"{function}: {e}"
 
 run_cmd if let .error e := check then throwError "{e}"
 

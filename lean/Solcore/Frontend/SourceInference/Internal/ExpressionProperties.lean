@@ -937,7 +937,7 @@ theorem inferExprFuel_success_conditional_facts
           (.conditional conditionResult.id thenResult.id elseResult.id) []
           expected unifiedState = .ok result := by
   unfold inferExprFuel at success
-  simp only [allocationEq, expressionEq, bind, Except.bind] at success
+  simp only [allocationEq, expressionEq, bind, Except.bind, compiler_logicalBranches] at success
   cases conditionSuccess : inferExprFuel fuel context condition (some .bool)
       allocated with
   | error error =>
@@ -11771,7 +11771,7 @@ private theorem inferFuel_inferenceProperties_internal :
     have allocationProperties :=
       allocateExpressionId_eq_inferenceProperties ready allocationEq
     unfold inferExprFuel at success
-    simp only [allocationEq, expressionEq, bind, Except.bind] at success
+    simp only [allocationEq, expressionEq, bind, Except.bind, compiler_logicalBranches] at success
     cases conditionResult : inferExprFuel fuel context condition
         (some .bool) allocated with
     | error error =>
@@ -15663,7 +15663,7 @@ private theorem inferFuel_preserves_lexicalScope_internal :
     unfold PreservesLexicalScope at *
     intro result success
     unfold inferExprFuel at success
-    simp only [allocationEq, expressionEq, bind, Except.bind] at success
+    simp only [allocationEq, expressionEq, bind, Except.bind, compiler_logicalBranches] at success
     cases conditionResult : inferExprFuel fuel context condition
         (some .bool) allocated with
     | error error =>

@@ -3471,6 +3471,18 @@ private def sourceIndexCall (context : Context) (source callee : Syntax.Expr) (i
       | some t => unify state ref.type t
     return (ref, state)
 
+/-- The type a conditional's branches are inferred at. A full-source body's `l && r` and `l || r`
+are conditionals whose `?` and `:` are both the operator (`SourceOperators`), which no written
+one has: their operands are at `bool` whatever the context, as upstream types a logical
+operator's. Any other conditional's are at the context's type. -/
+def logicalBranches [p : StatementInferenceProfile] (context : Context)
+    (question colon : Syntax.SourceSpan) (expected : Option Ty) : Option Ty :=
+  if p.sourceAssemblyAndLocals && context.environment.profile == .fullSource && question == colon
+  then some .bool else expected
+
+@[simp] theorem compiler_logicalBranches (context question colon expected) :
+    @logicalBranches compilerStatements context question colon expected = expected := rfl
+
 def qualifiedSourceMethod [p : StatementInferenceProfile] (context : Context)
     (source callee : Syntax.Expr) (id : ExpressionId) (tr : ProgramTraitSignature)
     (m : ProgramTraitMethodSignature) (args : List InferredExpression) (expected : Option Ty) (state : State) :
@@ -3715,13 +3727,13 @@ mutual
                   recordExpressionWithExpected context expression id inferred.type
                     (.binary left.id operator.value right.id) inferred.requirements
                     expected inferred.state
-      | .conditional condition _ thenBranch _ elseBranch => do
+      | .conditional condition question thenBranch colon elseBranch => do
           let (condition, state) ← inferExprFuel fuel context condition
             (some .bool) state
           let (thenBranch, state) ← inferExprFuel fuel context thenBranch
-            expected state
+            (logicalBranches context question colon expected) state
           let (elseBranch, state) ← inferExprFuel fuel context elseBranch
-            expected state
+            (logicalBranches context question colon expected) state
           let state ← unify state thenBranch.type elseBranch.type
           recordExpressionWithExpected context expression id
             (state.resolve thenBranch.type)

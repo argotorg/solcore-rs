@@ -1312,7 +1312,7 @@ private theorem inferFuel_privacy_internal (protectedVars : List TypeVarId) :
       change initial.RequirementsWellFormed
       exact wellFormed
     unfold inferExprFuel at success
-    simp only [allocationEq, expressionEq, bind, Except.bind] at success
+    simp only [allocationEq, expressionEq, bind, Except.bind, compiler_logicalBranches] at success
     cases conditionResult : inferExprFuel fuel context condition
         (some .bool) allocated with
     | error error =>
