@@ -373,9 +373,9 @@ fn check_overlapping_default<'db>(
 }
 
 /// The heads of the implementations derived for a type that a hand-written impl of the same
-/// class overlaps, for the classes in `classes`: a type's `MethodFields`, and the `ABIEncode`
-/// of a type whose module derives ABI codecs (`std.ABIGeneric`). Each head is reported at the
-/// type's name.
+/// class overlaps, for the classes in `classes`: a type's `MethodFields`, and the `ABIAttribs`,
+/// `ABIEncode` and `ABIDecode` of a type whose module derives ABI codecs (`std.ABIGeneric`).
+/// Each head is reported at the type's name.
 fn add_derived_overlap_heads<'db>(
     db: &'db dyn Db,
     env: TraitEnvId<'db>,
@@ -387,7 +387,9 @@ fn add_derived_overlap_heads<'db>(
     }
     for clause in env.clauses_ref(db) {
         let (ClauseOrigin::Derived(DerivedClauseKind::MethodFields { adt })
-        | ClauseOrigin::Derived(DerivedClauseKind::AbiEncode { adt })) = clause.origin
+        | ClauseOrigin::Derived(DerivedClauseKind::AbiAttribs { adt })
+        | ClauseOrigin::Derived(DerivedClauseKind::AbiEncode { adt })
+        | ClauseOrigin::Derived(DerivedClauseKind::AbiDecode { adt, .. })) = clause.origin
         else {
             continue;
         };

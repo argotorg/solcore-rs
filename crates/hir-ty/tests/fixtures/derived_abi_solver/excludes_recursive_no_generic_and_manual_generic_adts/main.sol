@@ -22,6 +22,8 @@ enum Ptr<t> {
 
 impl WordReader<Reader> {}
 impl ABIAttribs<word> {}
+// `Ptr` gets this impl instead of a derived one, which it would overlap.
+pragma no-generic-instance-for Ptr;
 impl<t> ABIAttribs<Ptr<t>> {}
 impl ABIDecode<ABIDecoder<word, Reader>, word> {}
 
