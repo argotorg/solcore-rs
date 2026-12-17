@@ -1,5 +1,4 @@
 use super::*;
-use crate::contract::std_abi::AbiClass;
 
 #[salsa::tracked(returns(ref))]
 pub fn instance_soundness_diagnostics<'db>(
@@ -40,11 +39,12 @@ pub fn instance_soundness_diagnostics<'db>(
             .collect::<Vec<_>>();
     let mut prior_heads = imported_non_default_heads(db, module, facts.module, &facts.imports);
     add_builtin_str_heads(db, &mut prior_heads);
-    if facts.instances.iter().any(|fact| {
-        matches!(fact.class(db), Some(ClassId::User(class)) if AbiClass::from_def(db, class) == Some(AbiClass::MethodFields))
-    }) {
-        add_derived_method_fields_heads(db, trait_env, &mut prior_heads);
-    }
+    let instance_classes = facts
+        .instances
+        .iter()
+        .filter_map(|fact| fact.class(db))
+        .collect::<FxHashSet<_>>();
+    add_derived_overlap_heads(db, trait_env, &instance_classes, &mut prior_heads);
     let mut prior_defaults = imported_default_heads(db, module, &facts.imports);
     for fact in &facts.instances {
         check_instance_locality(db, module, fact, &mut diagnostics);
@@ -298,18 +298,31 @@ fn check_overlapping_default<'db>(
     priors.push(head);
 }
 
-fn add_derived_method_fields_heads<'db>(
+/// The heads of the implementations derived for a type that a hand-written impl of the same
+/// class overlaps, for the classes in `classes`: a type's `MethodFields`, and the `ABIEncode`
+/// of a type whose module derives ABI codecs (`std.ABIGeneric`). Each head is reported at the
+/// type's name.
+fn add_derived_overlap_heads<'db>(
     db: &'db dyn Db,
     env: TraitEnvId<'db>,
+    classes: &FxHashSet<ClassId<'db>>,
     heads: &mut FxHashMap<ClassId<'db>, Vec<InstanceHead<'db>>>,
 ) {
+    if classes.is_empty() {
+        return;
+    }
     for clause in env.clauses_ref(db) {
-        let ClauseOrigin::Derived(DerivedClauseKind::MethodFields { adt }) = clause.origin else {
+        let (ClauseOrigin::Derived(DerivedClauseKind::MethodFields { adt })
+        | ClauseOrigin::Derived(DerivedClauseKind::AbiEncode { adt })) = clause.origin
+        else {
             continue;
         };
         let PredKind::InClass { class, .. } = clause.head.kind(db) else {
             continue;
         };
+        if !classes.contains(class) {
+            continue;
+        }
         let source = parse_file_to_hir(db, adt.file(db)).module(db);
         let span = source.items(db).iter().find_map(|item| match item {
             Item::AdtDef(def) if def.def_id_value(db) == adt => {
