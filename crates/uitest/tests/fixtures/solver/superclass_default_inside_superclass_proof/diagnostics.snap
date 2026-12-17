@@ -1,0 +1,15 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/solver/superclass_default_inside_superclass_proof/main.sol
+---
+error[SC0248]: impl `Box<a>: Top` needs its superclass `Box<a>: Mid`, but its proof needs `Box<a>: StorageSize`, and which impl provides that depends on how the type parameters are instantiated: default impl `Box<a>: StorageSize` takes precedence wherever `a: Q` holds
+  --> /main/main.sol:27:9
+   |
+25 | // The proof of the superclass `Box<a>: Mid` needs `Box<a>: StorageSize`, which
+26 | // depends on `a`. Nothing uses the impl.
+27 | impl<a> Top<Box<a>> {}
+   |         ^^^^^^^^^^^ impl without a superclass impl
+   |
+   = note: an impl can be used as each of its trait's superclasses, so those superclasses need impls for the same type
+   = help: require `a: Q` in this impl's `where` clause, so that the default impl that takes precedence provides `Box<a>: StorageSize`, or require `Box<a>: Mid` itself

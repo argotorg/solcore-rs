@@ -20,8 +20,9 @@ trait B<t> where t: StorageSize {
     function fb(x: t) returns (word);
 }
 
-// The superclass `Box<a>: StorageSize` is selected where `a` is known.
-impl<a> B<Box<a>> {
+// With `a: Q`, the default above gives the superclass `Box<a>: StorageSize`
+// for every `a`, so every use of this impl sizes a `Box` as 2.
+impl<a> B<Box<a>> where a: Q {
     function fb(x: Box<a>) returns (word) {
         return 10;
     }
@@ -32,8 +33,8 @@ function sizeViaB<v>(x: v) returns (word) where v: B {
     return StorageSize.size(p);
 }
 
-// This module has no impl of `Q`. The caller's `t: Q` is what selects the
-// conditional default for the superclass of `Box<t>: B`.
+// This module has no impl of `Q`. The caller's `t: Q` is the premise of
+// `Box<t>: B`, which carries the impl's superclass.
 function boxed<t>(x: t) returns (word) where t: Q {
     return sizeViaB(Box(x));
 }

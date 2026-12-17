@@ -425,7 +425,7 @@ pub enum TypeckDiagnostic {
     /// `SC0248`: an impl, or a derived impl, does not provide one of its
     /// trait's superclasses for the same type. A dictionary carries its
     /// superclass dictionaries, so each superclass must hold under the impl's
-    /// conditions.
+    /// conditions, by one proof for every instantiation, as in a generic body.
     MissingSuperclassInstance {
         /// Source span for the impl head or derive target.
         span: LabelSpan,

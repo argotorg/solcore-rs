@@ -37,7 +37,7 @@ fn only_the_current_flag_emits_sail_documents() {
 fn the_std_root_as_an_entry_retains_its_intrinsics() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../std/std.sol");
     let docs = emit_sail_documents(&path);
-    check_sail_documents(&docs, None);
+    check_sail_documents(&docs);
 }
 
 #[test]
@@ -59,7 +59,7 @@ fn lexical_member_writes_match_their_sail_document() {
         docs["main.sail.json"],
         include_str!("fixtures/sail/member_write/main.sail.json")
     );
-    check_sail_documents(&docs, None);
+    check_sail_documents(&docs);
 }
 
 #[test]
@@ -136,7 +136,7 @@ function f(x: word) returns (word) {
     )
     .unwrap();
     let docs = emit_sail_documents(&entry);
-    check_sail_documents(&docs, None);
+    check_sail_documents(&docs);
     let doc: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
     let assembly = &doc["functions"][0]["body"][0]["body"];
     let param = serde_json::json!({"k":"param","index":0,"name":"x"});
@@ -161,7 +161,7 @@ fn same_block_yul_rebinding_is_visible_after_the_initializer() {
     let input = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../wasm/tests/fixtures/execution/yul_same_block_rebinding/main.sol");
     let docs = emit_sail_documents(&input);
-    check_sail_documents(&docs, None);
+    check_sail_documents(&docs);
     let doc: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
     let assembly = &doc["functions"][0]["body"][1]["body"];
     let name = serde_json::json!([{"yul": "x"}]);
@@ -178,7 +178,7 @@ fn resolved_bodies_retain_the_selected_calls_and_single_evaluation() {
     let input =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/sail-resolved-bodies/main.sol");
     let docs = emit_sail_documents(&input);
-    check_sail_documents(&docs, None);
+    check_sail_documents(&docs);
     let doc: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
     let functions = doc["functions"].as_array().unwrap();
     for f in functions {
@@ -256,7 +256,7 @@ fn compound_places_keep_each_effect_once() {
             .join(format!("../../tests/e2e/{fixture}/main.sol"));
         let source = fs::read_to_string(&input).unwrap();
         let docs = emit_sail_documents(&input);
-        check_sail_documents(&docs, None);
+        check_sail_documents(&docs);
         let doc: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
         let mut checked = 0;
         for f in doc["functions"].as_array().unwrap() {
@@ -313,7 +313,7 @@ fn calls_in(body: &str, name: &str) -> usize {
 fn field_ordinals_and_phantom_contract_arguments_have_existing_sail_forms() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e");
     let docs = emit_sail_documents(&root.join("sail-legacy-slot/main.sol"));
-    check_sail_documents(&docs, None);
+    check_sail_documents(&docs);
     let doc: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
     let functions = doc["functions"].as_array().unwrap();
     let function = |name: &str| {
@@ -349,7 +349,7 @@ fn field_ordinals_and_phantom_contract_arguments_have_existing_sail_forms() {
     );
 
     let docs = emit_sail_documents(&root.join("sail-phantom-contract/main.sol"));
-    check_sail_documents(&docs, None);
+    check_sail_documents(&docs);
     let doc: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
     assert_eq!(doc["contracts"][0]["fields"], serde_json::json!([]));
     let functions = doc["functions"].as_array().unwrap();
@@ -529,7 +529,7 @@ function concrete(x: Rep<word>) returns (Choice<word>) { return Generic.to(x); }
         "/tests/fixtures/sail/generic"
     );
     let docs = emit_sail_with_args(&entry, &["--lib", library]);
-    check_sail_documents(&docs, None);
+    check_sail_documents(&docs);
     let shapes: Value = serde_json::from_str(&docs["shapes.sail.json"]).unwrap();
     let impls = shapes["impls"].as_array().unwrap();
     // The other ADTs have zero constructors or an explicit opt-out.
@@ -724,7 +724,7 @@ import * from std.StorageGeneric;
     )
     .unwrap();
     let docs = emit_sail_documents(&entry);
-    check_sail_documents(&docs, None);
+    check_sail_documents(&docs);
     for (file, text) in &docs {
         assert!(
             !text.contains(r#""derived""#),
@@ -942,7 +942,7 @@ function spelling() returns (string) { return MethodFields.methodFields(@Choice)
         derived["preds"][0]["main"],
         delegated["args"][0]["ty"]["args"][0]
     );
-    check_sail_documents(&docs, None);
+    check_sail_documents(&docs);
     let shape = &evidence["sub"][0];
     assert_eq!(shape["impl"], "std:dispatch.impl#MethodFields<sum($0,$1)>");
     assert_eq!(
@@ -1030,7 +1030,7 @@ function read(d: ABIDecoder<Row, CalldataWordReader>) returns (Row) { return ABI
     assert_eq!(inner["callee"]["method"], "decode");
     assert_eq!(inner["args"][0]["callee"]["name"], "ABIDecoder");
     assert_eq!(inner["args"][1]["k"], "param");
-    check_sail_documents(&docs, None);
+    check_sail_documents(&docs);
 }
 
 #[test]
@@ -1078,7 +1078,7 @@ function size() returns (word) { return ABIAttribs.headSize(@Choice); }
     assert_eq!(inner["args"][0]["int"], "32");
     assert_eq!(inner["args"][1]["callee"]["name"], "std:std.maxWord");
     assert_eq!(head["else"][0]["value"]["int"], "32");
-    check_sail_documents(&docs, None);
+    check_sail_documents(&docs);
 }
 
 #[test]
@@ -1135,7 +1135,7 @@ function enc(c: Choice, p: word) returns (word) { return ABIEncode.encodeInto(c,
         arms[1]["body"][0]["value"]["args"][1]["callee"]["name"],
         "pair"
     );
-    check_sail_documents(&docs, None);
+    check_sail_documents(&docs);
 }
 
 #[test]
@@ -1195,7 +1195,7 @@ function read(d: ABIDecoder<Choice, CalldataWordReader>) returns (Choice) { retu
     }
     // Another tag is absurd.
     assert_eq!(branch["value"]["callee"]["name"], "std:std.absurd");
-    check_sail_documents(&docs, None);
+    check_sail_documents(&docs);
 }
 
 #[test]
@@ -1262,7 +1262,7 @@ impl<t> Both<t, t> where t: Parent {}
     )
     .unwrap();
     let docs = emit_sail_documents(&entry);
-    check_sail_documents(&docs, None);
+    check_sail_documents(&docs);
     let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
     let functions = main["functions"].as_array().unwrap();
     let function = |name| functions.iter().find(|f| f["name"] == name).unwrap();
@@ -1294,7 +1294,7 @@ function staged(comptime q: Q) returns (comptime<word>) { return q.inner.y; }
     )
     .unwrap();
     let docs = emit_sail_documents(&entry);
-    check_sail_documents(&docs, None);
+    check_sail_documents(&docs);
     let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
     let functions = main["functions"].as_array().unwrap();
     let staged = functions
@@ -1500,11 +1500,7 @@ fn sail_documents_are_well_formed(fixture: Fixture<&str>) {
         "{} emitted a different std document",
         fixture.path()
     );
-    // Here the caller's Q dictionary can select a different StorageSize default.
-    let unresolved = Path::new(fixture.path())
-        .ends_with("superclass-default-across-modules/main.sol")
-        .then_some("main:lib.impl#B<Box($0)>");
-    check_sail_documents(&docs, unresolved);
+    check_sail_documents(&docs);
 }
 
 #[test]
@@ -1525,7 +1521,7 @@ contract Example {
     .unwrap();
     let docs = emit_sail_documents(&entry);
     assert!(docs["main.sail.json"].contains(r#""k":"fn","name":"std:std.lidx""#));
-    check_sail_documents(&docs, None);
+    check_sail_documents(&docs);
 }
 
 #[test]
@@ -1556,7 +1552,7 @@ contract Bank {
     let entry = dir.path().join("main.sol");
     fs::write(&entry, "pragma solcore;\nimport bank;\n").unwrap();
     let docs = emit_sail_documents(&entry);
-    check_sail_documents(&docs, None);
+    check_sail_documents(&docs);
     let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
     for f in main["functions"].as_array().unwrap() {
         assert!(f["body"].is_array(), "{}: {}", f["name"], f["refused"]);
@@ -1583,7 +1579,7 @@ fn check_imported_module_writes(module: &str, source: &str, names: &[&str]) {
     let entry = dir.path().join("main.sol");
     fs::write(&entry, format!("pragma solcore;\nimport {module};\n")).unwrap();
     let docs = emit_sail_documents(&entry);
-    check_sail_documents(&docs, None);
+    check_sail_documents(&docs);
     let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
     let own: Value =
         serde_json::from_str(&emit_sail_documents(&own_entry)["main.sail.json"]).unwrap();
@@ -1663,7 +1659,9 @@ contract Wire {
     );
 }
 
-fn check_sail_documents(docs: &BTreeMap<String, String>, unresolved: Option<&str>) {
+/// Every document is well formed, and no impl row is refused: an impl gives each superclass of
+/// its trait from its own head and premises, so every row states its superclasses.
+fn check_sail_documents(docs: &BTreeMap<String, String>) {
     let docs: BTreeMap<_, _> = docs
         .iter()
         .map(|(file, text)| {
@@ -1692,11 +1690,7 @@ fn check_sail_documents(docs: &BTreeMap<String, String>, unresolved: Option<&str
         .filter(|imp| imp.get("refused").is_some())
         .map(|imp| sail::string(&imp["name"]))
         .collect();
-    assert_eq!(
-        refused,
-        unresolved.into_iter().collect::<Vec<_>>(),
-        "refused impls"
-    );
+    assert_eq!(refused, Vec::<&str>::new(), "refused impls");
     sail::check_sail_documents(&docs);
 }
 
@@ -1812,7 +1806,7 @@ fn impls_whose_heads_print_the_same_have_distinct_names() {
             .unwrap();
         }
         let docs = emit_sail_documents(&dir.path().join("main.sol"));
-        check_sail_documents(&docs, None);
+        check_sail_documents(&docs);
         let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
         let names = main["impls"]
             .as_array()
