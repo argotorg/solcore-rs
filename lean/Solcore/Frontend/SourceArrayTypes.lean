@@ -24,7 +24,17 @@ private def argumentLocation (env : ProgramEnvironment) (f : Ty) : Location := I
   if [SourceTypeItem.storage, .mapping, .calldata].any (·.isDeclaration d) then return .storageTag
   return .value
 
+/-- Whether std's root module is loaded, the one module upstream reads `memory`, `DynArray` and
+`array` from for bracket syntax (`canonical_std_module_ids`): upstream loads the modules the entry
+reaches through imports and re-exports, whatever std's modules the environment holds. Without an
+entry every module is taken as loaded. -/
+def standardLoaded (env : ProgramEnvironment) : Bool :=
+  match env.sourceEntry?, standardModuleId? ["std"] with
+  | some entry, some root => decide (entry = root) || (reachableProgramModules env entry).contains root
+  | _, _ => true
+
 private def arrayHead (env : ProgramEnvironment) (item : SourceTypeItem) : Except String Resolved.DeclarationId := do
+  unless standardLoaded env do throw item.name
   let some d := item.declaration? env | throw item.name
   return d.id
 

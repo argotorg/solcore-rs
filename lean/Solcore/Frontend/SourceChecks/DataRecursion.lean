@@ -15,11 +15,34 @@ namespace Solcore.Frontend.SourceChecks.DataRecursion
 open Syntax
 
 /-- A data type of the program, `enum` or `struct`, with each field's written type and resolved
-type, constructors and then fields in source order. A field whose type does not resolve is left
-out: the signatures report it. -/
+type, constructors and then fields in source order. A part of a field's type that does not resolve
+is an error type there (`resolvedParts`): the signatures report it. -/
 structure DataType where
   declaration : ProgramDeclaration
   fields : List (TypeExpr × TypeSystem.Ty)
+
+/-- `type` with each part that does not resolve written as an error type, the largest such part
+whose own parts cannot make it resolve, as upstream's walk passes over only the part in error: a
+product's or a function's other parts, and a data type's other arguments, are still read. -/
+private def resolvedParts (environment : ProgramEnvironment) (scope : ProgramTypeScope) :
+    Nat → TypeExpr → TypeExpr
+  | 0, type => ⟨type.span, .error⟩
+  | fuel + 1, type =>
+    let resolves (t : TypeExpr) := (resolveProgramTypeExpr environment scope t).toBool
+    if resolves type then type else
+    let part := resolvedParts environment scope fuel
+    let parts : TypeExprValue := match type.value with
+      | .named name arguments => .named name (arguments.map fun a => { a with elements := a.elements.map part })
+      | .mapping keyword span key value => .mapping keyword span (part key) (part value)
+      | .proxy marker inner => .proxy marker (part inner)
+      | .function keyword parameters returns =>
+        .function keyword { parameters with elements := parameters.elements.map part }
+          (returns.map fun r => { r with elements := r.elements.map part })
+      | .comptime keyword span inner => .comptime keyword span (part inner)
+      | .tuple elements => .tuple (elements.map part)
+      | .array element brackets => .array (part element) brackets
+      | .error => .error
+    if resolves ⟨type.span, parts⟩ then ⟨type.span, parts⟩ else ⟨type.span, .error⟩
 
 /-- The data types among `declarations`, their fields resolved in `environment`. -/
 def dataTypesOf (environment : ProgramEnvironment) (declarations : List ProgramDeclaration) :
@@ -30,15 +53,20 @@ def dataTypesOf (environment : ProgramEnvironment) (declarations : List ProgramD
       let scope := ProgramTypeScope.ofDeclaration declaration
       some ⟨declaration, e.value.constructors.flatMap fun c =>
         ((c.value.fields.map (·.elements)).getD []).filterMap fun field =>
-          (resolveProgramTypeExpr environment scope field).toOption.map (field, ·)⟩
+          -- A type is nested fewer times than its span has bytes.
+          let fuel := field.span.endByte - field.span.startByte + 1
+          (resolveProgramTypeExpr environment scope (resolvedParts environment scope fuel field)
+            ).toOption.map (field, ·)⟩
     | _ => none
 
 /-- Each contract's local types and aliases, with the environment its local data types are
 resolved in: the program's with them appended, as `Prepared.Contract.surface` scopes a contract.
-A module that cannot be prepared has none here; the contract checks report it. -/
-def contractScopes (environment : ProgramEnvironment) :
+A module that cannot be prepared has none here; the contract checks report it. The contracts are
+those of `modules`, by default the program's. -/
+def contractScopes (environment : ProgramEnvironment)
+    (modules : List ProgramModule := environment.modules) :
     List (ProgramEnvironment × List ProgramDeclaration) :=
-  environment.modules.flatMap fun module =>
+  modules.flatMap fun module =>
     if !module.source.items.any (fun item => match item.value with
       | .contract _ => true
       | _ => false) then [] else
@@ -131,19 +159,31 @@ private def pathTo (edges : Resolved.DeclarationId → List Resolved.Declaration
       frontier := next
     return none
 
-/-- The span upstream labels: the field's written type, a function type from its parameter
-list on. -/
-private def fieldSpan (field : TypeExpr) : SourceSpan :=
-  match field.value with
-  | .function _ parameters _ => SourceSpan.cover parameters.span field.span
-  | _ => field.span
+/-- The span upstream labels: the field's written type, a function type with a returns clause
+from its parameter list on, and a type in parentheses alone the type itself. -/
+private def fieldSpan : Nat → TypeExpr → SourceSpan
+  | 0, field => field.span
+  | fuel + 1, field => match field.value with
+    | .function _ parameters (some _) => SourceSpan.cover parameters.span field.span
+    | .tuple [inner] => fieldSpan fuel inner
+    | _ => field.span
 
 private def typeName (environment : ProgramEnvironment) (id : Resolved.DeclarationId) : String :=
   ((environment.declaration? id).bind (·.name)).getD "?"
 
+/-- The note upstream adds when a data type contains itself through others: each "contains" step
+of the cycle, from the type through the one its field contains back to it, the last after
+"and", on a line of its own. None for a type whose field contains it directly. -/
+def cycleNote (cycle : List String) : Option String :=
+  let steps := (cycle.zip cycle.tail).map fun (a, b) => s!"`{a}` contains `{b}`"
+  match steps.reverse with
+  | last :: rest@(_ :: _) => some s!"\nnote: {", ".intercalate rest.reverse}, and {last}"
+  | _ => none
+
 /-- The stores of `types` over `base`, and a diagnostic for each of `types` that contains itself,
 at the first field, in source order, whose stored positions hold a data type from which it is
-reached again. A cycle runs only through `types`. -/
+reached again, with the cycle as upstream's note (`cycleNote`). A cycle runs only through
+`types`. -/
 def analyze (environment : ProgramEnvironment) (base : Stores) (types : List DataType) :
     Stores × List Diagnostic :=
   let ids := types.map (·.declaration.id)
@@ -160,8 +200,11 @@ def analyze (environment : ProgramEnvironment) (base : Stores) (types : List Dat
     let back := t.fields.findSome? fun (field, type) =>
       (contained s isData type).findSome? fun first =>
         (pathTo edges fuel first id).map fun path => (field, path)
-    back.map fun (field, _) =>
-      ⟨"SC0261", fieldSpan field, s!"data type `{typeName environment id}` contains itself", none, []⟩)
+    back.map fun (field, path) =>
+      -- A type is nested in parentheses fewer times than its span has bytes.
+      ⟨"SC0261", fieldSpan (field.span.endByte - field.span.startByte) field,
+        s!"data type `{typeName environment id}` contains itself" ++
+          (cycleNote ((id :: path).map (typeName environment))).getD "", none, []⟩)
 
 /-- `SC0261` over the program's data types, std's, each library's and each contract's local
 ones. A module's data type cannot contain a contract's, so the program's are checked first and
@@ -169,6 +212,18 @@ each contract's over their stores. -/
 def check (environment : ProgramEnvironment) : List Diagnostic :=
   let (s, program) := analyze environment [] (dataTypesOf environment environment.declarations)
   program ++ (contractScopes environment).flatMap fun (scope, added) =>
+    (analyze scope s (dataTypesOf scope added)).2
+
+/-- `check` for what a project adds to a checked std: `declarations`, held by `modules`, the last
+of `environment`'s. The earlier data types give their stores and are not checked again: none
+of them can contain an added one. -/
+def checkAdded (environment : ProgramEnvironment) (modules : List ProgramModule)
+    (declarations : List ProgramDeclaration) : List Diagnostic :=
+  let ids := declarations.map (·.id)
+  let earlier := environment.declarations.filter fun d => !ids.contains d.id
+  let base := stores [] (dataTypesOf environment earlier)
+  let (s, program) := analyze environment base (dataTypesOf environment declarations)
+  program ++ (contractScopes environment modules).flatMap fun (scope, added) =>
     (analyze scope s (dataTypesOf scope added)).2
 
 end Solcore.Frontend.SourceChecks.DataRecursion

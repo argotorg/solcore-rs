@@ -1,5 +1,6 @@
 import Solcore.Frontend.SourceChecks.Bindings
 import Solcore.Frontend.SourceChecks.DataRecursion
+import Solcore.Frontend.SourceChecks.GeneratedNames
 
 /-! Checks of a declaration as written, before its signature is formed: the lists that bind
 names in it and in its methods and members. -/
@@ -153,9 +154,9 @@ def checkExportList (declaration : ExportDecl) : List Diagnostic :=
   checkNameList "export list" (entries.map (·.1)) ++
     entries.flatMap fun (_, constructors) => checkNameList "constructor list" constructors
 
-/-- `SC0258`: a field or constructor argument of a top-level enum or struct whose type is
-`comptime<T>` at its top, also through an alias, at the type, as upstream's `comptime_fields`
-refuses it. `comptime<T>` inside a type argument is not a field's stage. -/
+/-- `SC0258`: a field or constructor argument of an enum or struct whose type is `comptime<T>` at
+its top, also through an alias, at the type, as upstream's `comptime_fields` refuses it; the
+types resolve in `environment`. `comptime<T>` inside a type argument is not a field's stage. -/
 def checkComptimeFields (environment : ProgramEnvironment) (declaration : ProgramDeclaration) :
     List Diagnostic :=
   match declaration.source.value with
@@ -173,17 +174,169 @@ def checkComptimeFields (environment : ProgramEnvironment) (declaration : Progra
         | _ => none
   | _ => []
 
+/-- The dispatch name types a module's contracts generate (`Prepared.dispatchName`), each with
+the name of the first public method that generates it: one for each public function of a
+contract without a function `main`, except one named `fallback`. -/
+def dispatchNameTypes (items : List TopItem) : List (String × SourceSpan) :=
+  items.foldl (fun found item => match item.value with
+    | .contract c =>
+      let hasMain := c.value.members.any fun m => match m.value with
+        | .function f => f.value.signature.name.value == "main"
+        | _ => false
+      if hasMain then found else
+      c.value.members.foldl (fun found m => match m.value with
+        | .function f =>
+          let signature := f.value.signature
+          if signature.modifiers.publicMarker.isNone || signature.name.value == "fallback" then
+            found
+          else
+            let name := Prepared.dispatchName c.value.name.value signature.name.value
+            if found.any (·.1 == name) then found else found ++ [(name, signature.name.span)]
+        | _ => found) found
+    | _ => found) []
+
+/-- `SC0229`: a type, alias, trait or contract of a module, or a type or alias of one of its
+contracts, named as a dispatch name type the module's contracts generate, at its name and related
+to the method that generates the name, as upstream's `dispatch_name_collision_diagnostics`
+refuses it. -/
+def checkDispatchNameCollisions (items : List TopItem) : List Diagnostic :=
+  let reserved := dispatchNameTypes items
+  let collide (name : Identifier) : List Diagnostic :=
+    match reserved.find? (·.1 == name.value) with
+    | some (_, method) =>
+      [⟨"SC0229", name.span, s!"duplicate type definition: {name.value}", some method, []⟩]
+    | none => []
+  if reserved.isEmpty then [] else
+  items.flatMap fun item => match item.value with
+    | .enum e => collide e.value.name
+    | .typeAlias a => collide a.value.name
+    | .trait t => collide t.value.name
+    | .contract c => collide c.value.name ++ c.value.members.flatMap fun m => match m.value with
+      | .enum e => collide e.value.name
+      | .typeAlias a => collide a.value.name
+      | _ => []
+    | _ => []
+
+/-- The data type at the head of a type, applied or not. -/
+private def headDataType? : TypeSystem.Ty → Option Resolved.DeclarationId
+  | .application function _ => headDataType? function
+  | .constructor (.declaration id) => some id
+  | _ => none
+
+/-- The data types that an implementation of the trait `Generic` names at its head, each with the
+module the implementation is in and the trait it implements: the module's trait of the name, or
+else its imported one. An implementation whose trait or head does not resolve is left out, the
+signatures report it, and so is one the compiler derived (`derivedDeclaration`). -/
+def manualGenericHeads (environment : ProgramEnvironment) :
+    List (Workspace.ModuleId × Resolved.DeclarationId × Resolved.DeclarationId) :=
+  environment.modules.flatMap fun module =>
+    let imported := (buildProgramImports environment module.id).toOption
+    let trait? := fun (name : String) =>
+      match environment.localTraitsNamed module.id name with
+      | [] => imported.bind fun v => ProgramEnvironment.uniqueDeclaration? (v.traitsNamed name)
+      | own => ProgramEnvironment.uniqueDeclaration? own
+    (environment.declarationsIn module.id).filterMap fun d => do
+      let .impl i := d.source.value | none
+      guard (!derivedDeclaration environment d.id)
+      let trait ← trait? i.value.traitName.value
+      guard (trait.kind == .trait && trait.name == some "Generic")
+      let subject := i.value.headArguments.elements.head
+      let type ← (resolveProgramTypeExpr environment (ProgramTypeScope.ofDeclaration d)
+        subject).toOption
+      return (module.id, trait.id, ← headDataType? type)
+
+/-- `SC0227`: a data type of a module that sees a trait `Generic`, implemented by hand for it in
+the module or in one the module imports or re-exports, directly or through others, without the
+module's `pragma no-generic-instance-for` naming it, at its name, as upstream's
+`generic_derivation_diagnostics` refuses it: the compiler would derive another implementation. -/
+def checkManualGeneric (environment : ProgramEnvironment)
+    (modules : List ProgramModule := environment.modules) : List Diagnostic :=
+  let manual := manualGenericHeads environment
+  if manual.isEmpty then [] else
+  modules.flatMap fun module =>
+    let generic := ((buildProgramImports environment module.id).toOption.bind fun v =>
+      ProgramEnvironment.uniqueDeclaration?
+        ((v.traitsNamed "Generic").filter (·.name == some "Generic"))).orElse
+      fun _ => environment.localTrait? module.id "Generic"
+    match generic with
+    | none => []
+    | some generic =>
+      let visible := reachableProgramModules environment module.id
+      let excluded := module.source.items.flatMap fun item => match item.value with
+        | .pragmaDecl p =>
+          if p.value.name.value == "no-generic-instance-for" then p.value.items.map (·.value)
+          else []
+        | _ => []
+      (environment.declarationsIn module.id).filterMap fun d => do
+        let .enum e := d.source.value | none
+        let name := e.value.name.value
+        guard (!excluded.contains name)
+        guard (manual.any fun (owner, trait, type) =>
+          visible.contains owner && trait == generic.id && type == d.id)
+        return ⟨"SC0227", e.value.name.span, s!"type '{name}' has a manual Generic impl but " ++
+          s!"no 'pragma no-generic-instance-for {name}'; add the pragma to suppress " ++
+          "auto-derivation", none, []⟩
+
+/-- An implementation's head as written: its trait's name through its arguments' `>`. -/
+def implementationHead (source : ImplDecl) : SourceSpan :=
+  SourceSpan.cover source.value.traitName.span source.value.headArguments.span
+
+/-- `SC0246` for an implementation the orphan rule refuses
+(`ProgramSignatureError.orphanImplementation`), at its head, as upstream's
+`check_instance_locality` reports it; none for another signature error. -/
+def signatureDiagnostic (environment : ProgramEnvironment) :
+    ProgramSignatureError → Option Diagnostic
+  | .orphanImplementation id => do
+    let d ← environment.declaration? id
+    let .impl i := d.source.value | none
+    return ⟨"SC0246", implementationHead i,
+      s!"impl of `{i.value.traitName.value}` must be defined next to its trait or its type",
+      none, []⟩
+  | _ => none
+
 /-- The checks of the program's declarations and export lists as written, before signatures are
-formed: `checkDeclarationParameters` on each declaration, each module's export lists, the
-fields of `comptime` type, which need the environment to read an alias, and the data types that
-contain themselves (`DataRecursion.check`). -/
+formed: `checkDeclarationParameters` on each declaration, each module's export lists and the
+names its contracts' dispatch name types take, the fields of `comptime` type, which need the
+environment to read an alias, the module's and each contract's own, each contract's in its
+scope, the data types that contain themselves (`DataRecursion.check`), the data types with a
+`Generic` implementation by hand that the compiler would derive again (`checkManualGeneric`),
+and the names each contract's generated code spells that name nothing
+(`GeneratedNames.undefinedNames`). They come before the signatures, whose implementation checks
+(the orphan rule among them) upstream runs only on a module whose names resolve. -/
 def declarations (environment : ProgramEnvironment) : List Diagnostic :=
   environment.declarations.flatMap (fun d => checkDeclarationParameters d.source) ++
     environment.modules.flatMap (fun m => m.source.items.flatMap fun item =>
       match item.value with
       | .exportDecl e => checkExportList e
       | _ => []) ++
+    environment.modules.flatMap (fun m => checkDispatchNameCollisions m.source.items) ++
     environment.declarations.flatMap (checkComptimeFields environment) ++
-    DataRecursion.check environment
+    (DataRecursion.contractScopes environment).flatMap (fun (scope, added) =>
+      added.flatMap (checkComptimeFields scope)) ++
+    DataRecursion.check environment ++
+    checkManualGeneric environment ++
+    environment.declarations.flatMap (fun d => match d.source.value with
+      | .contract c => GeneratedNames.undefinedNames environment d.id.moduleId c
+      | _ => [])
+
+/-- `declarations` for what a project adds to a checked std: `declarations`, held by `modules`, the
+last of `environment`'s. Each check reads the whole environment and reports on the added part
+alone; std's declarations were checked with std, and none of them can see a project's. -/
+def addedDeclarations (environment : ProgramEnvironment) (modules : List ProgramModule)
+    (declarations : List ProgramDeclaration) : List Diagnostic :=
+  declarations.flatMap (fun d => checkDeclarationParameters d.source) ++
+    modules.flatMap (fun m => m.source.items.flatMap fun item =>
+      match item.value with
+      | .exportDecl e => checkExportList e
+      | _ => []) ++
+    modules.flatMap (fun m => checkDispatchNameCollisions m.source.items) ++
+    declarations.flatMap (checkComptimeFields environment) ++
+    (DataRecursion.contractScopes environment modules).flatMap (fun (scope, added) =>
+      added.flatMap (checkComptimeFields scope)) ++
+    DataRecursion.checkAdded environment modules declarations ++
+    checkManualGeneric environment modules ++
+    declarations.flatMap (fun d => match d.source.value with
+      | .contract c => GeneratedNames.undefinedNames environment d.id.moduleId c
+      | _ => [])
 
 end Solcore.Frontend.SourceChecks

@@ -24,6 +24,9 @@ private def standard := "pragma solcore;
  function lidx<c,i,r>(x:c,y:i) returns(r) where (c,i):LValueIdxAccess<r> {
    return LValueIdxAccess.lookup((x,y)); }
  function assignRef<r,v>(x:r,y:v) returns(()) where r:Assign<v> { Assign.assign(x,y); }
+ function arrayLitNew<t>(n:word) returns(memory<DynArray<t>>) { return Mem(n); }
+ function arrayLitInit<t>(a:memory<DynArray<t>>,i:word,v:t) returns(memory<DynArray<t>>) {
+   return a; }
  trait Add<t> { function add(x:t,y:t) returns(t); }
  trait UncheckedAdd<t> { function add(x:t,y:t) returns(t); }
  trait ShiftAmount<n> { function amount(x:n) returns(word); }
@@ -34,7 +37,7 @@ private def standard := "pragma solcore;
  impl<n> Shl<word,n> where n:ShiftAmount {
    function bshl(x:word,y:n) returns(word) { return ShiftAmount.amount(y); } }
  export {memory,DynArray,array,storage,calldata,memref,Eq,LValueIdxAccess,CanWrite,CanStore,Assign,
-   Add,UncheckedAdd,ShiftAmount,Shl,lidx,assignRef};"
+   Add,UncheckedAdd,ShiftAmount,Shl,lidx,assignRef,arrayLitNew,arrayLitInit};"
 
 private def project := "pragma solcore;
  import {storage as S, memory as M, calldata as C, Eq} from std;
@@ -132,13 +135,15 @@ private def check : Except String Unit := do
   unless compound.typedBody.nodes.any (fun
     | .expression {form := .call _ _ (.declaration i), ..} => i.declaration == assignRef.id
     | _ => false) do throw "a memory array's compound place lost its assignRef"
-  -- A view (a literal's array) has no saved reference to load and store through: it is refused,
-  -- by the collection check before the view's own.
-  match checked "viewed" with
-  | .error e =>
-    unless e.contains "index requires a collection" || e.contains "compound assignment to a view" do
-      throw e
-  | .ok _ => throw "assigned a compound place of a view"
+  -- An array literal is std's memory array, built by `arrayLitNew` and `arrayLitInit` as upstream
+  -- lowers it, so its compound place is a memory array's.
+  let viewed ← checked "viewed"
+  for (name, what) in [("arrayLitNew", "allocation"), ("arrayLitInit", "element store"),
+      ("lidx", "lidx"), ("assignRef", "assignRef")] do
+    let callee ← f name
+    unless viewed.typedBody.nodes.any (fun
+      | .expression {form := .call _ _ (.declaration i), ..} => i.declaration == callee.id
+      | _ => false) do throw s!"an array literal's compound place lost its {what}"
 
 run_cmd if let .error e := check then throwError "{e}"
 
