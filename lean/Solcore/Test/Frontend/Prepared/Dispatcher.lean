@@ -20,8 +20,9 @@ open Lean Elab Command Solcore Solcore.Frontend
 namespace Solcore.Test.Frontend.Prepared.Dispatcher
 
 private def standard := "pragma solcore;
- export { Proxy(*) };
- enum Proxy<t> { Proxy }"
+ export { Proxy(*), string };
+ enum Proxy<t> { Proxy }
+ enum string {}"
 
 private def dispatch := "pragma solcore;
  import * from std;
