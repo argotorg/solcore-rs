@@ -52,6 +52,10 @@ inductive SuperclassFailure where
   | noImplementation
   /-- More than one implementation or condition provides it. -/
   | ambiguous
+  /-- A selected default, possibly in a premise, can change after instantiation. -/
+  | undecided (goal : ProgramPredicate) (chosen rival : ProgramImplId) (site : Syntax.SourceSpan)
+  /-- A candidate left an implementation parameter open. -/
+  | undetermined
   /-- The trait search gave up proving it. -/
   | gaveUp
   deriving Repr, BEq, DecidableEq

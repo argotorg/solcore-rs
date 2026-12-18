@@ -17,10 +17,14 @@ def superclassErrors (env : ProgramEnvironment) (s : ProgramSignatures) : List P
     let givens := superclassClosure s.traits i.declaredWherePredicates
     for g in superclassPredicatesIn s.traits i.head do
       if i.declaredWherePredicates.contains g then continue
-      let problem := match resolve table i.id.moduleId 32 givens g with
+      let problem := match resolveDetailed table i.id.moduleId 32 givens g with
         | .ok (some _) => none
         | .ok none => some SuperclassFailure.noImplementation
-        | .error (.ambiguous ..) => some .ambiguous
+        | .error (.undecided goal chosen rival) =>
+          let site := Syntax.SourceSpan.cover i.source.value.traitName.span i.source.value.headArguments.span
+          some (.undecided goal chosen rival site)
+        | .error (.search (.ambiguous ..)) => some .ambiguous
+        | .error (.search (.incompleteCandidates ..)) => some .undetermined
         | .error _ => some .gaveUp
       if let some why := problem then errors := .missingSuperclassInstance i.id g why :: errors
   return errors.reverse

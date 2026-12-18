@@ -268,18 +268,24 @@ private def undecidedDefault (table : Scope) (rules : List ImplRule) (depth : Na
         | none => false
     return (goal, chosen, competitor.id)
 
+/-- Keep an undecided default distinct from two actual answers at an impl head. -/
+inductive Failure where
+  | search (failure : Reason)
+  | undecided (goal : Predicate) (chosen rival : ImplId)
+
 /-- A unique evidence tree for the unmodified caller goal. No fresh
 implementation variable may escape, even when it occurs only in a premise. -/
-def resolve (table : Scope) (owner : Workspace.ModuleId) (depth : Nat) (givens : List Predicate)
-    (goal : Predicate) : Except Reason (Option {e : Evidence //
+def resolveDetailed (table : Scope) (owner : Workspace.ModuleId) (depth : Nat) (givens : List Predicate)
+    (goal : Predicate) : Except Failure (Option {e : Evidence //
       e.goal = goal ∧ Valid table.signatures.resolutionRules givens e}) := do
   let rules := table.signatures.resolutionRules
   let first := givens.foldl (fun n g => max n (predicateNextVariable g)) (predicateNextVariable goal)
-  let proposals ← solve table first depth [] (table.visible owner) (givens.map ProofTree.given) ⟨first, []⟩ goal
+  let proposals ← (solve table first depth [] (table.visible owner)
+    (givens.map ProofTree.given) ⟨first, []⟩ goal).mapError Failure.search
   let mut results := []
   for (tree, s) in proposals do
     let some e := checkTree first rules givens s.subst tree | match tree with
-      | .impl r _ _ => throw (.incompleteCandidates goal r.id)
+      | .impl r _ _ => throw (.search (.incompleteCandidates goal r.id))
       | .given _ => continue
     if eq : e.val.goal = goal then
       unless results.any (fun x => x.val == e.val) do
@@ -290,11 +296,28 @@ def resolve (table : Scope) (owner : Workspace.ModuleId) (depth : Nat) (givens :
   | [] => return none
   | [one] =>
     match undecidedDefault table (table.visible owner) depth (results.map (·.val)) one.val with
-    | some (goal, used, competitor) => throw (.ambiguous goal used competitor)
+    | some (goal, used, competitor) => throw (.undecided goal used competitor)
     | none => return some one
   | a :: b :: _ =>
     match a.val, b.val with
-    | .byImpl _ i _, .byImpl _ j _ => throw (.ambiguous goal i j)
+    | .byImpl _ i _, .byImpl _ j _ => throw (.search (.ambiguous goal i j))
     | _,_ => return none
+
+/-- Ordinary callers expose both kinds of uncertainty as inconclusive selection. -/
+def resolve (table : Scope) (owner : Workspace.ModuleId) (depth : Nat) (givens : List Predicate)
+    (goal : Predicate) : Except Reason (Option {e : Evidence //
+      e.goal = goal ∧ Valid table.signatures.resolutionRules givens e}) :=
+  (resolveDetailed table owner depth givens goal).mapError fun
+    | .search r => r
+    | .undecided g i j => .ambiguous g i j
+
+/-- Erasing the extra failure detail preserves the exact successful proof tree. -/
+theorem resolve_of_detailed (table : Scope) (owner : Workspace.ModuleId) (depth : Nat)
+    (givens : List Predicate) (goal : Predicate)
+    {answer : Option {e : Evidence // e.goal = goal ∧ Valid table.signatures.resolutionRules givens e}}
+    (h : resolveDetailed table owner depth givens goal = .ok answer) :
+    resolve table owner depth givens goal = .ok answer := by
+  unfold resolve
+  rw [h] <;> rfl
 
 end Solcore.Frontend.FullSourceEvidence

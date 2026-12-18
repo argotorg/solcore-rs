@@ -408,10 +408,17 @@ private def superclassDefaults : Except String Unit := do
    function size(x: Wrap<a>) returns (word) { return 2; } }
  "
   bothWays (base ++ "impl<a> B<Wrap<a>> { function fb(x: Wrap<a>) returns (word) { return 10; } }")
-    (some ["program"])
+    (some ["SC0248"])
   bothWays (base ++
     "impl<a> B<Wrap<a>> where a: Q { function fb(x: Wrap<a>) returns (word) { return 10; } }")
     (some [])
+  -- The change of default can also happen inside a superclass proof.
+  bothWays ("pragma solcore; pragma no-patterson-condition Inner; import * from std;" ++
+    (base.drop "pragma solcore; import * from std;".length).toString ++ "
+ trait Inner<a> {}
+ impl<a> Inner<a> where a: Size {}
+ trait Top<a> where a: Inner {}
+ impl<a> Top<Wrap<a>> {}") (some ["SC0248"])
   -- `a: B` and `a: C` both reach `a: A`, which `A<Box<a>>`, the superclass of `B<Box<a>>`, needs.
   bothWays "pragma solcore; import * from std;
  trait A<a> {} trait B<a> where a: A {} trait C<a> where a: A {}
