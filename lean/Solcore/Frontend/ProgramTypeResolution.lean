@@ -153,6 +153,8 @@ private def enclosingArity (d : ProgramDeclaration) : Nat :=
   match d.source.value with
   | .enum e => d.genericParameters.length -
       (e.value.parameters.map (·.elements.toList.length)).getD 0
+  | .typeAlias a => d.genericParameters.length -
+      (a.value.parameters.map (·.elements.length)).getD 0
   | _ => 0
 
 private def localTypeArguments (scope : ProgramTypeScope) (ds : List ProgramDeclaration)

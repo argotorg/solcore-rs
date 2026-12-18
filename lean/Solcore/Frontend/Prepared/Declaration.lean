@@ -295,7 +295,8 @@ def Module.additionalType? (m : Module) (caller : Key) (d : Declaration) :
   | .localData _ => m.dataHead? d
   | .localAlias a =>
     let id ← m.declarationId? d.origin.key
-    programDeclarationOfTopItem? m.written.id id.declarationIndex ⟨a.span, [], .typeAlias a⟩
+    let head ← programDeclarationOfTopItem? m.written.id id.declarationIndex ⟨a.span, [], .typeAlias a⟩
+    return m.inContract d.origin.key head
   | _ => none
 
 /-- `env` as the members of `caller`'s contract see its types: the contract's local types and

@@ -336,6 +336,26 @@ contract C<t> {
     enum Chain { End, Next(Holder<Chain>) }
     function main() {}
 }" (some ["SC0261"])
+  bothWays "pragma solcore;
+contract C<t> {
+    type Id(a) = a;
+    type Own = t;
+    function keep(x: Id<Own>) returns (t) { return x; }
+    function main() {}
+}" (some [])
+  bothWays "pragma solcore;
+contract C<t> {
+    type Own = t;
+    type Id(a) = a;
+    enum Loop { End, Next(Id<Loop>) }
+    function main() {}
+}" (some ["SC0261"])
+  bothWays "pragma solcore;
+contract C<t> {
+    type Own = t;
+    function keep(x: Own<word>) returns (t) { return x; }
+    function main() {}
+}" (some ["contract"])
   bothWays (pragma ++ "enum Loop { Last, Next(Loop) }") (some ["SC0261"])
   bothWays (pragma ++ "enum Wrap { Wrap(Box<Wrap>) }") (some ["SC0261"])
   bothWays (pragma ++ "contract C { enum E { Last, Next(E) } function main() {} }")
