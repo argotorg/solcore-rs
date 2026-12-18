@@ -13,11 +13,12 @@ so that diagnostics and flow use the original binders and places. -/
 namespace Solcore.Frontend.SourceChecks
 open Syntax SourceInference
 
-/-- No check before inference reads the enclosing contract's fields, which a caller may pass. -/
+/-- A contract's field types are the outer roots for indexed uses. -/
 def beforeInference (ctx : Context) (source : FunctionDecl) (tree : Action)
-    (_fields : List (String × TypeSystem.Ty) := []) : List Diagnostic :=
+    (fields : List (String × TypeSystem.Ty) := []) : List Diagnostic :=
   checkPatternBindings ctx tree ++ checkComptimeInitializers ctx source tree ++
-    checkAssemblyAndNames ctx source tree ++ ComptimeAssignment.check ctx source tree none
+    checkAssemblyAndNames ctx source tree ++ ComptimeAssignment.check ctx source tree none ++
+    WholeMapping.indices ctx source tree fields
 
 def afterInference (ctx : Context) (source : FunctionDecl) (tree : Action) (typed : TypedSource) :
     List Diagnostic :=

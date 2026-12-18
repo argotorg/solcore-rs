@@ -3379,6 +3379,16 @@ theorem compiler_qualifiedBodyFunctions (context path name) :
 
 theorem compiler_fallback (context) : @compilerFallback compilerStatements context = true := rfl
 
+/-- Only the two-argument data definition named `mapping` is reserved for
+std's indexing rule. Aliases have already been normalized at this point. -/
+def nonStandardMapping (context : Context) (type : Ty) : Bool := Id.run do
+  let base := match sourceTypeArgs? context .storage type with
+    | some [t] => t
+    | _ => type
+  let some (id, [_, _]) := nominalTypeParts? base | return false
+  let some d := context.environment.declaration? id | return false
+  return d.kind == .enum && d.name == some "mapping" && !SourceTypeItem.mapping.isDeclaration d
+
 /-- The optional key constraint and element reference of a storage mapping or array. -/
 private def storageIndexType? (context : Context) (type : Ty) : Option (Option Ty × Ty) := do
   let (head, [collection]) ← nominalTypeParts? type | none
@@ -3436,6 +3446,11 @@ private def sourceIndexCall (context : Context) (source callee : Syntax.Expr) (i
     Except Error (InferredExpression × State) := do
   let [base, key] := args | throw (.unsupportedExpression "indexed access arity")
   let baseType := state.resolve base.type
+  if nonStandardMapping context baseType then
+    let site := match source.value with
+      | .call _ xs => (xs.elements.head?.map (·.span)).getD source.span
+      | _ => source.span
+    throw (.nonStandardMapping site)
   unless (nominalTypeParts? baseType).isSome do
     throw (.unsupportedExpression "index requires a collection")
   if mode == "$index.compound" && baseType.viewElement?.isSome then

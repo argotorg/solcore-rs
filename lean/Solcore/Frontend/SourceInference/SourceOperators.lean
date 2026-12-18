@@ -96,7 +96,7 @@ private def update (span token : SourceSpan) (target : Expr) (value : Expr → E
       let baseName := binding "base"
       let keyName := binding "key"
       let refName := binding "ref"
-      let b := ident brackets baseName.value
+      let b := ident base.span baseName.value
       let k := ident brackets keyName.value
       let r := ident brackets refName.value
       let load := call target.span ⟨brackets, .field (ident brackets "$update") brackets ⟨brackets, "load"⟩⟩ [b,k,r]
@@ -107,7 +107,7 @@ private def update (span token : SourceSpan) (target : Expr) (value : Expr → E
        ⟨span, .expression store⟩]
     else
       let name : Identifier := ⟨brackets, "$place.base" ++ toString brackets.startByte⟩
-      let b := ident brackets name.value
+      let b := ident base.span name.value
       let place := indexCall "ref" target.span brackets [b, key]
       let store := call span ⟨token, .field (ident token "$update") token ⟨token, "store"⟩⟩ [b,place,value target]
       [⟨span, .letDecl name none (some atIndex)⟩, ⟨span, .expression store⟩]

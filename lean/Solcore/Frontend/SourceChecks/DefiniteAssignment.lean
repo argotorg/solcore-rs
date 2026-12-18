@@ -69,7 +69,7 @@ private def eval (facts : Facts) (assembly : List YulStmt → Step) (a : Action)
   | .read n | .write n => fun s f => do
     let f ← mention s f n (match a with | .write _ => true | _ => false)
     return (s, f)
-  | .place .. | .initializes .. => fun s f => pure (s, f)
+  | .indexBase _ | .place .. | .initializes .. => fun s f => pure (s, f)
   | .exitPath => fun s f => pure (s, {f with next := none})
   | .continuePath => fun s f => pure (s, ⟨none, f.continued || f.next.isSome⟩)
   | .choice xs => fun s f => do

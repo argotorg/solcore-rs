@@ -17,6 +17,8 @@ inductive Action where
   | seq (items : List Action)
   | block (body : Action)
   | declare (span : SourceSpan) (name : Identifier) (annotation : Option TypeExpr) (initialized : Bool)
+  /-- The written base of each read or write, before lowering an update. -/
+  | indexBase (base : Expr)
   | read (name : Identifier)
   | write (name : Identifier)
   /-- An assignment of `value` to `target`; `span` is the statement's, its `;` included. -/
@@ -122,7 +124,8 @@ mutual
       .lambda span params.elements
         (.seq (body.value.map fun it => statement it.span it.value))
     | .unary _ inner | .group inner | .field inner .. | .newArray _ _ inner => expression inner.span inner.value
-    | .binary l _ r | .index l _ r => .seq [expression l.span l.value, expression r.span r.value]
+    | .binary l _ r => .seq [expression l.span l.value, expression r.span r.value]
+    | .index l _ r => .seq [.indexBase l, expression l.span l.value, expression r.span r.value]
     | .call f args => .seq (expression f.span f.value :: args.elements.map (fun it => expression it.span it.value))
     | .conditional c _ t _ f =>
       .seq [expression c.span c.value, .choice [expression t.span t.value, expression f.span f.value]]

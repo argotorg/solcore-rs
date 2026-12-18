@@ -85,6 +85,11 @@
     "errors": [],
     "pin": []
   },
+  "foreign-mapping": {
+    "bodies": ["lookup", "get"],
+    "errors": [["SC0201", 290, 291]],
+    "pin": []
+  },
   "mapping": {
     "bodies": ["whole", "nested", "member"],
     "errors": [],

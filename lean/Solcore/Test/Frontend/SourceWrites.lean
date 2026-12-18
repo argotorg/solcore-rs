@@ -21,6 +21,7 @@ private def standard := "pragma solcore;
  pragma no-coverage-condition Assign;
  enum storage<t> { storage(word) }
  enum mapping<member, index> { mapping(word) }
+ trait RValueIdxAccess<t, r> { function lookup(x: t) returns (r); }
  trait LValueIdxAccess<t, r> { function lookup(x: t) returns (r); }
  trait CanWrite<a, b> { function write(r: a, v: b) returns (()); }
  trait CanStore<a, b> {
@@ -115,6 +116,36 @@ private def check : Except String Unit := do
   for name in ["count", "rebind", "generic", "own"] do
     let (found, _) ← diagnostics name
     unless found.isEmpty do throw s!"{name}: {reprStr (found.map (·.code))}"
+
+private def foreignIndices : Except String Unit := do
+  let source := "pragma solcore;
+ import { storage } from std;
+ enum mapping<k,v> { Mk(word) }
+ type M = mapping(word => word);
+ function get(m:M, k:word) returns(word) { return m[k]; }
+ function set(m:storage<M>, k:word) { m[k] = 2; }
+ function update(m:M, k:word) { m[k] += 1; }
+ function copy(m:M) returns(M) { return m; }
+ function inferred(m:M, k:word) returns(word) { let n = m; return n[k]; }"
+  let lib ← (StandardWorkspace.prepareStandard [⟨"std.sol", standard⟩]).mapError reprStr
+  let p ← (StandardWorkspace.load ⟨"main.sol", [⟨"main.sol", source⟩], []⟩ lib).mapError reprStr
+  let env := (p.withSourceProfile .fullSource).environment
+  let sigs ← (buildProgramSignatures env).mapError reprStr
+  for name in ["get", "set", "update", "copy", "inferred"] do
+    let f ← need name (sigs.functions.find? (·.name == name))
+    let d ← need name (env.declaration? f.id)
+    let ctx := SourceChecks.contextFor env sigs f d
+    let ds := SourceChecks.beforeInference ctx f.source (SourceChecks.actions f.source)
+    if name == "copy" || name == "inferred" then
+      unless ds.isEmpty do throw (reprStr ds)
+    else
+      unless ds.map (·.code) == ["SC0201"] && ds.all (·.span.length == 1) do throw (reprStr ds)
+    if name == "inferred" then
+      match checkFullSourceFunctionBody env sigs f with
+      | .error (.nonStandardMapping span) => unless span.length == 1 do throw "wrong index site"
+      | _ => throw "the inferred mapping reached collection lookup"
+
+run_cmd if let .error e := foreignIndices then throwError "{e}"
 
 run_cmd if let .error e := check then throwError "{e}"
 

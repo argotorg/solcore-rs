@@ -188,6 +188,8 @@ negative for a negative literal. -/
   | nonExhaustiveMatch (span : Syntax.SourceSpan)
   | nonTerminalMatch (span : Syntax.SourceSpan)
   | unsupportedLiteral (kind : String)
+  /-- SC0201 at the base of an indexed access. -/
+  | nonStandardMapping (span : Syntax.SourceSpan)
   | unsupportedExpression (kind : String)
   | unsupportedStatement (kind : String)
   /-- A `return` that another statement of its sequence follows, which upstream refuses with

@@ -232,7 +232,9 @@ def checkBody (environment : ProgramEnvironment) (signatures : ProgramSignatures
   let before := beforeInference context signature.source tree
   unless before.isEmpty do throw (.beforeInference before)
   let body ← (SourcePrelude.checkFunctionBody environment signatures signature fuel
-    (imports := imports) (importsSound := importsSound)).mapError .inference
+    (imports := imports) (importsSound := importsSound)).mapError fun
+      | .nonStandardMapping span => BodyFailure.afterInference [WholeMapping.indexDiagnostic span]
+      | e => .inference e
   let after := afterInference context signature.source tree body.typedBody
   unless after.isEmpty do throw (.afterInference after)
   return body
@@ -309,7 +311,10 @@ def checkContractMember (c : Prepared.Contract.Surface) (signatures : ProgramSig
   if let some written := member.written then
     let before := beforeInference context written (actions written) c.fieldRoots
     unless before.isEmpty do throw (.beforeInference before)
-  let checked ← (c.checkMember signatures member fuel).mapError .contract
+  let checked ← (c.checkMember signatures member fuel).mapError fun
+    | .inference _ (.nonStandardMapping span) =>
+      BodyFailure.afterInference [WholeMapping.indexDiagnostic span]
+    | e => .contract e
   if let some written := member.written then
     let after := afterInference context written (actions written) checked.checked.typedBody
     unless after.isEmpty do throw (.afterInference after)

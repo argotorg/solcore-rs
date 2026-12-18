@@ -68,30 +68,33 @@ private abbrev Visit := Locals → StateM (List (SourceSpan × Option Ty)) Local
 
 /-- Root types come from the enclosing declaration's scope. Locals of unknown type still
 shadow fields. -/
-private def writes (ctx : Context) (typeAt : SourceSpan → Option Ty) (a : Action) : Visit :=
+private def writes (indices : Bool) (ctx : Context) (typeAt : SourceSpan → Option Ty) (a : Action) : Visit :=
   match a with
   | .place _ lhs _ => fun s => do
-    modify ((lhs.span, declaredPlace ctx.environment s lhs.value) :: ·)
+    unless indices do modify ((lhs.span, declaredPlace ctx.environment s lhs.value) :: ·)
+    return s
+  | .indexBase base => fun s => do
+    if indices then modify ((base.span, declaredPlace ctx.environment s base.value) :: ·)
     return s
   | .declare _ n ann _ => fun s => do
     let ty := (typeAt n.span).orElse fun _ =>
       ann.bind fun t => (resolveProgramTypeExpr ctx.environment ctx.scope t).toOption
     return (n.value, ty) :: s
-  | .seq xs => fun s => xs.foldlM (fun scope x => writes ctx typeAt x scope) s
+  | .seq xs => fun s => xs.foldlM (fun scope x => writes indices ctx typeAt x scope) s
   | .pattern ns => fun s => pure ((patternBinders ctx ns).map (fun n => (n.value, typeAt n.span)) ++ s)
   | .choice xs => fun s => do
-    for x in xs do let _ ← writes ctx typeAt x s
+    for x in xs do let _ ← writes indices ctx typeAt x s
     return s
-  | .block b => fun s => do let _ ← writes ctx typeAt b s; return s
+  | .block b => fun s => do let _ ← writes indices ctx typeAt b s; return s
   | .lambda _ ps b => fun s => do
     let names := ps.filterMap lambdaParameterName
-    let _ ← writes ctx typeAt b (names.map (fun n => (n.value, typeAt n.span)) ++ s)
+    let _ ← writes indices ctx typeAt b (names.map (fun n => (n.value, typeAt n.span)) ++ s)
     return s
   | .loop i c b p => fun s => do
-    let inner ← writes ctx typeAt i s
-    let _ ← writes ctx typeAt c inner
-    let _ ← writes ctx typeAt b inner
-    let _ ← writes ctx typeAt p inner
+    let inner ← writes indices ctx typeAt i s
+    let _ ← writes indices ctx typeAt c inner
+    let _ ← writes indices ctx typeAt b inner
+    let _ ← writes indices ctx typeAt p inner
     return s
   | _ => pure
 termination_by sizeOf a
@@ -102,7 +105,7 @@ declared type, or `none` where no declaration gives it; in source order. The cal
 resolved parameter and field types in lookup order. -/
 def declaredWrites (ctx : Context) (tree : Action) (roots : List (String × Ty))
     (typeAt : SourceSpan → Option Ty := fun _ => none) : List (SourceSpan × Option Ty) :=
-  ((writes ctx typeAt tree (roots.map fun (n, t) => (n, some t))).run []).2.reverse
+  ((writes false ctx typeAt tree (roots.map fun (n, t) => (n, some t))).run []).2.reverse
 
 /-- Even a parameter with an unresolved type hides a same-named contract field. -/
 def rootsFor (ctx : Context) (source : FunctionDecl) (fields : List (String × Ty)) : List (String × Ty) :=
@@ -110,6 +113,19 @@ def rootsFor (ctx : Context) (source : FunctionDecl) (fields : List (String × T
     | .typed _ n t => some (n.value, ((resolveProgramTypeExpr ctx.environment ctx.scope t).toOption).getD .error)
     | .error => none
   params ++ fields
+
+def indexDiagnostic (span : SourceSpan) : Diagnostic :=
+  ⟨"SC0201", span, "type mismatch: expected indexable collection, found a non-std mapping", none, []⟩
+
+/-- Check declared bases before field lowering or selection of a collection
+trait. Inference checks the remaining bases at their resolved types. -/
+def indices (ctx : Context) (source : FunctionDecl) (tree : Action)
+    (fields : List (String × Ty)) : List Diagnostic :=
+  if !tree.any (fun a => match a with | .indexBase _ => true | _ => false) then [] else
+  let roots := (rootsFor ctx source fields).map fun (n, t) => (n, some t)
+  let sites := ((writes true ctx (fun _ => none) tree roots).run []).2.reverse
+  sites.filterMap fun (span, ty) =>
+    if ty.any (Detail.nonStandardMapping ctx) then some (indexDiagnostic span) else none
 
 def check (env : ProgramEnvironment) (tree : Action) (typed : TypedSource) : List Diagnostic := Id.run do
   let targets : List (SourceSpan × SourceSpan) := tree.collect (fun _ a => match a with
