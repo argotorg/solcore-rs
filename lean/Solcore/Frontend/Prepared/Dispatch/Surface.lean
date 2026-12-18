@@ -1,4 +1,4 @@
-import Solcore.Frontend.Prepared.Dispatch.ABI
+import Solcore.Frontend.Prepared.DerivedAbi
 import Solcore.Frontend.Prepared.Module
 import Solcore.Prove.Load.Fragment
 
@@ -68,8 +68,8 @@ def resolvePositionType (env : ProgramEnvironment) (scope : ProgramTypeScope)
     | .error err => throw (.unresolved (reprStr err))
   lowerArrayType env pos ty
 
-/-- Select definition-side Generic plans reachable from the contract. The same
-five interface heads enable the compiler's derived ABI clauses. A use-site import
+/-- Select definition-side Generic plans reachable from the contract. The defining
+module must enable the same ABI clauses as the prepared implementation pass. A use-site import
 cannot enable a derivation on a type defined elsewhere. -/
 def visibleABIPlans (env : ProgramEnvironment) (caller : Workspace.ModuleId) (modules : List Module)
     (writtenImpls : List ProgramImplementationSignature) : Except Error (List Generic.Plan) := do
@@ -82,14 +82,8 @@ def visibleABIPlans (env : ProgramEnvironment) (caller : Workspace.ModuleId) (mo
     let generated := m.declarations.filterMap fun d => match d.head with
       | .genericImpl p => some p | _ => none
     if generated.isEmpty then continue
-    let imports ← (buildProgramImports env id).mapError (fun e => Error.unresolved (reprStr e))
-    let classVisible := fun n =>
-      let d := (env.localTrait? id n).orElse fun _ => ProgramEnvironment.uniqueDeclaration? (imports.traitsNamed n)
-      d.any (·.name == some n)
-    let decoders := env.localTypesNamed id "ABIDecoder"
-    let decoder := ProgramEnvironment.uniqueDeclaration? (if decoders.isEmpty then imports.typesNamed "ABIDecoder" else decoders)
-    if ["ABIDeriving", "ABIAttribs", "ABIDecode", "WordReader"].all classVisible &&
-        decoder.any (fun d => d.kind == .enum && d.name == some "ABIDecoder") then
+    let source ← (DerivedAbi.source? env m.written).mapError (fun e => Error.unresolved (reprStr e))
+    if source.isSome then
       plans := plans ++ generated.toArray.filter fun p =>
         !manual.any (fun i => i.head.trait == .declaration p.generic &&
           headDeclaration i.head.subject == some p.dataType.id)
@@ -103,7 +97,7 @@ def Bindings.native (m : Module) (envAt : Key → ProgramEnvironment) (owner : K
   unless env.profile == .fullSource do throw (.unresolved "dispatch requires the full-source profile")
   return {
     id := nativeId m
-    abi := ⟨declName env, derived⟩
+    abi := ⟨declName env, derived, DerivedAbi.missingReason env⟩
     resolve := fun k t => do
       let env := envAt k
       let some contract := m.written.source.items[k.anchor.item]? | throw (.unresolved "missing contract")

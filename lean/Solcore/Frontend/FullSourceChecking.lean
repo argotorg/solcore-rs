@@ -100,6 +100,8 @@ def importDiagnostics (errors : List ProgramInterfaceError) : List Diagnostic :=
 /-- The coded diagnostics an error carries: the declarations' checks, the generated names' check,
 and the written-source checks of a body or a member. -/
 def Error.diagnostics : Error → List Diagnostic
+  | .member _ _ _ (.contract (.dispatch _ (.unsupportedABI _ span reason))) =>
+    [⟨"SC0231", span, reason, none, []⟩]
   | .program errors => errors.filterMap fun error => match error with
     | .missingSuperclassInstance _ _ (.undecided _ _ _ site) =>
       some ⟨"SC0248", site, "the superclass implementation depends on how the type parameters " ++

@@ -185,7 +185,7 @@ def negatives (std : StandardWorkspace.Standard) (path : String) : IO Unit := do
     | .error e => throw (IO.userError s!"ABI diagnostic fixture: {repr e}")
   unless collisions == #["Duplicate", "Collision"] do throw (IO.userError "missing collision diagnostic")
   unless unsupported == #[("LazyResult", .result, "calldata array result"), ("Lookalike", .argument,
-      "main:main.bytes4 (user-defined ADTs without derived ABI evidence are not supported by the canonical external ABI)")] do
+      "main:main.bytes4 (its defining module must import `Generic` from std.Generic and `ABIDeriving` from std.ABIGeneric)")] do
     throw (IO.userError s!"wrong external ABI refusals: {repr unsupported}")
 
 /-- Each contract's external ABI is the compiler's (`abis` maps a contract to its `.abi` file). -/

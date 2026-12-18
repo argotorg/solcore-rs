@@ -81,6 +81,12 @@ private def contract (parameter : String) :=
   "contract C { function f(x: " ++ parameter ++ ") public {} }"
 
 private def check : Except String Unit := do
+  match ← dispatcher ("pragma solcore; import * from std; import * from std.dispatch; " ++
+      "enum E { K(bool) } contract C { function f(x: E) public {} }") with
+  | .error (.dispatch _ (.unsupportedABI .argument _ why)) =>
+    unless why.endsWith "must import `Generic` from std.Generic and `ABIDeriving` from std.ABIGeneric)" do
+      throw s!"missing switches: {why}"
+  | other => throw s!"unsupported data type: {reprStr other}"
   match ← dispatcher (contract "bool") with
   | .ok () => pure ()
   | .error e => throw s!"bool: {reprStr e}"

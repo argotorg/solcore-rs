@@ -31,6 +31,7 @@ belong in this table. The representation can refer to its ADT's rigid parameters
 structure ABIContext where
   typeName : Resolved.DeclarationId → Option String
   derived : List Generic.Plan := []
+  missing : Resolved.DeclarationId → Option String := fun _ => none
 
 private inductive Shape where
   | scalar (name : String) | unit | product (left right : Shape)
@@ -207,7 +208,8 @@ private def ownedPlan (w : Walk) (stack : List Shape) (id : Resolved.Declaration
   let n := (w.ctx.typeName id).getD "?"
   if n.startsWith "std:" then throw (w.bad (n ++ " has no canonical external ABI evidence"))
   let some plan := w.ctx.derived.find? (·.dataType.id == id)
-    | throw (w.bad (n ++ " (user-defined ADTs without derived ABI evidence are not supported by the canonical external ABI)"))
+    | throw (w.bad (n ++ " (" ++ (w.ctx.missing id).getD
+        "user-defined ADTs without derived ABI evidence are not supported by the canonical external ABI" ++ ")"))
   unless args.length == plan.dataType.parameters.length do throw (w.bad n)
   if stack.contains (.nominal id args) then throw (w.bad (n ++ " (recursive ADTs have no finite external ABI signature)"))
   return plan

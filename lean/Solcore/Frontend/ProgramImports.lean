@@ -585,7 +585,9 @@ spelling.  Import construction has already merged repeated bindings of the
 same declaration. -/
 def typeBindingsNamed (visibility : ProgramImports) (name : String) :
     List ProgramImportedType :=
-  visibility.types.filter fun imported => imported.localName == name
+  if name.startsWith "$derive." then
+    (visibility.generatedNamed .type name).map fun d => ⟨name, d, d.localConstructorVisibility⟩
+  else visibility.types.filter fun imported => imported.localName == name
 
 /-- Unqualified imported type candidates in declaration/import order. -/
 def typesNamed (visibility : ProgramImports) (name : String) :
@@ -609,6 +611,7 @@ def builtinsNamed (visibility : ProgramImports) (name : String) : List String :=
 All distinct declarations in an imported overload set are retained. -/
 def valuesNamed (visibility : ProgramImports) (name : String) :
     List ProgramDeclaration :=
+  if name.startsWith "$derive." then visibility.generatedNamed .value name else
   deduplicateDeclarationsAux [] <|
     visibility.values.filterMap fun imported =>
       if imported.localName == name then some imported.declaration else none

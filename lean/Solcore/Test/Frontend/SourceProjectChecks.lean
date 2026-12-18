@@ -188,6 +188,26 @@ private def hiddenEncoder : Except String Unit := do
 
 run_cmd if let .error e := hiddenEncoder then throwError "{e}"
 
+private def codecSwitches : Except String Unit := do
+  for text in ["import { ABIDeriving as M } from std.ABIGeneric;", "import std.ABIGeneric;"] do
+    let (env, m) ← codecModule ("pragma solcore; import { Generic as G } from std.Generic; " ++
+      text ++ " trait ABIAttribs<a> {} enum E { K(word) }")
+    let some src ← (Prepared.DerivedAbi.source? env m).mapError reprStr | throw "no codec source"
+    unless src.encode && (src.scope.imports.standardGeneric? env m.id).isSome &&
+        (src.scope.imports.typesNamed "ABIDecoder").isEmpty &&
+        (src.scope.imports.typesNamed "$derive.std.ABIDecoder").length == 1 do
+      throw "generated references changed user scope"
+  let (env, m) ← codecModule "pragma solcore; import * from std.Generic; import * from std;
+    trait ABIDeriving<a> {} enum E { K(word) }"
+  unless (← (Prepared.DerivedAbi.source? env m).mapError reprStr).isNone do
+    throw "a user marker enabled codecs"
+  let some e := (env.localTypesNamed m.id "E").head? | throw "missing E"
+  unless Prepared.DerivedAbi.missingReason env e.id ==
+      some "its defining module must import `ABIDeriving` from std.ABIGeneric" do
+    throw "wrong missing marker"
+
+run_cmd if let .error e := codecSwitches then throwError "{e}"
+
 private def genericStandard := "pragma solcore;
  import { Generic as G } from std.Generic;
  export { string, Box, Tri, Empty, fromBox, toTri };

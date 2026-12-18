@@ -66,7 +66,7 @@ def link (src : Source) (source : Dispatch.Bindings) (lib : Library)
   { id := fun k => (do
       let d ← need (src.mod.find? k) s!"missing prepared key {repr k}"
       lookup (Dispatch.qualifiedName src.mod.written.id d.path)).mapError Dispatch.Error.unresolved
-    abi := ⟨spelling, []⟩
+    abi := { typeName := spelling }
     resolve := fun k t => do
       let ty ← source.resolve k t
       (rebase (fun d => do lookup (← need (source.abi.typeName d) "unknown native type")) ty).mapError
