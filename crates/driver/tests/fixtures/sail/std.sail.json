@@ -2,9 +2,9 @@
  "format": "solcore.sail/1",
  "library": "std",
  "compiler": "solcore-rs 0.1.0-alpha",
- "hash": "125e6694ae88d23d4424662a32e4d746dce1e9a3eac05c85fe0530242f2a3d9e",
+ "hash": "68ed0b2f3e3d0fec930592f22a09354600498c84aa26ed7109a4ddf3dad7547c",
  "sources": [
-  {"module":["ABIGeneric"],"path":"ABIGeneric.sol","hash":"4f1434a2744d36b8ae111c22e00dff6e00838ef3737b3c9a83ad8aa906d4796c"},
+  {"module":["ABIGeneric"],"path":"ABIGeneric.sol","hash":"b51d562c75509b15026db41a2899086c830407123a170df6e719a396379891e8"},
   {"module":["Generic"],"path":"Generic.sol","hash":"bfe53017fbbf8d15a6983c0915b7d8cd0d458c5340209d18429a402bedb9b3eb"},
   {"module":["StorageGeneric"],"path":"StorageGeneric.sol","hash":"1f93e71cc79b93d7348f6f67a54a2306a6fd9bbc5a6e9641977449a22af7de99"},
   {"module":["dispatch"],"path":"dispatch.sol","hash":"59283a6ecc8474d2ae501d42316c5252633b301bf23cf4f8d9376694587e7117"},
