@@ -3,7 +3,7 @@ open Lake DSL
 
 package ExampleSourceProofs
 
-require «solcore-lean» from "../../solcore-lean"
+require «solcore-lean» from "../../.."
 
 target projectSources pkg : Array System.FilePath := do
   let root := pkg.dir / "../src"

@@ -43,10 +43,10 @@ def observe(proofs, names):
 
 def project(tmp):
     package = tmp / "project"
-    shutil.copytree(TEMPLATE, package)
+    shutil.copytree(TEMPLATE, package, ignore=shutil.ignore_patterns(".lake", "lake-manifest.json"))
     proofs = package / "proofs"
     cfg = proofs / "lakefile.lean"
-    cfg.write_text(cfg.read_text().replace('"../../solcore-lean"', json.dumps(str(ROOT))))
+    cfg.write_text(cfg.read_text().replace('"../../.."', json.dumps(str(ROOT))))
     return proofs
 
 
