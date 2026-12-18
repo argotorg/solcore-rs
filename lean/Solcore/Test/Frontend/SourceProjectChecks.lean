@@ -238,6 +238,13 @@ run_cmd do
   let encoder := "impl ABIEncode<X> {}"
   if let .error e := generatedOverlap encoder encoder then throwError e
 
+run_cmd do
+  let attribs := "impl ABIAttribs<X> {}"
+  if let .error e := generatedOverlap attribs attribs then throwError e
+  let written := "impl ABIDecode<ABIDecoder<X, word>, X> {}"
+  let derived := "impl<r> ABIDecode<ABIDecoder<X, r>, X> where r: WordReader {}"
+  if let .error e := generatedOverlap written derived then throwError e
+
 private def genericStandard := "pragma solcore;
  import { Generic as G } from std.Generic;
  export { string, Box, Tri, Empty, fromBox, toTri };

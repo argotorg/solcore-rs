@@ -3373,7 +3373,7 @@ private def derivedOverlapClass (traits : List ProgramTraitSignature)
   traits.any fun t =>
     implementation.head.trait.declaration? == some t.id && t.id.moduleId.library == .standard &&
       ((t.id.moduleId.path.render == "dispatch" && t.name == "MethodFields") ||
-       (t.id.moduleId.path.render == "std" && t.name == "ABIEncode"))
+       (t.id.moduleId.path.render == "std" && ["ABIEncode", "ABIAttribs", "ABIDecode"].contains t.name))
 
 /-- An ordinary written implementation is checked against visible imported heads,
 visible derived heads and earlier written heads of its module. -/
