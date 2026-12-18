@@ -9,6 +9,9 @@ namespace Solcore.Test.SourceOperatorPlaces
 private def standard := "pragma solcore;
  pragma no-coverage-condition Shl, Assign;
  pragma no-patterson-condition Assign;
+ enum uint256 { uint256(word) }
+ impl Int<uint256> {
+   function fromInteger(comptime n:integer) returns(uint256) { return uint256(0); } }
  enum memory<t> { Mem(word) } enum DynArray<t> {} enum array<t> {}
  enum storage<t> { Slot(word) } enum calldata<t> {} enum memref<t> { Ref(word) }
  trait Eq<t> { function eq(x:t,y:t) returns(bool); }
@@ -20,15 +23,15 @@ private def standard := "pragma solcore;
  impl<t,i> LValueIdxAccess<(memory<DynArray<t>>,i),memref<t>> {
    function lookup(x:(memory<DynArray<t>>,i)) returns(memref<t>) { return Ref(0); } }
  impl CanStore<memref<word>,word> { function load(r:memref<word>) returns(word) { return 0; } }
- impl CanWrite<memref<word>,word> { function write(r:memref<word>,v:word) returns(()) {} }
+ impl<t> CanWrite<memref<t>,t> { function write(r:memref<t>,v:t) returns(()) {} }
  function lidx<c,i,r>(x:c,y:i) returns(r) where (c,i):LValueIdxAccess<r> {
    return LValueIdxAccess.lookup((x,y)); }
  function assignRef<r,v>(x:r,y:v) returns(()) where r:Assign<v> { Assign.assign(x,y); }
  function arrayLitNew<t>(n:word) returns(memory<DynArray<t>>) { return Mem(n); }
  function arrayLitInit<t>(a:memory<DynArray<t>>,i:word,v:t) returns(memory<DynArray<t>>) {
    return a; }
- function newArray<t>(n:word) returns(memory<DynArray<t>>) { return Mem(n); }
- function newNestedArray<t>(n:word) returns(memory<DynArray<memory<t>>>) { return Mem(n); }
+ function newArray<t>(n:uint256) returns(memory<DynArray<t>>) { return Mem(0); }
+ function newNestedArray<t>(n:uint256) returns(memory<DynArray<memory<t>>>) { return Mem(0); }
  trait Add<t> { function add(x:t,y:t) returns(t); }
  trait UncheckedAdd<t> { function add(x:t,y:t) returns(t); }
  trait ShiftAmount<n> { function amount(x:n) returns(word); }
@@ -38,12 +41,12 @@ private def standard := "pragma solcore;
  impl ShiftAmount<bool> { function amount(x:bool) returns(word) { return 1; } }
  impl<n> Shl<word,n> where n:ShiftAmount {
    function bshl(x:word,y:n) returns(word) { return ShiftAmount.amount(y); } }
- export {memory,DynArray,array,storage,calldata,memref,Eq,LValueIdxAccess,CanWrite,CanStore,Assign,
+ export {uint256,memory,DynArray,array,storage,calldata,memref,Eq,LValueIdxAccess,CanWrite,CanStore,Assign,
    Add,UncheckedAdd,ShiftAmount,Shl,lidx,assignRef,arrayLitNew,arrayLitInit,
    newArray,newNestedArray};"
 
 private def project := "pragma solcore;
- import {storage as S, memory as M, calldata as C, Eq} from std;
+ import {uint256, storage as S, memory as M, calldata as C, Eq, memref, assignRef as put, lidx as cell} from std;
  enum Box<t> { Wrap(t) }
  struct Narrow { value: integer; }
  impl Int<Narrow> {
@@ -61,12 +64,19 @@ private def project := "pragma solcore;
  function missing(w:word) returns(word) { return Typedef.rep(w); }
  function badComparison(w:word) returns(word) { let x = w > w; return x; }
  function compound(a:word[], i:word) { a[i] += 1; }
+ function plain(a:word[]) { a[1] = 5; }
+ function increment(a:word[]) { a[1] += 5; }
+ function contextual(a:Box<word>[], i:word) { a[i] = .Wrap(5); }
+ function narrowWrite(a:Narrow[], i:word) { a[i] = 5; }
+ function wrong(a:word[], i:word, x:bool) { a[i] = x; }
+ function direct(r:memref<word>) { put(r, 5); }
+ function delayed(a:word[]) { put(cell(a, 1), 5); }
  function viewed(i:word) { let a = [i, i]; a[i] += 1; }
  function andGroup(b:bool) returns(bool) { let v = b && (.false); return v; }
  function orCall(b:bool) returns(bool) { let v = b || (.false()); return v; }
  function andConditional(b:bool) returns(bool) { let v = b && (b ? .true : .false); return v; }
- function fresh(n:word) { let m: word[] = new word[](n); m[n] = n; }
- function nested(n:word) { let m = new V[](n); }"
+ function fresh(n:uint256, i:word) { let m: word[] = new word[](n); m[i] = i; }
+ function nested(n:uint256) { let m = new V[](n); }"
 
 private def need {α} (message : String) : Option α → Except String α
   | some x => .ok x
@@ -175,6 +185,39 @@ private def check : Except String Unit := do
   unless compound.typedBody.nodes.any (fun
     | .expression {form := .call _ _ (.declaration i), ..} => i.declaration == assignRef.id
     | _ => false) do throw "a memory array's compound place lost its assignRef"
+  -- The index defaults independently. A known reference also determines the value
+  -- through Assign's CanWrite premise, even at an ordinary call under an alias.
+  let uint ← need "missing uint256" ((SourceTypeItem.fixed .uint256).declaration? env)
+  let indexType := Ty.nominal uint.id []
+  let assign ← need "missing Assign" (sigs.traits.find? (·.name == "Assign"))
+  let writer ← need "missing CanWrite" (sigs.traits.find? (·.name == "CanWrite"))
+  for name in ["plain", "increment", "direct"] do
+    let body ← checked name
+    unless body.typedBody.nodes.any (fun
+      | .expression {form := .integerLiteral (.decimal "5") r, ..} => r.targetType == .word
+      | _ => false) do throw s!"{name} lost its word value"
+    unless name == "direct" || body.typedBody.nodes.any (fun
+      | .expression {form := .fromIntegerLiteral (.decimal "1") r, ..} => r.targetType == indexType
+      | _ => false) do throw s!"{name} lost its uint256 index"
+    unless body.solvedRequirements.any (fun row => match row.evidence with
+      | .implementation (.byImpl g _ [.byImpl p _ []]) =>
+        g.trait == .declaration assign.id && g.arguments == [.word] &&
+          p.trait == .declaration writer.id && p.arguments == [.word]
+      | _ => false) do throw s!"{name} lost its writer evidence"
+  let _ ← checked "contextual"
+  let narrowBody ← checked "narrowWrite"
+  unless narrowBody.typedBody.nodes.any (fun
+    | .expression {form := .fromIntegerLiteral (.decimal "5") r, ..} => r.targetType == target
+    | _ => false) do throw "the element lost its own Int target"
+  if (checked "wrong").isOk then throw "a word array accepted a boolean"
+  -- An explicit lidx with an open index cannot determine the reference before defaulting.
+  let delayed ← f "delayed"
+  match checkFullSourceFunctionBody env sigs delayed with
+  | .error (.noTraitImplementation g) =>
+    unless g.trait == .declaration assign.id && g.arguments == [indexType] do
+      throw s!"unexpected delayed write goal {reprStr g}"
+  | .error e => throw (reprStr e)
+  | .ok _ => throw "an explicit call received a place's element type"
   -- An array literal is std's memory array, built by `arrayLitNew` and `arrayLitInit` as upstream
   -- lowers it, so its compound place is a memory array's.
   let viewed ← checked "viewed"

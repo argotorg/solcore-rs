@@ -135,6 +135,10 @@ private theorem inference_stable :
       Stable (fun budget => inferExprsFuel budget context expressions state) fuel)
     (motive11 := fun fuel context scrutineeType expectedReturn outerScope cases state =>
       Stable (fun budget => inferMatchCasesFuel budget context scrutineeType expectedReturn outerScope cases state) fuel)
+  case' case13 =>
+    intros context expression expected initial fuel id allocated allocation
+      callee arguments form
+    dsimp only [compiler_sourceUpdateCall]
   case case25 =>
     intro fuel context source id instantiation arguments expected state arity children
     unfold Stable at *
@@ -193,7 +197,7 @@ private theorem inference_stable :
       | unfold inferAssignedValueFuel at accepted ⊢
       | unfold inferExprsFuel at accepted ⊢
       | unfold inferMatchCasesFuel at accepted ⊢
-    simp_all [bind, Except.bind, pure, Except.pure]
+    simp_all [compiler_sourceUpdateCall, bind, Except.bind, pure, Except.pure]
     repeat' first | split at accepted
     all_goals try cases accepted
     all_goals try simp_all

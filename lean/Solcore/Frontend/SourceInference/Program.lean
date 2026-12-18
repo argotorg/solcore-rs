@@ -1150,18 +1150,19 @@ def weakArgumentSource? (context : Context) (state : State) (goal : ProgramPredi
           | _ => none
       | _ => none
 
-/-- A collection's result parameter can occur only in an instance premise. In
-particular the arraySlice lookup gets its element from the caller's given for
-the underlying collection. Improve only a uniquely matching head and a unique
-given for each closed premise subject. Evidence is still checked by resolution. -/
-private def weakArgumentsFromGivens? (context : Context) (state : State)
+/-- A unique visible head can determine an argument through a premise. A slice
+lookup can use the caller's given for its collection, and `Assign<r, v>` can
+get `v` from the visible `CanWrite` head for `r`. Only closed premise subjects
+supply arguments. Resolution still checks the evidence for the whole goal. -/
+private def weakArgumentsFromPremises? (context : Context) (state : State)
     (goal : ProgramPredicate) : Option (List Ty) := do
   guard (context.environment.profile == .fullSource)
   let givens := (context.assumptions.map (applyPredicate state)).eraseDups
   -- A caller's own matching givens take precedence, including an ambiguous set.
   guard (!givens.any (fun g => g.trait == goal.trait && g.subject == goal.subject &&
     g.arguments.length == goal.arguments.length))
-  let matching := context.signatures.resolutionRules.filterMap fun rule => do
+  let rules := (FullSourceEvidence.scope context.environment context.signatures).visible context.scope.currentModule
+  let matching := rules.filterMap fun rule => do
     guard (rule.head.trait == goal.trait && rule.head.arguments.length == goal.arguments.length)
     let fresh := TypedTraitResolution.freshenRuleFor rule goal
     let head : Constraint := ⟨fresh.head.subject, goal.subject⟩
@@ -1176,9 +1177,8 @@ private def weakArgumentsFromGivens? (context : Context) (state : State)
       let subst ← (Unification.unify constraints).toOption
       let p := TypedTraitResolution.applySubstitution subst premise
       if p.subject.freeVariables.isEmpty && p.arguments.any (!·.freeVariables.isEmpty) then
-        if let [given] := givens.filter (fun g => g.trait == p.trait && g.subject == p.subject &&
-            g.arguments.length == p.arguments.length) then
-          constraints := constraints ++ p.arguments.zipWith Constraint.mk given.arguments
+        if let some arguments := weakArgumentSource? context state p then
+          constraints := constraints ++ p.arguments.zipWith Constraint.mk arguments
     if constraints.length == before then break
   let subst ← (Unification.unify constraints).toOption
   let args := rule.head.arguments.map subst.apply
@@ -1214,7 +1214,8 @@ def fixWeakArgument (context : Context) (state : State) (requirement : Requireme
       !goal.arguments.all (variablesBelowNext state.inference.next) then
     none
   else
-    match (weakArgumentSource? context state goal).orElse (fun _ => weakArgumentsFromGivens? context state goal) with
+    match (weakArgumentSource? context state goal).orElse
+        (fun _ => weakArgumentsFromPremises? context state goal) with
     | none => none
     | some arguments =>
         if arguments.length != goal.arguments.length ||

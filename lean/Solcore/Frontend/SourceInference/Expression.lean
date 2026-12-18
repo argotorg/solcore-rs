@@ -3400,43 +3400,94 @@ private def storageIndexType? (context : Context) (type : Ty) : Option (Option T
     let [value] ← sourceTypeArgs? context .array collection | none
     return (none, Ty.nominal head [value])
 
-/-- Whether a type is a memory array, `memory<DynArray<t>>`. -/
-private def memoryArrayType (context : Context) (type : Ty) : Bool :=
-  ((sourceTypeArgs? context .memory type).bind List.head?).any fun t =>
-    (sourceTypeArgs? context .dynArray t).isSome
+/-- The element type of std's memory array `memory<DynArray<t>>`, `t`. -/
+private def memoryArrayElement? (context : Context) (type : Ty) : Option Ty :=
+  ((sourceTypeArgs? context .memory type).bind List.head?).bind fun t =>
+    (sourceTypeArgs? context .dynArray t).bind List.head?
 
-/-- Select a compound getter and setter after binding the collection and key. A storage
-place loads through CanStore and writes through CanWrite at the same slot. A memory array loads
-through CanStore at its saved reference and writes through `assignRef`, as upstream lowers
-`a[i] op= v` (`assignRef(cell, CanStore.load(cell) op v)` for `cell = lidx(a, i)`). A general
-collection reads via RValueIdxAccess and passes its saved LValueIdxAccess reference to Assign. -/
-@[reducible] def sourceUpdateCall [p : StatementInferenceProfile] (context : Context) (state : State)
-    (callee : Syntax.Expr) (args : Syntax.DelimitedList Syntax.Expr) :=
-  let original := (callee, args)
-  if p.sourceAssemblyAndLocals && context.environment.profile == .fullSource then Id.run do
+private def memoryElementRef? (context : Context) (element : Ty) : Option Ty :=
+  (SourceTypeItem.memref.declaration? context.environment).map fun d => Ty.nominal d.id [element]
+
+/-- Select the getter or setter and any known operand types after binding the collection.
+A memory array store checks the right side at the element type, including when its
+index is still open. The saved reference of a compound store has the same type as
+a plain store's `lidx`. Storage uses CanWrite and other collections use Assign. -/
+private def sourceUpdateTarget (context : Context) (state : State)
+    (callee : Syntax.Expr) (args : Syntax.DelimitedList Syntax.Expr) :
+    Syntax.Expr × Syntax.DelimitedList Syntax.Expr × Option (List Ty) :=
+  let original := (callee, args, (none : Option (List Ty)))
+  Id.run do
     let some (["$update"], op) := calleeQualifiedIdentifier? callee | return original
     let [base, second, third] := args.elements | return original
     let some name := calleeIdentifier? base | return original
     let some binder := state.lookupBinder? name | return original
-    let storage := (storageIndexType? context (state.resolve binder.scheme.body)).isSome
-    let memory := memoryArrayType context (state.resolve binder.scheme.body)
+    let baseType := state.resolve binder.scheme.body
+    let storage := (storageIndexType? context baseType).isSome
+    let element := memoryArrayElement? context baseType
     let (qualifier, name, operands) := if op == "load" then
-        if storage || memory then ("$stdTrait.CanStore", "load", [third])
+        if storage || element.isSome then ("$stdTrait.CanStore", "load", [third])
         else ("$index.read", "lookup", [base, second])
       else if storage then ("$stdTrait.CanWrite", "write", [second, third])
       else ("$std", "assignRef", [second, third])
     let span := callee.span
     let receiver : Syntax.Expr := ⟨span, .identifier ⟨span, qualifier⟩⟩
-    return (⟨span, .field receiver span ⟨span, name⟩⟩, {args with elements := operands})
-  else original
+    let target : Syntax.Expr := ⟨span, .field receiver span ⟨span, name⟩⟩
+    let args := {args with elements := operands}
+    if op == "store" then
+      if let some t := element then
+        if let some ref := memoryElementRef? context t then
+          return (target, args, some [ref, t])
+    return (target, args, none)
+
+/-- A generated memory array store supplies one known type per operand from the current state.
+Other calls take their hints from the selected callee. -/
+@[irreducible] def sourceCallArgumentHints (context : Context) (callee : Syntax.Expr)
+    (operands : Option (List Ty)) (arity : Nat) (state : State) : Option (List Ty × State) :=
+  match operands with
+  | some types => if types.length = arity then some (types, state) else none
+  | none => callArgumentHints context callee arity state
+
+theorem sourceCallArgumentHints_frame {context : Context} {callee : Syntax.Expr}
+    {operands : Option (List Ty)} {arity : Nat} {state start : State} {hints : List Ty}
+    (hinted : sourceCallArgumentHints context callee operands arity state = some (hints, start)) :
+    ArgumentHintsFrame state arity hints start := by
+  unfold sourceCallArgumentHints at hinted
+  split at hinted
+  · split at hinted
+    · rename_i lengthEq
+      cases hinted
+      exact ⟨lengthEq, rfl, Nat.le_refl _⟩
+    · cases hinted
+  · exact callArgumentHints_frame hinted
+
+/-- The effective callee, arguments and hint provider of a call in the current profile. -/
+def sourceUpdateCall [p : StatementInferenceProfile] (context : Context) (state : State)
+    (callee : Syntax.Expr) (args : Syntax.DelimitedList Syntax.Expr) :
+    Syntax.Expr × Syntax.DelimitedList Syntax.Expr × (Nat → Option (List Ty × State)) :=
+  if p.sourceAssemblyAndLocals && context.environment.profile == .fullSource then
+    let target := sourceUpdateTarget context state callee args
+    (target.1, target.2.1, fun arity => sourceCallArgumentHints context target.1 target.2.2 arity state)
+  else (callee, args, fun arity => callArgumentHints context callee arity state)
 
 theorem compiler_sourceUpdateCall (context state callee args) :
-    @sourceUpdateCall compilerStatements context state callee args = (callee, args) := rfl
+    @sourceUpdateCall compilerStatements context state callee args =
+      (callee, args, fun arity => callArgumentHints context callee arity state) := rfl
 
-/-- The element type of std's memory array `memory<DynArray<t>>`, `t`. -/
-private def memoryArrayElement? (context : Context) (type : Ty) : Option Ty :=
-  ((sourceTypeArgs? context .memory type).bind List.head?).bind fun t =>
-    (sourceTypeArgs? context .dynArray t).bind List.head?
+/-- The compiler's hints use the same effective callee as the recursive hypotheses. -/
+@[simp] theorem compiler_sourceUpdateCall_hints (context state callee args arity) :
+    (@sourceUpdateCall compilerStatements context state callee args).2.2 arity =
+      callArgumentHints context (@sourceUpdateCall compilerStatements context state callee args).1
+        arity state := rfl
+
+theorem sourceUpdateCall_frame [p : StatementInferenceProfile] {context : Context}
+    {callee : Syntax.Expr} {args : Syntax.DelimitedList Syntax.Expr} {arity : Nat}
+    {state start : State} {hints : List Ty}
+    (hinted : (sourceUpdateCall context state callee args).2.2 arity = some (hints, start)) :
+    ArgumentHintsFrame state arity hints start := by
+  unfold sourceUpdateCall at hinted
+  split at hinted
+  · exact sourceCallArgumentHints_frame hinted
+  · exact callArgumentHints_frame hinted
 
 /-- A generated indexed access uses the actual std helper, even under selective imports.
 The reference result of a storage index is fixed by its collection. Its loaded value
@@ -3469,9 +3520,7 @@ private def sourceIndexCall (context : Context) (source callee : Syntax.Expr) (i
   -- (`infer_memory_array_index_read`), before any literal index defaults: a reference to it
   -- (`memref<t>`) where the place is written, the element itself where it is read.
   let memoryResult := (memoryArrayElement? context baseType).bind fun element =>
-    if reference then (SourceTypeItem.memref.declaration? context.environment).map fun d =>
-      Ty.nominal d.id [element]
-    else some element
+    if reference then memoryElementRef? context element else some element
   let hint := ((storageElement.map Prod.snd).orElse fun _ => memoryResult).orElse fun _ => expected
   let attempt ← selectFunctionCandidateFrom context name candidates args
     (relevantIntegerLiterals state 0 args) callId hint state
@@ -3846,7 +3895,7 @@ mutual
       | .call callee arguments => do
           let effective := sourceUpdateCall context state callee arguments
           let callee := effective.1
-          let arguments := effective.2
+          let arguments := effective.2.1
           let constructorCandidates ←
             constructorCalleeCandidates context state callee
           match constructorCandidates with
@@ -3871,8 +3920,7 @@ mutual
               let typedefReceiver := receiverTypedefCall? context state callee
               let integerLiteralStart := state.integerLiterals.length
               let (arguments, state) ← argumentsWithHints
-                (callArgumentHints context callee
-                  (callElements context state callee arguments.elements).length state)
+                (effective.2.2 (callElements context state callee arguments.elements).length)
                 (inferExprsFuel fuel context (callElements context state callee arguments.elements)
                   state)
                 fun hints start =>
