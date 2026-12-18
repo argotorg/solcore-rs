@@ -1,3 +1,4 @@
+import Solcore.Prove.Load.SourcePrelude.Native
 import Comparison.SourceChecks
 import Solcore.Test.Frontend.FullSourceSelection.Fixture
 import Comparison.SourceBodies
@@ -17,7 +18,10 @@ def namedMembers (k : FullSourceChecking.CheckedContract) (d : ProgramDeclaratio
 
 /-- The ids of a program and of its contracts' members. -/
 def programIds (checked : CheckedProgram) (contracts : List FullSourceChecking.CheckedContract) : IO Unit := do
-  ids checked.environment checked.signatures
+  let paths := Prove.Load.SourcePrelude.derivedNames checked (fun _ => true)
+  ids checked.environment checked.signatures fun id => do
+    let d ← paths.find? (·.id == id)
+    return Prove.Load.NativeNames.qualify id d.path
   let members := contracts.flatMap fun k => (k.added.filter fun d => k.members.any (·.member.id == d.id)).map (namedMembers k)
   unless members.isEmpty do ids {checked.environment with declarations := members} checked.signatures
 

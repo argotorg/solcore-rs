@@ -109,13 +109,17 @@ structure Generated where
 
 /-- The generated impls of a prepared module, under the paths the preparation gives them: a
 derived `Generic` impl is `impl#Generic` under its data type, as the writer names an impl it
-derives, and a dispatch name's `SigString` impl is named by its head. A method is a generated
-declaration one component below its impl. -/
+derives, and a dispatch name's `SigString` impl is named by its head. An ABI implementation carries its methods
+directly. Other generated methods have their own rows below their impl. -/
 def generatedImpls (m : Prepared.Module) : List Generated :=
   m.declarations.filterMap fun d => do
     let some kind := d.origin.key.generated | none
-    guard (kind == .genericImpl || kind == .sigStringImpl)
     let id ← m.declarationId? d.origin.key
+    if let .derivedAbi plan := d.head then
+      let methods := (Prepared.DerivedAbi.impl plan).value.methods.map
+        (·.value.declaration.value.signature.name.value)
+      return { path := d.path, kind := .implementation, id, methods }
+    guard (kind == .genericImpl || kind == .sigStringImpl)
     let methods := m.declarations.filterMap fun e => do
       guard (e.origin.key.generated.isSome && e.path.dropLast == d.path)
       e.path.getLast?

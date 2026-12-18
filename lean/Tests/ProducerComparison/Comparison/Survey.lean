@@ -34,7 +34,8 @@ def surveySignatures (env : ProgramEnvironment) : ProgramSignatures := Id.run do
 
 /-- Each declaration's identity, stem and leaf. A function that has a data type's name in its
 module also gets the name the loader gives it (`sharedFunctionName`). -/
-def ids (env : ProgramEnvironment) (sig : ProgramSignatures) : IO Unit := do
+def ids (env : ProgramEnvironment) (sig : ProgramSignatures)
+    (generated : Resolved.DeclarationId → Option String := fun _ => none) : IO Unit := do
   let dataNames : Std.HashSet String :=
     sig.dataTypes.foldl (fun s t => s.insert (moduleName t.id.moduleId ++ "." ++ t.name)) {}
   for d in env.declarations do
@@ -47,6 +48,9 @@ def ids (env : ProgramEnvironment) (sig : ProgramSignatures) : IO Unit := do
       | _ => Json.null
     let row := json% {kind:"id", key:$(idKey d.id), stem:$(stem), leaf:$(d.name),
       file:$(d.source.span.source.path), impl:$(details)}
+    if let some name := generated d.id then
+      emit (row.setObjVal! "name" (toJson name))
+      continue
     emit (if shared then row.setObjVal! "name" (toJson (Prove.Load.sharedFunctionName (stem ++ d.name.getD ""))) else row)
 
 def survey (files : List Workspace.RawSourceFile) : IO Unit := do

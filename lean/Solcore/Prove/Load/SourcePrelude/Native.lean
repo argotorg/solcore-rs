@@ -67,7 +67,10 @@ def derivedNames (checked : CheckedProgram) (own : Resolved.DeclarationId → Bo
       | .ok prepared =>
         match prepared.withGenerics environment signatures sum.id with
         | .error _ => []
-        | .ok prepared => (NativeNames.generatedImpls prepared).filter (own ·.id)
+        | .ok prepared =>
+          match prepared.withDerivedAbi environment with
+          | .error _ => []
+          | .ok complete => (NativeNames.generatedImpls complete).filter (own ·.id)
 
 /-- The labels and literal constants of the bodies of `checked` that `own` accepts, resolved as
 the SAIL reader resolves them (`Labels.resolveBody`), by published name: the resolved body, or the

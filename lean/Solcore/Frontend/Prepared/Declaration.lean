@@ -128,7 +128,7 @@ inductive Body where
 
 /-- How a derived codec reaches its type's representation: the one constructor's fields framed
 as std's `ABITuple`, each of several constructors tagged by its signature, or the whole
-representation (`bare`: several constructors where `ABIEncode` is not visible). -/
+representation (`bare`: several constructors where std's `ABIEncode` is absent). -/
 inductive AbiCodec where
   | tuple | variant | bare
   deriving Repr, DecidableEq
@@ -144,6 +144,7 @@ structure AbiPlan where
   compiler does wherever `ABITuple` is loaded, a bare codec included. -/
   framed : Bool
   shape : Option TypeExpr := none
+  hasSignature : Bool := false
   deriving Repr
 
 /-- Source items keep their full syntax (including impl methods and trait

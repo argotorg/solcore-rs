@@ -161,6 +161,33 @@ private def check : Except String Unit := do
   | .ok _ => throw "the guide did not run: accepted"
   | .error e => throw s!"the guide did not run: {reprStr e}"
 
+/-- A small standard library suffices to test which definitions supply ABI clauses. -/
+private def codecModule (source : String) : Except String (ProgramEnvironment × ProgramModule) := do
+  let std := "pragma solcore; pragma coherence-wrapper ABIDecoder;
+    export { ABIEncode, ABIAttribs, ABIDecode, ABIDecoder(*), WordReader, ABITuple(*) };
+    trait ABIEncode<a> {} trait ABIAttribs<a> {} trait ABIDecode<a,b> {}
+    trait WordReader<a> {} enum ABIDecoder<a,b> { ABIDecoder(b) }
+    enum ABITuple<a> { ABITuple(a) }"
+  let marker := "pragma solcore; import * from std;
+    export { ABIDeriving }; trait ABIDeriving<a> {}"
+  let generic := "pragma solcore; export { Generic }; trait Generic<a,r> {}"
+  let lib ← (StandardWorkspace.prepareStandard
+    [⟨"std.sol", std⟩, ⟨"ABIGeneric.sol", marker⟩, ⟨"Generic.sol", generic⟩]).mapError reprStr
+  let loaded ← (StandardWorkspace.load ⟨"main.sol", [⟨"main.sol", source⟩], []⟩ lib).mapError reprStr
+  let env ← (FullSourceChecking.environment loaded).mapError reprStr
+  let some m := env.modules.find? (·.id.library == .main) | throw "no main"
+  return (env, m)
+
+private def hiddenEncoder : Except String Unit := do
+  let (env, m) ← codecModule "pragma solcore; import * from std hiding { ABIEncode };
+    import * from std.ABIGeneric; import * from std.Generic; enum E { K(word) }"
+  let some src ← (Prepared.DerivedAbi.source? env m).mapError reprStr | throw "no ABI source"
+  unless src.encode && (src.scope.imports.traitsNamed "ABIEncode").isEmpty &&
+      (src.scope.imports.traitsNamed "$derive.std.ABIEncode").length == 1 do
+    throw "hidden encoder or leaked import"
+
+run_cmd if let .error e := hiddenEncoder then throwError "{e}"
+
 private def genericStandard := "pragma solcore;
  import { Generic as G } from std.Generic;
  export { string, Box, Tri, Empty, fromBox, toTri };

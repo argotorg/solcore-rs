@@ -10,7 +10,7 @@ implementation it derives (`hir-ty`'s `push_derived_abi_clauses`), unless the ty
 representation mentions the type:
 - `MethodFields<T>` under `MethodFields<shape>`, where std's `MethodFields` is loaded;
 - `ABIAttribs<T>` under `p: ABIAttribs` for each type parameter `p`;
-- `ABIEncode<T>` for several constructors where `ABIEncode` is visible (the variant codec, each
+- `ABIEncode<T>` for several constructors where std’s `ABIEncode` is loaded (the variant codec, each
   constructor tagged by its signature), or for one constructor framed as std's `ABITuple`;
 - `ABIDecode<ABIDecoder<T, reader>, T>` under `reader: WordReader` and each parameter's decoder.
 
@@ -92,6 +92,16 @@ private def Scope.requireBuiltin (scope : Scope) (s : SourceSpan) (name : String
 private def loaded (env : ProgramEnvironment) (qualified : String) : Bool :=
   env.declarations.any fun d => d.id.moduleId.library == .standard && stdName d == qualified
 
+/-- The workspace can contain the entire standard library. Only the modules
+reached from this program supply optional ABI definitions. -/
+private def Scope.has (scope : Scope) (path name : String) (kind : ProgramDeclarationKind) : Bool :=
+  let env := scope.environment
+  let entry := env.sourceEntry?.getD scope.moduleId
+  let reached := reachableProgramModules env entry
+  env.declarations.any fun d =>
+    d.id.moduleId.library == .standard && d.id.moduleId.path.render == path &&
+      d.name == some name && d.kind == kind && reached.contains d.id.moduleId
+
 private def mentions (id : Resolved.DeclarationId) : Ty → Bool
   | .constructor (.declaration d) => d == id
   | .application f a | .function f a | .product f a | .mapping f a => mentions id f || mentions id a
@@ -158,7 +168,7 @@ def shape (s : SourceSpan) (adt : ProgramDataSignature) : Except Error TypeExpr 
 /-- What the module sees of the compiler's derivation: `none` when it does not derive. -/
 structure Source where
   scope : Scope
-  /-- `ABIEncode` is visible: several constructors take the variant codec. -/
+  /-- Std’s `ABIEncode` is loaded: several constructors take the variant codec. -/
   encode : Bool
 
 /-- The compiler's `visible_abi_clause_source`: the five declarations by name and kind. -/
@@ -168,7 +178,7 @@ def source? (env : ProgramEnvironment) (module : ProgramModule) : Except Error (
   let trait := fun name => (scope.unique? .trait name).any (·.kind == .trait)
   let data := (scope.unique? .type "ABIDecoder").any (·.kind == .enum)
   unless ["ABIDeriving", "ABIAttribs", "ABIDecode", "WordReader"].all trait && data do return none
-  return some ⟨scope, trait "ABIEncode"⟩
+  return some ⟨scope, scope.has "std" "ABIEncode" .trait⟩
 
 /-- The plans of one type, in the families' order; empty when its representation mentions it. -/
 def plans (env : ProgramEnvironment) (src : Source) (generic : Generic.Plan) :
@@ -186,11 +196,9 @@ def plans (env : ProgramEnvironment) (src : Source) (generic : Generic.Plan) :
      (.trait, "ABIDecode", "std:std.ABIDecode"), (.type, "ABIDecoder", "std:std.ABIDecoder"),
      (.trait, "WordReader", "std:std.WordReader"), (.trait, "Generic", "std:Generic.Generic")] ++
     (if framed then [(.type, "ABITuple", "std:std.ABITuple")] else []) ++
-    (if codec == .tuple && src.encode then [(.trait, "ABIEncode", "std:std.ABIEncode")] else []) ++
     match codec with
     | .variant =>
       [(.value, "and", "std:std.and"), (.value, "maxWord", "std:std.maxWord"),
-       (.trait, "ABIEncode", "std:std.ABIEncode"), (.trait, "SigString", "std:dispatch.SigString"),
        (.value, "keccakLit", "std:std.keccakLit"), (.value, "encodeVariant", "std:ABIGeneric.encodeVariant"),
        (.value, "abiSumReader", "std:ABIGeneric.abiSumReader"), (.value, "absurd", "std:std.absurd")]
     | _ => []
@@ -199,9 +207,10 @@ def plans (env : ProgramEnvironment) (src : Source) (generic : Generic.Plan) :
     src.scope.requireBuiltin s name
   let parameters := (adt.source.value.parameters.map fun ps => ps.elements.head :: ps.elements.tail).getD []
   if parameters.any (·.value == "reader") then throw (.readerParameter s)
-  let codecs : List AbiPlan := [⟨.attribs, generic, codec, framed, none⟩] ++
-    (if codec == .variant || (codec == .tuple && src.encode) then [⟨.encode, generic, codec, framed, none⟩]
-      else []) ++ [⟨.decode, generic, codec, framed, none⟩]
+  let signature := src.scope.has "dispatch" "SigString" .trait
+  let codecs : List AbiPlan := [⟨.attribs, generic, codec, framed, none, signature⟩] ++
+    (if codec == .variant || (codec == .tuple && src.encode) then [⟨.encode, generic, codec, framed, none, signature⟩]
+      else []) ++ [⟨.decode, generic, codec, framed, none, signature⟩]
   -- The compiler derives `MethodFields` where its program holds std's `dispatch` module. Every
   -- std module is loaded here, so the module seeing std's `MethodFields` stands for that.
   unless src.scope.denotes .trait "MethodFields" "std:dispatch.MethodFields" do
@@ -211,7 +220,7 @@ def plans (env : ProgramEnvironment) (src : Source) (generic : Generic.Plan) :
   if (adt.constructors.length == 1 || adt.constructors.any (·.payloadTypes.any (· == Ty.unit)) ||
       adt.constructors.any fun c => c.payloadTypes.any unitInside) then
     src.scope.require s .type "TupleValue" "std:dispatch.TupleValue"
-  return codecs ++ [⟨.methodFields, generic, codec, framed, some shape⟩]
+  return codecs ++ [⟨.methodFields, generic, codec, framed, some shape, signature⟩]
 
 private def lit (s : SourceSpan) (n : Nat) : Expr := ⟨s, .literal ⟨s, .decimal (toString n)⟩⟩
 
@@ -298,7 +307,7 @@ private def variantInnerHead (s : SourceSpan) (reps : List TypeExpr) : Expr :=
 /-- A constructor's tag: `keccakLit("C(" + SigString.sigStr(@rep) + ")")`. -/
 private def tag (s : SourceSpan) (ctor : String) (rep : TypeExpr) : Expr :=
   Contract.call s "keccakLit"
-    [add s (add s (str s (ctor ++ "(")) (Contract.method s "SigString" "sigStr" [proxy s rep]))
+    [add s (add s (str s (ctor ++ "(")) (Contract.method s "$derive.dispatch.SigString" "sigStr" [proxy s rep]))
       (str s ")")]
 
 /-- `ABIEncode.encodeInto`. One constructor frames the representation:
@@ -327,7 +336,7 @@ private def encodeMethods (s : SourceSpan) (plan : AbiPlan) (nominal : TypeExpr)
       [matchWith s (Contract.ident s "x") cases]
     | _ =>
       let framed := Contract.call s "ABITuple" [Contract.method s "Generic" "from" [Contract.ident s "x"]]
-      [Contract.ret (Contract.method s "ABIEncode" "encodeInto" (framed :: rest))]
+      [Contract.ret (Contract.method s "$derive.std.ABIEncode" "encodeInto" (framed :: rest))]
   [implMethod s "encodeInto" params word body]
 
 /-- `ABIDecode.decode` at `ABIDecoder<T, reader>`. Its decoder's type is fixed by a typed `let`,
@@ -397,13 +406,14 @@ def impl (plan : AbiPlan) : ImplDecl :=
       ("MethodFields", nominal, [predicate shape "MethodFields" []], methodFieldsMethods s shape nominal,
         parameters)
     | .encode, _ =>
-      ("ABIEncode", nominal,
-        each (if plan.codec == AbiCodec.variant then ["ABIAttribs", "ABIEncode", "SigString"]
-          else ["ABIAttribs", "ABIEncode"]),
+      ("$derive.std.ABIEncode", nominal,
+        each (if plan.codec == AbiCodec.variant && plan.hasSignature then ["ABIAttribs", "$derive.std.ABIEncode", "$derive.dispatch.SigString"]
+          else ["ABIAttribs", "$derive.std.ABIEncode"]),
         encodeMethods s plan nominal, parameters)
     | .decode, _ =>
       let extra := match plan.codec with
-        | .variant => ["SigString", "ABIAttribs"] | .tuple => ["ABIAttribs"] | .bare => []
+        | .variant => if plan.hasSignature then ["$derive.dispatch.SigString", "ABIAttribs"] else []
+        | .tuple => ["ABIAttribs"] | .bare => []
       ("ABIDecode", Contract.namedType s "ABIDecoder" [nominal, readerT],
         predicate readerT "WordReader" [] :: named.flatMap fun p =>
           predicate (Contract.namedType s "ABIDecoder" [p, readerT]) "ABIDecode" [p] ::

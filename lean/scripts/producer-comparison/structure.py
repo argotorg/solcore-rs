@@ -75,6 +75,8 @@ def index(rows, sources, side, writer_names=()):
             continue
         if "name" in r:
             name = r["name"]
+            if r.get("impl") is not None:
+                methods.add(r["key"])
         elif r["impl"] is None:
             if r["stem"] == "std:builtinsum." and r["leaf"] in ("sum", "invokable", "Str"):
                 name = "prelude:" + r["leaf"]
