@@ -1061,6 +1061,9 @@ inductive ProgramInterfaceError where
   | importQualifierConflict
       (owner : Workspace.ModuleId)
       (name : String)
+  /-- SC0128 at the item, related to the path that loads the child. -/
+  | itemNamedLikeChild (owner : Workspace.ModuleId) (name : String)
+      (child : Workspace.ModuleId) (site : Syntax.SourceSpan) (loadSite : Option Syntax.SourceSpan)
   /-- Two plain or namespace imports under one qualifier, a namespace import's alias or a plain
   import's last path component, as upstream's `SC0116` refuses them. -/
   | duplicateImportQualifier
@@ -2304,6 +2307,7 @@ one public name for two modules (`SC0112`). -/
 def ProgramInterfaceError.reportedAtLoad : ProgramInterfaceError → Bool
   | .unknownModule _ components => !upstreamStandardModulePaths.contains components
   | .unknownImportName _ _ _ | .importedNameConflict _ _ _ | .duplicateImportName _ _
+  | .itemNamedLikeChild ..
   | .ambiguousImport _ _ _ | .importQualifierConflict _ _ | .unknownExportName _ _
   | .unknownExportConstructor _ _ _ | .duplicateImportQualifier _ _ | .duplicateExportName _ _
   | .duplicateExportModule _ _ | .duplicateFunction _ _ _ =>
@@ -2315,6 +2319,7 @@ def ProgramInterfaceError.owner? : ProgramInterfaceError → Option Workspace.Mo
   | .unknownModule owner _ | .unknownImportName owner _ _ | .unknownExportName owner _
   | .unknownExportConstructor owner _ _ | .importedNameConflict owner _ _
   | .duplicateImportName owner _ | .ambiguousImport owner _ _
+  | .itemNamedLikeChild owner _ _ _ _
   | .importQualifierConflict owner _ | .duplicateImportQualifier owner _
   | .duplicateExportName owner _ | .duplicateExportModule owner _
   | .duplicateFunction owner _ _ => some owner
@@ -2560,6 +2565,38 @@ private def ambiguousImports (environment : ProgramEnvironment) (interfaces : Pr
     let targets := ((brought.filter (·.1 == name)).map (·.2)).eraseDups
     if targets.length ≥ 2 then some (.ambiguousImport module.id name targets) else none
 
+private def isChild (owner : Workspace.ModuleId) (name : String) (id : Workspace.ModuleId) : Bool :=
+  id.library == owner.library && modulePathComponents id == modulePathComponents owner ++ [name]
+
+/-- Prefer the parent's own import or re-export, then the first reachable loader. -/
+private def childLoadSite (env : ProgramEnvironment) (reachable : List Workspace.ModuleId)
+    (parent child : Workspace.ModuleId) : Option Syntax.SourceSpan :=
+  (parent :: reachable.filter (· != parent)).findSome? fun owner => do
+    let m ← env.modules.find? (·.id == owner)
+    let direct := (importsIn m).findSome? fun i =>
+      let path := importPath i
+      if resolveProgramModulePath? env owner path == some child then some path.span else none
+    direct.orElse fun _ => m.source.items.findSome? fun item => do
+      let .exportDecl e := item.value | none
+      let paths : List Syntax.QualifiedName := match e.value with
+        | .local items => items.elements.filterMap fun entry => match entry.value with
+          | .moduleWildcard path _ => some path
+          | _ => none
+        | .module path | .moduleAs path _ | .itemsFrom path _ => [path]
+      let path ← paths.find? fun p => resolveProgramExportPath? env owner p == some child
+      return path.span
+
+private def childModuleConflicts (env : ProgramEnvironment) (reachable : List Workspace.ModuleId)
+    (m : ProgramModule) : List ProgramInterfaceError :=
+  m.source.items.filterMap fun item => do
+    let name ← match item.value with
+      | .contract c => some c.value.name
+      | .trait t => some t.value.name
+      | .enum e => some e.value.name
+      | _ => none
+    let child ← reachable.find? (isChild m.id name.value)
+    return .itemNamedLikeChild m.id name.value child name.span (childLoadSite env reachable m.id child)
+
 /-- The qualifiers a plain or namespace import binds: a namespace import's alias, or a plain
 import's last path component and the first component of the path it is seen by, a leading
 `lib` and an external library's name dropped. -/
@@ -2655,7 +2692,7 @@ def programImportErrors (environment : ProgramEnvironment) (entry : Workspace.Mo
           (environment.profile == .fullSource || error.reportedAtLoad) &&
             error.owner?.any reachable.contains) ++
         (environment.modules.filter fun module => reachable.contains module.id).flatMap
-          (importRuleErrors environment interfaces)
+          (fun m => importRuleErrors environment interfaces m ++ childModuleConflicts environment reachable m)
 
 /-- Upstream's builtin `sum<a, b>` with its constructors `inl` and `inr`, as one data declaration
 of its own module (`builtinSumPath`): Lean's nominal rules read it as they read any data type. -/

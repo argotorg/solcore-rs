@@ -88,9 +88,17 @@ inductive Error where
   | selectors (contract : String) (diagnostics : List Diagnostic)
   deriving Repr
 
+/-- Diagnostics carried by interface errors, also available to a workspace load. -/
+def importDiagnostics (errors : List ProgramInterfaceError) : List Diagnostic :=
+  errors.filterMap fun e => match e with
+    | .itemNamedLikeChild _ name child site path =>
+      some ⟨"SC0128", site, s!"`{name}` is named like the loaded module `{child.path.render}`", path, []⟩
+    | _ => none
+
 /-- The coded diagnostics an error carries: the declarations' checks, the generated names' check,
 and the written-source checks of a body or a member. -/
 def Error.diagnostics : Error → List Diagnostic
+  | .imports es => importDiagnostics es
   | .parameters ds | .generatedNames ds | .selectors _ ds => ds
   | .function _ _ (.beforeInference ds) | .function _ _ (.afterInference ds)
   | .method _ _ (.beforeInference ds) | .method _ _ (.afterInference ds)

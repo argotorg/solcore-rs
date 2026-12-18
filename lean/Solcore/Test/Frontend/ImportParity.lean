@@ -77,6 +77,7 @@ private def describe : ProgramInterfaceError → String
   | .unknownModule _ components => s!"module {".".intercalate components}"
   | .duplicateImportName _ name => s!"duplicate {name}"
   | .ambiguousImport _ name _ => s!"ambiguous {name}"
+  | .itemNamedLikeChild _ name _ _ _ => s!"child {name}"
   | .importQualifierConflict _ name => s!"qualifier {name}"
   | .unknownExportName _ name => s!"export {name}"
   | .unknownExportConstructor _ typeName constructorName =>
@@ -234,6 +235,22 @@ private def testAmbiguousImports : IO Unit := do
     ["import { f } from lib;", "import * from lib;"] []
   expectLoaded "an alias avoiding the name" ["import { f as g } from lib;", "import { f } from lib2;"] []
   expectLoaded "two plain imports" ["import lib;", "import lib2;"] []
+
+/-- SC0128 depends on the entry's entire import graph. -/
+private def testChildren : IO Unit := do
+  let child : List Workspace.RawSourceFile :=
+    [⟨"parent.solc", "pragma solcore; enum Color { Blue }"⟩,
+     ⟨"parent/Color.solc", "pragma solcore; export { k }; function k() returns (word) { return 1; }"⟩]
+  expectLoaded "unloaded child" ["import parent;"] [] child
+  expectLoaded "unloaded parent" ["import parent.Color;"] [] child
+  expectRefused "another module loads the child"
+    ["import parent;", "import { k as childK } from parent.Color;"] [] ["child Color"] child
+  let direct : List Workspace.RawSourceFile := [⟨"main/X.solc", "pragma solcore;"⟩]
+  for item in ["enum X { K }", "trait X<a> {}", "contract X { function main() {} }"] do
+    expectRefused item ["import main.X;"] [item] ["child X"] direct
+  expectLoaded "a type alias has no members" ["import main.X;"] ["type X = word;"] direct
+  expectRefused "an alias still loads a child" ["import * as Y from main.X;"]
+    ["enum X { K }"] ["child X"] direct
 
 /-- `SC0121`: a plain import's last path component and the first component of its path, and a
 namespace import's alias, beside a value of the module of that name, declared or imported, std
@@ -718,6 +735,7 @@ def testImportParity : IO Unit := do
   testFirstBindingKept
   testDuplicateImportNames
   testAmbiguousImports
+  testChildren
   testQualifierConflicts
   testUnreachableModules
   testDuplicateFunctions
