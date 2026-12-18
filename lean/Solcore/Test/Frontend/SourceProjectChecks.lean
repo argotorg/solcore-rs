@@ -208,6 +208,36 @@ private def codecSwitches : Except String Unit := do
 
 run_cmd if let .error e := codecSwitches then throwError "{e}"
 
+/-- Add a generated row after a written one. Its span is the data declaration's,
+and its reader can be more general than the reader in the source. -/
+private def generatedOverlap (written generated : String) : Except String Unit := do
+  let base := "pragma solcore; import * from std; enum X { K(word) } "
+  let (env, m) ← codecModule (base ++ written)
+  let (other, _) ← codecModule (base ++ generated)
+  let here := fun (d : ProgramDeclaration) => d.id.moduleId == m.id && d.kind == .implementation
+  let some item := other.declarations.find? here | throw "missing impl"
+  let some original := env.declarations.find? here | throw "missing written"
+  let .impl i := original.source.value | throw "expected impl"
+  let some data := (env.localTypesNamed m.id "X").head? | throw "missing X"
+  let .enum e := data.source.value | throw "expected data"
+  let some derived := programDeclarationOfTopItem? m.id m.source.items.length
+      { item.source with span := e.span } | throw "missing generated"
+  let sigs ← (FullSourceChecking.headers env m.id).mapError reprStr
+  let env := { env with declarations := env.declarations ++ [derived] }
+  match appendSourceProfileSignatures env sigs [derived] with
+  | .error [.overlappingImplementation id prior] =>
+    unless id == original.id && prior == derived.id do throw "wrong primary head"
+    let some d := SourceChecks.signatureDiagnostic env (.overlappingImplementation id prior)
+      | throw "no diagnostic"
+    unless d.code == "SC0218" && d.span == SourceChecks.implementationHead i &&
+        d.related == some e.value.name.span do throw "wrong overlap location"
+  | .error es => throw (reprStr es)
+  | .ok _ => throw "accepted overlapping implementations"
+
+run_cmd do
+  let encoder := "impl ABIEncode<X> {}"
+  if let .error e := generatedOverlap encoder encoder then throwError e
+
 private def genericStandard := "pragma solcore;
  import { Generic as G } from std.Generic;
  export { string, Box, Tri, Empty, fromBox, toTri };

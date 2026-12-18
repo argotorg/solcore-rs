@@ -403,9 +403,9 @@ end DerivedAbi
 A tuple field reached through an alias can hide a unit component that the written shape
 cannot express. Such a plan still fails with `aliasedUnit`.
 
-The compiler's derived implementations are solver clauses, not instances, and meet no instance
-check; the signature checks leave derived declarations out likewise (`derivedDeclaration`). Two
-would not pass them: `MethodFields<T>`'s assumption `MethodFields<shape>` is no smaller than its
+A written implementation is compared with the visible derived heads. The
+generated declarations themselves are exempt from the termination and orphan checks
+(`derivedDeclaration`). Two would fail those checks: `MethodFields<T>`'s assumption `MethodFields<shape>` is no smaller than its
 head (SC0213), and `ABIDecode<ABIDecoder<T, reader>, T>` has std's trait and std's `ABIDecoder` at
 its subject's head (SC0246). -/
 def Module.withDerivedAbi (m : Module) (env : ProgramEnvironment) :

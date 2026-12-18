@@ -280,11 +280,21 @@ def checkManualGeneric (environment : ProgramEnvironment)
 def implementationHead (source : ImplDecl) : SourceSpan :=
   SourceSpan.cover source.value.traitName.span source.value.headArguments.span
 
-/-- `SC0246` for an implementation the orphan rule refuses
-(`ProgramSignatureError.orphanImplementation`), at its head, as upstream's
-`check_instance_locality` reports it; none for another signature error. -/
+/-- A generated overlap points back to the data declaration. An orphan is
+reported at the written head alone. -/
 def signatureDiagnostic (environment : ProgramEnvironment) :
     ProgramSignatureError → Option Diagnostic
+  | .overlappingImplementation id prior => do
+    guard (derivedDeclaration environment prior)
+    let written ← environment.declaration? id
+    let .impl i := written.source.value | none
+    let generated ← environment.declaration? prior
+    let related := (environment.declarationsIn prior.moduleId).findSome? fun d => do
+      let .enum e := d.source.value | none
+      guard (e.span == generated.source.span)
+      return e.value.name.span
+    return ⟨"SC0218", implementationHead i, "overlapping implementations",
+      some (related.getD generated.source.span), []⟩
   | .orphanImplementation id => do
     let d ← environment.declaration? id
     let .impl i := d.source.value | none

@@ -3359,11 +3359,24 @@ private def ordinaryHeadsOverlap (traits : List ProgramTraitSignature)
     | .error _ => false
   else implementationHeadsOverlap first second
 
-/-- Upstream's `SC0218` (`check_overlapping_instance`): an ordinary implementation whose head
-overlaps an ordinary one of the same trait that its module sees. Those are the ones declared
-before it in its module, and those of every module that it sees through its imports and
-re-exports (`instance_import_modules`), as upstream compares them; defaults are left to `SC0247`.
-Each is reported once, at the later head, and in an import cycle each module reports its own. -/
+/-- Whether a declaration is one its module derives: preparation adds those after the module's
+written items, so its index is past them. -/
+def derivedDeclaration (environment : ProgramEnvironment) (id : Resolved.DeclarationId) : Bool :=
+  match environment.modules.find? fun module => decide (module.id = id.moduleId) with
+  | some module => module.source.items.length ≤ id.declarationIndex
+  | none => false
+
+/-- The compiler compares written implementations with the generated heads of
+these classes. A generated head never receives the primary diagnostic. -/
+private def derivedOverlapClass (traits : List ProgramTraitSignature)
+    (implementation : ProgramImplementationSignature) : Bool :=
+  traits.any fun t =>
+    implementation.head.trait.declaration? == some t.id && t.id.moduleId.library == .standard &&
+      ((t.id.moduleId.path.render == "dispatch" && t.name == "MethodFields") ||
+       (t.id.moduleId.path.render == "std" && t.name == "ABIEncode"))
+
+/-- An ordinary written implementation is checked against visible imported heads,
+visible derived heads and earlier written heads of its module. -/
 private def overlappingImplementationErrors (environment : ProgramEnvironment)
     (traits : List ProgramTraitSignature)
     (implementations : List ProgramImplementationSignature) :
@@ -3374,13 +3387,18 @@ private def overlappingImplementationErrors (environment : ProgramEnvironment)
     | none => []
   let fuel := environment.modules.length + 1
   let indexed := (implementations.filter fun implementation => !implementation.isDefault).zipIdx
-  indexed.filterMap fun (implementation, index) =>
+  let (generated, written) := indexed.partition fun (i, _) => derivedDeclaration environment i.id
+  written.filterMap fun (implementation, index) =>
     let module := implementation.id.moduleId
     let seen := (seenModules edges fuel [module]).filter fun id => !decide (id = module)
-    let prior := indexed.filter fun (candidate, candidateIndex) =>
-      decide (candidate.head.trait = implementation.head.trait) &&
-        ((decide (candidate.id.moduleId = module) && decide (candidateIndex < index)) ||
-          seen.contains candidate.id.moduleId)
+    let sameClass := fun (i : ProgramImplementationSignature) => i.head.trait == implementation.head.trait
+    let imported := written.filter fun (i, _) => sameClass i && seen.contains i.id.moduleId
+    let derived := generated.filter fun (i, _) =>
+      sameClass i && derivedOverlapClass traits i &&
+        (i.id.moduleId == module || seen.contains i.id.moduleId)
+    let earlier := written.filter fun (i, n) =>
+      sameClass i && i.id.moduleId == module && decide (n < index)
+    let prior := imported ++ derived ++ earlier
     (prior.find? fun (candidate, _) => ordinaryHeadsOverlap traits implementation candidate).map
       fun (candidate, _) =>
         ProgramSignatureError.overlappingImplementation implementation.id candidate.id
@@ -3420,13 +3438,6 @@ private def coherenceOwnerDeclarations (wrappers : List Resolved.DeclarationId) 
       id :: if wrappers.contains id then coherenceOwnerDeclarations wrappers argument else []
   | .application function _ => coherenceOwnerDeclarations wrappers function
   | _ => []
-
-/-- Whether a declaration is one its module derives: preparation adds those after the module's
-written items, so its index is past them. -/
-def derivedDeclaration (environment : ProgramEnvironment) (id : Resolved.DeclarationId) : Bool :=
-  match environment.modules.find? fun module => decide (module.id = id.moduleId) with
-  | some module => module.source.items.length ≤ id.declarationIndex
-  | none => false
 
 /-- Upstream's `SC0246` (`check_instance_locality`): an implementation must sit
 next to one of its owners, its trait unless the trait is built in, or a type

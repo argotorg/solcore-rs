@@ -68,6 +68,7 @@ inductive Error where
   parameter lists, names written twice, fields of `comptime` type, data types that contain
   themselves. -/
   | parameters (diagnostics : List Diagnostic)
+  | derivedOverlap (errors : List ProgramSignatureError) (diagnostics : List Diagnostic)
   | signatures (errors : List ProgramSignatureError)
   | formation (errors : List ProgramSignatureFormationError)
   /-- A superclass not provided where its implementation is declared. -/
@@ -108,6 +109,7 @@ def Error.diagnostics : Error → List Diagnostic
         "are instantiated. Require the competing default's conditions or the superclass itself", none, []⟩
     | _ => none
   | .imports es => importDiagnostics es
+  | .derivedOverlap _ ds => ds
   | .parameters ds | .generatedNames ds | .selectors _ ds => ds
   | .function _ _ (.beforeInference ds) | .function _ _ (.afterInference ds)
   | .method _ _ (.beforeInference ds) | .method _ _ (.afterInference ds)
@@ -136,6 +138,12 @@ def environment (loaded : LoadedProgram) : Except Error ProgramEnvironment :=
   (SourcePrelude.prepareEnvironment (loaded.withSourceProfile .fullSource).environment).mapError
     .prelude
 
+/-- Retain the original errors and report the written sites of derived overlaps. -/
+private def signatureFailure (environment : ProgramEnvironment) (errors : List ProgramSignatureError) :
+    Error :=
+  let ds := errors.filterMap (SourceChecks.signatureDiagnostic environment)
+  if ds.any (·.code == "SC0218") then .derivedOverlap errors ds else .signatures errors
+
 /-- The header stages over `written`, the checks of the declarations as written, and the
 signatures `form` gives with the rest of the catalog: the program's imports, `written`, the
 catalog's formation, `prepare`, and each implementation's superclasses where it is declared. -/
@@ -147,7 +155,7 @@ private def headersOf (environment : ProgramEnvironment) (entry : Workspace.Modu
   unless imports.isEmpty do throw (.imports imports)
   let parameters := written ()
   unless parameters.isEmpty do throw (.parameters parameters)
-  let own ← (form ()).mapError .signatures
+  let own ← (form ()).mapError (signatureFailure environment)
   (validateProgramSignatureFormation own).mapError .formation
   let signatures := prepare own
   let superclasses := FullSourceEvidence.superclassErrors environment signatures
@@ -188,7 +196,7 @@ def withDerived (environment : ProgramEnvironment) (signatures : ProgramSignatur
   let derived := found.toList
   let environment := { environment with declarations := environment.declarations ++ derived }
   let signatures ← (appendSourceProfileSignatures environment signatures derived).mapError
-    .signatures
+    (signatureFailure environment)
   (validateProgramSignatureFormation signatures).mapError .formation
   let superclasses := FullSourceEvidence.superclassErrors environment signatures
   unless superclasses.isEmpty do throw (.program superclasses)
