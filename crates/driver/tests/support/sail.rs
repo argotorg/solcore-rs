@@ -447,7 +447,16 @@ impl<'a> DefinitionCheck<'a> {
             checked_index(var, self.type_params, "type parameter", self.name);
         }
         if let Some(adt) = node["adt"].as_str() {
-            lookup(&self.defs.adts, adt, "ADT", self.name);
+            let definition = lookup(&self.defs.adts, adt, "ADT", self.name);
+            // Constructors and projections name the ADT too. Only a type
+            // application carries its type arguments here.
+            if node.get("k").is_none() {
+                self.check_count(
+                    &node["args"],
+                    &definition["typeParams"],
+                    "ADT type arguments",
+                );
+            }
         }
         if let Some(tr) = node["trait"].as_str() {
             lookup(&self.defs.traits, tr, "trait", self.name);

@@ -153,6 +153,10 @@ fn n(value: usize) -> SailJson {
     SailJson::Num(value as u64)
 }
 
+fn type_var(index: usize) -> SailJson {
+    o(vec![("var", n(index))])
+}
+
 fn a(items: Vec<SailJson>) -> SailJson {
     SailJson::Arr(items)
 }
@@ -410,6 +414,7 @@ fn declared_impl_item(head: &str, n: u32) -> String {
 
 struct Writer<'db> {
     driver: Driver<'db>,
+    contracts: FxHashMap<DefId<'db>, (Module<'db>, ContractDef<'db>)>,
     /// The definitions made before type checking, each with its contract.
     generated: FxHashMap<DefId<'db>, (GeneratedOriginKind, DefId<'db>)>,
     legacy_storage: bool,
@@ -427,8 +432,14 @@ struct Writer<'db> {
 impl<'db> Writer<'db> {
     fn new(db: &'db dyn Db, module: Module<'db>) -> Self {
         let driver = Driver::new(db, prepare_module(db, module), SpecializeOptions::default());
+        let mut contracts = FxHashMap::default();
         let mut generated = FxHashMap::default();
         for module in &driver.modules {
+            for item in module.items(db) {
+                if let Item::ContractDef(contract) = item {
+                    contracts.insert(contract.def_id_value(db), (*module, *contract));
+                }
+            }
             let source = parse_file_to_hir(db, module.def_id_value(db).file(db)).module(db);
             for origin in prepare_module(db, source).origins(db).entries() {
                 generated.insert(origin.def, (origin.kind, origin.contract));
@@ -448,6 +459,7 @@ impl<'db> Writer<'db> {
             .any(|def| is_canonical_std_def_named(db, *def, "storeArrayLit"));
         let mut writer = Self {
             driver,
+            contracts,
             generated,
             legacy_storage,
             accessors: BTreeMap::new(),
@@ -647,12 +659,13 @@ impl<'db> Writer<'db> {
     }
 
     fn ty(&self, ty: Ty<'db>) -> R<SailJson> {
-        self.ty_in(ty, &[])
+        self.ty_in(ty, &[], &[])
     }
 
-    fn ty_in(&self, ty: Ty<'db>, closures: &[DefId<'db>]) -> R<SailJson> {
+    fn ty_in(&self, ty: Ty<'db>, closures: &[DefId<'db>], subst: &[SailJson]) -> R<SailJson> {
         let db = self.db();
-        let nested = |ty| self.ty_in(ty, closures);
+        let nested = |ty| self.ty_in(ty, closures, subst);
+        let bound = |index| subst.get(index).cloned().unwrap_or_else(|| type_var(index));
         let list = |tys: &[Ty<'db>]| {
             tys.iter()
                 .copied()
@@ -664,7 +677,7 @@ impl<'db> Writer<'db> {
         match ty.kind(db) {
             TyKind::Error => refuse("a type that is an error"),
             TyKind::Unknown => refuse("a type that is not known"),
-            TyKind::BoundVar(var) => Ok(o(vec![("var", n(var.index as usize))])),
+            TyKind::BoundVar(var) => Ok(bound(var.index as usize)),
             TyKind::Named { ctor, args } => match ctor {
                 TyCtor::Builtin(BuiltinTyCtor::Word) => builtin("word"),
                 TyCtor::Builtin(BuiltinTyCtor::Unit) => builtin("unit"),
@@ -679,13 +692,25 @@ impl<'db> Writer<'db> {
                     }
                     let mut path = closures.to_vec();
                     path.push(user.def);
-                    self.ty_in(*signature, &path)
+                    self.ty_in(*signature, &path, subst)
                 }
                 TyCtor::User(user) => match user.kind {
-                    UserTyCtorKind::Adt => Ok(o(vec![
-                        ("adt", s(self.def_name(user.def))),
-                        ("args", list(args)?),
-                    ])),
+                    UserTyCtorKind::Adt => {
+                        // A contract's ADT can only be named in that contract.
+                        // The contract's parameters are the first binders both
+                        // there and at each use. The semantic type supplies the rest.
+                        let name = self.def_name(user.def);
+                        let captured = user
+                            .def
+                            .owner(db)
+                            .and_then(|owner| self.contracts.get(&owner))
+                            .map_or(0, |(_, contract)| contract.ty_param_elems(db).len());
+                        let all = (0..captured)
+                            .map(|i| Ok(bound(i)))
+                            .chain(args.iter().copied().map(nested))
+                            .collect::<R<_>>()?;
+                        Ok(o(vec![("adt", s(name)), ("args", a(all))]))
+                    }
                     UserTyCtorKind::Alias => {
                         // Inferred signatures are normalized, but an explicit proxy or
                         // constructor annotation can still contain a source alias.
@@ -1084,37 +1109,31 @@ impl<'db> Writer<'db> {
         if args.len() != scheme.binder_count(db) as usize {
             return refuse(format!("missing type arguments for {name}"));
         }
-        let ty_args = self
-            .tys(args)
+        let ty_args = args
+            .iter()
+            .map(|&ty| self.ty(ty))
+            .collect::<R<Vec<_>>>()
             .map_err(|why| format!("type arguments of {name}: {why}"))?;
         // Argument expressions can have undergone coercions, e.g. at a comptime
-        // parameter. The reference itself has the instantiated declaration's type.
-        let ty = TySubst::from_args(args.to_vec()).apply_ty(db, scheme.body(db).ty(db));
+        // parameter. Instantiate the declaration as we write it, including the
+        // contract arguments of any ADT in its signature.
+        let ty = self.ty_in(scheme.body(db).ty(db), &[], &ty_args)?;
         Ok(node(
             "fn",
             vec![
                 ("name", s(name)),
-                ("tyArgs", ty_args),
+                ("tyArgs", a(ty_args)),
                 ("evidence", a(evidence)),
-                ("ty", self.ty(ty)?),
+                ("ty", ty),
             ],
         ))
     }
 
     fn contract_of(&self, contract: DefId<'db>) -> R<(Module<'db>, ContractDef<'db>)> {
-        let db = self.db();
-        let found = self.driver.modules.iter().find_map(|module| {
-            module.items(db).iter().find_map(|item| match item {
-                Item::ContractDef(candidate) if candidate.def_id_value(db) == contract => {
-                    Some((*module, *candidate))
-                }
-                _ => None,
-            })
-        });
-        match found {
-            Some(found) => Ok(found),
-            None => refuse("a field of a contract that is not indexed"),
-        }
+        self.contracts
+            .get(&contract)
+            .copied()
+            .ok_or_else(|| "a field of a contract that is not indexed".to_owned())
     }
 
     fn field_tys(&self, module: Module<'db>, contract: ContractDef<'db>) -> R<Vec<Ty<'db>>> {
@@ -1122,7 +1141,8 @@ impl<'db> Writer<'db> {
         if contract.fields(db).is_empty() {
             return Ok(vec![]);
         }
-        let vars = type_var_bindings(contract.def_id_value(db), contract.ty_param_elems(db));
+        let def = contract.def_id_value(db);
+        let vars = type_var_bindings(def, contract.ty_param_elems(db));
         let Some(resolution) = self.driver.try_module_resolution(module) else {
             return refuse("a module without name resolution");
         };
@@ -1137,10 +1157,32 @@ impl<'db> Writer<'db> {
             .iter()
             .map(|field| normalizer.normalize_ty(lowerer.lower_field(field).ty))
             .collect();
-        if !vars.is_empty() && fields.iter().any(|&ty| !ty_is_closed(db, ty)) {
+        // A layout has no type parameters. Even a closed semantic type
+        // takes the contract's arguments in SAIL if it names one of its ADTs.
+        if !vars.is_empty()
+            && fields
+                .iter()
+                .any(|&ty| !ty_is_closed(db, ty) || self.mentions_contract_adt(ty, def))
+        {
             return refuse("a field of a contract with type parameters");
         }
         Ok(fields)
+    }
+
+    fn mentions_contract_adt(&self, ty: Ty<'db>, contract: DefId<'db>) -> bool {
+        let db = self.db();
+        let nested = |&ty| self.mentions_contract_adt(ty, contract);
+        match ty.kind(db) {
+            TyKind::Named { ctor, args } => {
+                matches!(ctor, TyCtor::User(user) if user.kind == UserTyCtorKind::Adt
+                    && user.def.owner(db) == Some(contract))
+                    || args.iter().any(nested)
+            }
+            TyKind::Function { params, ret } => params.iter().any(nested) || nested(ret),
+            TyKind::Tuple(elems) => elems.iter().any(nested),
+            TyKind::Comptime(inner) => nested(inner),
+            TyKind::BoundVar(_) | TyKind::Unknown | TyKind::Error => false,
+        }
     }
 
     fn field_ref_name(&self, contract: ContractDef<'db>, index: usize) -> String {

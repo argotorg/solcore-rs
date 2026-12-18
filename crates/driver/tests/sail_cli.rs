@@ -373,6 +373,163 @@ fn field_ordinals_and_phantom_contract_arguments_have_existing_sail_forms() {
 }
 
 #[test]
+fn a_contracts_data_types_take_the_contracts_arguments_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let entry = dir.path().join("main.sol");
+    fs::write(
+        &entry,
+        r#"pragma solcore;
+contract C<t> {
+    enum Holder<a> { Hold(t) }
+    enum Chain { End, Next(Holder<Chain>) }
+    function make(x: t) returns (Holder<word>) { return Holder.Hold(x); }
+    function twice(x: t) returns (Holder<word>) { return make(x); }
+    function fromWord(x: word) { let value = make(x); }
+    function isEnd(x: Chain) returns (word) {
+        match (x) {
+            case .End { return 1; }
+            case .Next(tail) { return 0; }
+        }
+    }
+    function main() {}
+}
+contract Both<t, u> {
+    struct Holder<a> { first: t; second: u; value: a; }
+    type Example(a) = Holder<a>;
+    function first<a>(x: Example<a>) returns (t) { return x.first; }
+    function main() {}
+}
+contract Plain {
+    enum Holder<a> { Hold(a) }
+    function make(x: word) returns (Holder<word>) { return Holder.Hold(x); }
+    function main() {}
+}
+"#,
+    )
+    .unwrap();
+    let docs = emit_sail_documents(&entry);
+    check_sail_documents(&docs);
+    let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
+    let t = serde_json::json!({"var": 0});
+    let word = serde_json::json!({"builtin": "word"});
+    let holder = serde_json::json!({"adt": "main:main.C.Holder", "args": [t, word]});
+    let chain = serde_json::json!({"adt": "main:main.C.Chain", "args": [t]});
+    let nested = serde_json::json!({"adt": "main:main.C.Holder", "args": [t, chain]});
+    let adts = &main["adts"];
+    assert_eq!(adts[0]["typeParams"], serde_json::json!(["t", "a"]));
+    assert_eq!(adts[0]["ctors"][0]["fields"], serde_json::json!([t]));
+    assert_eq!(adts[1]["typeParams"], serde_json::json!(["t"]));
+    assert_eq!(adts[1]["ctors"][1]["fields"][0], nested);
+
+    for name in ["main:main.C.make", "main:main.C.twice"] {
+        let function = sail_function(&main, name);
+        assert_eq!(function["ret"], holder);
+        let call = &function["body"][0]["value"];
+        assert_eq!(call["ty"], holder);
+        assert_eq!(call["callee"]["ty"]["fn"]["ret"], holder);
+    }
+    let twice = sail_function(&main, "main:main.C.twice");
+    assert_eq!(
+        twice["body"][0]["value"]["callee"]["tyArgs"],
+        serde_json::json!([t])
+    );
+    let from_word = sail_function(&main, "main:main.C.fromWord");
+    let callee = &from_word["body"][0]["init"]["callee"];
+    assert_eq!(callee["tyArgs"], serde_json::json!([word]));
+    assert_eq!(
+        callee["ty"]["fn"]["ret"]["args"],
+        serde_json::json!([word, word])
+    );
+    let is_end = sail_function(&main, "main:main.C.isEnd");
+    assert_eq!(is_end["params"][0]["ty"], chain);
+    let next = &is_end["body"][0]["arms"][1]["pats"][0];
+    assert_eq!(next["ty"], chain);
+    assert_eq!(next["args"][0]["ty"], nested);
+
+    let vars = serde_json::json!([t, {"var": 1}, {"var": 2}]);
+    assert_eq!(adts[2]["typeParams"], serde_json::json!(["t", "u", "a"]));
+    assert_eq!(adts[2]["ctors"][0]["fields"], vars);
+    let first = sail_function(&main, "main:main.Both.first");
+    assert_eq!(
+        first["params"][0]["ty"],
+        serde_json::json!({"adt": "main:main.Both.Holder", "args": vars})
+    );
+    assert_eq!(first["body"][0]["value"]["ty"], t);
+    let plain = sail_function(&main, "main:main.Plain.make");
+    assert_eq!(
+        plain["ret"],
+        serde_json::json!({"adt": "main:main.Plain.Holder", "args": [word]})
+    );
+}
+
+#[test]
+fn a_local_data_type_makes_a_generic_contracts_layout_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let entry = dir.path().join("main.sol");
+    fs::write(
+        &entry,
+        r#"pragma solcore;
+contract C<t> {
+    enum Box { Box(word) }
+    x: Box;
+    function get() returns (Box) { return x; }
+    function main() {}
+}
+"#,
+    )
+    .unwrap();
+    let docs = emit_sail_documents(&entry);
+    check_sail_documents(&docs);
+    let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
+    let contract = &main["contracts"][0];
+    let reason = "a field of a contract with type parameters";
+    assert_eq!(contract["refused"], reason);
+    assert!(contract.get("fields").is_none());
+    assert!(contract.get("typeParams").is_none());
+    assert_eq!(sail_function(&main, "main:main.C.get")["refused"], reason);
+    assert!(
+        main["functions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|f| !sail::string(&f["name"]).starts_with("main:main.C.x."))
+    );
+}
+
+#[test]
+fn a_local_mapping_key_in_a_generic_contract_prevents_later_field_offsets() {
+    let dir = tempfile::tempdir().unwrap();
+    let entry = dir.path().join("main.sol");
+    fs::write(
+        &entry,
+        r#"pragma solcore;
+import * from std;
+contract C<t> {
+    enum Key { Key(word) }
+    xs: mapping(Key => word);
+    z: word;
+    function get() returns (word) { return z; }
+    function main() {}
+}
+"#,
+    )
+    .unwrap();
+    let docs = emit_sail_documents(&entry);
+    check_sail_documents(&docs);
+    let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
+    let reason = "a field of a contract with type parameters";
+    assert_eq!(main["contracts"][0]["refused"], reason);
+    assert_eq!(sail_function(&main, "main:main.C.get")["refused"], reason);
+    assert!(
+        main["functions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|f| f["name"] != "main:main.C.z.ref")
+    );
+}
+
+#[test]
 fn constructor_field_initializers_are_field_writes_in_declaration_scope() {
     let input = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/e2e/contract-field-initializer-constructor/main.sol");
