@@ -1,17 +1,10 @@
 #!/usr/bin/env python3
-"""The shipped full-source std as solcore-rs's std at one commit.
+"""Check the shipped full-source std against this checkout.
 
-`SolcoreSource/std` holds the `.sol` files under `std/` of one solcore-rs commit, byte for byte, and
-`Solcore/Frontend/StandardWorkspace/Manifest.lean` lists their paths and SHA-256, which
-`readStandard` checks a std root against. The commit is the one `scripts/std-proofs.commit` names
-unless `--commit` gives another. The files are read from a local solcore-rs checkout's object store
-(`git cat-file`), so its working tree does not matter and no network is used.
-
-`--write` replaces the copy by the commit's files, removes a `.sol` file the commit does not have,
-and regenerates the manifest. `--check`, the default, fails when the copy or the manifest differs
-from the commit.
-
-Usage: SOLCORE_RS=<solcore-rs checkout> scripts/standard-workspace.py [--check | --write] [--commit C]
+Compare the .sol files under std/ with SolcoreSource/std and its SHA-256 manifest.
+By default include local edits and new, non-ignored modules. With --commit, read
+that revision from the local object store instead. --write updates the copy and
+regenerates the manifest, removing modules no longer present in std/.
 """
 
 from __future__ import annotations
@@ -27,7 +20,6 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 COPY = ROOT / "SolcoreSource/std"
 MANIFEST = ROOT / "Solcore/Frontend/StandardWorkspace/Manifest.lean"
-PIN = ROOT / "scripts/std-proofs.commit"
 # A path the manifest can hold as a Lean string literal without escapes.
 PATH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]*\.sol")
 
@@ -45,9 +37,12 @@ def resolve(checkout: Path, commit: str) -> str:
     return found.stdout.strip()
 
 
-def commit_std(checkout: Path, commit: str) -> dict[str, bytes]:
-    """The commit's std modules: each `.sol` file under `std/`, by its path under `std/`."""
-    listed = git(checkout, "ls-tree", "-r", "-z", "--full-tree", "--name-only", commit, "--", "std/")
+def source_std(checkout: Path, commit: str | None) -> dict[str, bytes]:
+    """Each module in the selected std, by its path under `std/`."""
+    if commit:
+        listed = git(checkout, "ls-tree", "-r", "-z", "--full-tree", "--name-only", commit, "--", "std/")
+    else:
+        listed = git(checkout, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "std/")
     files: dict[str, bytes] = {}
     for name in listed.decode().split("\0"):
         if not name.endswith(".sol"):
@@ -55,9 +50,12 @@ def commit_std(checkout: Path, commit: str) -> dict[str, bytes]:
         path = name[len("std/"):]
         if not PATH.fullmatch(path):
             sys.exit(f"std/{path}: a path the manifest cannot hold")
-        files[path] = git(checkout, "cat-file", "blob", f"{commit}:{name}")
+        if commit:
+            files[path] = git(checkout, "cat-file", "blob", f"{commit}:{name}")
+        elif (checkout / name).is_file():
+            files[path] = (checkout / name).read_bytes()
     if not files:
-        sys.exit(f"solcore-rs {commit} has no std modules")
+        sys.exit(f"{checkout} has no std modules at {commit or 'the working tree'}")
     return files
 
 
@@ -107,14 +105,15 @@ def write(files: dict[str, bytes]) -> None:
 
 def check(files: dict[str, bytes], commit: str) -> int:
     present = copy_std()
-    problems = [f"{path}: {'not in the copy' if path not in present else 'not at the commit' if path not in files else 'differs'}"
+    problems = [f"{path}: {'not in the copy' if path not in present else 'absent from std' if path not in files else 'differs'}"
                 for path in sorted(set(files) | set(present)) if present.get(path) != files.get(path)]
     if MANIFEST.read_text() != manifest_text(files):
-        problems.append(f"{MANIFEST.relative_to(ROOT)}: not the manifest of the commit's std")
+        problems.append(f"{MANIFEST.relative_to(ROOT)}: manifest differs from std")
     for problem in problems:
         print(problem, file=sys.stderr)
     if problems:
-        print(f"SolcoreSource/std is not solcore-rs {commit}'s std: run scripts/standard-workspace.py --write",
+        print(f"SolcoreSource/std differs from {commit}'s std. "
+              "Rerun with the same source options and --write in place of --check.",
               file=sys.stderr)
         return 1
     print(f"SolcoreSource/std is solcore-rs {commit}'s std ({len(files)} modules)")
@@ -124,20 +123,19 @@ def check(files: dict[str, bytes], commit: str) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--check", action="store_true", help="fail when the copy differs from the commit (default)")
-    mode.add_argument("--write", action="store_true", help="copy the commit's std and regenerate the manifest")
-    parser.add_argument("--commit", help="the solcore-rs commit (default: scripts/std-proofs.commit)")
-    parser.add_argument("--solcore-rs", type=Path, default=os.environ.get("SOLCORE_RS"),
-                        help="a local solcore-rs checkout that holds the commit (default: $SOLCORE_RS)")
+    mode.add_argument("--check", action="store_true", help="fail when the copy differs from std (default)")
+    mode.add_argument("--write", action="store_true", help="copy std and regenerate the manifest")
+    parser.add_argument("--commit", help="read this revision instead of the working tree")
+    parser.add_argument("--solcore-rs", type=Path, default=os.environ.get("SOLCORE_RS") or ROOT.parent,
+                        help="repository root (default SOLCORE_RS or the parent of lean/)")
     args = parser.parse_args()
-    if args.solcore_rs is None:
-        parser.error("set SOLCORE_RS or --solcore-rs to a local solcore-rs checkout")
-    commit = resolve(Path(args.solcore_rs), args.commit or PIN.read_text().strip())
-    files = commit_std(Path(args.solcore_rs), commit)
+    checkout = args.solcore_rs.resolve()
+    commit = resolve(checkout, args.commit) if args.commit else None
+    files = source_std(checkout, commit)
     if args.write:
         write(files)
         return 0
-    return check(files, commit)
+    return check(files, commit or str(checkout))
 
 
 if __name__ == "__main__":
