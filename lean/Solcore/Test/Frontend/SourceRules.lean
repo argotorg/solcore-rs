@@ -628,6 +628,43 @@ private def expectDeclarations (name : String) (standard : String)
   let all := (declared ++ found).foldl (fun seen d => if seen.contains d then seen else seen ++ [d]) []
   unless all.mergeSort (· ≤ ·) == expected.mergeSort (· ≤ ·) do throw s!"{name}: found {all}"
 
+private def aliasFields : Except String Unit := do
+  expectDeclarations "field aliases" noStd [("main.sol", "pragma solcore;
+
+type Pair(a) = (a, a);
+
+// A field whose aliases do not expand is an error, never a field that stores
+// nothing: here one misses an alias argument, and one exhausts the expansion
+// budget before the field that holds `Wide` itself.
+enum Short {
+    Short(Pair)
+}
+
+enum Wide {
+    End,
+    Next(Pair<Pair<Pair<Pair<Pair<Pair<Pair<Pair<Pair<Pair<Pair<Pair<Pair<word>>>>>>>>>>>>>, Wide)
+}")]
+    ["SC0216 main.sol:3:6", "SC0243 main.sol:3:6"]
+  expectDeclarations "preceding alias" noStd [("main.sol", "pragma solcore;
+type Id(a) = a;
+type Pair(a) = (a, a);
+enum Wide { K((Id<word>, Pair<Pair<Pair<Pair<Pair<Pair<Pair<Pair<Pair<Pair<Pair<Pair<Pair<word>>>>>>>>>>>>>)) }")] ["SC0243 main.sol:3:6"]
+  expectDeclarations "cyclic field" noStd [("main.sol", "pragma solcore;
+type Own = Own;
+enum Cell { Hold(Own) }")] ["SC0215 main.sol:2:6"]
+  expectDeclarations "independent fields" noStd [("main.sol", "pragma solcore;
+type Id(a) = a;
+enum Loop { More(Id, Loop) }")] ["SC0216 main.sol:2:6", "SC0261 main.sol:3:22"]
+  let lib ← (StandardWorkspace.prepareStandard [⟨"std.sol", "pragma solcore;
+type Pair(a) = (a,a);
+enum E { E(Pair) }"⟩]).mapError reprStr
+  let (env, root) ← lib.environment
+  match FullSourceChecking.checkEnvironment env root with
+  | .error [.parameters [d]] => unless d.code == "SC0216" do throw (reprStr d)
+  | _ => throw "missing std alias diagnostic"
+
+run_cmd if let .error e := aliasFields then throwError "{e}"
+
 /-- A contract's own data types with fields of `comptime` type; the positions are the pinned
 compiler's. -/
 private def contractComptimeField := "pragma solcore;

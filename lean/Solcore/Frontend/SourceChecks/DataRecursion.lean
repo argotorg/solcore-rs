@@ -44,20 +44,101 @@ private def resolvedParts (environment : ProgramEnvironment) (scope : ProgramTyp
       | .error => .error
     if resolves ⟨type.span, parts⟩ then ⟨type.span, parts⟩ else ⟨type.span, .error⟩
 
-/-- The data types among `declarations`, their fields resolved in `environment`. -/
+/-- Resolve a written alias at the same lookup boundary as the field. -/
+private def aliasAt? (env : ProgramEnvironment) (scope : ProgramTypeScope)
+    (path : List String) : Option ProgramDeclaration := do
+  let name ← path.getLast?
+  let candidates ← if path.length == 1 then do
+      guard (!scope.genericParameters.contains name)
+      let own := env.localTypesNamed scope.currentModule name
+      if own.isEmpty then
+        let imports ← (buildProgramImports env scope.currentModule).toOption
+        pure (imports.typesNamed name)
+      else pure own
+    else do
+      let imports ← (buildProgramImports env scope.currentModule).toOption
+      pure (imports.typesInNamespacePathNamed path.dropLast name)
+  let d ← ProgramEnvironment.uniqueDeclaration? candidates
+  guard (d.kind == .typeAlias)
+  return d
+
+private def fieldParts (t : TypeExpr) : List TypeExpr :=
+  match t.value with
+  | .named _ args => (args.map (·.elements.toList)).getD []
+  | .mapping _ _ k v => [k, v]
+  | .proxy _ a | .comptime _ _ a | .array a _ => [a]
+  | .tuple ts => ts
+  | .function _ ps rs => ps.elements ++ (rs.map (·.elements)).getD []
+  | .error => []
+
+/-- Alias failures point at the alias declaration, including a renamed import. -/
+private def aliasError? (env : ProgramEnvironment) (scope : ProgramTypeScope)
+    (t : TypeExpr) (nodes : Nat) : ProgramTypeResolutionError → Option Diagnostic
+  | .cyclicTypeAlias ids => do
+    let d ← env.declaration? (← ids.head?)
+    let .typeAlias a := d.source.value | none
+    return ⟨"SC0215", a.value.name.span, s!"cyclic type synonym {a.value.name.value}", none, []⟩
+  | .typeArityMismatch path _ actual => do
+    let d ← aliasAt? env scope path
+    let .typeAlias a := d.source.value | none
+    let arity := (a.value.parameters.map (·.elements.length)).getD 0
+    let given := actual - (d.genericParameters.length - arity)
+    return ⟨"SC0216", a.value.name.span,
+      s!"type synonym arity mismatch for {a.value.name.value}: expected {arity}, got {given}", none, []⟩
+  | .aliasExpansionLimit =>
+    let atAlias := (constructorFieldExpansionOwner? env scope t nodes).bind fun d =>
+      match d.source.value with
+      | .typeAlias a => some a.value.name.span
+      | _ => none
+    let moduleSpan := (env.modules.find? (·.id == scope.currentModule)).map (·.source.span)
+    some ⟨"SC0243", atAlias.getD (moduleSpan.getD t.span),
+      s!"type synonym expansion exceeded {defaultProgramTypeAliasExpansionFuel} type nodes", none, []⟩
+  | _ => none
+
+/-- Also visit malformed siblings when ordinary resolution stopped at the first one. -/
+private def aliasErrors (env : ProgramEnvironment) (scope : ProgramTypeScope) :
+    Nat → Nat → TypeExpr → ProgramTypeResolutionError → List Diagnostic
+  | 0, _, _, _ => []
+  | fuel + 1, nodes, t, error =>
+    let here := (aliasError? env scope t nodes error).toList
+    if error == .aliasExpansionLimit then here else
+    here ++ (fieldParts t).flatMap fun child =>
+      match resolveProgramTypeExpr env scope child with
+      | .ok _ => []
+      | .error e => aliasErrors env scope fuel defaultProgramTypeAliasExpansionFuel child e
+
+/-- Resolve every constructor in its defining scope. Keep usable parts on a
+local error. Once the shared budget is exhausted the remaining fields of
+this constructor are error types. -/
+private def readTypes (environment : ProgramEnvironment) (declarations : List ProgramDeclaration) :
+    List DataType × List Diagnostic := Id.run do
+  let mut types := #[]
+  let mut errors := #[]
+  for declaration in declarations do
+    let .enum e := declaration.source.value | continue
+    let scope := ProgramTypeScope.ofDeclaration declaration
+    let mut fields := #[]
+    for c in e.value.constructors do
+      let mut nodes := defaultProgramTypeAliasExpansionFuel
+      for field in (c.value.fields.map (·.elements)).getD [] do
+        match resolveConstructorField environment scope field nodes with
+        | .ok (ty, left) =>
+          fields := fields.push (field, ty)
+          nodes := left
+        | .error err =>
+          let fuel := field.span.length + 1
+          errors := errors ++ (aliasErrors environment scope fuel nodes field err).toArray
+          if err == .aliasExpansionLimit then break
+          let recovered := resolvedParts environment scope fuel field
+          if let .ok (ty, left) := resolveConstructorField environment scope recovered nodes then
+            fields := fields.push (field, ty)
+            nodes := left
+    types := types.push (DataType.mk declaration fields.toList)
+  return (types.toList, errors.toList.eraseDups)
+
 def dataTypesOf (environment : ProgramEnvironment) (declarations : List ProgramDeclaration) :
     List DataType :=
-  declarations.filterMap fun declaration =>
-    match declaration.source.value with
-    | .enum e =>
-      let scope := ProgramTypeScope.ofDeclaration declaration
-      some ⟨declaration, e.value.constructors.flatMap fun c =>
-        ((c.value.fields.map (·.elements)).getD []).filterMap fun field =>
-          -- A type is nested fewer times than its span has bytes.
-          let fuel := field.span.endByte - field.span.startByte + 1
-          (resolveProgramTypeExpr environment scope (resolvedParts environment scope fuel field)
-            ).toOption.map (field, ·)⟩
-    | _ => none
+  (readTypes environment declarations).1
 
 /-- Each contract's local types and aliases, with the environment its local data types are
 resolved in, with the same shadowing as `Prepared.Contract.surface`.
@@ -204,13 +285,19 @@ def analyze (environment : ProgramEnvironment) (base : Stores) (types : List Dat
         s!"data type `{typeName environment id}` contains itself" ++
           (cycleNote ((id :: path).map (typeName environment))).getD "", none, []⟩)
 
+private def checkScope (env : ProgramEnvironment) (base : Stores)
+    (decls : List ProgramDeclaration) : Stores × List Diagnostic :=
+  let (types, errors) := readTypes env decls
+  let (s, cycles) := analyze env base types
+  (s, errors ++ cycles)
+
 /-- `SC0261` over the program's data types, std's, each library's and each contract's local
 ones. A module's data type cannot contain a contract's, so the program's are checked first and
 each contract's over their stores. -/
 def check (environment : ProgramEnvironment) : List Diagnostic :=
-  let (s, program) := analyze environment [] (dataTypesOf environment environment.declarations)
+  let (s, program) := checkScope environment [] environment.declarations
   program ++ (contractScopes environment).flatMap fun (scope, added) =>
-    (analyze scope s (dataTypesOf scope added)).2
+    (checkScope scope s added).2
 
 /-- `check` for what a project adds to a checked std: `declarations`, held by `modules`, the last
 of `environment`'s. The earlier data types give their stores and are not checked again: none
@@ -220,8 +307,8 @@ def checkAdded (environment : ProgramEnvironment) (modules : List ProgramModule)
   let ids := declarations.map (·.id)
   let earlier := environment.declarations.filter fun d => !ids.contains d.id
   let base := stores [] (dataTypesOf environment earlier)
-  let (s, program) := analyze environment base (dataTypesOf environment declarations)
+  let (s, program) := checkScope environment base declarations
   program ++ (contractScopes environment modules).flatMap fun (scope, added) =>
-    (analyze scope s (dataTypesOf scope added)).2
+    (checkScope scope s added).2
 
 end Solcore.Frontend.SourceChecks.DataRecursion

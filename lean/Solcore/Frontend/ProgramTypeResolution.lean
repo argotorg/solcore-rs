@@ -490,6 +490,47 @@ def resolveProgramTypeExprWithBudgets
       aliasExpansionFuel [] raw)
   checkProgramTypeArrays normalized
 
+/-- Check one field with the remaining normalization budget of its constructor.
+A successful expansion leaves the unused nodes for the following fields. -/
+def resolveConstructorField (environment : ProgramEnvironment) (scope : ProgramTypeScope)
+    (source : Syntax.TypeExpr) (nodes : Nat) :
+    Except ProgramTypeResolutionError (TypeSystem.Ty × Nat) := do
+  validateProgramTypeScope scope
+  let raw ← resolveLocatedType environment scope defaultProgramTypeResolutionFuel source
+  let (ty, left) ← (normalizeProgramTypeAliasesFuel environment defaultProgramTypeResolutionFuel
+    defaultProgramTypeAliasExpansionFuel [] raw).run nodes
+  return (← checkProgramTypeArrays ty, left)
+
+/-- On a failed expansion, find the outermost alias whose body consumed
+the last node. Arguments normalize before the alias is active. A previous
+sibling can spend part of the budget without being the source of the error. -/
+private def expansionOwner? (env : ProgramEnvironment) :
+    Nat → Nat → Nat → TypeSystem.Ty → Option ProgramDeclaration
+  | 0, _, _, _ | _, 0, _, _ | _, _, 0, _ => none
+  | depth + 1, structural + 1, nodes + 1, ty => Id.run do
+    let app := programTypeAliasApplication? env ty
+    let children := match app with
+      | some a => a.arguments
+      | none => match ty with
+        | .application a b | .product a b | .function a b | .mapping a b => [a, b]
+        | .proxy a | .comptime a => [a]
+        | _ => []
+    let childFuel := if app.isSome then structural - 1 else structural
+    let mut left := nodes
+    for child in children do
+      match (normalizeProgramTypeAliasesFuel env childFuel
+          defaultProgramTypeAliasExpansionFuel [] child).run left with
+      | .ok (_, remaining) => left := remaining
+      | .error .aliasExpansionLimit => return expansionOwner? env depth childFuel left child
+      | .error _ => return none
+    return app.map (·.declaration)
+
+/-- Replay the failing field only, at the same remaining constructor budget. -/
+def constructorFieldExpansionOwner? (env : ProgramEnvironment) (scope : ProgramTypeScope)
+    (source : Syntax.TypeExpr) (nodes : Nat) : Option ProgramDeclaration := do
+  let raw ← (resolveLocatedType env scope defaultProgramTypeResolutionFuel source).toOption
+  expansionOwner? env defaultProgramTypeResolutionFuel defaultProgramTypeResolutionFuel nodes raw
+
 /-- Bracket syntax in a contract field starts in the storage location. -/
 def resolveProgramStorageTypeExpr (environment : ProgramEnvironment) (scope : ProgramTypeScope)
     (source : Syntax.TypeExpr) : Except ProgramTypeResolutionError TypeSystem.Ty := do
@@ -1529,6 +1570,37 @@ theorem resolveProgramTypeExprWithBudgets_success_variablesBelow
                 ((resolveLocatedTypes_variablesBelow next environment scope
                   structuralFuel).1 source raw rawResult)
                 normalizedResult
+
+/-- Returning the unused constructor budget preserves the same bound on
+flexible variables as ordinary single-type resolution. -/
+theorem resolveConstructorField_success_variablesBelow
+    (next : Nat) (env : ProgramEnvironment) (scope : ProgramTypeScope)
+    (source : Syntax.TypeExpr) (nodes : Nat) {ty : TypeSystem.Ty} {left : Nat}
+    (success : resolveConstructorField env scope source nodes = .ok (ty, left)) :
+    ty.VariablesBelow next := by
+  unfold resolveConstructorField at success
+  cases validation : validateProgramTypeScope scope with
+  | error e => simp [validation, bind, Except.bind] at success
+  | ok u =>
+    cases rawResult : resolveLocatedType env scope defaultProgramTypeResolutionFuel source with
+    | error e => simp [validation, rawResult, bind, Except.bind] at success
+    | ok raw =>
+      cases expanded : (normalizeProgramTypeAliasesFuel env defaultProgramTypeResolutionFuel
+          defaultProgramTypeAliasExpansionFuel [] raw).run nodes with
+      | error e => simp [validation, rawResult, expanded, bind, Except.bind] at success
+      | ok pair =>
+        obtain ⟨normalized, remaining⟩ := pair
+        cases checked : checkProgramTypeArrays normalized with
+        | error e => simp [validation, rawResult, expanded, checked, bind, Except.bind] at success
+        | ok result =>
+          simp only [validation, rawResult, expanded, checked, bind, Except.bind,
+            pure, Pure.pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at success
+          have normalizedEq : normalized = ty := (checkProgramTypeArrays_ok checked).trans success.1
+          rw [← normalizedEq]
+          exact normalizeProgramTypeAliasesFuel_variablesBelow next env
+            defaultProgramTypeResolutionFuel defaultProgramTypeAliasExpansionFuel [] raw nodes
+            normalized remaining ((resolveLocatedTypes_variablesBelow next env scope
+              defaultProgramTypeResolutionFuel).1 source raw rawResult) expanded
 
 /-- Successful list resolution preserves the source-order list while proving
 that every resolved element is free of flexible inference metavariables. -/
