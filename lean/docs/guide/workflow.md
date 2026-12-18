@@ -48,6 +48,11 @@ node scripts/check-kernel.mjs
 lake test
 ```
 
+Use `--source-only` for the textual scan before building. The full
+[kernel policy](conventions.md#proof-rules) also inspects the dependencies of built
+declarations. The [project check](#proofs-in-a-contract-project) below replays the modules
+of a proof project after its own build.
+
 Keep each commit to one logical change with its verification. Do not mix an unrelated proof change
 into a change to the differential harness.
 
@@ -117,8 +122,9 @@ Replay checks the stored result of elaboration, so a valid proof built with
 
 On success the only line on standard output is `solcore-proofs-v1 N T`, where `N` counts
 modules and `T` counts theorems. The first failed check stops the script with exit code 1
-and `project proofs: <module> (<path>): <reason>` on standard error. Wrong arguments or a
-Lean version other than 4.33.1 give exit code 2.
+and a `project proofs:` diagnostic on standard error. A module failure names the module
+and path. Resolution can fail before a module is known. A missing or wrong protocol version,
+an empty file list or a Lean version other than 4.33.1 gives exit code 2.
 
 `scripts/check-project.sh` runs the script on its fixture project: on the files that pass, and
 on files it must refuse.

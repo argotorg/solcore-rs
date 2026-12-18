@@ -75,7 +75,7 @@ theorem isSame_body_admitted :
 LEAN
 
 reset_build() {
-    # SAIL documents are not Lake inputs of a stale build, so give each failure a fresh one.
+    # Start each planted failure with a fresh build and the original documents.
     rm -rf -- "$proofs/.lake/build"
     cp "$fixtures/base.sail.json" "$proofs/.solcore/SolStd/std.sail.json"
     cp "$fixtures/main.sail.json" "$proofs/.solcore/Sol/main.sail.json"

@@ -132,16 +132,16 @@ python3 Tests/scripts/test-semantic-shift-corpus.py # one corpus validator
   the pure profiles; build them first, for example with `lake build semanticCaseTool`.
 - Run the driver from `lean/`. The corpus tests and the P256 vectors are read from
   `scripts/` by relative paths.
-- The semantic workflow lists `lake build` and `lake test` after the kernel check and the Python tests;
-  [Workflow](workflow.md#before-you-commit) lists the commands.
+- The [semantic workflow](workflow.md#before-you-commit) runs the source scan and Python tests
+  before `lake build`, then checks the built declarations before `lake test`.
 
 ## `native_decide`
 
-Tests may decide a concrete fixture with `native_decide`, as `Abi/StaticWord`, several
-ContractRuntime tests and `Synthesis/Generators` do. Library code may not: see
-[Conventions](conventions.md#proof-rules). The kernel check does not look for `native_decide`, and
-it does not visit `Solcore/Test` or `Tests` at all, so tests may also use `partial`, as some Syntax
-tests do.
+Tests outside the [protected modules](conventions.md#proof-rules) may decide concrete
+fixtures with `native_decide`, as several ContractRuntime tests do. The source scan rejects
+that word even in comments in protected files. It starts at the roots in
+[`check-kernel.mjs`](../../scripts/check-kernel.mjs) and follows their project imports,
+so a test directory alone does not exempt a file.
 
 ## Expected values
 

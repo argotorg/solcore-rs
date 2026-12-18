@@ -10,8 +10,9 @@ through `elan`. Build the library in `lean/` first.
 
 ## 1. The workflow
 
-1. Write the contract in `src/`.
-2. Run `solcore prove`: it compiles the contract and writes a Lean project that loads it.
+1. Start from the project template in section 2 and write the contract in `src/`.
+2. Run `solcore prove` to compile the contract and generate the documents and loaders for the
+   template's Lean project.
 3. For each method, prove a **law** (its outcome from any heap) with `solcore_run`. A loop
    gets a law of its own (`solcore_loop`).
 4. Project each law to a **result** (`Returns` or `Reverts`) with `solcore_project`.
@@ -21,8 +22,8 @@ through `elan`. Build the library in `lean/` first.
 
 Section 12 says where each tactic and command is defined.
 
-You prove nothing about std: std's functions already have laws (in
-[`std/proofs`](../std/proofs)), and `solcore_run` applies them.
+The tutorial uses existing laws for std's functions from [`std/proofs`](../std/proofs).
+`solcore_run` applies them.
 
 ## 2. The project
 

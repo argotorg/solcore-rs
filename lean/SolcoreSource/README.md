@@ -5,8 +5,9 @@
 use an external copy, set `SOLCORE_SOURCE_STD_ROOT` when running Lake. Paths are
 absolute or relative to the solcore-lean package root. The same manifest authenticates both copies.
 
-The `.sol` files in `std/` mirror [the compiler's std](../../std/). From `lean/`,
-`python3 scripts/standard-workspace.py --check` compares the working tree and the manifest.
+The `.sol` files in `std/` are a snapshot of [the compiler's std](../../std/). From `lean/`,
+`python3 scripts/standard-workspace.py --check` compares both the snapshot and its manifest
+with the compiler's working tree. Even a comment edit changes a file's digest.
 Use `--write` to refresh them together, or `--commit REV` to read a committed version.
 
 `SolcoreSource.Checked` checks that std on its own in the full-source profile,

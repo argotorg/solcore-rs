@@ -307,7 +307,7 @@ those the order below follows the structure of the code.
   `_variant` suffix.
 - **Tests name theorems.** The Syntax tests check theorem names with `example := @name`, internal
   ones included. Renaming or deleting a theorem breaks them, so update the tests in the same change.
-- **The kernel check is textual**: words such as `partial` fail even in comments
+- **The source scan is textual.** Words such as `partial` fail even in comments
   ([Conventions](conventions.md#proof-rules)).
 
 ## Testing

@@ -1,8 +1,9 @@
 # Building a project's proofs
 
-`solcore prove` writes a SAIL document and a Lean module for each library of the project
-under `proofs/.solcore/Sol/`. std's own document and loader are in the project's copy of
-[`std/proofs`](../../../../std/proofs), `proofs/.solcore/StdProofs/`, as `SolStd/Std.lean`.
+`solcore prove` writes a SAIL document and a Lean module for each reachable project library
+under `proofs/.solcore/Sol/`. The project's copy of [`std/proofs`](../../../../std/proofs)
+holds std's document and loader in `proofs/.solcore/StdProofs/.solcore/SolStd/` as
+`std.sail.json` and `Std.lean`.
 
 ```lean
 import Solcore.Prove.Project.Load
@@ -33,14 +34,16 @@ The project's lakefile requires `solcore-lean` and `StdProofs`. Its `Sol` librar
 `srcDir = ".solcore"` and `globs = ["Sol.+"]`, so every generated module is importable
 without a `Sol.lean` root. For the files and their checks, see
 [`examples/template`](../../../../examples/template), [`crates/driver/src/prove.rs`](../../../../crates/driver/src/prove.rs) and [`scripts/check-proofs.sh`](../../../../scripts/check-proofs.sh).
-[The local project check](../../../scripts/check-project.sh) exercises the loader over the tactic tests' fixture
-library.
+[The local project check](../../../scripts/check-project.sh) exercises both the loader and the
+[project proof checker](../../../scripts/check-project-proofs.lean) over the tactic tests'
+fixture library. After Lake builds the files, the driver passes the project's proof files
+and generated loaders to that checker. The copied std package supplies imports. Run
+`solcore prove` in std to check its own theorems and replay its modules.
 
-A new document hash changes its generated `.lean` text, so Lake rebuilds that
-module and its importers. Updating `src/main.sol` alone leaves Lake's inputs
-unchanged until `solcore prove` regenerates them. Direct JSON edits are invisible
-to Lake, and an edited body with its original header can pass the loader's hash
-comparison even on a fresh build. The generator's existing byte comparison
-repairs stray edits on regeneration. For a standalone check, compare a digest
-of the entire JSON file on each build as a tracked input or preflight. Checking
-only the JSON header cannot catch body edits. The loader does not make that check.
+Changing a contract source alone leaves Lake's inputs unchanged until `solcore prove`
+regenerates the documents and loaders. The template and std lakefiles declare the JSON
+documents as inputs of their loader libraries. When the loader reads a document, it compares
+the header hash with the one in the generated Lean file and
+[recomputes the digest](../Load/Digest.lean) over the document without its `hash` member.
+This catches a changed body under an old hash. Someone who changes both the document and
+the loader can supply a new hash, so the check cannot establish who wrote the document.

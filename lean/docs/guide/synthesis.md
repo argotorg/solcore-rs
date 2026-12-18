@@ -247,7 +247,7 @@ The event-log and keyed-storage emitters were proved this way.
 - **The emitted text is the test input.** A renderer change changes the cases and corpora of every
   profile that uses it. Where no theorem covers an emitter, it is trusted: Core typing of a checked
   plan says nothing about what the emitter prints.
-- **The kernel check visits only `Source/ScalarMeaning/`, and all of it**: words such as `partial`,
+- **The source scan covers `Source/ScalarMeaning/` and follows project imports.** Words such as `partial`,
   `axiom` or `sorry` fail there even in comments ([Conventions](conventions.md#proof-rules)).
 - **Some files stay apart** because Lean reuses a matcher within a file: each fragment's
   `*Semantics` derives `Repr`, whose matcher would rename the binders of its grammar file's

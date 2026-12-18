@@ -21,8 +21,8 @@ Use Lean and Lake at the version in [lean-toolchain](lean-toolchain). Run these 
 
 ```sh
 lake build
-lake test
 node scripts/check-kernel.mjs
+lake test
 ```
 
 Node.js is needed for the kernel check. Lean warnings are treated as errors.
@@ -188,7 +188,8 @@ Definitions and proofs live under `Solcore/`. Put tests under `Solcore/Test/` an
 [Workflow](docs/guide/workflow.md) lists the Lean checks, and
 [Conventions](docs/guide/conventions.md) says where new code goes.
 
-The [kernel check](scripts/check-kernel.mjs) rejects the words `sorry`, `axiom`, `partial`,
-`unsafe` and a few others anywhere in the semantic modules, comments included. After `lake build`
-it also checks the built modules: no theorem rests on an assumption beyond Lean's three or on code
-that may run differently from its checked definition.
+The [kernel check](scripts/check-kernel.mjs) scans protected source files and their project
+imports. It rejects words such as `sorry`, `axiom`, `partial` and `native_decide` even in
+comments. Use `--source-only` to run that scan before building. After `lake build`, the full
+check also follows dependencies of built declarations. See the [proof rules](docs/guide/conventions.md#proof-rules)
+for the allowed axioms and the exceptions for generated definitions.
