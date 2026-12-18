@@ -139,10 +139,25 @@ def publicNames (signatures : ProgramSignatures) (own : Resolved.DeclarationId �
     declarations := declarations.push (name, .data, d.id)
   for t in signatures.traits.filter (own ·.id) do
     declarations := declarations.push (qualify t.id [t.name], .trait, t.id)
+  -- Number written heads in source order, before selecting the published subset.
+  -- A generated implementation already has a distinct path under its owner.
+  let mut counts : Std.HashMap String Nat := {}
+  let mut printed : Std.HashMap Name String := {}
+  let modules := (signatures.implementations.map (·.id.moduleId)).eraseDups
+  for owner in modules do
+    let rows := signatures.implementations.filter (·.id.moduleId == owner)
+    if !rows.any (own ·.id) then continue
+    for impl in rows.mergeSort (fun a b => a.id.declarationIndex ≤ b.id.declarationIndex) do
+      let key := idPlaceholder impl.id
+      if let some path := generatedPath[key]? then
+        printed := printed.insert key (qualify impl.id path)
+      else
+        let base := qualify impl.id ["impl#" ++ (← implHead index impl)]
+        let ordinal := counts.getD base 0
+        counts := counts.insert base (ordinal + 1)
+        printed := printed.insert key (if ordinal == 0 then base else base ++ "#" ++ toString ordinal)
   for impl in signatures.implementations.filter (own ·.id) do
-    let name ← match generatedPath[idPlaceholder impl.id]? with
-      | some path => pure (qualify impl.id path)
-      | none => pure (qualify impl.id ["impl#" ++ (← implHead index impl)])
+    let some name := printed[idPlaceholder impl.id]? | throw "missing public impl name"
     declarations := declarations.push (name, .implementation, impl.id)
     for m in impl.methods do methods := methods.push (name ++ "." ++ m.name, m.id)
   for f in signatures.functions.filter (own ·.id) do

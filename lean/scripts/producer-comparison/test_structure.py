@@ -81,8 +81,23 @@ class Structure(unittest.TestCase):
         names = [stem + "impl#T<" + f + ">" for f in (spelling(args), spelling(["(", *args, ")"]))]
         src = {("main", "main.sol"): b"F"}
         self.assertEqual(index([r], src, "native", names[:1])[0]["m#1"], names[0])
+        numbered = [names[0], names[0] + "#1"]
+        second = dict(r, key="m#2")
+        self.assertEqual(list(index([r, second], src, "native", numbered)[0].values()), numbered)
         with self.assertRaisesRegex(ValueError, "ambiguous function arity"):
             index([r], src, "native", names)
+
+    def test_equal_printed_heads(self):
+        def row(i, stem="main:main."):
+            return {"kind": "id", "key": f"{stem}/{i}", "stem": stem, "file": "main.sol",
+                    "leaf": None, "impl": {"trait": "Val", "parameters": [], "arguments": [[0, 1]]}}
+        rows = [row(1), row(2), row(3), row(4, "main:other.")]
+        rows += [{"kind": "body", "name": r["key"] + "/val"} for r in rows]
+        names, bodies = index(rows, {("main", "main.sol"): b"T"}, "native")
+        heads = ["main:main.impl#Val<T>" + suffix for suffix in ("", "#1", "#2")]
+        heads.append("main:other.impl#Val<T>")
+        self.assertEqual(list(names.values()), heads)
+        self.assertEqual(list(bodies), [h + ".val" for h in heads])
 
     def test_first_revert_byte(self):
         left = {"status": "executed", "outcome": {"revert": [1, 2]}}

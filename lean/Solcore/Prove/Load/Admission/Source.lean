@@ -27,7 +27,13 @@ private def sourceBodies (item : String) (parsed : ParsedFile) : List Block :=
       if item.startsWith ("impl#" ++ impl.value.traitName.value ++ "<") then
         impl.value.methods.filterMap fun m =>
           let f := m.value.declaration
-          if item.endsWith (">." ++ f.value.signature.name.value) then some f.value.body else none
+          let suffix := "." ++ f.value.signature.name.value
+          if !item.endsWith suffix then none else
+          let head := (item.dropEnd suffix.length).toString
+          let numbered := match head.splitOn ">#" with
+            | [_, digits] => digits.toNat?.any (fun n => n > 0 && toString n == digits)
+            | _ => false
+          if head.endsWith ">" || numbered then some f.value.body else none
       else []
     | _ => []
 

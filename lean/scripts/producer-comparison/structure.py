@@ -68,7 +68,7 @@ def impl_type(ty, leaves, arities):
 
 
 def index(rows, sources, side, writer_names=()):
-    names, methods = {}, set()
+    names, methods, counts = {}, set(), {}
     leaves = {r["key"]: r["leaf"] for r in rows if r.get("kind") == "id" and r.get("leaf")}
     for r in rows:
         if r.get("kind") != "id":
@@ -106,7 +106,9 @@ def index(rows, sources, side, writer_names=()):
                     # An alias can hide a function's written arity. Test the writer's arities
                     # against the entire resolved head. Several fits do not identify an impl.
                     fits = []
-                    for candidate in writer_names:
+                    # A numbered head contributes the same arity evidence as its first occurrence.
+                    heads = {re.sub(r"(?<=>)#[1-9][0-9]*$", "", n) for n in writer_names}
+                    for candidate in sorted(heads):
                         if not candidate.startswith(prefix) or not candidate.endswith(">") or "fn(" not in candidate:
                             continue
                         arities = function_arities(re.findall(r"->|\w+|[^\s]", candidate[len(prefix):-1]))
@@ -124,6 +126,11 @@ def index(rows, sources, side, writer_names=()):
                         name = fits[0]
                 else:
                     name = prefix + ",".join(types) + ">"
+            # Native declarations are emitted in module and source order.
+            ordinal = counts.get(name, 0)
+            counts[name] = ordinal + 1
+            if ordinal:
+                name += f"#{ordinal}"
             methods.add(r["key"])
         if r["key"] in names:
             raise ValueError(f"duplicate {side} declaration id {r['key']}")

@@ -1,5 +1,6 @@
 import Solcore.Frontend.FullSourceChecking
 import Solcore.Frontend.StandardWorkspace
+import Solcore.Prove.Load.NativeNames
 import Lean.Elab.Command
 
 /-!
@@ -293,6 +294,32 @@ private def bothWaysIn (siblings : List Workspace.RawSourceFile) (source : Strin
 private def bothWays (source : String) (expected : Option (List String) := none) :
     Except String Unit := do
   discard <| bothWaysIn [] source expected
+
+/-- The declared identities survive identical printed heads and a filtered publication. -/
+private def printedHeads : Except String Unit := do
+  let raw : Workspace.RawWorkspace := ⟨"main.sol", [
+    ⟨"main.sol", "pragma solcore;
+import { T as A } from left;
+import { T as B } from right;
+trait Val<t> { function val(x: t) returns (word); }
+impl Val<A> { function val(x: A) returns (word) { return 1; } }
+impl Val<B> { function val(x: B) returns (word) { return 2; } }
+function main() returns (word) { return Val.val(B.B()); }"⟩,
+    ⟨"left.sol", "pragma solcore; export { T(*) }; enum T { A }"⟩,
+    ⟨"right.sol", "pragma solcore; export { T(*) }; enum T { B }"⟩], []⟩
+  let loaded ← (loadProgram raw).mapError reprStr
+  let sigs ← (buildProgramSignatures loaded.environment).mapError reprStr
+  let [first, second] := sigs.implementations | throw "expected two written impls"
+  let names ← Prove.Load.NativeNames.publicNames sigs fun _ => true
+  let base := "main:main.impl#Val<T>"
+  unless names.methods.toList.map Prod.fst == [base ++ ".val", base ++ "#1.val"] do
+    throw "the two methods share a public name"
+  let one ← Prove.Load.NativeNames.publicNames
+    {sigs with implementations := [second, first]} (· == second.id)
+  unless one.methods.toList.map Prod.fst == [base ++ "#1.val"] do
+    throw "the second impl lost its source ordinal"
+
+run_cmd if let .error e := printedHeads then throwError "{e}"
 
 private def routes : Except String Unit := do
   let pragma := "pragma solcore;\n import * from std;\n "
