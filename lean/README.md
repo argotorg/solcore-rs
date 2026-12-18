@@ -1,7 +1,7 @@
 # solcore-lean
 
 An executable specification of Solcore in Lean 4, tested against the Rust compiler
-[solcore-rs](https://github.com/argotorg/solcore-rs).
+[solcore-rs](../README.md). See [Proving a contract](../docs/proving.md) for the compiler workflow.
 
 The project has four parts:
 
@@ -17,7 +17,7 @@ are compared is under [Differential testing](#differential-testing).
 
 ## Build and test
 
-Use Lean and Lake at the version in [lean-toolchain](lean-toolchain). From the repository root:
+Use Lean and Lake at the version in [lean-toolchain](lean-toolchain). Run these commands from `lean/`.
 
 ```sh
 lake build
@@ -150,8 +150,8 @@ coverage.
   of solcore-rs's own end-to-end fixtures on Hull, O0, O2 and Yul. It also runs mutants of their
   inputs, call sequences and sources. These fixtures have no original Core, so only the compiled
   paths are compared; all 1,709 recorded steps agree on every path.
-- **CI.** The [workflow](.github/workflows/semantic.yml) runs the fixed corpora and recorded random
-  seeds. Its automatic triggers are disabled, so it runs only on manual dispatch.
+- **CI.** The [semantic workflow](.github/workflows/semantic.yml) describes the fixed corpora and
+  recorded random seeds. It needs a workflow at the repository root to run on GitHub.
 
 The [differential-testing guide](docs/guide/differential-testing.md) explains the comparison model
 and how to read a disagreement.
@@ -185,7 +185,7 @@ live under [SourceSemantics/CoreLowering](Solcore/SourceSemantics/CoreLowering.l
 
 Definitions and proofs live under `Solcore/`. Put tests under `Solcore/Test/` and register them in
 `Tests/Main.lean`. Run the build, tests and kernel check above before submitting changes.
-[Workflow](docs/guide/workflow.md) lists every check CI runs, and
+[Workflow](docs/guide/workflow.md) lists the Lean checks, and
 [Conventions](docs/guide/conventions.md) says where new code goes.
 
 The [kernel check](scripts/check-kernel.mjs) rejects the words `sorry`, `axiom`, `partial`,

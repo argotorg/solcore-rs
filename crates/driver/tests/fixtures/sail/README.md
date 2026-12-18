@@ -1,8 +1,7 @@
 # SAIL document golden files
 
 `ownable.sail.json` and `128minierc20.sail.json` are the respective `main.sail.json`
-outputs. `returning/main.sol` is the payable fallback fixture from solcore-lean's
-dispatch certificate test. Its `main.sail.json` is beside it. Every entry shares
+outputs. `returning/main.sol` is the payable fallback fixture from the [Lean dispatch fixture](../../../../../lean/Solcore/Prove/Load/Test/fixtures/returning/main.sol). Its `main.sail.json` is beside it. Every entry shares
 the same complete `std.sail.json`.
 The CLI tests compare the files byte for byte.
 

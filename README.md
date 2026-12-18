@@ -138,10 +138,10 @@ cargo run -p solcore-driver -- --help
 
 ## Prove a contract
 
-`solcore prove` writes a Lean project that loads a contract into solcore-lean's source
+`solcore prove` writes a Lean project that loads a contract into [solcore-lean](lean/)'s source
 semantics, with laws for std's functions. The [tutorial](docs/proving.md) proves what a small
 contract's methods do, an invariant over two of them, and a transaction through the
-contract's dispatcher.
+contract's dispatcher. Build the Lean library from `lean/` using its [build instructions](lean/README.md#build-and-test).
 
 ## Formatting Solcore
 

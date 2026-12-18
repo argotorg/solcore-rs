@@ -3,8 +3,7 @@
 From this directory run `solcore prove` with this checkout's compiler. It compiles
 `src/main.sol`, regenerates the SAIL document and Lean loader under `proofs/.solcore/Sol/`,
 copies the compiler's `std/proofs` to `proofs/.solcore/StdProofs/`, and builds the Lean
-project. solcore-lean is the sibling checkout of this solcore-rs checkout, unless
-`SOLCORE_LEAN` names it.
+project. The compiler selects [the Lean package](../../lean/) beside std.
 
 Import `Main` to use the five results in the `MiniERC20` namespace. `Approve`,
 `Mint` and `Transfer` under `proofs/Main/` give the return value and whole EVM

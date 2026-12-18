@@ -8,23 +8,21 @@ solcore prove
 ```
 
 `solcore prove` reads `std/solcore.toml` (`library = "std"`), writes std's document and its
-loader `SolStd.Std` to `.solcore/SolStd/`, and runs `lake build`. It succeeds only when Lake
-has checked the loader and every `.lean` file here outside `.lake` and `.solcore`. The loader
-loads std as the namespace `Sol.Std`. solcore-lean is the sibling checkout `../solcore-lean` of this
-repository, or the directory `SOLCORE_LEAN` names; `solcore prove` fails unless it is a clean git
-checkout at the commit in `solcore-lean.commit`, or `--allow-unpinned-solcore-lean` is given.
+loader `SolStd.Std` to `.solcore/SolStd/`, and runs `lake build`. Lake builds the loader and each proof file
+outside `.lake` and `.solcore`, excluding `lakefile.lean`. The project checker then checks
+their theorems and replays their modules through Lean's kernel. The loader loads std
+as the namespace `Sol.Std`. The driver passes the path of
+[solcore-lean](../../lean/) to Lake and checks that the manifest resolves that package.
 
 In a user's project, `solcore prove` copies this directory to `proofs/.solcore/StdProofs/`
 (without `.lake`, `.solcore` and `lake-manifest.json`) and writes the copy's loader the same
-way; the project requires it as `StdProofs` (`examples/template`). The project's own loaders
+way. The [project](../../examples/template/) requires it as `StdProofs`. The project's own loaders
 are under `Sol`, and std's root `SolStd` is std's alone, because Lean finds a module root in
 the first `LEAN_PATH` entry that has it.
 
-These proofs are checked with the solcore-lean commit in `solcore-lean.commit` and the Lean
-toolchain in `lean-toolchain`: a project's solcore-lean checkout must be at that commit, and its
-`lean-toolchain` must be that toolchain.
-A solcore-lean change that breaks these proofs lands first; a solcore-rs commit X adapts them and
-names it in `solcore-lean.commit`; solcore-lean's `scripts/std-proofs.commit` then names X.
+Keep [the package toolchain](../../lean/lean-toolchain), `lean-toolchain` and the project's
+toolchain in sync. Commit a change to Lean and any required changes to these proofs together.
+Run [the proof checks](../../scripts/check-proofs.sh) from the repository root.
 
 `StdProofs.lean` imports every module. A theorem named `*_every` states what every run of a
 call does: its result and final state, or its revert data.
