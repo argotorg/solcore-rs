@@ -30,6 +30,12 @@ def check(case, doc):
         flag = instance(main + "impl#Flag<bool>")
         assert call(main + "entry")["evidence"] == instance(main + "impl#Q<$0>", ["word", "bool"], [p, flag])
         assert call(main + "impl#Q<$0>.chosen")["evidence"] == {"given": 1}
+    elif case == "numbered":
+        first = main + "impl#Val<T>"
+        second = first + "#1"
+        assert [i["name"] for i in doc["impls"]] == [first, second]
+        assert first + ".val" in functions and second + ".val" in functions
+        assert call(main + "main")["evidence"] == instance(second)
     elif case == "duplicate":
         tag = instance(main + "impl#Tag<word>")
         assert call(main + "entry")["evidence"] == [tag, tag]
@@ -75,7 +81,7 @@ def check(case, doc):
 
 def main():
     refusals = {"no-pragma": "SC0214", "ambiguous": "SC0208", "unconstrained": "SC0208", "default-fail": "SC0207", "open-default": "SC0207",
-                "unused": "SC0126"}
+                "unused": "SC0126", "superclass-default": "SC0248"}
     for source in sorted((HERE / "fixtures").iterdir()):
         with tempfile.TemporaryDirectory() as docs:
             writer = subprocess.run([COMPILER, "--std-root", ROOT / "SolcoreSource/std", "--emit-sail",

@@ -16,13 +16,16 @@ import * from std;
 import { mstore } from std.opcodes;
 import * from std.Generic;
 
-// Marker class. Importing this module brings ABIDeriving into scope, which is
-// the signal DeriveGeneric looks for to auto-derive a per-type ABIDecode
-// instance for local data types. ABIAttribs / ABIEncode are provided generically
-// via the default Generic bridges below, but ABIDecode cannot be a default
-// instance (its decode returns the head variable `a` via Generic.to, a
-// result-position type variable the specializer cannot monomorphize), so a
-// concrete per-type instance is emitted instead — exactly as for storage.
+// Marker trait. A module that sees std's Generic and this trait, under any
+// names, derives ABI codecs for its eligible local data types. The compiler
+// finds the codec traits and decoder type in std. Importing the marker only
+// where a type is used does not enable derivation where it is defined.
+//
+// The compiler emits per-type ABIAttribs, ABIEncode and ABIDecode impls for
+// non-recursive derived representations. A single constructor is encoded as
+// an ABI tuple. With several constructors the tags use std.dispatch's
+// SigString impls, which the defining module must see. The default ABIAttribs
+// and ABIEncode bridges below delegate to the Generic representation.
 trait ABIDeriving<self> {}
 
 // ─── ABIAttribs for the primitive sum(f, g) type ─────────────────────────

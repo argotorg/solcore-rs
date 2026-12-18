@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 from tempfile import TemporaryDirectory
 
@@ -155,9 +156,179 @@ def emit_main(source):
 
 
 def check_local_data():
-    holder = emit_main(ROOT / "Tests/ProducerComparison/corpus/local-data/main.sol")["adts"][0]
+    corpus = ROOT / "Tests/ProducerComparison/corpus"
+    fixtures = ROOT / "Tests/Prepared/fixtures/contract-data"
+    prefix = "main:main."
+    word = {"builtin": "word"}
+    t = {"var": 0}
+
+    def walk(value):
+        if isinstance(value, dict):
+            yield value
+            for child in value.values():
+                yield from walk(child)
+        elif isinstance(value, list):
+            for child in value:
+                yield from walk(child)
+
+    def substitute(value, args):
+        if isinstance(value, list):
+            return [substitute(x, args) for x in value]
+        if isinstance(value, dict):
+            if "var" in value:
+                return args[value["var"]]
+            return {k: substitute(x, args) for k, x in value.items()}
+        return value
+
+    def read(source):
+        doc = emit_main(source)
+        source_hash(doc, source)
+        return doc
+
+    def applications(source, counts):
+        doc = read(source)
+        adts = {a["name"]: a["typeParams"] for a in doc["adts"]}
+        functions = {f["name"]: f for f in doc["functions"]}
+        found = {}
+        for definition in doc["adts"] + doc["functions"]:
+            owner = definition["name"].removeprefix(prefix)
+            for node in walk(definition):
+                if node.get("k") == "fn" and node["name"] in functions:
+                    callee = functions[node["name"]]
+                    args = node["tyArgs"]
+                    expected = [{"var": i} for i in range(len(callee["typeParams"]))]
+                    if owner == "C.fromWord" and node["name"] == prefix + "C.make":
+                        expected = [word]
+                    same(owner + " arguments", args, expected)
+                    signature = {"params": [p["ty"] for p in callee["params"]], "ret": callee["ret"]}
+                    same(owner + " reference", node["ty"]["fn"], substitute(signature, args))
+                if "k" in node or node.get("adt") not in adts:
+                    continue
+                found[owner] = found.get(owner, 0) + 1
+                params = adts[node["adt"]]
+                same(owner + " arity", len(node["args"]), len(params))
+                if node["adt"].startswith(prefix + "Plain."):
+                    same(owner, node["args"], [word])
+                elif node["adt"].startswith(prefix + "Both."):
+                    same(owner, params, ["t", "u", "a"])
+                    same(owner, node["args"], [t, {"var": 1}, {"var": 2}])
+                elif owner != "C.fromWord":
+                    same(owner + " captured parameter", node["args"][:1], [t])
+                    name = node["adt"].removeprefix(prefix)
+                    if name == "C.Holder":
+                        payload = {"adt": prefix + "C.Chain", "args": [t]} if owner in ("C.Chain", "C.isEnd") else word
+                        same(owner, node["args"], [t, payload])
+                    elif name in ("Box.Opt", "Box.Option"):
+                        same(owner, node["args"], [t, word])
+                    elif name in ("C.Ptr", "C.P"):
+                        # The argument grows at the local slot behind Ptr and at
+                        # the captured slot behind P. At the call u is word.
+                        arg = word if owner == "C.main" else {"var": 1} if name == "C.Ptr" else t
+                        nested = {"adt": prefix + "C.A", "args": [t, {"pair": [arg, word]}]}
+                        same(owner, node["args"], [t, nested])
+                    elif name == "C.A" and owner != "C.A" and "pair" not in node["args"][1]:
+                        same(owner, node["args"], [t, word])
+        same(str(source), found, counts)
+        return doc, functions
+
+    local = {"C.Chain": 2, "C.make": 3}
+    doc, _ = applications(corpus / "local-data/main.sol", local)
+    holder, chain = doc["adts"]
     same("captured parameters", holder["typeParams"], ["t", "a"])
-    same("stored parameter", holder["ctors"][0]["fields"], [{"var": 0}])
+    same("stored parameter", holder["ctors"][0]["fields"], [t])
+    same("recursive field", chain["ctors"][1]["fields"],
+         [{"adt": holder["name"], "args": [t, {"adt": chain["name"], "args": [t]}]}])
+    for name, counts in {
+        "contract_local_captured_parameter": {"C.Chain": 2, "C.use": 1, "C.main": 2},
+        "contract_local_growing_behind_pointer": {"C.A": 2, "C.use": 1, "C.main": 9},
+        "contract_local_growing_captured": {"C.A": 2, "C.use": 1, "C.main": 2},
+        "contract_local_own_parameter": {"Box.get": 4, "Box.main": 3},
+        "nested_generic_adt_constructor": {"Box.mk": 3},
+    }.items():
+        kind = "hir-ty/tests/fixtures/ok/typeck" if name.startswith("nested") else "hull/tests/fixtures/layouts"
+        source = corpus / name / "main.sol"
+        same(name, source.read_bytes(), (RS / "crates" / kind / name / "main.sol").read_bytes())
+        _, functions = applications(source, counts)
+        if name == "contract_local_growing_behind_pointer":
+            call = functions[prefix + "C.main"]["body"][0]["e"]
+            result = {"adt": prefix + "C.A", "args": [t, word]}
+            same("applied constructor", call["args"][0]["ty"], result)
+            same("constructor result", call["args"][0]["callee"]["ty"]["fn"]["ret"], result)
+    calls = {**local, "C.twice": 3, "C.fromWord": 3}
+    for name, counts in [("applications", calls), ("both", {**calls, "C.isEnd": 6, "Both.first": 2, "Plain.make": 3})]:
+        _, functions = applications(fixtures / name / "main.sol", counts)
+        binding, = functions[prefix + "C.fromWord"]["body"]
+        call = binding["init"]
+        same("instantiated result", call["callee"]["ty"]["fn"]["ret"],
+             {"adt": holder["name"], "args": [word, word]})
+        for term in (binding, call):
+            same("enclosing result", term["ty"], {"adt": holder["name"], "args": [t, word]})
+
+    reason = "a field of a contract with type parameters"
+    for case, omitted in {
+        "access": ["get", "put", "constructor"], "shadow": [], "alias": [],
+        "typed": ["get", "put", "getY", "putY"], "legacy": ["get", "put", "getY", "putY"],
+    }.items():
+        doc = read(fixtures / case / "main.sol")
+        contract, = doc["contracts"]
+        name = prefix + "C."
+        same(case, contract, {"name": prefix + "C", "refused": reason, "constructor": name + "constructor",
+                              "deploy": name + "$solcore$constructor$start", "methods": []})
+        functions = doc["functions"]
+        same(case + " helpers", [f["name"] for f in functions if f["name"].endswith((".ref", ".load", ".store"))], [])
+        same(case + " omitted", {f["name"]: f.get("refused") for f in functions if "body" not in f},
+             {name + member: reason for member in omitted})
+        same(case + " conflicting bodies", [f["name"] for f in functions if "refused" in f and "body" in f], [])
+    for case in ("closed", "plain", "module"):
+        doc = read(fixtures / case / "main.sol")
+        contract, = doc["contracts"]
+        refs = {field["ref"] for field in contract["fields"]}
+        same(case + " closed layout", "typeParams" in contract or "refused" in contract, False)
+        same(case + " helpers", {f["name"]: f["typeParams"] for f in doc["functions"] if f["name"] in refs},
+             {name: [] for name in refs})
+        for node in walk(doc):
+            if node.get("k") == "fn" and node["name"] in refs:
+                same(case + " helper call", node["tyArgs"], [])
+
+
+def check_source_rules():
+    corpus = ROOT / "Tests/ProducerComparison/corpus"
+    source = lambda case: corpus / case / "main.sol"
+    expected = {"child-module": ["SC0128"], "qualifier-local": ["SC0121"],
+                "qualifier-selected": ["SC0121"], "field-alias": ["SC0216", "SC0243"],
+                "encoder-overlap": ["SC0218"], "decoder-overlap": ["SC0218", "SC0218"],
+                "layout-overlap": ["SC0218"], "source-checks/foreign-mapping": ["SC0201"]}
+    refusals = [(source(k), codes) for k, codes in expected.items()]
+    refusals += [(p, ["SC0261"]) for p in sorted((ROOT / "Tests/Fixtures/RustHullRecursive").glob("*.sol"))]
+    for path, codes in refusals:
+        with TemporaryDirectory() as scratch:
+            p = subprocess.run([SOLCORE, "--std-root", STD, "--color", "never", "--emit-sail", "-o",
+                                scratch, path], capture_output=True, text=True, cwd=scratch)
+            if not p.returncode or list(Path(scratch).glob("*.sail.json")):
+                raise AssertionError(f"{path} must fail before publication")
+            same(str(path), re.findall(r"error\[(SC\d{4})\]", p.stderr), codes)
+    with TemporaryDirectory() as scratch:
+        tuples = ROOT / "Tests/Dispatch/fixtures/tuples/main.sol"
+        diagnostic = subprocess.run([SOLCORE, "--std-root", STD, "--color", "never", "--emit-sail",
+                                     "-o", scratch, tuples], capture_output=True, text=True, cwd=scratch)
+        missing = "bytes4 (its defining module must import `Generic` from std.Generic and `ABIDeriving` from std.ABIGeneric)"
+        same("lookalike ABI parameter and method", diagnostic.stderr.count(missing), 2)
+    keep = next(f for f in emit_main(source("local-alias"))["functions"] if f["name"].endswith(".keep"))
+    same("alias argument and result", [keep["params"][0]["ty"], keep["ret"]], [{"var": 0}] * 2)
+    own = emit_main(source("own-generic"))
+    same("user Generic", [i["name"] for i in own["impls"]], ["main:main.impl#Generic<E,word>"])
+    for case in ("hidden-encoder", "renamed-marker", "renamed-markers"):
+        doc = emit_main(source(case))
+        families = ["Generic", "AbiAttribs", "AbiEncode", "AbiDecode"]
+        if case != "renamed-markers":
+            families.append("MethodFields")
+        prefix = "main:main.E.impl#"
+        same(case, [i["name"] for i in doc["impls"]], [prefix + n for n in families])
+        methods = {f["name"] for f in doc["functions"] if "body" in f}
+        for method in ("Generic.from", "Generic.to", "AbiAttribs.isStatic", "AbiAttribs.headSize",
+                       "AbiEncode.encodeInto", "AbiDecode.decode"):
+            if prefix + method not in methods:
+                raise AssertionError(f"{case} lacks {method}")
 
 
 def main():
@@ -187,12 +358,14 @@ def main():
         subprocess.run([SOLCORE, "--std-root", STD, "--emit-sail", "-o", scratch, "main.sol"],
                        check=True, cwd=scratch)
         std = json.loads((Path(scratch) / "std.sail.json").read_bytes())
-    for name in ("dispatch.sol", "Generic.sol", "std.sol"):
+    same("shipped std document", std["hash"], "68ed0b2f3e3d0fec930592f22a09354600498c84aa26ed7109a4ddf3dad7547c")
+    for name in ("dispatch.sol", "Generic.sol", "ABIGeneric.sol", "std.sol"):
         source_hash(std, STD / name)
     unit_size = next(f for f in std["functions"] if f["name"] == "std:std.impl#StorageSize<()>.size")
     same("first field slot", unit_size["body"],
          [{"k": "return", "value": {"k": "lit", "int": "0", "ty": {"builtin": "word"}}}])
     check_local_data()
+    check_source_rules()
     check_derivations(std)
     check_generic([r for r in rows if r["case"] == "dispatch"], std)
     print("field initializer order and scope, mapping guard and runtime conflict locations passed")

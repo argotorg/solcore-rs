@@ -544,5 +544,6 @@
     "nativeProfile": "fullSourceChecks",
     "input": {"entry": "main:main.lambdaName"},
     "expect": {"verdict": {"kind": "writerRefusal", "nativeStatus": "checkRejected"}, "native": {"status": "checkRejected", "diagnostics": [{"code": "SC0125", "related": [2024, 2027], "span": [2065, 2068]}], "isolatedFlow": []}, "sail": {"status": "writerRefusal"}}
-  }
+  },
+  {"id": "foreign-mapping", "source": "foreign-mapping", "nativeProfile": "fullSourceChecks", "input": {"entry": "main:main.get"}, "expect": {"verdict": {"kind": "writerRefusal", "nativeStatus": "checkRejected"}, "native": {"status": "checkRejected", "diagnostics": [{"code": "SC0201", "related": null, "span": [290, 291]}], "isolatedFlow": []}, "sail": {"status": "writerRefusal"}}}
 ]

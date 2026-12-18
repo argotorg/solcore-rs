@@ -10,7 +10,7 @@ namespace Solcore.Frontend.StandardWorkspace
 /-- Relative module paths and SHA-256 of the shipped full-source standard library. -/
 def manifest : List (String × String) :=
   [("ABIGeneric.sol",
-     "4f1434a2744d36b8ae111c22e00dff6e00838ef3737b3c9a83ad8aa906d4796c"),
+     "b51d562c75509b15026db41a2899086c830407123a170df6e719a396379891e8"),
    ("Generic.sol",
      "bfe53017fbbf8d15a6983c0915b7d8cd0d458c5340209d18429a402bedb9b3eb"),
    ("StorageGeneric.sol",
