@@ -1,7 +1,6 @@
-"""Compare independent native member bodies and whole-state runs with the pinned writer.
+"""Compare independent native member bodies and whole-state runs with the SAIL writer.
 
-Set SOLCORE to the compiler. SOLCORE_RS names the solcore-rs checkout; without it, the checkout is
-the directory two levels above SOLCORE's directory.
+SOLCORE_RS defaults to the parent of lean/. SOLCORE overrides its target/debug/solcore.
 """
 
 import argparse
@@ -11,13 +10,14 @@ import hashlib
 import json
 import os
 import re
+import shutil
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-from corpus import cases, HERE, ROOT
+from corpus import cases, HERE, ROOT, RS
 sys.path.insert(0, str(ROOT / "scripts/producer-comparison"))
 from run import full_input, verdict
 from structure import body_diff, canonical, index, payload, tag, translate
@@ -44,6 +44,8 @@ def get_rows(binary, docs, request):
 
 
 def sail_cases(tmp, binary):
+    selected = os.environ.get("SOLCORE") or str(RS / "target/debug/solcore")
+    compiler = Path(shutil.which(selected) or selected).resolve()
     # Every document is written here from SolcoreSource/std, so that std's document and the
     # contract's agree on std's hash.
     for name, path, _, inputs in cases():
@@ -52,7 +54,7 @@ def sail_cases(tmp, binary):
         work = tmp / name
         work.mkdir(exist_ok=True)
         (work / "main.sol").write_bytes(path.read_bytes())
-        command = [os.environ["SOLCORE"], "--std-root", ROOT / "SolcoreSource/std", "--emit-sail", "-o", "docs", "main.sol"]
+        command = [compiler, "--std-root", ROOT / "SolcoreSource/std", "--emit-sail", "-o", "docs", "main.sol"]
         if name in ("private-main", "public-main"):
             # The writer refuses a runtime `main` beside a public method or a fallback, at the
             # same members as the native side.

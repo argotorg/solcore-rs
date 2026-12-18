@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Compare the native checker and SAIL reader on identical source snapshots.
 
-Set SOLCORE to the compiler. SOLCORE_RS names the solcore-rs checkout; without it, the
-checkout is the directory two levels above SOLCORE's directory.
-The default std is that checkout's std; --std-root gives another, which both producers read.
+SOLCORE_RS defaults to the parent of lean/. SOLCORE overrides its target/debug/solcore.
+The SAIL writer uses std/ there unless --std-root selects another directory.
+The native std survey and source-based std profiles share those files. The default
+compiler profile uses builtins. Replays use the recorded snapshot.
 """
 import argparse
 from collections import defaultdict
@@ -66,9 +67,8 @@ def write_sources(root, files):
         path.write_bytes(text.encode())
 
 
-def checkout(compiler):
-    """The solcore-rs checkout: SOLCORE_RS when set, else the one the compiler was built in."""
-    return Path(os.environ["SOLCORE_RS"]).resolve() if os.environ.get("SOLCORE_RS") else compiler.parents[2]
+def checkout():
+    return Path(os.environ.get("SOLCORE_RS") or ROOT.parent).resolve()
 
 
 def build_checked_std():
@@ -404,7 +404,7 @@ def main():
     ap.add_argument("--keep-going", action="store_true",
                     help="run every case, print each unexpected result and fail at the end")
     args = ap.parse_args()
-    compiler = Path(os.environ.get("SOLCORE") or sys.exit("Set SOLCORE to the built solcore binary")).resolve()
+    compiler = Path(os.environ.get("SOLCORE") or checkout() / "target/debug/solcore").resolve()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     # The producers share the immutable base dependency. Each writes its own object and binary tree.
@@ -434,7 +434,7 @@ def main():
                 raise ValueError(f"replay changed: {first(data['result'], actual)}")
             print(dump({"replayed": data["case"]["id"], **actual["verdict"]}))
             return
-        std = inventory(args.std_root or checkout(compiler) / "std")
+        std = inventory(args.std_root or checkout() / "std")
         if not std:
             raise ValueError("empty std source directory")
         if args.structure_std or args.project:

@@ -1,7 +1,6 @@
-"""Read the compiler's e2e corpus without writing to its checkout.
+"""Read the compiler's e2e sources and write generated files under lean/.lake/evaluator-parity/.
 
-Set SOLCORE to the compiler. SOLCORE_RS names the solcore-rs checkout; without it, the
-checkout is the directory two levels above SOLCORE's directory.
+SOLCORE_RS defaults to the parent of lean/. SOLCORE overrides its target/debug/solcore.
 """
 import concurrent.futures
 import hashlib
@@ -16,12 +15,11 @@ WORK = ROOT / ".lake" / "evaluator-parity"
 
 
 def compiler():
-    return Path(os.environ["SOLCORE"]).resolve(strict=True)
+    return Path(os.environ.get("SOLCORE") or checkout() / "target/debug/solcore").resolve(strict=True)
 
 
 def checkout():
-    """The solcore-rs checkout: SOLCORE_RS when set, else the one the compiler was built in."""
-    return Path(os.environ["SOLCORE_RS"]).resolve() if os.environ.get("SOLCORE_RS") else compiler().parents[2]
+    return Path(os.environ.get("SOLCORE_RS") or ROOT.parent).resolve()
 
 
 def sources():

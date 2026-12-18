@@ -1,7 +1,6 @@
 """Native/SAIL contract entries, arguments and initial EVM states.
 
-SOLCORE_RS names the solcore-rs checkout; without it, the checkout is the directory two levels
-above SOLCORE's directory.
+SOLCORE_RS defaults to the parent of lean/. SOLCORE overrides its target/debug/solcore.
 """
 
 import os
@@ -9,8 +8,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-RS = (Path(os.environ["SOLCORE_RS"]).resolve() if os.environ.get("SOLCORE_RS")
-      else Path(os.environ["SOLCORE"]).resolve().parents[2])
+RS = Path(os.environ.get("SOLCORE_RS") or ROOT.parent).resolve()
 LOAD = ROOT / "Solcore/Prove/Load/Test/fixtures"
 # Copies of examples that solcore-rs keeps (Tests/Fixtures/MiniERC20/README.md).
 ERC20 = ROOT / "Tests/Fixtures/MiniERC20"

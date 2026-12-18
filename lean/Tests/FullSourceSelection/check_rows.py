@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Check the pinned writer's evidence even for bodies its reader cannot execute."""
+"""Check the SAIL writer's evidence even for bodies its reader cannot execute."""
 import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-COMPILER = Path(os.environ.get("SOLCORE") or sys.exit("Set SOLCORE to the built solcore binary")).resolve()
+RS = Path(os.environ.get("SOLCORE_RS") or ROOT.parent).resolve()
+COMPILER = Path(os.environ.get("SOLCORE") or RS / "target/debug/solcore").resolve()
 
 
 def check(case, doc):

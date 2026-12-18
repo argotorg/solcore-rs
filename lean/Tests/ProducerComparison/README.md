@@ -1,8 +1,10 @@
 # Comparing source programs
 
-Set `SOLCORE` to the local compiler, and `SOLCORE_RS` to the solcore-rs checkout when the
-compiler is not built inside one. The commands run from the repository root. The default std is
-that checkout's; `--std-root` gives both producers another one.
+Run these commands from `lean/`. `SOLCORE_RS` defaults to the [repository root](../../../).
+`SOLCORE` overrides that directory's `target/debug/solcore`. The SAIL writer uses `std/` there
+unless `--std-root` selects another directory. The std survey and native profiles that load
+std sources use the same snapshot. The default `compiler` profile uses builtins.
+`--replay` uses the recorded snapshot regardless of `--std-root`.
 
 ```sh
 python3 scripts/producer-comparison/run.py --structure-std

@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
-from run import CORPUS, PKG, ROOT, WORK, inventory, worker
+from run import CORPUS, PKG, ROOT, WORK, checkout, inventory, worker
 
 FIXTURES = CORPUS / "source-checks"
 
@@ -35,7 +35,7 @@ def run(standard, fixtures, std):
 
 
 def check_pin(directory, expected):
-    compiler = Path(os.environ.get("SOLCORE") or sys.exit("Set SOLCORE to the built solcore binary")).resolve()
+    compiler = Path(os.environ.get("SOLCORE") or checkout() / "target/debug/solcore").resolve()
     for name, spec in expected.items():
         source = (directory / name / "main.sol").read_text()
         request = {"language": "Solcore", "sources": {"main.sol": {"content": source}},

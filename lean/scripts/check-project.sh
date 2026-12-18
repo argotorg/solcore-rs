@@ -4,10 +4,10 @@ set -euo pipefail
 # A proofs project over the tactic tests' fixture library (a small std and a library main on
 # it), with the loaders `solcore prove` writes, and the check `solcore prove` runs after its
 # build (`scripts/check-project-proofs.lean`). The planted std hash of a real project is
-# checked in solcore-rs (`scripts/check-proofs.sh`).
+# checked by `../scripts/check-proofs.sh`.
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 fixtures="$root/Solcore/Prove/Tactic/Test/fixtures"
-# A child of Tests has the same relative path to the solcore-lean checkout as a project's proofs.
+# The temporary proofs directory is three levels below this Lake package.
 scratch=$(mktemp -d "$root/Tests/.check-project.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 proofs="$scratch/proofs"

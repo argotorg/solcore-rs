@@ -1,8 +1,7 @@
 """Compare native declaration plans with the SAIL writer's documents.
 
 Both sides read the std in SolcoreSource/std; the compiler writes its std document from it.
-Set SOLCORE to the compiler. SOLCORE_RS names the solcore-rs checkout; without it, the
-checkout is the directory two levels above SOLCORE's directory.
+SOLCORE_RS defaults to the parent of lean/. SOLCORE overrides its target/debug/solcore.
 """
 
 import hashlib
@@ -15,8 +14,8 @@ from tempfile import TemporaryDirectory
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SOLCORE = Path(os.environ["SOLCORE"]).resolve()
-RS = Path(os.environ["SOLCORE_RS"]).resolve() if os.environ.get("SOLCORE_RS") else SOLCORE.parents[2]
+RS = Path(os.environ.get("SOLCORE_RS") or ROOT.parent).resolve()
+SOLCORE = Path(os.environ.get("SOLCORE") or RS / "target/debug/solcore").resolve()
 STD = ROOT / "SolcoreSource/std"
 LOAD = ROOT / "Solcore/Prove/Load/Test/fixtures"
 RETURNING = ROOT / "Solcore/Prove/Load/Test/fixtures/returning"

@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Compare a native prepared dispatch fragment in the pinned execution context.
 
-Set SOLCORE to the compiler. SOLCORE_RS names the solcore-rs checkout; without it, the
-checkout is the directory two levels above SOLCORE's directory.
+SOLCORE_RS defaults to the parent of lean/. SOLCORE overrides its target/debug/solcore.
 """
 import json
 import os
@@ -125,10 +124,10 @@ def request(sources, cases, generated):
 
 
 def main():
-    compiler = shutil.which(os.environ.get("SOLCORE", "solcore"))
+    compiler = shutil.which(os.environ.get("SOLCORE") or str(checkout() / "target/debug/solcore"))
     if not compiler:
-        raise SystemExit("Set SOLCORE to the pinned compiler executable")
-    compiler_root = checkout(Path(compiler).resolve())
+        raise SystemExit("Build target/debug/solcore or set SOLCORE")
+    compiler_root = checkout()
     env = dict(os.environ, LAKE_NO_CACHE="true")
     subprocess.run(["lake", "build", "--wfail", "dispatchComparison"], env=env, cwd=TEST, check=True)
     with tempfile.TemporaryDirectory(dir=ROOT / ".lake", prefix="dispatch-") as tmp:

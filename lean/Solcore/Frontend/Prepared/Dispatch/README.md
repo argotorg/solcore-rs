@@ -17,6 +17,6 @@ element continues its fields, `TupleValue<t>` publishes the fields of `t`, and a
 type with derived ABI evidence is spelled as `MethodFields` spells it, as one tuple
 when it has a single constructor.
 
-Run `python3 scripts/check-dispatch.py` with `SOLCORE` set to the pinned compiler.
+Run `python3 scripts/check-dispatch.py` from `lean/`. Set `SOLCORE` to override `../target/debug/solcore`.
 The comparison checks the generated fragment with std and the written callbacks
 held fixed, then executes both entries from the same initial state.
