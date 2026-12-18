@@ -116,7 +116,7 @@ def genericImpl (s : SourceSpan) (plan : Generic.Plan) : ImplDecl :=
   ⟨s, {
     defaultMarker := none
     genericParameters := source.parameters
-    traitName := ident s "Generic"
+    traitName := ident s "$derive.Generic.Generic"
     headArguments := ⟨s, ⟨nominal, [rep]⟩⟩
     whereClause := none
     bodySpan := s

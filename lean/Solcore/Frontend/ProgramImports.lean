@@ -65,6 +65,8 @@ structure ProgramImports where
   traits : List ProgramImportedTrait := []
   values : List ProgramImportedValue := []
   builtins : List ProgramImportedBuiltin := []
+  /-- Only synthetic identifiers in compiler-generated syntax consult this catalog. -/
+  generated : List ProgramDeclaration := []
   /-- The namespace paths that stand for upstream's `std.opcodes`: `opcodes` and `std.opcodes` for
   a plain import, the alias for a namespace import. -/
   builtinNamespaces : List (List String) := []
@@ -496,7 +498,7 @@ private def withPreludeTraits (environment : ProgramEnvironment) (imports : Prog
     unless traits.any (·.localName == name) do
       if let some decl := (environment.traitsNamed name).find? (isBuiltinSumModule ·.id.moduleId) then
         traits := traits ++ [⟨name, decl⟩]
-  return {imports with traits}
+  return {imports with traits, generated := environment.declarations}
 
 /-- Build public-interface-backed visibility for one program module, refused for the interface
 errors of the modules it reaches (`buildProgramInterfacesFrom`). Scopes not owned by the
@@ -570,6 +572,14 @@ private def deduplicateDeclarationsAux
       else
         declaration :: deduplicateDeclarationsAux (declaration.id :: seen) rest
 
+/-- Compiler-generated identifiers are single syntax tokens containing dots.
+They never enter source imports, re-exports or receiver-method enumeration. -/
+private def generatedNamed (visibility : ProgramImports) (space : ProgramDeclarationNamespace)
+    (name : String) : List ProgramDeclaration :=
+  visibility.generated.filter fun d =>
+    d.id.moduleId.library == .standard && d.nameSpace == some space &&
+      name == "$derive." ++ d.id.moduleId.path.render ++ "." ++ d.name.getD ""
+
 /-- Imported type bindings, including constructor visibility, under one local
 spelling.  Import construction has already merged repeated bindings of the
 same declaration. -/
@@ -586,6 +596,7 @@ def typesNamed (visibility : ProgramImports) (name : String) :
 /-- Unqualified imported trait candidates in declaration/import order. -/
 def traitsNamed (visibility : ProgramImports) (name : String) :
     List ProgramDeclaration :=
+  if name.startsWith "$derive." then visibility.generatedNamed .trait name else
   deduplicateDeclarationsAux [] <|
     visibility.traits.filterMap fun imported =>
       if imported.localName == name then some imported.declaration else none
@@ -707,6 +718,20 @@ def namespaceTraitIds (visibility : ProgramImports) : List Resolved.DeclarationI
     | none => []
     | some interface => interface.entities.filterMap fun entity =>
         if entity.declaration.nameSpace == some .trait then some entity.declaration.id else none
+
+/-- Visibility by defining identity, including renamed and namespace imports. -/
+def visibleStandardTrait? (visibility : ProgramImports) (environment : ProgramEnvironment)
+    (owner : Workspace.ModuleId) (path name : String) : Option ProgramDeclaration := do
+  let d ← environment.declarations.find? fun d =>
+    d.kind == .trait && d.id.moduleId.library == .standard &&
+      d.id.moduleId.path.render == path && d.name == some name
+  guard (owner == d.id.moduleId || visibility.traits.any (·.declaration.id == d.id) ||
+    visibility.namespaceTraitIds.contains d.id)
+  return d
+
+def standardGeneric? (visibility : ProgramImports) (environment : ProgramEnvironment)
+    (owner : Workspace.ModuleId) : Option ProgramDeclaration :=
+  visibility.visibleStandardTrait? environment owner "Generic" "Generic"
 
 /-- The std traits that the modules an imported namespace reaches export, each by the std module
 that declares it and its name there. -/

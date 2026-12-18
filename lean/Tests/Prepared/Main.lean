@@ -382,6 +382,11 @@ def testGeneric (stdRoot : System.FilePath) : IO Unit := do
   let (m, sigs, env, id) ← genericEnv cut generic proxy sum
   let complete ← get (m.withGenerics env sigs id)
   emitGeneric complete env
+  for importText in ["import { Generic as G } from std.Generic;", "import std.Generic;"] do
+    let file ← parsed ("pragma solcore; " ++ importText ++ " enum E { K(word) }")
+    let (m, sigs, env, id) ← genericEnv file generic proxy sum
+    let result ← get (m.withGenerics env sigs id)
+    check (result.declarations.any (·.path == ["E", "impl#Generic"])) "visible standard Generic"
   let hidden ← parsed "pragma solcore; import * from std.Generic hiding { Generic }; enum E { E }"
   let (m, sigs, env, id) ← genericEnv hidden generic proxy sum
   check ((← get (m.withGenerics env sigs id)).declarations.length == m.declarations.length)

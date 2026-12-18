@@ -162,17 +162,21 @@ private def check : Except String Unit := do
   | .error e => throw s!"the guide did not run: {reprStr e}"
 
 private def genericStandard := "pragma solcore;
- export { string, Generic, Box, Tri, Empty, fromBox, toTri };
+ import { Generic as G } from std.Generic;
+ export { string, Box, Tri, Empty, fromBox, toTri };
  enum string {}
- trait Generic<a, rep> { function from(x: a) returns (rep); function to(x: rep) returns (a); }
  enum Box<t> { Box(t, word) }
  enum Tri { A, B(word), C(word, word) }
  enum Empty {}
- function fromBox(b: Box<word>) returns ((word, word)) { return Generic.from(b); }
- function toTri(r: sum<(), sum<word, (word, word)>>) returns (Tri) { return Generic.to(r); }"
+ function fromBox(b: Box<word>) returns ((word, word)) { return G.from(b); }
+ function toTri(r: sum<(), sum<word, (word, word)>>) returns (Tri) { return G.to(r); }"
 
 private def derivedCheck : Except String Unit := do
-  let lib ← (StandardWorkspace.prepareStandard [⟨"std.sol", genericStandard⟩]).mapError reprStr
+  let traits := "pragma solcore;
+ export { Generic };
+ trait Generic<a, rep> { function from(x: a) returns (rep); function to(x: rep) returns (a); }"
+  let lib ← (StandardWorkspace.prepareStandard
+    [⟨"std.sol", genericStandard⟩, ⟨"Generic.sol", traits⟩]).mapError reprStr
   let (env, root) ← lib.environment
   let checked ← (FullSourceChecking.checkEnvironment env root).mapError reprStr
   let paths := FullSourceChecking.derivedGenericPaths checked.environment checked.signatures

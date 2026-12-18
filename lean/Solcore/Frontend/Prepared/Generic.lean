@@ -108,9 +108,7 @@ private def headAdt? : Ty → Option Resolved.DeclarationId
 def Scope.ofModule (env : ProgramEnvironment) (module : ProgramModule)
     (impls : List ProgramImplementationSignature) : Except (List ProgramImportError) Scope := do
   let imports ← buildProgramImports env module.id
-  let imported := (imports.traitsNamed "Generic").filter fun d => d.name == some "Generic"
-  let generic := ((ProgramEnvironment.uniqueDeclaration? imported).orElse fun _ =>
-    env.localTrait? module.id "Generic").map (·.id)
+  let generic := (imports.standardGeneric? env module.id).map (·.id)
   let visible := reachableProgramModules env module.id
   let manual := impls.filterMap fun i => do
     let classId ← generic

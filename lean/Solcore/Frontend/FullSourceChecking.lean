@@ -201,7 +201,8 @@ def derivedGenericPaths (environment : ProgramEnvironment) (signatures : Program
   signatures.implementations.filterMap fun impl => do
     guard (derivedDeclaration environment impl.id)
     let .declaration trait := impl.head.trait | none
-    guard ((signatures.traits.find? (·.id == trait)).any (·.name == "Generic"))
+    guard (trait.moduleId.library == .standard && trait.moduleId.path.render == "Generic" &&
+      (signatures.traits.find? (·.id == trait)).any (·.name == "Generic"))
     let rec head : TypeSystem.Ty → Option Resolved.DeclarationId
       | .application f _ => head f
       | .constructor (.declaration id) => some id

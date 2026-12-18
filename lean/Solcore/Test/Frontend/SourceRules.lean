@@ -857,13 +857,33 @@ impl Generic<S, word> {
 }
 "
 
-/-- Rule: a data type with a `Generic` implementation by hand that its module sees, and no
-`pragma no-generic-instance-for` naming it, is refused at its name (`SC0227`); the positions are
-the pinned compiler's. -/
-private def manualGenericRules : Except String Unit :=
-  expectDeclarations "manual_generic" noStd
-    [("main.sol", manualGeneric), ("swapped.sol", manualGenericSwapped)]
-    ["SC0227 main.sol:13:8", "SC0227 main.sol:17:6"]
+/-- A user trait named `Generic` has no compiler-derived implementations. -/
+private def manualGenericRules : Except String Unit := do
+  let user ← load noStd [("main.sol", manualGeneric), ("swapped.sol", manualGenericSwapped)]
+  addedAgrees "manual_generic" user.environment
+  unless (SourceChecks.declarations user.environment).isEmpty do throw "user Generic derived"
+  expect "own_generic" noStd [("main.sol", "pragma solcore;
+trait Generic<t, r> { function from(x: t) returns (r); function to(x: r) returns (t); }
+enum E { E(word) }
+impl Generic<E, word> {
+    function from(x: E) returns (word) { return 1; }
+    function to(x: word) returns (E) { return E(x); }
+}")] []
+  let standard ← (StandardWorkspace.prepareStandard
+    [⟨"std.sol", noStd⟩, ⟨"Generic.sol", "pragma solcore;
+export { Generic };
+trait Generic<a, rep> { function from(x: a) returns (rep); function to(x: rep) returns (a); }"⟩]).mapError reprStr
+  let source := "pragma solcore;
+import { Generic as G } from std.Generic;
+enum E { A(word) }
+impl G<E, word> {
+    function from(x: E) returns (word) { return 1; }
+    function to(r: word) returns (E) { return E.A(r); }
+}"
+  let loaded ← (StandardWorkspace.load ⟨"main.sol", [⟨"main.sol", source⟩], []⟩ standard).mapError reprStr
+  addedAgrees "renamed_generic" loaded.environment
+  let found := (SourceChecks.declarations loaded.environment).map (located [("main.sol", source)])
+  unless found == ["SC0227 main.sol:3:6"] do throw s!"renamed Generic errors: {found}"
 
 run_cmd if let .error e := manualGenericRules then throwError "{e}"
 

@@ -239,13 +239,14 @@ def manualGenericHeads (environment : ProgramEnvironment) :
       let .impl i := d.source.value | none
       guard (!derivedDeclaration environment d.id)
       let trait ← trait? i.value.traitName.value
-      guard (trait.kind == .trait && trait.name == some "Generic")
+      guard (trait.kind == .trait && trait.name == some "Generic" &&
+        trait.id.moduleId.library == .standard && trait.id.moduleId.path.render == "Generic")
       let subject := i.value.headArguments.elements.head
       let type ← (resolveProgramTypeExpr environment (ProgramTypeScope.ofDeclaration d)
         subject).toOption
       return (module.id, trait.id, ← headDataType? type)
 
-/-- `SC0227`: a data type of a module that sees a trait `Generic`, implemented by hand for it in
+/-- `SC0227`: a data type of a module that sees std’s trait `Generic`, implemented by hand for it in
 the module or in one the module imports or re-exports, directly or through others, without the
 module's `pragma no-generic-instance-for` naming it, at its name, as upstream's
 `generic_derivation_diagnostics` refuses it: the compiler would derive another implementation. -/
@@ -254,10 +255,8 @@ def checkManualGeneric (environment : ProgramEnvironment)
   let manual := manualGenericHeads environment
   if manual.isEmpty then [] else
   modules.flatMap fun module =>
-    let generic := ((buildProgramImports environment module.id).toOption.bind fun v =>
-      ProgramEnvironment.uniqueDeclaration?
-        ((v.traitsNamed "Generic").filter (·.name == some "Generic"))).orElse
-      fun _ => environment.localTrait? module.id "Generic"
+    let generic := (buildProgramImports environment module.id).toOption.bind fun v =>
+      v.standardGeneric? environment module.id
     match generic with
     | none => []
     | some generic =>
