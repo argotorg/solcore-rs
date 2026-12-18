@@ -21,6 +21,9 @@ to resolve the upstream directives, compile optimized Osaka Yul and record loopb
 Anvil executions. `bash scripts/check-evaluator.sh` re-emits SAIL and compares the
 evaluator with the checked-in record. Pass `--record PATH` to replay another capture or `--fixture NAME` to check one input.
 The check rejects changed coverage, observations, refusals and resolved differences.
+It reads [the checkout’s e2e sources](../../../tests/e2e/). When those inputs change,
+compare a separate recording with `bash scripts/check-evaluator.sh --record .lake/evaluator-record.json.gz`
+and review differences before replacing the tracked record or its exception list.
 
 Each call starts from the compiled deployment and preceding committed transactions.
 Ordinary directive calls and extra probes are read-only simulations. GAS samples and
