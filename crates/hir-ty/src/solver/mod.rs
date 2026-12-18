@@ -115,14 +115,12 @@ use derived_generic::{
     derived_generic_instance_plan_with_resolutions, derived_generic_plan_with_resolutions,
     imported_generic_class, local_adt_infos, local_generic_class, visible_generic_class,
 };
+pub use derived_storage::is_store_writer;
 use derived_storage::{
     DerivedStorageClauseSource, push_derived_storage_clauses, resolved_storage_clause_source,
     visible_storage_clause_source,
 };
-pub(crate) use derived_storage::{
-    DerivedStorageImplementationFailure, StorageAccess, contract_field_storage_predicate,
-    derived_storage_implementation_failure,
-};
+pub(crate) use derived_storage::{contract_field_storage_predicate, storage_access_note};
 use display::{display_scheme_source, display_vars};
 use engine::{Answer, TabledEngine};
 #[cfg(test)]
@@ -207,6 +205,11 @@ pub enum BaseTraitEnvSource<'db> {
     Resolved {
         /// Clause subsets in final solver concatenation order.
         clause_sets: Vec<TraitClauseSetId<'db>>,
+    },
+    /// The clauses available while proving generated storage methods.
+    StorageDerivation {
+        /// The defining module's clauses with only proven access impls.
+        clauses: TraitClauseSetId<'db>,
     },
 }
 

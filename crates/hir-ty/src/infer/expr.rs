@@ -1574,6 +1574,7 @@ impl<'db> InferCtx<'db> {
                 body,
                 expr,
                 TypeckDiagnostic::UnsatisfiedConstraint {
+                    storage_note: None,
                     span: self.expr_label_span(body, expr),
                     pred: format!("operator {class_name}.{method}"),
                 },
@@ -1642,6 +1643,7 @@ impl<'db> InferCtx<'db> {
                 body,
                 expr,
                 TypeckDiagnostic::UnsatisfiedConstraint {
+                    storage_note: None,
                     span: self.expr_label_span(body, expr),
                     pred: format!("operator {name}"),
                 },
@@ -1692,6 +1694,7 @@ impl<'db> InferCtx<'db> {
                 body,
                 expr,
                 TypeckDiagnostic::UnsatisfiedConstraint {
+                    storage_note: None,
                     span: self.expr_label_span(body, expr),
                     pred: format!("operator {name}"),
                 },
@@ -1743,6 +1746,7 @@ impl<'db> InferCtx<'db> {
                 body,
                 expr,
                 TypeckDiagnostic::UnsatisfiedConstraint {
+                    storage_note: None,
                     span: self.expr_label_span(body, expr),
                     pred: format!("operator {class_name}.{method}"),
                 },

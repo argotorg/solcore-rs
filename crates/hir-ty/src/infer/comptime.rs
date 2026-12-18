@@ -1929,54 +1929,7 @@ impl<'db> TypeckDiagnosticCollector<'db> {
             self.trait_env,
             canonical_goal_with_allowed(self.db, pred, Vec::new()),
         );
-        if let Solution::Unique { evidence, .. } = &report.solution {
-            if let Some(crate::solver::DerivedStorageImplementationFailure {
-                pred: implementation_pred,
-                report: implementation_report,
-            }) = crate::solver::derived_storage_implementation_failure(
-                self.db,
-                evidence,
-                crate::solver::StorageAccess::Read,
-            ) {
-                self.push_contract_field_constraint_diagnostic(
-                    field,
-                    implementation_pred,
-                    inherited_type_vars,
-                    implementation_report,
-                );
-                return;
-            }
-            self.push_contract_field_constraint_diagnostic(
-                field,
-                pred,
-                inherited_type_vars,
-                Some(report),
-            );
-            return;
-        }
-        self.push_contract_field_constraint_diagnostic(
-            field,
-            pred,
-            inherited_type_vars,
-            Some(report),
-        );
-    }
-
-    fn push_contract_field_constraint_diagnostic(
-        &mut self,
-        field: &FieldDef<'db>,
-        pred: Pred<'db>,
-        inherited_type_vars: &[hir_nameres::TypeVarBinding<'db>],
-        report: Option<crate::solver::SolverReport<'db>>,
-    ) {
-        if matches!(
-            report.as_ref(),
-            Some(crate::solver::SolverReport {
-                solution: Solution::Unique { .. },
-                exhausted: false,
-                ..
-            })
-        ) {
+        if !report.exhausted && matches!(report.solution, Solution::Unique { .. }) {
             return;
         }
         let span = LabelSpan::from_span(self.db, field.ty().span(self.db));
@@ -1984,21 +1937,26 @@ impl<'db> TypeckDiagnosticCollector<'db> {
             .iter()
             .map(|var| (*var.name.atom()).text(self.db).to_owned())
             .collect::<Vec<_>>();
-        let pred = crate::display::display_pred_source(self.db, pred, &type_var_names);
-        let diagnostic = match report {
-            None => TypeckDiagnostic::UnsatisfiedConstraint { span, pred },
-            Some(report) if report.exhausted => {
-                TypeckDiagnostic::SolverFuelExhausted { span, pred }
+        let shown = crate::display::display_pred_source(self.db, pred, &type_var_names);
+        let diagnostic = if report.exhausted {
+            TypeckDiagnostic::SolverFuelExhausted { span, pred: shown }
+        } else if let Solution::Ambiguous { candidates } = report.solution {
+            TypeckDiagnostic::AmbiguousConstraint {
+                span,
+                pred: shown,
+                candidates: vec![format!("{} matching candidates", candidates.len())],
             }
-            Some(report) => match report.solution {
-                Solution::Unique { .. } => return,
-                Solution::Ambiguous { candidates } => TypeckDiagnostic::AmbiguousConstraint {
-                    span,
+        } else {
+            TypeckDiagnostic::UnsatisfiedConstraint {
+                span,
+                pred: shown,
+                storage_note: crate::solver::storage_access_note(
+                    self.db,
+                    self.trait_env,
                     pred,
-                    candidates: vec![format!("{} matching candidates", candidates.len())],
-                },
-                Solution::NoSolution => TypeckDiagnostic::UnsatisfiedConstraint { span, pred },
-            },
+                    &type_var_names,
+                ),
+            }
         };
         self.diagnostics
             .push(AnyDiagnostic::Typeck(diagnostic.lower()));

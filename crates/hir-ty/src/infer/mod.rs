@@ -75,6 +75,7 @@ use self::{
     obligations::*, origin::*, schemes::*,
 };
 pub use member_write::{MemberProjection, MemberWrite, MemberWriteValue};
+pub(crate) use schemes::class_method_scheme_in_hir_module;
 
 pub use self::{
     ctx::{body_ty_diagnostics, infer_body},

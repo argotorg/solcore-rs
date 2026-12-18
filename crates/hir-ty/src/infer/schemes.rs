@@ -300,7 +300,7 @@ pub(super) fn adt_ctor_scheme_in_hir_module<'db>(
 }
 
 #[salsa::tracked(returns(clone))]
-pub(super) fn class_method_scheme_in_hir_module<'db>(
+pub(crate) fn class_method_scheme_in_hir_module<'db>(
     db: &'db dyn Db,
     module: Module<'db>,
     class: DefId<'db>,

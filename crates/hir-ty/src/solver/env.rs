@@ -244,6 +244,7 @@ pub fn direct_superclass_predicates<'db>(
             .map(|module| module_superclass_clause_set(db, *module))
             .collect::<Vec<_>>(),
         BaseTraitEnvSource::Resolved { clause_sets } => clause_sets.clone(),
+        BaseTraitEnvSource::StorageDerivation { clauses } => vec![*clauses],
     };
     unique_preds(superclass_slots(db, *class, predicate, &clause_sets))
 }
@@ -299,12 +300,59 @@ fn superclass_slots<'db>(
     predicates
 }
 
-#[salsa::tracked(returns(ref))]
 pub(super) fn base_trait_env_clauses<'db>(
+    db: &'db dyn Db,
+    base: BaseTraitEnvId<'db>,
+) -> &'db Vec<ProgramClause<'db>> {
+    if let BaseTraitEnvSource::StorageDerivation { clauses } = base.source(db) {
+        return clauses.clauses(db);
+    }
+    &resolved_trait_clauses(db, base).clauses
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, salsa::SalsaValue)]
+pub(super) struct ResolvedTraitClauses<'db> {
+    pub(super) clauses: Vec<ProgramClause<'db>>,
+    pub(super) rejected: Vec<derived_storage::RejectedAccess<'db>>,
+}
+
+/// Keep the failed definition-side goals alongside the accepted clauses.
+/// A diagnostic at a use cannot reproduce the proof in the caller's scope.
+#[salsa::tracked(returns(ref))]
+pub(super) fn resolved_trait_clauses<'db>(
+    db: &'db dyn Db,
+    base: BaseTraitEnvId<'db>,
+) -> ResolvedTraitClauses<'db> {
+    let mut clauses = trait_env_candidates(db, base);
+    let rejected = derived_storage::retain_buildable_storage_access(db, base, &mut clauses);
+    ResolvedTraitClauses { clauses, rejected }
+}
+
+/// Resolve the generated bodies without asking for the finished environment
+/// whose storage clauses those proofs determine.
+pub(super) fn storage_derivation_base<'db>(
+    db: &'db dyn Db,
+    owner: &[ProgramClause<'db>],
+    available: &FxHashMap<DerivedClauseKind<'db>, usize>,
+) -> BaseTraitEnvId<'db> {
+    let clauses: Vec<_> = owner
+        .iter()
+        .filter(|clause| {
+            derived_storage::access_kind(clause)
+                .is_none_or(|(kind, _)| available.contains_key(&kind))
+        })
+        .cloned()
+        .collect();
+    let clauses = TraitClauseSetId::new(db, clauses);
+    BaseTraitEnvId::new(db, BaseTraitEnvSource::StorageDerivation { clauses })
+}
+
+pub(super) fn trait_env_candidates<'db>(
     db: &'db dyn Db,
     base: BaseTraitEnvId<'db>,
 ) -> Vec<ProgramClause<'db>> {
     match base.source(db) {
+        BaseTraitEnvSource::StorageDerivation { clauses } => clauses.clauses(db).clone(),
         BaseTraitEnvSource::Module(source) => {
             let mut clauses = Vec::new();
             extend_clause_set(&mut clauses, db, builtin_trait_clause_set(db));

@@ -338,8 +338,8 @@ impl<'db> Writer<'db> {
 
     /// The specializer's delegation: `size` is the representation's; `load` is
     /// `Generic.to` of the representation's; `write` is the representation's
-    /// of `Generic.from`. `CanStore.store` forwards to the writer its caller
-    /// passes as the method's own assumption.
+    /// of `Generic.from`. A `store` with a writer premise forwards that writer.
+    /// A direct `store` delegates to the representation's `store`.
     fn derived_storage_body(&self, d: &Delegation<'db>, method: &Method<'db>) -> R<SailJson> {
         let db = self.db();
         let evidence = BodyEvidence {
@@ -428,7 +428,7 @@ impl<'db> Writer<'db> {
             return Ok(a(vec![ret(size)]));
         }
 
-        if method.name == "store" {
+        if method.name == "store" && !method.own.is_empty() {
             // store(r, v) = CanWrite.write(r, v), by the caller's writer.
             let [writer] = method.own.as_slice() else {
                 return refuse("a derived store without its writer");
@@ -629,8 +629,8 @@ impl<'db> Writer<'db> {
                     *stored,
                 )?
             }
-            "write" => {
-                // write(r, v) = CanWrite.write(storage<rep>(slot), Generic.from(v))
+            "write" | "store" => {
+                // Both direct operations use the same slot and representation.
                 let [_, (_, value)] = method.params.as_slice() else {
                     return refuse("a derived write without its value");
                 };
@@ -643,7 +643,7 @@ impl<'db> Writer<'db> {
                 )?;
                 call(
                     d.class,
-                    "write",
+                    &method.name,
                     rep_proof(rep_handle, vec![d.rep])?,
                     vec![(rep_slot, rep_handle), (from, d.rep)],
                     method.ret,

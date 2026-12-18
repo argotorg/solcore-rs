@@ -3,7 +3,7 @@ source: crates/test-utils/src/lib.rs
 expression: rendered
 input_file: crates/uitest/tests/fixtures/typeck/derived_write_readonly_leaf/main.sol
 ---
-error[SC0207]: cannot satisfy trait constraint: storage<ReadOnly>: CanWrite<ReadOnly>
+error[SC0207]: cannot satisfy trait constraint: storage<Wrapper>: CanWrite<Wrapper>
   --> /main/main.sol:33:5
    |
 32 | function unused(p: storage<Wrapper>, v: Wrapper) {
@@ -11,5 +11,6 @@ error[SC0207]: cannot satisfy trait constraint: storage<ReadOnly>: CanWrite<Read
    |     ^^^^^^^^^^^^^^^^^^^^ constraint originates here
 34 | }
    |
-   = note: no visible impl matches `storage<ReadOnly>: CanWrite<ReadOnly>`
+   = note: no visible impl matches `storage<Wrapper>: CanWrite<Wrapper>`
+   = note: cannot derive `CanWrite` because the representation requires `storage<ReadOnly>: CanWrite<ReadOnly>`, which has no matching impl in the defining module
    = help: add a matching impl or strengthen the surrounding type context

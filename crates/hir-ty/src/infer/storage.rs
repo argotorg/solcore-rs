@@ -1023,6 +1023,7 @@ impl<'db> InferCtx<'db> {
                 span: self.expr_label_span(body, place),
                 place: self.display_infer_ty(storage_ty),
                 trait_available: false,
+                storage_note: None,
             };
             self.poison_failed_write(body, place, value, value_ty);
             self.diagnostics.push(diagnostic);

@@ -208,6 +208,8 @@ pub enum TypeckDiagnostic {
         place: String,
         /// Whether the storage library supplies the write trait.
         trait_available: bool,
+        /// Why the assigned type lacks a derived writer.
+        storage_note: Option<String>,
     },
     /// `SC0207`: a trait constraint could not be solved.
     UnsatisfiedConstraint {
@@ -215,6 +217,8 @@ pub enum TypeckDiagnostic {
         span: LabelSpan,
         /// Predicate snapshot.
         pred: String,
+        /// Why a derived storage impl is unavailable, when applicable.
+        storage_note: Option<String>,
     },
     /// `SC0207`: a constraint on a type parameter matched only a default impl.
     ///
@@ -906,16 +910,19 @@ impl TypeckDiagnostic {
             TypeckDiagnostic::WholeMappingWrite { span } => Diagnostic::error("a mapping cannot be assigned as a whole")
                 .with_code(DiagnosticCode::TYPECK_UNSATISFIED_CONSTRAINT)
                 .with_primary_label_span(span.clone(), Some("whole mapping write")),
-            TypeckDiagnostic::MissingStorageWriter { span, place, trait_available } =>
-                Diagnostic::error(format!("no matching writer for assignment to `{place}`"))
+            TypeckDiagnostic::MissingStorageWriter { span, place, trait_available, storage_note } => {
+                let mut diagnostic = Diagnostic::error(format!("no matching writer for assignment to `{place}`"))
                     .with_code(DiagnosticCode::TYPECK_UNSATISFIED_CONSTRAINT)
                     .with_primary_label_span(span.clone(), Some("this assignment needs a writer"))
                     .with_note(if *trait_available {
                         "no matching `CanWrite` or specific `Assign` implementation for this assignment"
                     } else {
                         "the `CanWrite` trait is not available for this storage reference"
-                    }),
-            TypeckDiagnostic::UnsatisfiedConstraint { span, pred } => {
+                    });
+                diagnostic.notes.extend(storage_note.iter().cloned());
+                diagnostic
+            }
+            TypeckDiagnostic::UnsatisfiedConstraint { span, pred, storage_note } => {
                 // Operators inside `unchecked` desugar to std.unchecked traits,
                 // which are only visible through an explicit import.
                 let help = if pred.starts_with("operator Unchecked") || pred.contains(": Unchecked")
@@ -932,11 +939,13 @@ impl TypeckDiagnostic {
                 } else {
                     "add a matching impl or strengthen the surrounding type context"
                 };
-                Diagnostic::error(format!("cannot satisfy trait constraint: {pred}"))
+                let mut diagnostic = Diagnostic::error(format!("cannot satisfy trait constraint: {pred}"))
                     .with_code(DiagnosticCode::TYPECK_UNSATISFIED_CONSTRAINT)
                     .with_primary_label_span(span.clone(), Some("constraint originates here"))
                     .with_note(format!("no visible impl matches `{pred}`"))
-                    .with_help(help)
+                    .with_help(help);
+                diagnostic.notes.extend(storage_note.iter().cloned());
+                diagnostic
             }
             TypeckDiagnostic::DefaultNotUsedForTypeParameter { span, pred } => {
                 Diagnostic::error(format!("cannot satisfy trait constraint: {pred}"))

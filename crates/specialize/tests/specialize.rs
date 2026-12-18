@@ -6651,7 +6651,45 @@ function main(r:storage<Box<word>>, v:Box<word>) returns (Box<word>) {
 }
 
 #[test]
-fn derived_can_store_rejects_a_mapping_value_leaf_during_specialization() {
+fn a_derived_store_can_forward_its_only_method_premise() {
+    let (_db, output) = specialize_src_with_std_generic(
+        r#"
+pragma solcore;
+pragma no-patterson-condition;
+pragma no-bounded-variable-condition;
+pragma no-coverage-condition;
+import { Generic } from std.Generic;
+enum storage<t> { storage(word) }
+trait StorageDeriving<self> {}
+trait StorageSize<self> {}
+trait CanWrite<slot, value> {
+    function write(p: slot, v: value);
+}
+trait CanStore<slot, value> {
+    function store(p: slot, v: value) where slot: CanWrite<value>;
+}
+enum Box { Box(word) }
+impl CanWrite<storage<word>, word> {
+    function write(p: storage<word>, v: word) {
+        match (p) { case storage(slot) { assembly { sstore(slot, v) } } }
+    }
+}
+function main(p: storage<Box>, v: Box) {
+    CanStore.store(p, v);
+}
+"#,
+    );
+    assert!(output.diagnostics.is_empty(), "{:#?}", output.diagnostics);
+    assert!(output.module.items.iter().any(|item| matches!(
+        item,
+        MonoItem::Function(function)
+            if matches!(&function.origin, MonoFunctionOrigin::DerivedGeneric { method, .. }
+                if method == "CanWrite.write")
+    )));
+}
+
+#[test]
+fn no_derived_reader_reaches_specialization_for_a_mapping_value_leaf() {
     let (_db, output) = specialize_src_with_std_generic(
         r#"
 pragma solcore;
@@ -6686,8 +6724,7 @@ function main(r:storage<Wrapper>) returns (Wrapper) {
     assert!(
         output.diagnostics.iter().any(|diagnostic| matches!(
             &diagnostic.kind,
-            SpecializeDiagnosticKind::UnsupportedEvidence { context }
-                if context == "cannot generate CanStore.load"
+            SpecializeDiagnosticKind::MissingEvidence { context } if context == "load"
         )),
         "{:#?}",
         output.diagnostics

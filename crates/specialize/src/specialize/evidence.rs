@@ -369,11 +369,11 @@ impl<'db> Driver<'db> {
             ),
             Evidence::Derived {
                 kind: DerivedClauseKind::CanStore { .. },
+                pred,
                 ..
             } if method == "store"
-                && let Some((_, writer)) = method_bindings.iter().find(|(pred, _)| {
-                    matches!(pred.kind(self.db), PredKind::InClass { class: ClassId::User(def), .. }
-                    if is_canonical_std_def_named(self.db, *def, "CanWrite"))
+                && let Some((_, writer)) = method_bindings.iter().find(|(writer, _)| {
+                    hir_ty::solver::is_store_writer(self.db, pred, *writer)
                 }) =>
             {
                 // CanStore.store forwards the caller's method-local dictionary, including

@@ -759,6 +759,110 @@ contract C {
 }
 
 #[test]
+fn derived_storage_checks_each_operation_on_the_representation() {
+    let (_, main) = derived_storage_documents(
+        "enum Outer { Outer(Table) }
+enum Table { Table(mapping(uint256 => uint256)) }
+enum Buffer { Buffer(uint256[]) }
+enum Pair<a> { Pair(a, Table) }
+enum Container<a> { Container(Box<a>) }
+enum Box<a> { Box(a) }
+
+pragma no-generic-instance-for Leaf;
+enum Leaf { Leaf(word) }
+impl StorageSize<Leaf> {
+    function size(p: Proxy<Leaf>) returns (word) { return 1; }
+}
+impl CanStore<storage<Leaf>, Leaf> {
+    function load(p: storage<Leaf>) returns (Leaf) { return Leaf(0); }
+    function store(p: storage<Leaf>, v: Leaf) where storage<Leaf>: CanWrite<Leaf> {
+        CanWrite.write(p, v);
+    }
+}
+enum Readable { Readable(Leaf) }
+enum Writable { Writable(Choice) }
+enum Choice { Choice(word) }
+impl CanStore<storage<Choice>, Choice> {
+    function load(p: storage<Choice>) returns (Choice) { return Choice(0); }
+    function store(p: storage<Choice>, v: Choice) where storage<Choice>: CanWrite<Choice> {
+        CanWrite.write(p, v);
+    }
+}",
+    );
+    for ty in ["Outer", "Table", "Buffer", "Pair"] {
+        let prefix = format!("main:main.{ty}.impl#");
+        for name in ["Generic", "StorageSize"] {
+            sail_impl(&main, &format!("{prefix}{name}"));
+        }
+        for section in ["impls", "functions"] {
+            for item in main[section].as_array().unwrap() {
+                let name = sail::string(&item["name"]);
+                assert!(!name.starts_with(&format!("{prefix}Can")), "{name}");
+            }
+        }
+    }
+    for ty in ["Container", "Box"] {
+        for method in ["CanStore.load", "CanStore.store", "CanWrite.write"] {
+            let name = format!("main:main.{ty}.impl#{method}");
+            assert!(sail_function(&main, &name)["body"].is_array(), "{name}");
+        }
+    }
+    // Readable has only a reader. Choice's competing readers leave
+    // Writable with only a writer.
+    for (ty, present, absent) in [
+        ("Readable", "CanStore", "CanWrite"),
+        ("Writable", "CanWrite", "CanStore"),
+    ] {
+        let prefix = format!("main:main.{ty}.impl#");
+        let implementation = sail_impl(&main, &format!("{prefix}{present}"));
+        for slot in implementation["methods"].as_array().unwrap() {
+            assert!(sail_function(&main, sail::string(&slot["function"]))["body"].is_array());
+        }
+        for section in ["impls", "functions"] {
+            assert!(!main[section].as_array().unwrap().iter().any(|item| {
+                sail::string(&item["name"]).starts_with(&format!("{prefix}{absent}"))
+            }));
+        }
+    }
+    let store = sail_function(&main, "main:main.Readable.impl#CanStore.store");
+    assert_eq!(store["preds"][0]["trait"], "std:std.CanWrite");
+    assert_eq!(store["body"][0]["value"]["callee"]["evidence"]["given"], 0);
+}
+
+#[test]
+fn an_unsupported_reader_method_suppresses_the_whole_reader_impl() {
+    let entry = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/sail/derived_storage_methods/main.sol");
+    let docs = emit_sail_documents(&entry);
+    check_sail_documents(&docs);
+    let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
+    sail_impl(&main, "main:main.Box.impl#StorageSize");
+    assert!(sail_function(&main, "main:main.Box.impl#CanWrite.write")["body"].is_array());
+    for section in ["impls", "functions"] {
+        assert!(!main[section].as_array().unwrap().iter().any(|item| {
+            sail::string(&item["name"]).starts_with("main:main.Box.impl#CanStore")
+        }));
+    }
+}
+
+#[test]
+fn derived_store_without_a_writer_premise_delegates_to_the_representation() {
+    let entry = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../specialize/tests/fixtures/derived_storage_evidence_replay/main.sol");
+    let docs = emit_sail_documents(&entry);
+    check_sail_documents(&docs);
+    let main: Value = serde_json::from_str(&docs["main.sail.json"]).unwrap();
+    let store = sail_function(&main, "main:types.Box.impl#CanStore.store");
+    let call = &store["body"][0]["arms"][0]["body"][0]["value"];
+    assert_eq!(call["callee"]["trait"], "main:storage_support.CanStore");
+    assert_eq!(call["callee"]["method"], "store");
+    assert_eq!(call["callee"]["evidence"]["given"], 0);
+    assert_eq!(call["args"][0]["ty"]["args"][0]["var"], 0);
+    assert_eq!(call["args"][1]["callee"]["method"], "from");
+    assert!(sail_function(&main, "main:types.Box.impl#CanStore.load")["body"].is_array());
+}
+
+#[test]
 fn derived_storage_of_enum_fields_is_written_as_impls_with_bodies() {
     let (_, main) = derived_storage_documents(
         "enum Switch {
