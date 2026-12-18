@@ -63,8 +63,11 @@ ones `stated` at the use when the document states them, and otherwise the ones t
 the declared type `type`. -/
 def instantiateFunction (signature : ProgramFunctionSignature) (type : Ty)
     (stated : Option (List Ty)) : D DeclarationInstantiation := do
-  let found := (matchType signature.scheme.body type []).getD []
   let parameters := signature.scheme.parameters
+  if let some arguments := stated then
+    unless arguments.length == parameters.length do
+      bad s!"a use of {signature.name} states {arguments.length} type arguments, expected {parameters.length}"
+  let found := (matchType signature.scheme.body type []).getD []
   let substitution ← (parameters.zip (List.range parameters.length)).mapM
     fun (parameter, index) =>
       match stated.bind (·[index]?), found.lookup? parameter with

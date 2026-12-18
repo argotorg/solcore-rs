@@ -51,6 +51,74 @@ private def field (name : String) : Json :=
   unless selectorOf "transfer(address,uint256)" == "0xa9059cbb" do throw (.userError "selector")
   let withContract := honest.setObjVal! "contracts" (.arr #[contract [go] [field "x"]])
   let .ok _ := read withContract | throw (.userError "the honest document is refused")
+  -- The first declaration refers to itself and to a later declaration. Both capture t.
+  let holder := "main:main.C.Holder"
+  let chain := "main:main.C.Chain"
+  let word := json% {builtin: "word"}
+  let t := json% {var: 0}
+  let app (name : String) (args : List Json) := json% {adt: $(name), args: $(args)}
+  let chainTy := app chain [t]
+  let holderDecl := json% {name: $(holder), typeParams: ["t", "a"],
+    ctors: [{name: "Hold", fields: [$(t)]}]}
+  let withData (args : List Json) :=
+    let next := app holder args
+    let decl := json% {name: $(chain), typeParams: ["t"],
+      ctors: [{name: "End", fields: []}, {name: "Next", fields: [$(next)]}]}
+    honest.setObjVal! "adts" (.arr #[decl, holderDecl])
+  let .ok localLib := read (withData [t, chainTy]) | throw (.userError "nested captured type")
+  for args in [[chainTy], [t, t, chainTy]] do
+    expectBad "captured argument count" (read (withData args))
+      s!"{chain}: the adt {holder} takes 2 type arguments, got {args.length}"
+  -- In a constructor call the reader reconstructs the callee from the result.
+  -- Its written type still has to apply the ADT to all of its arguments.
+  let short := app holder [word]
+  let ctor := json% {k: "ctor", name: "Hold", adt: $(holder), index: 0,
+    ty: {fn: {params: [$(word)], ret: $(short)}}}
+  let full := app holder [word, word]
+  let call := json% {k: "call", callee: $(ctor), ty: $(full),
+    args: [{k: "param", index: 0, name: "x", ty: $(word)}]}
+  let build := json% {name: "main:main.C.build", typeParams: [], preds: [], ret: $(full),
+    params: [{name: "x", ty: $(word)}], body: [{k: "return", value: $(call)}]}
+  let malformed := ((withData [t, chainTy]).setObjVal! "functions" (.arr #[build])).setObjVal! "impls" (.arr #[])
+  expectBad "constructor callee" (read malformed)
+    s!"main:main.C.build: the adt {holder} takes 2 type arguments, got 1"
+  let imported := json% {format: "solcore.sail/1", library: "consumer", hash: "test", sources: [],
+    depends: [{library: "main", hash: $(localLib.hash)}], traits: [], impls: [], contracts: [],
+    functions: [], adts: [{name: "consumer:use.Value", typeParams: [],
+      ctors: [{name: "Value", fields: [$(app holder [word])]}]}]}
+  expectBad "imported argument count" (readLibrary (some localLib) imported)
+    s!"consumer:use.Value: the adt {holder} takes 2 type arguments, got 1"
+  -- The reference instantiates the captured slot with word, independently of the caller.
+  let make := "main:main.C.make"
+  let result := app holder [t, word]
+  let why := "a field of a contract with type parameters"
+  let makeDecl := json% {name: $(make), typeParams: ["t"], preds: [],
+    params: [{name: "x", ty: $(t), comptime: false}], ret: $(result), refused: $(why)}
+  let refTy := json% {fn: {params: [$(word)], ret: $(app holder [word, word])}}
+  let reference := json% {k: "fn", name: $(make), ty: $(refTy), evidence: []}
+  let withFunction (ref : Json) :=
+    let useRow := json% {name: "main:main.C.use", typeParams: ["t"], preds: [], params: [],
+      ret: $(refTy), body: [{k: "return", value: $(ref)}]}
+    ((withData [t, chainTy]).setObjVal! "functions" (.arr #[makeDecl, useRow])).setObjVal! "impls" (.arr #[])
+  let withReference (args : List Json) :=
+    withFunction (reference.setObjVal! "tyArgs" (.arr args.toArray))
+  let .ok inferred := read (withFunction reference) | throw (.userError "inferred reference")
+  unless inferred.definitions.any (·.1 == "main:main.C.use") do
+    throw (.userError "omitted type arguments are inferred from the function type")
+  let refused := json% {name: "main:main.C", refused: $(why), methods: []}
+  let .ok used := read ((withReference [word]).setObjVal! "contracts" (.arr #[refused])) | throw (.userError "instantiated local result")
+  unless used.definitions.any (·.1 == "main:main.C.use") do throw (.userError "missing reference")
+  unless used.contracts.isEmpty && used.functions.any (·.1 == make) &&
+      used.ids.any (·.1 == "main:main.C") && !used.definitions.any (·.1 == make) do
+    throw (.userError "a refusal lost an identity or retained a body")
+  for (name, what) in [("main:main.C", "contract"), (make, "body")] do
+    unless used.leftOut.any (fun o => o.name == name && o.what == what &&
+        o.reason == "refused by the writer: " ++ why) do throw (.userError "layout refusal")
+  for args in [[], [word, word]] do
+    expectBad "explicit function argument count" (read (withReference args))
+      s!"main:main.C.use: a use of C.make states {args.length} type arguments, expected 1"
+  expectBad "conflicting function argument" (read (withReference [t]))
+    "main:main.C.use: a use of C.make states a type argument its type does not have"
   -- A row with a body and a refusal.
   expectBad "body and refusal" (read (editEntry honest "functions" "main:main.main"
       (·.setObjVal! "refused" "a form")))

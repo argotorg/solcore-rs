@@ -155,6 +155,25 @@ private def demandArities : Nat → Json → List Nat → List Nat
       fields.foldl (fun acc _ child => demandArities fuel child acc) arities
     | _ => arities
 
+/-- Check type applications even in annotations the body reader reconstructs, such as a
+constructor callee's type. Constructors and projections also name their ADT, but a term's
+arguments are expressions or patterns. -/
+private def checkDataApplications (arities : Std.HashMap String Nat) : Nat → Json → D Unit
+  | 0, _ => bad "a document is nested too deep"
+  | fuel + 1, json => do
+    match json with
+    | .arr items =>
+      for item in items do checkDataApplications arities fuel item
+    | .obj fields =>
+      if let some (.str name) := fields.get? "adt" then
+        if (fields.get? "k").isNone then
+          if let some expected := arities[name]? then
+            let actual := (← listField json "args").length
+            unless actual == expected do
+              bad s!"the adt {name} takes {expected} type arguments, got {actual}"
+      for (_, child) in fields do checkDataApplications arities fuel child
+    | _ => pure ()
+
 /-- Read a document. `base` is the library it is loaded on, already read: the one it depends
 on, or the prelude for a document that depends on nothing. With none, a document that
 depends on nothing is read alone, and what the prelude would give it is left out. -/
@@ -242,6 +261,15 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
       let id : Resolved.DeclarationId := ⟨module, ids.size⟩
       catalog := { catalog with ids := catalog.ids.insert definitionName (kind, id) }
       ids := ids.push (definitionName, kind, id)
+  -- Collect every arity before reading fields, including forward and recursive references.
+  let mut arities : Std.HashMap String Nat := {}
+  for (key, signature) in catalog.dataTypes do
+    arities := arities.insert key signature.parameters.length
+  for adt in adts do
+    arities := arities.insert (← stringField adt "name") (← arrayField adt "typeParams").size
+  for group in [adts, traits, impls, functions, contracts] do
+    for definition in group do
+      inDefinition (← stringField definition "name") (checkDataApplications arities fuel definition)
   -- Append generated IDs after all identities allocated by the writer. The inherited
   -- catalog includes every earlier layer, including dictionaries first demanded there.
   let mut dictionaries := #[]
