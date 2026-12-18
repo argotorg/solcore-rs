@@ -1056,11 +1056,9 @@ inductive ProgramInterfaceError where
       (owner : Workspace.ModuleId)
       (name : String)
       (targets : List Workspace.ModuleId)
-  /-- A plain or namespace import's qualifier beside a value of the module of the same name,
-  declared or imported, as upstream's `SC0121` refuses it. -/
-  | importQualifierConflict
-      (owner : Workspace.ModuleId)
-      (name : String)
+  /-- SC0121 at the first qualifier import and the conflicting declaration or selection. -/
+  | importQualifierConflict (owner : Workspace.ModuleId) (name : String)
+      (site : Syntax.SourceSpan) (binding : Syntax.SourceSpan)
   /-- SC0128 at the item, related to the path that loads the child. -/
   | itemNamedLikeChild (owner : Workspace.ModuleId) (name : String)
       (child : Workspace.ModuleId) (site : Syntax.SourceSpan) (loadSite : Option Syntax.SourceSpan)
@@ -2241,7 +2239,7 @@ inductive ProgramLoadError where
   /-- Imports that upstream refuses where they are, in the modules reachable from the entry: an
   unknown module, an unknown selected or hidden item (`SC0110`), a name an import brings beside
   a declaration of the module (`SC0108`), a name listed twice in one import (`SC0117`), a name
-  from two modules (`SC0120`), and a qualifier beside a value (`SC0121`)
+  from two modules (`SC0120`), and a qualifier beside a function, data type or trait (`SC0121`)
   (`programImportErrors`). -/
   | imports (errors : List ProgramInterfaceError)
   deriving Repr
@@ -2308,7 +2306,7 @@ def ProgramInterfaceError.reportedAtLoad : ProgramInterfaceError → Bool
   | .unknownModule _ components => !upstreamStandardModulePaths.contains components
   | .unknownImportName _ _ _ | .importedNameConflict _ _ _ | .duplicateImportName _ _
   | .itemNamedLikeChild ..
-  | .ambiguousImport _ _ _ | .importQualifierConflict _ _ | .unknownExportName _ _
+  | .ambiguousImport _ _ _ | .importQualifierConflict _ _ _ _ | .unknownExportName _ _
   | .unknownExportConstructor _ _ _ | .duplicateImportQualifier _ _ | .duplicateExportName _ _
   | .duplicateExportModule _ _ | .duplicateFunction _ _ _ =>
       true
@@ -2320,7 +2318,7 @@ def ProgramInterfaceError.owner? : ProgramInterfaceError → Option Workspace.Mo
   | .unknownExportConstructor owner _ _ | .importedNameConflict owner _ _
   | .duplicateImportName owner _ | .ambiguousImport owner _ _
   | .itemNamedLikeChild owner _ _ _ _
-  | .importQualifierConflict owner _ | .duplicateImportQualifier owner _
+  | .importQualifierConflict owner _ _ _ | .duplicateImportQualifier owner _
   | .duplicateExportName owner _ | .duplicateExportModule owner _
   | .duplicateFunction owner _ _ => some owner
   | .fixedPointExhausted => none
@@ -2613,29 +2611,43 @@ private def importQualifiers (declaration : Syntax.ImportDecl) : List String :=
   | .namespace _ alias => [alias.value]
   | _ => []
 
-/-- Upstream's `SC0121`: a plain or namespace import's qualifier beside a value of the module of
-the same name, declared or brought by a selected or wildcard import. A module counts where the
-load resolves it or where it is one of upstream's std modules, whose path alone gives the
-qualifier. -/
+/-- Only functions, data types and traits introduce unqualified terms or member prefixes.
+A contract or a type alias may share an import qualifier. -/
+private def qualifierBinding? (d : ProgramDeclaration) : Option Syntax.SourceSpan :=
+  match d.source.value with
+  | .function f => some f.value.signature.name.span
+  | .enum e => some e.value.name.span
+  | .trait t => some t.value.name.span
+  | _ => none
+
 private def importQualifierConflicts (environment : ProgramEnvironment)
     (interfaces : ProgramInterfaces) (module : ProgramModule) : List ProgramInterfaceError :=
-  let qualifiers := (importsIn module).flatMap fun declaration =>
-    let path := importPath declaration
-    if (resolveProgramModulePath? environment module.id path).isSome ||
-        upstreamStandardModulePaths.contains (programModulePathComponents path) then
-      importQualifiers declaration
+  let qualifiers := (importsIn module).flatMap fun decl =>
+    let path := importPath decl
+    let target := resolveProgramModulePath? environment module.id path
+    if target.isSome || upstreamStandardModulePaths.contains (programModulePathComponents path) then
+      (importQualifiers decl).map fun name => (name, decl.span, target)
     else []
-  let values := ((environment.declarationsIn module.id).filterMap fun declaration =>
-      if declaration.nameSpace == some .value then declaration.name else none) ++
-    ((importsIn module).flatMap fun declaration =>
-      (processImport environment interfaces module.id declaration).entities.filterMap
-        fun entity =>
-          if entity.declaration.nameSpace == some .value then some entity.localName else none) ++
-    standardOpcodeNamesBound environment module ++
-    (standardModuleImports environment module).flatMap fun (declaration, exports, _) =>
-      (standardModuleBindings exports declaration).filterMap fun (name, nameSpace) =>
-        if nameSpace == .function then some name else none
-  (qualifiers.eraseDups.filter values.contains).map (.importQualifierConflict module.id ·)
+  let selected := (importsIn module).flatMap fun decl =>
+    let imported := processImport environment interfaces module.id decl
+    let names := (imported.entities.filterMap fun e =>
+      (qualifierBinding? e.declaration).map fun _ => e.localName) ++
+      imported.standard.map (·.publicName) ++
+      (if isStandardOpcodesImport environment module.id decl then
+        (standardOpcodeBindings decl).map Prod.fst else []) ++
+      (match standardModuleImportExports? environment module.id decl with
+       | some exports => (standardModuleBindings exports decl).map Prod.fst
+       | none => [])
+    names.map fun name => (name, decl.span)
+  let own := environment.declarationsIn module.id
+  (qualifiers.map Prod.fst).eraseDups.filterMap fun name => do
+    let (site, target) ← qualifiers.lookup name
+    let localFn := own.findSome? fun d =>
+      if d.name == some name && d.kind == .function then qualifierBinding? d else none
+    let localType := if target.any (isChild module.id name) then none else
+      own.findSome? fun d => if d.name == some name then qualifierBinding? d else none
+    let binding ← (localFn.orElse fun _ => selected.lookup name).orElse fun _ => localType
+    return .importQualifierConflict module.id name site binding
 
 /-- Upstream's `SC0116`: two plain or namespace imports under one qualifier, a namespace import's
 alias or a plain import's last path component, once per qualifier. It reads only the imports, so
@@ -2665,7 +2677,7 @@ def duplicateFunctionErrors (environment : ProgramEnvironment) (module : Workspa
 
 /-- The import rules a load checks in each module, as upstream's validation does: a name brought
 beside a declaration (`SC0108`), a name listed twice (`SC0117`), a name from two modules
-(`SC0120`), a qualifier beside a value (`SC0121`) and two imports under one qualifier
+(`SC0120`), a qualifier beside a function, data type or trait (`SC0121`) and two imports under one qualifier
 (`SC0116`); and two functions of one name (`SC0108`, `duplicateFunctionErrors`). -/
 private def importRuleErrors (environment : ProgramEnvironment) (interfaces : ProgramInterfaces)
     (module : ProgramModule) : List ProgramInterfaceError :=

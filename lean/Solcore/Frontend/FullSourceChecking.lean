@@ -91,6 +91,8 @@ inductive Error where
 /-- Diagnostics carried by interface errors, also available to a workspace load. -/
 def importDiagnostics (errors : List ProgramInterfaceError) : List Diagnostic :=
   errors.filterMap fun e => match e with
+    | .importQualifierConflict _ name site binding =>
+      some ⟨"SC0121", site, s!"conflicting unqualified name `{name}`", some binding, []⟩
     | .itemNamedLikeChild _ name child site path =>
       some ⟨"SC0128", site, s!"`{name}` is named like the loaded module `{child.path.render}`", path, []⟩
     | _ => none

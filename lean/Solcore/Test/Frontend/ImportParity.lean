@@ -7,7 +7,7 @@ an unknown module are refused where they are; an import of one of upstream's std
 and the rules count the names it exports with their namespaces (`upstreamStandardModuleExports`);
 of two import declarations that bind one name from one module, the first is kept; a name listed
 twice in one import (`SC0117`), a name brought from two modules (`SC0120`) and a qualifier beside a
-value (`SC0121`) are refused, and so are two imports under one qualifier (`SC0116`); the export
+function, data type or trait (`SC0121`) are refused, and so are two imports under one qualifier (`SC0116`); the export
 checks refuse a local export that names nothing the module declares or imports (`SC0113`), a
 constructor its type does not show (`SC0114`), a re-export that its module does not export
 (`SC0115`), std's modules by their export tables, std types by the constructors they show, one
@@ -78,7 +78,7 @@ private def describe : ProgramInterfaceError → String
   | .duplicateImportName _ name => s!"duplicate {name}"
   | .ambiguousImport _ name _ => s!"ambiguous {name}"
   | .itemNamedLikeChild _ name _ _ _ => s!"child {name}"
-  | .importQualifierConflict _ name => s!"qualifier {name}"
+  | .importQualifierConflict _ name _ _ => s!"qualifier {name}"
   | .unknownExportName _ name => s!"export {name}"
   | .unknownExportConstructor _ typeName constructorName =>
       s!"constructor {typeName}.{constructorName}"
@@ -254,7 +254,7 @@ private def testChildren : IO Unit := do
 
 /-- `SC0121`: a plain import's last path component and the first component of its path, and a
 namespace import's alias, beside a value of the module of that name, declared or imported, std
-included; a type of that name does not meet it. -/
+included. Data types and traits also conflict, even under a selected name. -/
 private def testQualifierConflicts : IO Unit := do
   let declared (name : String) := s!"function {name}(x: word) returns (word) \{ return x; }"
   expectRefused "a plain import, a local of its name" ["import lib;"] [declared "lib"] ["qualifier lib"]
@@ -270,9 +270,19 @@ private def testQualifierConflicts : IO Unit := do
     ["qualifier std"]
   expectRefused "a namespace import, an imported function of its alias"
     ["import * as lib from lib2;", "import { lib } from lib6;"] [] ["qualifier lib"]
-  expectLoaded "a plain import, a local type of its name" ["import lib;"] ["enum lib { L }"]
-  expectLoaded "a plain import, an imported type of its name"
-    ["import lib;", "import { lib } from lib7;"] []
+  expectRefused "a plain import, a local type of its name" ["import lib;"] ["enum lib { L }"]
+    ["qualifier lib"]
+  expectRefused "a selected type" ["import lib;", "import { lib } from lib7;"] [] ["qualifier lib"]
+  expectRefused "a local trait" ["import pkg.mod;"] ["trait mod<a> {}"] ["qualifier mod"]
+  expectRefused "a local struct" ["import * as X from lib;"] ["struct X { n: word; }"]
+    ["qualifier X"]
+  expectRefused "a trait selected first" ["import { Show as X } from lib;", "import * as X from lib2;"]
+    [] ["qualifier X"]
+  expectRefused "wildcard trait" ["import * as Show from lib2;", "import * from lib;"]
+    [] ["qualifier Show"]
+  expectLoaded "alias beside qualifier" ["import lib;"] ["type lib = word;"]
+  expectLoaded "contract beside qualifier" ["import lib;"] ["contract lib { function main() {} }"]
+  expectLoaded "selected under another name" ["import lib;", "import { lib as T } from lib7;"] []
   expectLoaded "a namespace import, a local of the module's name" ["import * as L from lib;"]
     [declared "lib"]
 
