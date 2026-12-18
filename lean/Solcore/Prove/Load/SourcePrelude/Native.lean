@@ -143,8 +143,8 @@ digests and of `base`'s identity, so two publications share an identity only whe
 the same bytes over the same library. A published body's origin is its declaration's file among
 `files` (a derived impl's method: its data type, as the writer gives it); a body left out has
 none. A generated body's origin is the writer's, as `generatedOrigins` gives it by declaration (an
-impl's: of its methods). `contracts` is the library's contract metadata. `leftOut` lists the
-bodies the producer did not check; their declarations keep their identities and signatures. The
+impl's: of its methods). `contracts` is the library's available contract metadata. `leftOut` lists
+omitted layouts and bodies. Their declarations keep their identities and signatures. The
 invocation dictionaries the bodies select are supplied, the library is scoped by its own
 modules where it can be (`withOwnModules`), and the fault catalog is certified. -/
 def publishSource (id : Ident) (checked : CheckedProgram) (base : Loaded)
@@ -182,9 +182,11 @@ def publishSource (id : Ident) (checked : CheckedProgram) (base : Loaded)
       | none => ({ path, hash, item := itemName [modulePath] name
                    generated := none, statementEnds := #[] } : BodyOrigin)
   let resolved ← resolveLabels checked own names inherited
-  let leftOutName := fun (name : String) => match resolved[name]? with
-    | some (.error _) => true
-    | _ => false
+  let leftOutName := fun (name : String) =>
+    leftOut.any (fun o => o.what == "body" && o.name == name) ||
+      match resolved[name]? with
+      | some (.error _) => true
+      | _ => false
   let mut origins := {}
   for (name, kind, declaration) in names.declarations do
     if leftOutName name then continue
@@ -237,6 +239,7 @@ def publishCheckedProject (id : Ident) (name : Name) (std : Loaded)
   let contracts ← ofExcept (Contracts.ofChecked checked part.modules part.contracts)
   publishSource id (contracts.extend checked) std "main" module part.sources
     (contracts := contracts.contracts.toArray) (generatedOrigins := contracts.generated)
+    (leftOut := contracts.leftOut.toArray)
     (directory := directory)
 
 /-- The natively published library named `name` (`preludeName` for the source prelude, `std` for
