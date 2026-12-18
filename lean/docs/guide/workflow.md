@@ -59,6 +59,65 @@ std-laws tests and the ERC20 examples, against this tree after `lake build`. A c
 them goes in two steps: it lands here first, and a solcore-rs commit adapts the proofs and names it
 in `std/proofs/solcore-lean.commit`; then `scripts/std-proofs.commit` moves to that commit.
 
+## Proofs in a contract project
+
+[`scripts/check-project-proofs.lean`](../../scripts/check-project-proofs.lean) checks the built
+proofs of a contract project. A solcore-rs whose `std/proofs/solcore-lean.commit` names a
+commit that has the script runs it at the end of `solcore prove`, from the solcore-lean
+checkout that Lake resolved. To repeat the check for the unmodified template, run this from
+its `proofs/` directory with `SOLCORE_LEAN` set to that checkout.
+
+```sh
+lake env lean -j1 --run "$SOLCORE_LEAN/scripts/check-project-proofs.lean" v1 Main.lean .solcore/Sol/Main.lean
+```
+
+Build and pass every project proof file and generated loader by path, including files that
+nothing imports and files outside the default targets. The caller supplies the complete list.
+Std's copied package supplies imports. When std itself is the root, pass its proofs and
+the loader for `SolStd.Std`.
+
+The script runs `lake query --no-build --json` once with a `:olean` target for each path.
+Lake must return an up-to-date build product for every file. For example, the suffix
+`Sol/Main.olean` gives the name `Sol.Main` if Lean finds that same file under that name.
+Each file must have exactly one such name, and each name may occur only once. The part of
+the path before that suffix is the library directory. The script rejects any unlisted
+direct or transitive import whose `.olean` lies in one of these directories. It cannot
+detect an omitted file that no listed module imports.
+
+The checker reads one module at a time. Like Lean's own checker, it starts with the
+`.olean` file. If `.olean.server` exists, it includes that part and looks for
+`.olean.private` too. The first part lists the imports. The last available part supplies
+the declarations to check and count. Keep all the parts of a `module` build together.
+Without the private part the checker can miss proofs.
+
+The checker loads the direct and transitive imports once per target and uses that
+environment for both dependency checks and replay. After a successful check it releases
+the imports, then the target's parts in reverse order.
+
+For every stored theorem, including private and generated ones, the only allowed axioms
+are Lean's `propext` and `Quot.sound` from `Init.Core` and `Classical.choice` from
+`Init.Prelude`. The checker follows dependencies in statements, proofs and definitions,
+looking up each name in the module's own declarations first, then in its imports.
+It rejects dependencies marked unsafe or partial by the kernel. An unused axiom with a
+fresh name is allowed. An opaque logical definition can still have a different executable
+implementation. The check gives no guarantee about that implementation.
+
+Replay checks the module's declarations against its built imports with kernel checking on.
+It skips unsafe and partial declarations, but the script checks all names for clashes with
+imports. Only two theorems with matching signatures can share a name. When replay reuses
+an imported theorem, the script checks the local proof under another name and counts it once.
+Replay checks the stored result of elaboration, so a valid proof built with
+`debug.skipKernelTC` can pass. Keep the separate source and declaration checks for
+`Solcore/Prove` described above.
+
+On success the only line on standard output is `solcore-proofs-v1 N T`, where `N` counts
+modules and `T` counts theorems. The first failed check stops the script with exit code 1
+and `project proofs: <module> (<path>): <reason>` on standard error. Wrong arguments or a
+Lean version other than 4.33.1 give exit code 2.
+
+`scripts/check-project.sh` runs the script on its fixture project: on the files that pass, and
+on files it must refuse.
+
 ## When you touch the differential tests
 
 - **Prepare and verify the tools.**

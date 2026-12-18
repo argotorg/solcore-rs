@@ -2,7 +2,8 @@
 set -euo pipefail
 
 # A proofs project over the tactic tests' fixture library (a small std and a library main on
-# it), with the loaders `solcore prove` writes. The planted std hash of a real project is
+# it), with the loaders `solcore prove` writes, and the check `solcore prove` runs after its
+# build (`scripts/check-project-proofs.lean`). The planted std hash of a real project is
 # checked in solcore-rs (`scripts/check-proofs.sh`).
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 fixtures="$root/Solcore/Prove/Tactic/Test/fixtures"
@@ -42,6 +43,10 @@ name = "SolStd"
 srcDir = ".solcore"
 globs = ["SolStd.+"]
 needs = ["solcoreDocuments"]
+
+[[lean_lib]]
+name = "Refused"
+globs = ["Refused.+"]
 
 [[input_dir]]
 name = "solcoreDocuments"
@@ -109,6 +114,65 @@ build
 for module in SolStd/Std Sol/Main Main; do
     test -f "$proofs/.lake/build/lib/lean/$module.olean"
 done
+
+# The check `solcore prove` runs after its build: the theorems of the listed files rest on
+# Lean's three standard axioms only, and each module replays through the kernel.
+proof_check() {
+    (cd "$proofs" && lake env lean -j1 --run "$root/scripts/check-project-proofs.lean" v1 "$@")
+}
+
+expect_refusal() {
+    local label=$1 expected=$2 status=0
+    shift 2
+    proof_check "$@" >"$scratch/check.out" 2>"$scratch/check.err" || status=$?
+    if [[ $status -ne 1 || -s "$scratch/check.out" ]] || ! grep -Fq -- "$expected" "$scratch/check.err"; then
+        cat "$scratch/check.out" "$scratch/check.err" >&2
+        printf '%s: expected exit 1 and %s, got exit %s\n' "$label" "$expected" "$status" >&2
+        exit 1
+    fi
+    printf '%s refused as expected\n' "$label"
+}
+
+proof_check Main.lean .solcore/Sol/Main.lean .solcore/SolStd/Std.lean >"$scratch/check.out"
+grep -Exq 'solcore-proofs-v1 3 [1-9][0-9]*' "$scratch/check.out"
+expect_refusal 'a loader left out of the list' 'unlisted project import Sol.Main' \
+    Main.lean .solcore/SolStd/Std.lean
+
+mkdir "$proofs/Refused"
+cat >"$proofs/Refused/Unfinished.lean" <<'LEAN'
+set_option warn.sorry false in
+theorem unfinished : False := by sorry
+LEAN
+cat >"$proofs/Refused/Assumed.lean" <<'LEAN'
+axiom extraPremise : False
+
+opaque helper : False := extraPremise
+
+theorem fromHelper : False := helper
+LEAN
+cat >"$proofs/Refused/Compiled.lean" <<'LEAN'
+theorem compiled : (7 : Nat) = 7 := by native_decide
+LEAN
+cat >"$proofs/Refused/Unchecked.lean" <<'LEAN'
+import Lean
+open Lean
+
+set_option debug.skipKernelTC true in
+run_cmd Elab.Command.liftCoreM <| addDecl (.thmDecl {
+  name := `unchecked, levelParams := [], type := mkConst ``False,
+  value := mkConst ``True.intro })
+
+theorem viaUnchecked : False := unchecked
+LEAN
+(cd "$proofs" && lake --no-cache --no-ansi build Refused)
+expect_refusal 'an unfinished proof' 'disallowed axiom sorryAx: unfinished -> sorryAx' \
+    Refused/Unfinished.lean
+expect_refusal 'an axiom behind a definition' \
+    'disallowed axiom extraPremise: fromHelper -> helper -> extraPremise' Refused/Assumed.lean
+expect_refusal 'a proof by compiled evaluation' 'disallowed axiom compiled._native.' \
+    Refused/Compiled.lean
+expect_refusal 'a proof the kernel did not check' \
+    "kernel replay failed: while replaying declaration 'unchecked'" Refused/Unchecked.lean
 
 # An unadmitted body still builds and imports. Replay the diagnosis from the
 # compiled module, including when the matching source lives at a different root.
