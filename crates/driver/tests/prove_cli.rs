@@ -510,6 +510,69 @@ fn prove_names_each_file_lake_did_not_check() {
 
 #[cfg(unix)]
 #[test]
+fn prove_stops_before_the_build_if_lake_cannot_resolve_dependencies() {
+    let project = project();
+    let root = project.path();
+    let lake = FakeLake::new(root);
+    let output = run(lake.prove(root).env_remove("SOLCORE_LEAN"));
+    assert_eq!(output.status.code(), Some(1));
+    let error = stderr(&output);
+    assert!(error.contains("set SOLCORE_LEAN"), "{error}");
+    assert!(error.contains("`lake resolve-deps` in"), "{error}");
+    assert_eq!(lake.calls(), ["resolve-deps"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn prove_accepts_the_bare_solcore_lean_name_and_a_relative_path() {
+    let project = project();
+    let root = project.path();
+    let lake = FakeLake::new(root);
+    let manifest = serde_json::json!({
+        "packages": [{"name": "solcore-lean", "type": "path", "dir": "../solcore-lean"}]
+    });
+    fs::write(root.join("proofs/lake-manifest.json"), manifest.to_string()).unwrap();
+    assert_success(&run(&mut lake.prove(root)));
+}
+
+#[cfg(unix)]
+#[test]
+fn prove_finds_the_git_checkout_in_lakes_packages_directory() {
+    let project = project();
+    let root = project.path();
+    let lake = FakeLake::new(root);
+    let proofs = root.join("proofs");
+    for (packages, input_rev) in [
+        (".lake/packages", None),
+        (".lake/other packages", Some("main")),
+    ] {
+        let checkout = proofs.join(packages).join("solcore-lean");
+        fs::create_dir_all(checkout.parent().unwrap()).unwrap();
+        fs::rename(&lake.checkout, &checkout).unwrap();
+        let manifest = serde_json::json!({
+            "version": "1.2.0",
+            "packagesDir": packages,
+            "packages": [{
+                "name": "«solcore-lean»", "scope": "", "type": "git", "inherited": false,
+                "url": "https://example.invalid/solcore-lean", "rev": lake.commit,
+                "inputRev": input_rev, "subDir": null, "configFile": "lakefile.lean",
+                "manifestFile": "lake-manifest.json"
+            }]
+        });
+        fs::write(proofs.join("lake-manifest.json"), manifest.to_string()).unwrap();
+        let output = run(&mut lake.prove(root));
+        assert_success(&output);
+        assert!(stderr(&output).contains(&format!(
+            "solcore prove: solcore-lean {} at {}\n",
+            lake.commit,
+            fs::canonicalize(&checkout).unwrap().display()
+        )));
+        fs::rename(&checkout, &lake.checkout).unwrap();
+    }
+}
+
+#[cfg(unix)]
+#[test]
 fn prove_checks_the_solcore_lean_commit_std_proofs_name() {
     const FLAG: &str = "--allow-unpinned-solcore-lean";
     let project = project();
@@ -1025,7 +1088,7 @@ impl FakeLake {
 echo "$*" >> "$LAKE_LOG"
 if [ "$1" = resolve-deps ]; then
     [ -n "$SOLCORE_LEAN" ] || { echo 'set SOLCORE_LEAN' >&2; exit 1; }
-    [ -f lake-manifest.json ] || printf '{"version": "1.2.0", "packagesDir": ".lake/packages", "packages": [{"type": "path", "scope": "", "name": "solcore-lean", "manifestFile": "lake-manifest.json", "inherited": false, "dir": "%s", "configFile": "lakefile.lean"}, {"type": "path", "scope": "", "name": "StdProofs", "manifestFile": "lake-manifest.json", "inherited": false, "dir": ".solcore/StdProofs", "configFile": "lakefile.lean"}], "name": "Proofs", "lakeDir": ".lake"}\n' "$SOLCORE_LEAN" > lake-manifest.json
+    [ -f lake-manifest.json ] || printf '{"version": "1.2.0", "packagesDir": ".lake/packages", "packages": [{"type": "path", "scope": "", "name": "«solcore-lean»", "manifestFile": "lake-manifest.json", "inherited": false, "dir": "%s", "configFile": "lakefile.lean"}, {"type": "path", "scope": "", "name": "StdProofs", "manifestFile": "lake-manifest.json", "inherited": false, "dir": ".solcore/StdProofs", "configFile": "lakefile.lean"}], "name": "Proofs", "lakeDir": ".lake", "fixedToolchain": false}\n' "$SOLCORE_LEAN" > lake-manifest.json
     exit 0
 fi
 if [ "$1 $2 $3" = "build --no-build --quiet" ]; then
@@ -1034,7 +1097,7 @@ if [ "$1 $2 $3" = "build --no-build --quiet" ]; then
         case " $LAKE_UNKNOWN " in *" $file "*) echo "error: unknown target \`$file\`" >&2; exit 1;; esac
     done
     for file in "$@"; do
-        case " $LAKE_STALE " in *" $file "*) echo "error: target is out-of-date"; exit 3;; esac
+        case " $LAKE_STALE " in *" $file "*) echo "error: target is out-of-date and needs to be rebuilt"; exit 3;; esac
     done
     exit 0
 fi

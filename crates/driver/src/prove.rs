@@ -258,17 +258,12 @@ impl ProofBuild {
             .map_err(|err| err.to_string())
             .and_then(|bytes| serde_json::from_slice(&bytes).map_err(|err| err.to_string()))
             .map_err(|err| format!("failed to read `{}`: {err}", manifest_file.display()))?;
-        let entry = manifest["packages"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|entry| entry["name"] == SOLCORE_LEAN_PACKAGE)
-            .ok_or_else(|| {
-                format!(
-                    "`{}` has no package `{SOLCORE_LEAN_PACKAGE}`: the lakefile must require solcore-lean",
-                    manifest_file.display()
-                )
-            })?;
+        let entry = solcore_lean_entry(&manifest).ok_or_else(|| {
+            format!(
+                "`{}` has no package `{SOLCORE_LEAN_PACKAGE}`: the lakefile must require solcore-lean",
+                manifest_file.display()
+            )
+        })?;
         let field = |name: &str| {
             entry[name].as_str().ok_or_else(|| {
                 format!(
@@ -408,6 +403,14 @@ const PIN_FILE: &str = "solcore-lean.commit";
 
 /// The Lake package name of solcore-lean, as the lakefiles require it.
 const SOLCORE_LEAN_PACKAGE: &str = "solcore-lean";
+
+/// Lake prints the name with guillemets in the manifest and uses the bare name on disk.
+fn solcore_lean_entry(manifest: &Value) -> Option<&Value> {
+    manifest["packages"]
+        .as_array()?
+        .iter()
+        .find(|entry| entry["name"] == "«solcore-lean»" || entry["name"] == SOLCORE_LEAN_PACKAGE)
+}
 
 /// The flag that lets a run check the proofs against an unpinned solcore-lean.
 const UNPINNED_FLAG: &str = "--allow-unpinned-solcore-lean";
@@ -947,6 +950,31 @@ fn prune(dir: &Path, mut keep: impl FnMut(&OsStr, fs::FileType) -> bool) -> io::
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn solcore_lean_in_the_tutorial_and_std_manifests() {
+        let driver = Path::new(env!("CARGO_MANIFEST_DIR"));
+        for (package, fixture) in [
+            ("examples/tutorial", "tutorial-manifest.json"),
+            ("std", "std-manifest.json"),
+        ] {
+            let path = driver
+                .join("../..")
+                .join(package)
+                .join("proofs/lake-manifest.json");
+            // Git ignores Lake's manifests. Use copies with a portable checkout path when absent.
+            let file = if path.try_exists().unwrap() {
+                path
+            } else {
+                driver.join("tests/fixtures/prove").join(fixture)
+            };
+            let manifest: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+            let entry =
+                solcore_lean_entry(&manifest).unwrap_or_else(|| panic!("{}", file.display()));
+            assert_eq!(entry["name"], "«solcore-lean»");
+            assert_eq!(entry["type"], "path");
+        }
+    }
 
     #[test]
     fn loader_rejects_the_previous_document_format() {
