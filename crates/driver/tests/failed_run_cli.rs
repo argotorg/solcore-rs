@@ -1,7 +1,14 @@
 //! A run that fails writes nothing: no SAIL document, ABI file or backend
 //! output, and none that an earlier run wrote is replaced.
 
-use std::{collections::BTreeMap, fs, path::Path, process::Command};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::Path,
+    process::Command,
+    sync::atomic::{AtomicU32, Ordering},
+    thread,
+};
 
 /// A contract whose helper covers every word, and the same helper without its
 /// default clause, which the specializer refuses.
@@ -105,18 +112,31 @@ fn a_run_that_fails_writes_no_output_and_keeps_the_earlier_ones() {
         assert!(output.stdout.is_empty(), "{flags:?}: wrote to stdout");
         assert!(files(dir) == before, "{flags:?}: changed the outputs");
     };
-    for mask in 1..1u32 << OUTPUTS.len() {
-        let flags = OUTPUTS
-            .iter()
-            .enumerate()
-            .filter(|(bit, _)| mask & (1 << bit) != 0)
-            .map(|(_, flag)| *flag)
-            .collect::<Vec<_>>();
-        fails(
-            tempfile::tempdir().expect("create output dir").path(),
-            &flags,
-        );
-    }
+    // The sets are independent, so they run side by side.
+    let sets = 1u32 << OUTPUTS.len();
+    let next = AtomicU32::new(1);
+    thread::scope(|scope| {
+        for _ in 0..thread::available_parallelism().map_or(1, usize::from) {
+            scope.spawn(|| {
+                loop {
+                    let mask = next.fetch_add(1, Ordering::Relaxed);
+                    if mask >= sets {
+                        break;
+                    }
+                    let flags = OUTPUTS
+                        .iter()
+                        .enumerate()
+                        .filter(|(bit, _)| mask & (1 << bit) != 0)
+                        .map(|(_, flag)| *flag)
+                        .collect::<Vec<_>>();
+                    fails(
+                        tempfile::tempdir().expect("create output dir").path(),
+                        &flags,
+                    );
+                }
+            });
+        }
+    });
     let dir = tempfile::tempdir().expect("create output dir");
     for (name, content) in &written {
         fs::write(dir.path().join(name), content).expect("copy output");
