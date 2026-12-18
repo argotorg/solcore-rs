@@ -147,6 +147,21 @@ private def resolveBuiltinFallback (profile : SourceProfile)
   else
     .error (.unknownTypeName components)
 
+/-- Only a contract overlay has more binders than the written type.
+They occupy the same initial positions in every member and local declaration. -/
+private def enclosingArity (d : ProgramDeclaration) : Nat :=
+  match d.source.value with
+  | .enum e => d.genericParameters.length -
+      (e.value.parameters.map (·.elements.toList.length)).getD 0
+  | _ => 0
+
+private def localTypeArguments (scope : ProgramTypeScope) (ds : List ProgramDeclaration)
+    (args : List TypeSystem.Ty) : List TypeSystem.Ty :=
+  match ds with
+  | [d] => (List.range (enclosingArity d)).map (fun i =>
+      TypeSystem.Ty.parameter ⟨scope.genericOwner, i⟩) ++ args
+  | _ => args
+
 private def resolveNamedProgramType
     (environment : ProgramEnvironment) (scope : ProgramTypeScope)
     (components : List String) (arguments : List TypeSystem.Ty) :
@@ -183,7 +198,8 @@ private def resolveNamedProgramType
                   | importedCandidates =>
                       uniqueDeclaredType environment.profile components arguments importedCandidates
           | localCandidates =>
-              uniqueDeclaredType environment.profile components arguments localCandidates
+              uniqueDeclaredType environment.profile components
+                (localTypeArguments scope localCandidates arguments) localCandidates
   | _ =>
       let name := components.getLast!
       let moduleComponents := components.dropLast
@@ -743,6 +759,20 @@ private theorem resolveBuiltinFallback_variablesBelow
         | _ :: _ :: _, _, success => simp at success
       · simp at success
 
+private theorem localTypeArguments_variablesBelow
+    {next : Nat} {arguments : List TypeSystem.Ty}
+    (scope : ProgramTypeScope) (ds : List ProgramDeclaration)
+    (h : ProgramTypesVariablesBelow next arguments) :
+    ProgramTypesVariablesBelow next (localTypeArguments scope ds arguments) := by
+  unfold localTypeArguments
+  split
+  · intro t ht
+    rcases List.mem_append.mp ht with left | right
+    · rcases List.mem_map.mp left with ⟨i, _, rfl⟩
+      simp
+    · exact h t right
+  · exact h
+
 private theorem resolveNamedProgramType_variablesBelow
     {next : Nat} {environment : ProgramEnvironment}
     {scope : ProgramTypeScope} {components : List String}
@@ -777,7 +807,8 @@ private theorem resolveNamedProgramType_variablesBelow
                     · exact resolveBuiltinFallback_variablesBelow argumentsBelow success
                     · exact uniqueDeclaredType_variablesBelow argumentsBelow success
                 · exact uniqueDeclaredType_variablesBelow argumentsBelow success
-            · exact uniqueDeclaredType_variablesBelow argumentsBelow success
+            · exact uniqueDeclaredType_variablesBelow
+                (localTypeArguments_variablesBelow scope _ argumentsBelow) success
       | cons second tail =>
           simp only [resolveNamedProgramType] at success
           split at success

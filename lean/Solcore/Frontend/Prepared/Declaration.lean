@@ -243,6 +243,18 @@ def Module.declarationId? (m : Module) (key : Key) : Option Resolved.Declaration
   return ⟨m.written.id, if key.generated.isNone && key.anchor.member.isNone
     then key.anchor.item else m.written.source.items.length + i⟩
 
+/-- A local type binds the enclosing parameters before its written ones, as a
+member function does. A shadowed outer slot still has its original position. -/
+private def Module.inContract (m : Module) (key : Key) (d : ProgramDeclaration) :
+    ProgramDeclaration :=
+  match m.written.source.items[key.anchor.item]? with
+  | some { value := .contract c, .. } =>
+    let params := (c.value.genericParameters.map (·.elements.toList)).getD []
+    let outer := params.zipIdx.map fun (p, i) =>
+      if d.genericParameters.contains p.value then "$outer" ++ toString i else p.value
+    {d with genericParameters := outer ++ d.genericParameters}
+  | _ => d
+
 /-- The native data head for type resolution, including a constructorless
 dispatch-name type. Input spans remain anchored in the written file.
 Contract-local heads belong in the scope of the owning contract. -/
@@ -256,7 +268,10 @@ def Module.dataHead? (m : Module) (d : Declaration) : Option ProgramDeclaration 
     | _ => none
   let declId ← m.declarationId? d.origin.key
   let item := TopItem.mk d.origin.span [] (.enum e)
-  programDeclarationOfTopItem? m.written.id declId.declarationIndex item
+  let head ← programDeclarationOfTopItem? m.written.id declId.declarationIndex item
+  match d.head with
+  | .localData _ => return m.inContract d.origin.key head
+  | _ => return head
 
 /-- Reconstitute a native declaration without printing syntax. Contract
 parameters enclose the member's own parameters. -/

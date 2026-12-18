@@ -323,6 +323,19 @@ run_cmd if let .error e := printedHeads then throwError "{e}"
 
 private def routes : Except String Unit := do
   let pragma := "pragma solcore;\n import * from std;\n "
+  bothWays "pragma solcore;
+contract C<t> {
+    enum Holder<a> { Hold(t) }
+    enum Chain { End, Next(Holder<Chain>) }
+    function make(x: t) returns (Holder<word>) { return Holder.Hold(x); }
+    function main() {}
+}" (some [])
+  bothWays "pragma solcore;
+contract C<t> {
+    enum Holder<a> { Hold(a) }
+    enum Chain { End, Next(Holder<Chain>) }
+    function main() {}
+}" (some ["SC0261"])
   bothWays (pragma ++ "enum Loop { Last, Next(Loop) }") (some ["SC0261"])
   bothWays (pragma ++ "enum Wrap { Wrap(Box<Wrap>) }") (some ["SC0261"])
   bothWays (pragma ++ "contract C { enum E { Last, Next(E) } function main() {} }")

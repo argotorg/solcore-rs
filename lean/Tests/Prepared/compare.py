@@ -147,6 +147,19 @@ def check_generic(plans, doc):
     print("dispatch: Generic heads and both typed match bodies match for Contract, Method and Fallback")
 
 
+def emit_main(source):
+    with TemporaryDirectory() as scratch:
+        subprocess.run([SOLCORE, "--std-root", STD, "--emit-sail", "-o", scratch, source],
+                       check=True, cwd=scratch)
+        return json.loads((Path(scratch) / "main.sail.json").read_bytes())
+
+
+def check_local_data():
+    holder = emit_main(ROOT / "Tests/ProducerComparison/corpus/local-data/main.sol")["adts"][0]
+    same("captured parameters", holder["typeParams"], ["t", "a"])
+    same("stored parameter", holder["ctors"][0]["fields"], [{"var": 0}])
+
+
 def main():
     run = subprocess.run(["lake", "env", "lean", "--run", "Tests/Prepared/Main.lean", str(RS), str(STD)],
                          cwd=ROOT, text=True, stdout=subprocess.PIPE)
@@ -162,12 +175,10 @@ def main():
     for name, (doc, source) in docs.items():
         row, = [r for r in rows if r["case"] == name]
         check_contract(row, json.loads(doc.read_bytes()), source)
+        check_contract(row, emit_main(source), source)
     for name in ("asm-scope", "asm-string-escapes", "ignored-call-effects", "proxy-variant"):
         source = RS / "tests/e2e" / name / "main.sol"
-        with TemporaryDirectory() as scratch:
-            subprocess.run([SOLCORE, "--std-root", STD, "--emit-sail", "-o", scratch, source],
-                           check=True, cwd=scratch)
-            doc = json.loads((Path(scratch) / "main.sail.json").read_bytes())
+        doc = emit_main(source)
         same(f"{name} missing bodies", [f["name"] for f in doc["functions"] if "body" not in f], [])
         row, = [r for r in rows if r["case"] == name]
         check_contract(row, doc, source)
@@ -181,6 +192,7 @@ def main():
     unit_size = next(f for f in std["functions"] if f["name"] == "std:std.impl#StorageSize<()>.size")
     same("first field slot", unit_size["body"],
          [{"k": "return", "value": {"k": "lit", "int": "0", "ty": {"builtin": "word"}}}])
+    check_local_data()
     check_derivations(std)
     check_generic([r for r in rows if r["case"] == "dispatch"], std)
     print("field initializer order and scope, mapping guard and runtime conflict locations passed")

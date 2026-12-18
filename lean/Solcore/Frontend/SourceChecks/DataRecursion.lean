@@ -60,7 +60,7 @@ def dataTypesOf (environment : ProgramEnvironment) (declarations : List ProgramD
     | _ => none
 
 /-- Each contract's local types and aliases, with the environment its local data types are
-resolved in: the program's with them appended, as `Prepared.Contract.surface` scopes a contract.
+resolved in, with the same shadowing as `Prepared.Contract.surface`.
 A module that cannot be prepared has none here; the contract checks report it. The contracts are
 those of `modules`, by default the program's. -/
 def contractScopes (environment : ProgramEnvironment)
@@ -76,9 +76,7 @@ def contractScopes (environment : ProgramEnvironment)
       m.declarations.filterMap fun d => match d.head with
         | .contract _ _ =>
           let added := m.declarations.filterMap (m.additionalType? d.origin.key)
-          let ids := added.map (·.id)
-          some ({ environment with declarations :=
-            environment.declarations.filter (fun e => !ids.contains e.id) ++ added }, added)
+          some (m.localTypeScope environment d.origin.key, added)
         | _ => none
 
 /-- Each data type's stored parameters, by index. -/
