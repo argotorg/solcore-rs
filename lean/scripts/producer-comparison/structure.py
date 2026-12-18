@@ -142,7 +142,7 @@ def index(rows, sources, side, writer_names=()):
         if r.get("kind") not in ("body", "refused"):
             continue
         name = r["name"]
-        if side == "native":
+        if side == "native" and not (r["kind"] == "refused" and r.get("qualified")):
             owner, method = name.rsplit("/", 1)
             name = names[owner] + ("." + method if owner in methods else "")
         if name in bodies:

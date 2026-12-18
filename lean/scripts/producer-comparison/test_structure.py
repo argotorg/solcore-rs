@@ -28,6 +28,18 @@ class Structure(unittest.TestCase):
     def result(self):
         return body_diff(self.a, self.b, self.ai, self.bi)
 
+    def test_local_names_and_refused_layout(self):
+        rows = [{"kind": "id", "name": "main:main." + name, "key": str(i)}
+                for i, name in enumerate(["C.Box", "D.Box", "C.get", "C"])]
+        rows.extend({"kind": "refused", "qualified": True, "name": "main:main." + name,
+                     "reason": "refused by the writer: a field of a contract with type parameters"}
+                    for name in ("C.get", "C"))
+        names, bodies = index(rows, {}, "native")
+        self.assertEqual([names["0"], names["1"]], ["main:main.C.Box", "main:main.D.Box"])
+        self.assertEqual(set(bodies), {"main:main.C", "main:main.C.get"})
+        with self.assertRaises(ValueError):
+            index(rows + [{"kind": "body", "name": "2/C.get"}], {}, "native")
+
     def test_same_index_in_different_modules(self):
         self.assertEqual(self.result()["class"], "equal")
         self.b = body("main:main#0", "main:main#0")

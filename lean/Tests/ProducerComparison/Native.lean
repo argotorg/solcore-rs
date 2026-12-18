@@ -9,24 +9,24 @@ import Solcore.Frontend.StandardWorkspace.Command
 
 open Lean Solcore Solcore.Frontend Solcore.SourceSemantics Comparison
 
-/-- A contract's members named by their path in the contract (`C.f`), as the SAIL writer names
-them. -/
-def namedMembers (k : FullSourceChecking.CheckedContract) (d : ProgramDeclaration) : ProgramDeclaration :=
-  match k.members.find? (·.member.id == d.id) with
-  | some m => {d with name := some (".".intercalate m.member.path)}
-  | none => d
-
-/-- The ids of a program and of its contracts' members. -/
-def programIds (checked : CheckedProgram) (contracts : List FullSourceChecking.CheckedContract) : IO Unit := do
+/-- Include contract-local ADTs, member signatures and marker implementations in
+the identity table. They are published in addition to the module declarations. -/
+def programIds (checked : CheckedProgram) (part : Prove.Load.SourcePrelude.Contracts.Part) : IO Unit := do
   let paths := Prove.Load.SourcePrelude.derivedNames checked (fun _ => true)
   ids checked.environment checked.signatures fun id => do
     let d ← paths.find? (·.id == id)
     return Prove.Load.NativeNames.qualify id d.path
-  let members := contracts.flatMap fun k => (k.added.filter fun d => k.members.any (·.member.id == d.id)).map (namedMembers k)
-  unless members.isEmpty do ids {checked.environment with declarations := members} checked.signatures
+  if part.functions.isEmpty && part.dataTypes.isEmpty && part.implementations.isEmpty then return
+  let added := part.functions.map (·.id) ++ part.dataTypes.map (·.id) ++ part.implementations.map (·.id)
+  let names ← IO.ofExcept (Prove.Load.NativeNames.publicNames checked.signatures added.contains)
+  for (name, kind, id) in names.declarations do
+    let marker := if kind == .implementation then Json.bool true else Json.null
+    emit (json% {kind:"id", key:$(idKey id), name:$(name), impl:$(marker)})
 
-def projectRows (checked : CheckedProgram) (contracts : List FullSourceChecking.CheckedContract := []) : IO Unit := do
-  programIds checked contracts
+def projectRows (checked : CheckedProgram) (part : Prove.Load.SourcePrelude.Contracts.Part) : IO Unit := do
+  programIds checked part
+  for o in part.leftOut do
+    emit (json% {kind:"refused", name:$(o.name), qualified:true, file:"<generated>", reason:$(o.reason)})
   for f in checked.functions do
     if f.declaration.moduleId.library == .standard then continue
     let some sig := checked.signatures.functions.find? (·.id == f.declaration)
@@ -76,18 +76,6 @@ unsafe def checkFullSource (raw : Workspace.RawWorkspace) (standard : List Works
     (FullSourceChecking.checkEnvironmentWithContracts loaded.environment
       loaded.workspace.entry.toModuleId).mapError render
 
-/-- The program in which a contract's checked members run: the contract's scope over the checked
-program, its `hidden` declarations left out and its `added` ones after
-(`Prepared.Contract.Surface.over`), its catalog (`Prepared.Contract.Surface.catalog`), and its
-members' checked bodies. -/
-def withMembers (c : CheckedProgram) (k : FullSourceChecking.CheckedContract) : Except String CheckedProgram := do
-  let environment := {c.environment with
-    declarations := c.environment.declarations.filter (!k.hidden.contains ·.id) ++ k.added.map (namedMembers k)}
-  let signatures ← (appendSourceProfileSignatures environment {c.signatures with
-    functions := c.signatures.functions.filter (!k.hidden.contains ·.id)
-    dataTypes := c.signatures.dataTypes.filter (!k.hidden.contains ·.id)} k.added).mapError reprStr
-  return {c with environment, signatures, functions := c.functions ++ k.members.map (·.checked)}
-
 /-- The prelude's invocation dictionaries that `signatures` lacks, after its own. Each checked
 method keeps the rules it was checked with as a prefix of the program's
 (`MethodDictionary.headerSource?`). -/
@@ -126,12 +114,16 @@ unsafe def main (args : List String) : IO Unit := do
         if profile == "sourcePrelude" then return ← Prelude.check raw standard
         let loaded ← (StandardReach.loadProgramWith raw standard).mapError reprStr
         (Frontend.checkLoadedProgram loaded).mapError reprStr
-  match checked with
+  let published := checked.bind fun c => do
+    let modules := c.environment.modules.filter (·.id.library == .main)
+    let part ← Prove.Load.SourcePrelude.Contracts.ofChecked c modules contracts
+    return (part.extend c, part)
+  match published with
   | .error why => emit (unavailable "producerRefusal" why)
-  | .ok c =>
-    if mode == "structure" then return ← projectRows c contracts
+  | .ok (c, part) =>
+    if mode == "structure" then return ← projectRows c part
     let ns ← if batch then do
-        programIds c contracts
+        programIds c part
         emit (json% {kind:"endOfNames"})
         (← IO.getStdout).flush
         IO.ofExcept (Json.parse (← input.getLine) >>= fromJson? (α := Names))
@@ -145,11 +137,11 @@ unsafe def main (args : List String) : IO Unit := do
     let program := if profile == "sourcePrelude" then Prelude.program c
       else if profile == "fullSource" then withDictionaries c
       else Program.ofChecked c
-    -- A contract's member runs in its contract's scope.
-    let perContract ← IO.ofExcept (contracts.mapM fun k => do return (k, withDictionaries (← withMembers c k)))
     for i in inputs do
-      let program := (perContract.find? fun (k, _) => k.members.any fun m => ns.lookup (idKey m.member.id) == some i.entry)
-        |>.map (·.2) |>.getD program
+      if let some o := part.leftOut.find? (·.name == i.entry) then
+        let reason := (o.reason.dropPrefix? "refused by the writer: ").map (·.toString)
+        emit (unavailable "writerRefusal" (reason.getD o.reason))
+        continue
       emit (match execute program ns i with
         | .error why => unavailable "inputOrObservationRefusal" why
         | .ok r => r)
