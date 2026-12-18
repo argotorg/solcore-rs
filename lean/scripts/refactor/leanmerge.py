@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """leanmerge: merge and move Lean modules without changing any declaration.
 
-Run from the repository (worktree) root, or pass --root.
+Run from lean/ or pass --root lean from the repository root.
 
   leanmerge.py graph [--area P] [--top N]                 import-graph statistics
   leanmerge.py graph --importers M [--transitive] [--area P]
@@ -470,7 +470,7 @@ class Repo:
     def __init__(self, root, moves_path=None):
         self.root = os.path.abspath(root)
         if not os.path.exists(os.path.join(self.root, "lakefile.lean")):
-            sys.exit(f"{self.root}: no lakefile.lean (run from the repository root or pass --root)")
+            sys.exit(f"{self.root}: no lakefile.lean (run from lean/ or pass --root)")
         self.moves_path = moves_path or os.path.join(self.root, ".refactor", "moves.tsv")
         self.paths = {}
         for p in git_lean_files(self.root):

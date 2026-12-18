@@ -7,7 +7,7 @@ source prelude under another name, `Sol.NativePrelude`, for comparisons that als
 prelude. std's bodies are not checked again. A project on the native route imports
 `SolcoreSource.Published` instead.
 
-The module is not in the default build. Run it from the repository root:
+The module is not in the default build. Run it from `lean/`:
 
 ```
 lake build SolcoreSourceChecked Solcore.Prove.Load.SourcePrelude.Native

@@ -4,7 +4,7 @@ These gates run the pinned Rust compiler's own end-to-end fixtures: on Lean Core
 checked Hull import, and separately on the EVM through upstream's harness. The reference checkout
 is `.upstream/solcore-rs-20261116` at `d1b5ac28c0a5821c1a56758f182e27bc5e7c4f09`. Every manifest
 pins both the revision and each fixture's source hash. The tools reject a different revision or an
-unexpected tracked edit to that checkout, and they never modify the sibling Rust repository.
+unexpected tracked edit to that checkout, and they leave this repository's compiler sources untouched.
 
 ## Build the import tools
 

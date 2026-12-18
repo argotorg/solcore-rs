@@ -5,7 +5,7 @@ a dispatch adapter, its methods' origins, a qualified constructor pattern, the l
 identity, which pins the checked bytes and std, and a contract: its members, generated bodies and
 metadata, under the names and with the metadata the compiler's writer gives the same source.
 
-Not in the default build. After `lake build SolcoreSourcePublished`, run from the repository root:
+Not in the default build. After `lake build SolcoreSourcePublished`, run from `lean/`:
 
 ```
 lake env lean \

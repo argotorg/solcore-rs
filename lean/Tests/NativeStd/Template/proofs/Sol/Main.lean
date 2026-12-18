@@ -4,7 +4,7 @@ import SolcoreSource.Published
 a copy of its project (`src/main.sol`): checked after the checked std by
 `solcore_load_project_source` and published as `Sol.Main` over `Sol.Std`.
 
-Not in the default build. After `lake build SolcoreSourcePublished`, run from the repository root:
+Not in the default build. After `lake build SolcoreSourcePublished`, run from `lean/`:
 
 ```
 mkdir -p .lake/native-std/Tests/NativeStd/Template/proofs/Sol

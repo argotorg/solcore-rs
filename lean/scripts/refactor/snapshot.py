@@ -5,7 +5,7 @@
   snapshot.py diff A.jsonl B.jsonl [--renames renames.tsv] [--limit N]
 
 `take` runs DeclSnapshot.lean (next to this script) with `lake env lean --run` from the
-worktree root and writes one JSON line per constant, sorted:
+Lean package root and writes one JSON line per constant, sorted:
 
   {"f": [flags], "k": kind, "m": module, "n": normalized name, "t": type hash, "v": value hash}
 
@@ -357,7 +357,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     t = sub.add_parser("take", help="write a snapshot")
     t.add_argument("out")
-    t.add_argument("--root", default=".", help="worktree root (default: cwd)")
+    t.add_argument("--root", default=".", help="Lean package root (default: cwd)")
     t.add_argument("--modules", help="file with module names to snapshot instead of the default set")
     t.add_argument("--threads", type=int, default=8, help="hashing threads in the main process")
     t.add_argument("--jobs", type=int, default=3, help="concurrent Lean processes")

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """leansplit: split a Lean module without changing any declaration.
 
-Run from the repository (worktree) root, or pass --root.
+Run from lean/ or pass --root lean from the repository root.
 
   leansplit.py check [--area P]                  round-trip every file (self-test)
   leansplit.py scan FILE...                      how a file is read: items, scopes, names

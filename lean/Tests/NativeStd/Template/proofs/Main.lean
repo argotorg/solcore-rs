@@ -3,7 +3,7 @@ import Tests.NativeStd.Template.proofs.Sol.Main
 /-! The source template's proof over the natively published project: below the import, the text of
 solcore-rs `examples/template/proofs/Main.lean`, which proves it over the SAIL load.
 
-Not in the default build. After `Sol/Main.lean`, run from the repository root:
+Not in the default build. After `Sol/Main.lean`, run from `lean/`:
 
 ```
 LEAN_PATH=.lake/native-std:$(lake env printenv LEAN_PATH) lake env lean \

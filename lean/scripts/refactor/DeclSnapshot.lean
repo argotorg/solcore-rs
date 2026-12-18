@@ -6,7 +6,7 @@ import Lean
 Writes one JSON line per constant defined in a set of modules, with hashes that are
 invariant under moving declarations between modules (pure-refactor verification).
 
-Usage (from the worktree root):
+Usage (from `lean/`):
 
     lake env lean --run scripts/refactor/DeclSnapshot.lean <groups.txt> <out.jsonl> [threads]
 

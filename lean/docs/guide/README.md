@@ -2,6 +2,7 @@
 
 Run this guide’s commands from `lean/`. See the [compiler guide](../../../docs/proving.md)
 for `solcore prove`. This guide covers the Lean package.
+
 - how the package is laid out, and where new code goes;
 - which definitions and theorems other code relies on;
 - how to make the common kinds of change, and how to check them.
