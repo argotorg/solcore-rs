@@ -7,6 +7,10 @@ enum Box {
 }
 
 impl G<Box, word> {
-    function from(x: Box) returns (word) { return 7; }
-    function to(x: word) returns (Box) { return Box(x); }
+    function from(x: Box) returns (word) {
+        return 7;
+    }
+    function to(x: word) returns (Box) {
+        return Box(x);
+    }
 }

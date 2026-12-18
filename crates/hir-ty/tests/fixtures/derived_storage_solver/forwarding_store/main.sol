@@ -5,7 +5,9 @@ pragma no-coverage-condition;
 
 import { Generic } from std.Generic;
 
-enum storage<t> { storage(word) }
+enum storage<t> {
+    storage(word)
+}
 trait StorageDeriving<self> {}
 trait StorageSize<self> {}
 trait CanWrite<slot, value> {}
@@ -14,4 +16,6 @@ trait CanStore<slot, value> {
 }
 
 impl CanWrite<storage<word>, word> {}
-enum Box { Box(word) }
+enum Box {
+    Box(word)
+}

@@ -9,6 +9,10 @@ enum Row {
 }
 
 impl Attr<Row> {
-    function headSize(ty: Proxy<Row>) returns (word) { return 32; }
-    function isStatic(ty: Proxy<Row>) returns (bool) { return true; }
+    function headSize(ty: Proxy<Row>) returns (word) {
+        return 32;
+    }
+    function isStatic(ty: Proxy<Row>) returns (bool) {
+        return true;
+    }
 }

@@ -18,5 +18,5 @@ error[SC0218]: Overlapping impls are not supported
 10 |
 11 | impl Attr<Row> {
    |      ^^^^^^^^^ overlapping impl
-12 |     function headSize(ty: Proxy<Row>) returns (word) { return 32; }
+12 |     function headSize(ty: Proxy<Row>) returns (word) {
    |
