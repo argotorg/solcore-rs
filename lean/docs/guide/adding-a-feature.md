@@ -12,8 +12,8 @@ areas, and each area's page has the recipe for its part: [Syntax](syntax.md),
 
 ## Before code
 
-**Follow upstream at the pin.** Lean follows the semantics of `argotorg/solcore-rs` at the revision
-given in README.
+**Follow upstream at the pin.** Lean follows the semantics of [solcore-rs](../../../README.md) at the revision
+given in the [Lean README](../../README.md).
 Where Lean decides to differ, the affected programs are not comparison
 cases (see the [rules](differential-testing.md#rules)).
 

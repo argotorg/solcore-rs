@@ -7,5 +7,5 @@ constructor argument at the runtime's call of the entry trait's `exec` (`rootArg
 takes the trait's id).
 
 The entry certificate and its commands (`solcore_prepare_entry`, `solcore_entry`,
-`solcore_dispatch` and the others) are std's and use std's ABI laws. They are in solcore-rs
-`std/proofs/StdProofs/Entry*`.
+`solcore_dispatch` and the others) are std's and use std's ABI laws. They are in
+[`std/proofs/StdProofs/Entry*`](../../../../../std/proofs/StdProofs/Entry).

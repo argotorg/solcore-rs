@@ -1,6 +1,7 @@
 # Running the semantic test suite
 
-The [workflow](../.github/workflows/semantic.yml) runs the existing differential campaigns through
+Run these commands from `lean/`. The [nested workflow](../.github/workflows/semantic.yml) describes
+how to run differential campaigns through
 `scripts/semantic-suite.py`. It does not replace their Core reference, runtime adapters, reduction
 or replay rules.
 
@@ -319,7 +320,7 @@ recorded expectations, never with original Core.
 `--prepare --allow-network`, and run the driver under a service manager or `tmux`. Local
 validation so far ran on macOS, so start with a short run on the host to check its toolchain.
 
-## Workflow behavior
+## Workflow behavior in the original repository
 
 - Automatic triggers are disabled, because hosted runs take too long: pull requests,
   pushes to `main` and the daily schedule start no run.
@@ -337,5 +338,5 @@ validation so far ran on macOS, so start with a short run on the host to check i
   days. Promote confirmed minimized regressions to tracked tests before they expire.
 - Keep unresolved upstream questions in the local, ignored `questions.md`. Do not upload or
   commit that file.
-- Hosted execution begins when the workflow is pushed to GitHub. Local validation of its commands
-  and workflow syntax does not establish that a hosted run has completed.
+- The nested workflow needs adapting and moving into the repository's
+  `.github/workflows/` before GitHub can run it.

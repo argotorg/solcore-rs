@@ -3,7 +3,7 @@
 `solcore --emit-sail` writes a `<library>.sail.json` document for each reachable library.
 Import `Solcore.Prove.Load` to load a `solcore.sail/1` library. The import supplies
 `Sol.Prelude`, built by `solcore_load_prelude`. A project imports std's loader `SolStd.Std`
-from solcore-rs `std/proofs`; the loader's tests load a pinned std from
+from [`std/proofs`](../../../../std/proofs). The loader's tests load a pinned std from
 `Test/fixtures/std.sail.json` (`Test/Std.lean`).
 
 ```lean
@@ -155,6 +155,6 @@ the document. The reader supports a single dependency chain. It checks a documen
 the typing of its bodies, which is solcore-rs's: a row with a body and a refusal, a compiler
 primitive with either, a method call not at its evidence's types, an impl without its trait's
 methods or superclass evidence, and a wrong or repeated selector or field name are refused. A document
-is a Lake input only where a project's lakefile names it (solcore-rs's `examples/template`). The loader tests cover the real
+is a Lake input only where a project's lakefile names it ([`examples/template`](../../../../examples/template)). The loader tests cover the real
 documents and individual refusals. Execution and typing judgments belong to
 the semantics.

@@ -4,7 +4,7 @@ Import `Solcore.Prove.Tactic` for the evaluator tactics. Their laws hold for any
 program `p` that extends the library they are proved over, so a program loaded on a library
 inherits its laws through its checked chain of prefix extensions. std's laws and std's
 commands (field layouts, signatures and selectors, ABI codecs, the entry certificate) are in
-solcore-rs `std/proofs`.
+[`std/proofs`](../../../../std/proofs).
 
 ## A function or method
 
@@ -27,7 +27,7 @@ run.
 `solcore_run` stops at a `for` or `while` loop. The loop gets a law of its own, proved by
 induction, and the run goes on past it by that law. `Tactic/Loop/Laws.lean` (the lemmas) and
 `Tactic/Loop/Command.lean` (the commands) give the pieces;
-solcore-rs `std/proofs/StdProofs/Clear.lean` is the example to copy.
+[`std/proofs/StdProofs/Clear.lean`](../../../../std/proofs/StdProofs/Clear.lean) is the example to copy.
 
 1. `solcore_loop A as L` names the first loop of the body prepared as `A` (`solcore_loop A i as L`
    its `i`-th, from 0, in source order). `L.run p env` is the loop from its condition on,
@@ -80,14 +80,13 @@ goal has none.
 A state function's lemma that it keeps a field, such as `(dynArrayState true true n s).call =
 s.call`, is proved through one lemma per function it is built from, each over a variable state
 (`(storeAt s o v).call = s.call := rfl`): `unfold` the function, `split` its branches and `rw`
-by them, as `call_dynArrayState` in solcore-rs `std/proofs/StdProofs/ABI/Arrays.lean`. A
+by them, as `call_dynArrayState` in [`std/proofs/StdProofs/ABI/Arrays.lean`](../../../../std/proofs/StdProofs/ABI/Arrays.lean). A
 `:= rfl` at the whole function, or at the state a run reached, makes the kernel compare whole
 states and fail by deep recursion; so did `cases` on its flags with `simp only` by the same lemmas.
 
-A proofs project (std's `std/proofs` included) finds solcore-lean through
-`lake-manifest.json`, which records the directory `SOLCORE_LEAN` named when the manifest was
-written: after pointing `SOLCORE_LEAN` at another checkout, change the manifest's `dir` (or
-remove the file and run `lake build -R` once), or Lake keeps building against the old one.
+`solcore prove` supplies the absolute path of [the Lean package](../../../) beside
+[std](../../../../std/) to Lake through `SOLCORE_LEAN`. If `lake-manifest.json` retains an old
+path, remove that generated manifest and run `solcore prove` again.
 
 ## A body at type variables
 
@@ -141,7 +140,7 @@ closure returns runs inline instead: a prepared body named among `solcore_run`'s
 ## Contract results
 
 `Returns.atEntry` and `Reverts.atEntry` give the every-run forms using the load's
-`faultCatalog`, frame admission and argument admission. solcore-rs's `examples/erc20`
+`faultCatalog`, frame admission and argument admission. [`examples/erc20`](../../../../examples/erc20)
 uses them over its generated `Sol.Main`. `solcore_function_frame L A` and
 `solcore_method_frame L M` (`Tactic/Frame.lean`) give the frame of a body
 prepared from library `L`, so a proofs project of any library lifts its laws the same

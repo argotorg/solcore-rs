@@ -1,7 +1,7 @@
 # Differential testing
 
 The differential tests compare Lean's meaning of generated programs with what the pinned Rust
-compiler, `argotorg/solcore-rs`, produces for them. They cover a bounded, gas-independent part of
+compiler, [solcore-rs](../../../README.md), produces for them. They cover a bounded, gas-independent part of
 the language.
 
 README's [Differential testing](../../README.md#differential-testing) section lists what is

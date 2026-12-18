@@ -130,9 +130,9 @@ python3 Tests/scripts/test-semantic-shift-corpus.py # one corpus validator
   `RustHullWorldRun.lean`, `lake build Solcore.Test.Frontend.RustHull.Accounts`.
 - The corpus validators run the tools in `.lake/build/bin/` by default, `semantic-case-tool` for
   the pure profiles; build them first, for example with `lake build semanticCaseTool`.
-- Run the driver from the repository root: the corpus tests and the P256 vectors are read from
+- Run the driver from `lean/`. The corpus tests and the P256 vectors are read from
   `scripts/` by relative paths.
-- CI runs `lake build` and `lake test` after the kernel check and the Python tests;
+- The semantic workflow lists `lake build` and `lake test` after the kernel check and the Python tests;
   [Workflow](workflow.md#before-you-commit) lists the commands.
 
 ## `native_decide`

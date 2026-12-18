@@ -1,6 +1,6 @@
 # Workflow
 
-This page says how to build, test and check a change, and when to run what. README's
+Run the following commands from `lean/` unless indicated otherwise. README's
 [Build and test](../../README.md#build-and-test) section has the three basic commands.
 
 ## Requirements
@@ -8,7 +8,8 @@ This page says how to build, test and check a change, and when to run what. READ
 - Lean and Lake at the version in [`lean-toolchain`](../../lean-toolchain).
 - Node.js, for the kernel check.
 - Python 3.11 or later, for the scripts.
-- For the differential tests only: the pinned Rust toolchain, solc and Anvil.
+- For the compiler and std proofs, use this repository's Rust toolchain.
+- The differential tests have their own reference compiler and use Anvil and, for Yul, solc.
   `python3 scripts/prepare-semantic-tools.py --plan` prints the versions they need.
 
 ## While you work
@@ -32,8 +33,8 @@ This page says how to build, test and check a change, and when to run what. READ
 
 ## Before you commit
 
-These are the checks of CI's `checks` job, in
-[`.github/workflows/semantic.yml`](../../.github/workflows/semantic.yml):
+The nested [semantic workflow](../../.github/workflows/semantic.yml) records the following
+checks. GitHub runs workflows from the repository's top-level `.github/workflows/`.
 
 ```sh
 node scripts/check-kernel.mjs --source-only
@@ -50,22 +51,26 @@ lake test
 Keep each commit to one logical change with its verification. Do not mix an unrelated proof change
 into a change to the differential harness.
 
-## std's proofs in solcore-rs
+## Checking std's proofs
 
-std's laws live in solcore-rs `std/proofs`.
-[`scripts/std-proofs.commit`](../../scripts/std-proofs.commit) names the solcore-rs commit they are
-checked at, and `SOLCORE_RS=<solcore-rs checkout> scripts/check-std-proofs.sh` checks them, with the
-std-laws tests and the ERC20 examples, against this tree after `lake build`. A change that breaks
-them goes in two steps: it lands here first, and a solcore-rs commit adapts the proofs and names it
-in `std/proofs/solcore-lean.commit`; then `scripts/std-proofs.commit` moves to that commit.
+Build the compiler at the [repository root](../../../) with `cargo build --locked -p solcore-driver`.
+From `lean/`, run `lake build` and `scripts/check-std-proofs.sh`. This runs the
+[proof checks](../../../scripts/check-proofs.sh) against [std's laws](../../../std/proofs/),
+the ERC20 examples, the tutorial and the proof tests. Set `SOLCORE` to use another binary.
+The wrapper uses this tree's std and Lean package. Pass `--clean` to require a clean checkout.
+When changing the proof interface, adapt the callers in the same change.
+Use `python3 scripts/standard-workspace.py --check` to compare the full-source std copy and its manifest.
 
 ## Proofs in a contract project
 
-[`scripts/check-project-proofs.lean`](../../scripts/check-project-proofs.lean) checks the built
-proofs of a contract project. A solcore-rs whose `std/proofs/solcore-lean.commit` names a
-commit that has the script runs it at the end of `solcore prove`, from the solcore-lean
-checkout that Lake resolved. To repeat the check for the unmodified template, run this from
-its `proofs/` directory with `SOLCORE_LEAN` set to that checkout.
+After a successful build, `solcore prove` runs
+[`scripts/check-project-proofs.lean`](../../scripts/check-project-proofs.lean) from the
+package Lake resolved. The driver supplies the absolute path of `lean/` beside the selected
+std as `SOLCORE_LEAN`. To select a different package, set that variable and pass
+`--allow-unpinned-solcore-lean`. The manifest must still agree and the checker must pass.
+To repeat just this check after building the unmodified [template](../../../examples/template/),
+run the following command from its `proofs/` directory. First export `SOLCORE_LEAN` as the
+absolute path printed by the driver.
 
 ```sh
 lake env lean -j1 --run "$SOLCORE_LEAN/scripts/check-project-proofs.lean" v1 Main.lean .solcore/Sol/Main.lean
@@ -131,8 +136,8 @@ on files it must refuse.
   - For example, for the loop corpus:
     `python3 Tests/scripts/test-semantic-corpus.py --manifest scripts/semantic-loop-corpus.json`.
 - **Check the fixtures** with `python3 scripts/semantic-fixtures.py --check`.
-- **Run the other harnesses.** Some `scripts/test-*.py` files are not in CI's list. They include the
-  source-to-Rust harnesses (`test-source-*-rust.py`), which run Lean's source semantics against the
+- **Run the other harnesses.** The semantic workflow lists only some `scripts/test-*.py` files. The other checks include
+  the source-to-Rust harnesses (`test-source-*-rust.py`), which run Lean's source semantics against the
   Rust compiler.
 - **Run suites.** `scripts/semantic-suite.py` runs the fixed and random suites. See
   [`scripts/SEMANTIC_CI.md`](../../scripts/SEMANTIC_CI.md) and

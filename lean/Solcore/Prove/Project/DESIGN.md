@@ -2,7 +2,7 @@
 
 `solcore prove` writes a SAIL document and a Lean module for each library of the project
 under `proofs/.solcore/Sol/`. std's own document and loader are in the project's copy of
-solcore-rs `std/proofs`, `proofs/.solcore/StdProofs/`, as `SolStd/Std.lean`.
+[`std/proofs`](../../../../std/proofs), `proofs/.solcore/StdProofs/`, as `SolStd/Std.lean`.
 
 ```lean
 import Solcore.Prove.Project.Load
@@ -31,9 +31,9 @@ of the reported library's source files, relative to the Lean file.
 
 The project's lakefile requires `solcore-lean` and `StdProofs`. Its `Sol` library uses
 `srcDir = ".solcore"` and `globs = ["Sol.+"]`, so every generated module is importable
-without a `Sol.lean` root. For the files and their checks, see solcore-rs
-`examples/template`, `crates/driver/src/prove.rs` and `scripts/check-proofs.sh`;
-solcore-lean's `scripts/check-project.sh` checks the loader over the tactic tests' fixture
+without a `Sol.lean` root. For the files and their checks, see
+[`examples/template`](../../../../examples/template), [`crates/driver/src/prove.rs`](../../../../crates/driver/src/prove.rs) and [`scripts/check-proofs.sh`](../../../../scripts/check-proofs.sh);
+[The local project check](../../../scripts/check-project.sh) checks the loader over the tactic tests' fixture
 library.
 
 A new document hash changes its generated `.lean` text, so Lake rebuilds that
