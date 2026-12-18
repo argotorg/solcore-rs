@@ -4,7 +4,7 @@ use std::{
     fs,
     io::{self, Write},
     path::{Path, PathBuf},
-    process::{Command, ExitStatus},
+    process::{Command, ExitStatus, Stdio},
 };
 
 use serde_json::{Value, value::RawValue};
@@ -103,7 +103,7 @@ impl ProofBuild {
         }
     }
 
-    /// Write std's document and loader for std's own proofs, then build them.
+    /// Write std's document and loader for std's own proofs, then build and check them.
     pub(crate) fn run_std(&self, std_root: &Path) -> Result<i32, String> {
         let args = Args::for_std_prove(std_root.to_owned());
         let document = crate::emit::sail_std_document(std_root, &args)?;
@@ -113,7 +113,7 @@ impl ProofBuild {
     }
 
     /// Write a project's documents and loaders, copy `<std_root>/proofs` into the project as
-    /// `StdProofs` with std's loader, check the project's toolchain, then build.
+    /// `StdProofs` with std's loader, check the project's toolchain, then build and check the proofs.
     ///
     /// The project gets no std loader of its own: its loaders' `import SolStd.Std` is the
     /// copy's, and each loader checks the hash of the std it was written against.
@@ -150,8 +150,7 @@ impl ProofBuild {
         self.check(Generated::Project)
     }
 
-    /// Build with Lake unless `--no-build` was given, and say what was checked: first the
-    /// solcore-lean checkout Lake resolved, against the commit std's proofs name.
+    /// Unless `--no-build` was given, check the checkout, build with Lake and check the proofs.
     fn check(&self, generated: Generated) -> Result<i32, String> {
         if self.no_build {
             eprintln!("solcore prove: nothing was checked (--no-build)");
@@ -171,16 +170,15 @@ impl ProofBuild {
             Generated::Project => self.dir.join(".solcore").join(STD_PROOFS),
             Generated::Std => self.dir.clone(),
         };
-        let pinned = self.check_solcore_lean(&std_proofs)?;
-        self.lake_build(generated, pinned)
+        let lean = self.check_solcore_lean(&std_proofs)?;
+        self.lake_build(generated, &lean)
     }
 
     /// Have Lake configure the proofs (`lake resolve-deps`), then read from `lake-manifest.json`
     /// the solcore-lean checkout it resolved, print it with its commit, and compare it with the
-    /// commit in `std_proofs`' `solcore-lean.commit`. The result says whether the checkout is a
-    /// clean one at that commit; when it is not, the run fails unless
-    /// `--allow-unpinned-solcore-lean` was given.
-    fn check_solcore_lean(&self, std_proofs: &Path) -> Result<bool, String> {
+    /// commit in `std_proofs`' `solcore-lean.commit`. Return that same directory for the
+    /// checker and whether it is a clean checkout at the named commit.
+    fn check_solcore_lean(&self, std_proofs: &Path) -> Result<SolcoreLean, String> {
         let pin_file = std_proofs.join(PIN_FILE);
         let pin = fs::read_to_string(&pin_file)
             .map(|text| text.trim().to_owned())
@@ -231,22 +229,26 @@ impl ProofBuild {
             }
             problems.push(problem);
         }
-        if problems.is_empty() {
-            return Ok(true);
-        }
-        if self.allow_unpinned {
+        let pinned = problems.is_empty();
+        if !pinned {
+            if !self.allow_unpinned {
+                problems.push(format!(
+                    "to check the proofs against this checkout all the same, pass {UNPINNED_FLAG}"
+                ));
+                return Err(problems.join("\n"));
+            }
             eprintln!(
-                "solcore prove: the proofs are checked against an unpinned solcore-lean ({UNPINNED_FLAG}): std's proofs name {pin}"
+                "solcore prove: using an unpinned solcore-lean ({UNPINNED_FLAG}): std's proofs name {pin}"
             );
             for problem in &problems {
                 eprintln!("solcore prove: {problem}");
             }
-            return Ok(false);
         }
-        problems.push(format!(
-            "to check the proofs against this checkout all the same, pass {UNPINNED_FLAG}"
-        ));
-        Err(problems.join("\n"))
+        Ok(SolcoreLean {
+            checkout,
+            pin,
+            pinned,
+        })
     }
 
     /// The solcore-lean checkout `lake-manifest.json` names. A path that differs from the
@@ -308,10 +310,9 @@ impl ProofBuild {
 
     /// Run `lake build` on the lakefile's default targets and on every file of `ProofFiles`,
     /// each named by its path, so that Lake checks each file whether or not a default target or
-    /// an import reaches it. Lake succeeds only if it built every target it was given, so its
-    /// success is the run's. After a failure Lake is asked, without building, which files are
-    /// not up to date, and the run names them.
-    fn lake_build(&self, generated: Generated, pinned: bool) -> Result<i32, String> {
+    /// an import reaches it. Check the built modules on success. Only a failed build needs
+    /// probes to find which files are out of date.
+    fn lake_build(&self, generated: Generated, lean: &SolcoreLean) -> Result<i32, String> {
         let files = ProofFiles::collect(&self.dir, generated).map_err(|err| {
             format!(
                 "failed to list the proofs' files in `{}`: {err}",
@@ -326,17 +327,12 @@ impl ProofBuild {
             .map_err(|err| self.lake_error(err))?;
         let code = exit_code(status);
         if code == 0 {
-            let against = if pinned {
-                ""
-            } else {
-                " against an unpinned solcore-lean"
-            };
-            eprintln!("solcore prove: checked {}{against}", files.describe());
-            return Ok(0);
+            eprintln!("solcore prove: built {}", files.describe());
+            return self.check_modules(lean, &files);
         }
         let unchecked = files.unchecked(|paths| self.probe(paths))?;
         if unchecked.is_empty() {
-            eprintln!("solcore prove: every proof file was checked, but `lake build` failed");
+            eprintln!("solcore prove: every proof file is up to date, but `lake build` failed");
         }
         let mut refused = false;
         for (what, reason) in &unchecked {
@@ -356,6 +352,66 @@ impl ProofBuild {
             );
         }
         Ok(code)
+    }
+
+    /// Run the checker from the checkout whose identity we printed before the build.
+    fn check_modules(&self, lean: &SolcoreLean, files: &ProofFiles) -> Result<i32, String> {
+        let modules = files.project().count();
+        if modules == 0 {
+            return Err("solcore prove: no project modules to check".to_owned());
+        }
+        let script = lean.checkout.join("scripts/check-project-proofs.lean");
+        if !script.is_file() {
+            return Err(format!(
+                "solcore prove: missing checker `{}`. Use a solcore-lean revision with the \
+                 {CHECK_VERSION} project proof checker (std's proofs name commit {})",
+                script.display(),
+                lean.pin
+            ));
+        }
+        let output = Command::new("lake")
+            .args(["env", "lean", "-j1", "--run"])
+            .arg(&script)
+            .arg(CHECK_VERSION)
+            .args(files.project())
+            .current_dir(&self.dir)
+            .env("SOLCORE_LEAN", &lean.checkout)
+            .stderr(Stdio::inherit())
+            .output()
+            .map_err(|err| self.lake_error(err))?;
+        let code = exit_code(output.status);
+        if code == 0
+            && let Some(theorems) = checked_theorems(&output.stdout, modules)
+        {
+            let against = if lean.pinned {
+                ""
+            } else {
+                " against an unpinned solcore-lean"
+            };
+            eprintln!(
+                "solcore prove: checked {} and replayed {}{against}",
+                count(theorems, "theorem"),
+                count(modules, "project module")
+            );
+            return Ok(0);
+        }
+        for line in String::from_utf8_lossy(&output.stdout).lines() {
+            eprintln!("{line}");
+        }
+        if code != 0 {
+            eprintln!(
+                "solcore prove: project proof check failed (exit {code}, `{}`)",
+                script.display()
+            );
+            return Ok(code);
+        }
+        Err(format!(
+            "solcore prove: missing or incompatible result from `{}`. Expected solcore-proofs-{CHECK_VERSION} \
+             for {}. Use the solcore-lean commit named by std's proofs ({})",
+            script.display(),
+            count(modules, "module"),
+            lean.pin
+        ))
     }
 
     /// Ask Lake, without building, whether `files` are built and up to date.
@@ -398,6 +454,21 @@ impl ProofBuild {
     }
 }
 
+/// The version passed to the checker and required in its reply.
+const CHECK_VERSION: &str = "v1";
+
+/// Require a single, versioned completion line covering every source we passed.
+fn checked_theorems(stdout: &[u8], modules: usize) -> Option<usize> {
+    let mut lines = std::str::from_utf8(stdout).ok()?.lines();
+    let count = lines
+        .next()?
+        .strip_prefix(&format!("solcore-proofs-{CHECK_VERSION} {modules} "))?;
+    if lines.next().is_some() || !count.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    count.parse().ok()
+}
+
 /// The file of std's proofs that names the solcore-lean commit they were written for.
 const PIN_FILE: &str = "solcore-lean.commit";
 
@@ -414,6 +485,13 @@ fn solcore_lean_entry(manifest: &Value) -> Option<&Value> {
 
 /// The flag that lets a run check the proofs against an unpinned solcore-lean.
 const UNPINNED_FLAG: &str = "--allow-unpinned-solcore-lean";
+
+/// The checkout Lake resolved and whether it is clean at the commit std's proofs name.
+struct SolcoreLean {
+    checkout: PathBuf,
+    pin: String,
+    pinned: bool,
+}
 
 /// What git says of a checkout.
 struct CheckoutState {
@@ -492,7 +570,7 @@ enum Probe {
     Refused(String),
 }
 
-/// The `.lean` files a run checks, by their paths relative to the proof directory.
+/// The `.lean` files a run builds, by their paths relative to the proof directory.
 struct ProofFiles {
     /// The proofs: every `.lean` file outside `.lake` and `.solcore`, the lakefile aside.
     own: Vec<PathBuf>,
@@ -533,8 +611,13 @@ impl ProofFiles {
         Ok(files)
     }
 
+    /// Replay std's modules only when std is the root package. A project's copy supplies imports.
+    fn project(&self) -> impl Iterator<Item = &PathBuf> {
+        self.own.iter().chain(&self.loaders)
+    }
+
     fn all(&self) -> impl Iterator<Item = &PathBuf> {
-        self.own.iter().chain(&self.loaders).chain(&self.std)
+        self.project().chain(&self.std)
     }
 
     fn describe(&self) -> String {
@@ -950,6 +1033,48 @@ fn prune(dir: &Path, mut keep: impl FnMut(&OsStr, fs::FileType) -> bool) -> io::
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn project_check_requires_an_unsigned_theorem_count_on_one_line() {
+        assert_eq!(checked_theorems(b"solcore-proofs-v1 2 0\n", 2), Some(0));
+        assert_eq!(checked_theorems(b"solcore-proofs-v1 2 12\r\n", 2), Some(12));
+        for reply in [
+            &b"solcore-proofs-v1 2 "[..],
+            b"solcore-proofs-v1 2 +7",
+            b"solcore-proofs-v1 2 -7",
+            b"solcore-proofs-v1 2 18446744073709551616",
+            b"solcore-proofs-v1 2 7 extra",
+            b"solcore-proofs-v1 2 7\n\n",
+            b"warning\nsolcore-proofs-v1 2 7",
+            b"solcore-proofs-v1 2 7\xff",
+        ] {
+            assert_eq!(checked_theorems(reply, 2), None, "{reply:?}");
+        }
+    }
+
+    #[test]
+    fn a_copy_of_std_alone_gives_no_project_modules_to_check() {
+        let dir = tempfile::tempdir().unwrap();
+        let build = ProofBuild {
+            dir: dir.path().to_owned(),
+            no_build: false,
+            allow_unpinned: false,
+        };
+        let lean = SolcoreLean {
+            checkout: dir.path().to_owned(),
+            pin: "abcd".to_owned(),
+            pinned: true,
+        };
+        let files = ProofFiles {
+            own: Vec::new(),
+            loaders: Vec::new(),
+            std: vec![PathBuf::from(".solcore/StdProofs/StdProofs.lean")],
+        };
+        assert_eq!(
+            build.check_modules(&lean, &files).unwrap_err(),
+            "solcore prove: no project modules to check"
+        );
+    }
 
     #[test]
     fn solcore_lean_in_the_tutorial_and_std_manifests() {

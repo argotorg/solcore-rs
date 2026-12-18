@@ -906,7 +906,7 @@ Usage: {program} [OPTIONS] [<input.sol>]
 
 Commands:
   lsp                                Run the bundled language server over stdin/stdout
-  prove                              Generate Lean loaders and run lake build (see prove --help)
+  prove                              Generate Lean loaders and check proofs (see prove --help)
 
 Options:
   -f, --file FILE                    Input source file (alternative to positional input)
@@ -954,23 +954,29 @@ pub(crate) fn prove_help_text(program: &str) -> String {
 Usage: {program} prove [OPTIONS]
 
 Generate SAIL documents and Lean loaders in the proof directory's .solcore folder,
-then run lake build. A project's folder also gets a copy of <std root>/proofs as
-StdProofs, which provides SolStd.Std; the project's lakefile requires it.
+then build and check the proofs. A project's folder also gets a copy of
+<std root>/proofs as StdProofs, which provides SolStd.Std. The project's
+lakefile requires it.
 
-Lake builds the lakefile's default targets and every .lean file of the proof
-directory (outside .lake and .solcore), the loaders and the copy, each by its
-path, so each must be a module of one of the lakefile's libraries. The run
-succeeds only if Lake checked them all; otherwise it names each file it did not.
+Lake builds the default targets, every proof file, the loaders and the copy
+of std's proofs. Each file must belong to a library, even if nothing imports
+it. Proof files are the .lean files in the proof directory outside .lake and
+.solcore, excluding the lakefile.
+
+After the build, solcore-lean replays the project's modules and loaders
+through Lean's kernel and checks every theorem in them. The run fails if
+a theorem depends on an axiom other than propext, Classical.choice or
+Quot.sound. A run in std checks std's own modules and loader.
 
 Before building, the run prints the solcore-lean checkout Lake resolved (from
-lake-manifest.json) and its commit. It fails unless that checkout is a clean git
-checkout at the commit in solcore-lean.commit of std's proofs, or --allow-unpinned-solcore-lean
-is given.
+lake-manifest.json) and its commit. It requires a clean git checkout at the
+commit named by std's proofs unless you pass --allow-unpinned-solcore-lean.
+The proof check still has to pass.
 
 Options:
   --manifest-path PATH   Use PATH instead of searching for solcore.toml from the current directory up
   --std-root DIR        Set the std library root
-  --no-build            Write the files without running Lake; nothing is checked
+  --no-build            Write the files without running Lake or the proof check
   --allow-unpinned-solcore-lean
                         Check against a solcore-lean checkout other than the
                         clean one at std/proofs/solcore-lean.commit

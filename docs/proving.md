@@ -17,7 +17,7 @@ You need a built `solcore`, a checkout of solcore-lean at the commit in
 4. Project each law to a **result** (`Returns` or `Reverts`) with `solcore_project`.
 5. State invariants over the results' final states.
 6. Lift results to **entry theorems** about a whole transaction with `solcore_entry`.
-7. Check: `lake build`, `#print axioms`, and the repository's `scripts/check-proofs.sh`.
+7. Run `solcore prove` again to check the finished proofs (section 11).
 
 Section 12 says where each tactic and command is defined.
 
@@ -53,23 +53,25 @@ Lake records the solcore-lean path in `proofs/lake-manifest.json` at the first b
 pointing `SOLCORE_LEAN` elsewhere, remove that file and run `lake build -R` once in `proofs/`;
 otherwise the old checkout stays in use.
 
-Before it builds, `solcore prove` prints the solcore-lean checkout that the manifest names and its
-commit. It fails, saying why, when the manifest names another directory than `SOLCORE_LEAN`, and
-unless the checkout is a clean git checkout at the commit in std's `solcore-lean.commit`.
-`--allow-unpinned-solcore-lean` checks the proofs against such a checkout all the same, and the
-run then says that they were checked against an unpinned solcore-lean.
+Before building, `solcore prove` prints the solcore-lean checkout Lake resolved and its commit.
+It requires a clean git checkout at the commit in std's `solcore-lean.commit`.
+`--allow-unpinned-solcore-lean` lets you use another revision or a checkout with local changes.
+Even with that flag, the manifest's path must agree with `SOLCORE_LEAN` and the proof check
+must pass.
 
 `solcore prove` compiles `src/main.sol`, writes `proofs/.solcore/Sol/main.sail.json` and its
 loader `proofs/.solcore/Sol/Main.lean`, copies std's proofs to `proofs/.solcore/StdProofs/`, and
-runs `lake build` in `proofs/`. The first build compiles std's proofs and takes a while. After
-changing only Lean files, run `lake build` in `proofs/`; after changing the contract, run
-`solcore prove` again.
+runs `lake build` in `proofs/`. The first build compiles std's proofs and takes a while.
+During editing you can run `lake build` in `proofs/` for the default targets. Run `solcore prove`
+after a contract change and whenever you want the full check. `solcore prove --no-build` writes
+the files without running Lake or the proof check.
 
-`solcore prove` succeeds only when Lake has checked every `.lean` file of `proofs/` outside
-`.lake` and `.solcore`, the loaders and std's proofs. It gives Lake each of them by its path,
-imported or not, and names each file Lake did not check. So each file must be a module of one of
-the lakefile's libraries; the tutorial's `lean_lib Vault` takes `Vault.lean` and every file under
-`Vault/`. `solcore prove --no-build` writes the files and checks nothing.
+Lake gets the default targets and the paths of every proof file, every generated loader and
+the copied std files. Proof files are the `.lean` files in `proofs/` outside `.lake` directories
+and `proofs/.solcore/`, excluding `proofs/lakefile.lean`. Put your proof files in one of the
+lakefile's libraries. For example, `lean_lib Vault` takes `Vault.lean` and the files under `Vault/`.
+Even a file that nothing imports must build. After the build, solcore-lean checks the project's
+theorems and replays its modules, including the loaders, through Lean's kernel.
 
 A **SAIL document** (`*.sail.json`) is the compiler's typed program: every function body with its
 types resolved and every call bound to the function or impl it reaches. The **loader**
@@ -452,16 +454,31 @@ ran before the loop, `solcore_generalize_fresh` first makes their cells variable
 
 ## 11. Checking
 
-- `solcore prove` fails unless every `.lean` file of `proofs/` was checked (section 2); `lake
-  build` in `proofs/` builds the lakefile's default targets. The lakefile turns warnings into
-  errors.
-- `#print axioms T` lists what a theorem rests on. It should be `propext`, `Classical.choice`
-  and `Quot.sound` only: no `sorryAx`, no axiom of your own. solcore-lean's own tests turn this
-  into an error with `#solcore_check_axioms T₁ T₂ …` (`Solcore/Prove/Tactic/Test/Axioms.lean`); it
-  is a test module, not a command a project imports, so a project prints the axioms and reads
-  them (as `scripts/check-proofs.sh` does for this tutorial).
-- In this repository, `SOLCORE_LEAN=<checkout> scripts/check-proofs.sh <solcore>` rebuilds std's
-  proofs and every proof project, the tutorial's included, from clean copies.
+The `built` line from `solcore prove` counts the files Lake built. The driver then runs
+`scripts/check-project-proofs.lean` from the solcore-lean checkout Lake resolved. A missing
+or incompatible checker fails the run, even with `--allow-unpinned-solcore-lean`. On success
+the last line gives the number of theorems checked and project modules replayed.
+
+The check follows the statements and proofs of all stored project theorems, including private
+and generated ones, through definitions and imports. Only `propext`, `Classical.choice` and
+`Quot.sound` may occur as axioms. A theorem that uses your axiom, `sorry` or `native_decide`
+fails. An axiom that no theorem uses is allowed. The tutorial's lakefile treats warnings as
+errors, so `sorry` can already stop the build. Suppressing the warning still leaves a dependency
+on `sorryAx`. Look at the dependency path in the error and use `#print axioms T` to inspect a
+theorem while editing.
+
+Replay checks the stored declarations again with kernel checking on. A failure names the
+module and reports the kernel error. Lean skips unsafe and partial declarations during replay.
+The checker refuses a theorem that depends on a declaration marked unsafe or partial in the
+kernel. It checks the logical meaning of definitions. It cannot show that compiled code or a
+foreign implementation behaves the same way.
+
+In the tutorial, the checker replays the four `Vault` modules and the generated `Sol.Main` loader.
+The copy of std supplies imports. To replay std's own modules and loader, run `solcore prove`
+in std. The counts say nothing about which contract properties you chose to state.
+
+In this repository, `SOLCORE_LEAN=<checkout> scripts/check-proofs.sh <solcore>` rebuilds std's
+proofs and the tutorial, among other projects, from clean copies.
 
 When the contract changes, run `solcore prove`: the loader is rewritten, and a law whose body
 changed fails where the run no longer meets its statement.
