@@ -21,8 +21,7 @@ pub(crate) struct ProveArgs {
     pub(crate) manifest_path: Option<PathBuf>,
     pub(crate) std_root: Option<PathBuf>,
     pub(crate) no_build: bool,
-    /// Check the proofs against a solcore-lean other than the clean checkout at the commit std's
-    /// proofs name.
+    /// Allow a SOLCORE_LEAN package other than the one beside std.
     pub(crate) allow_unpinned: bool,
 }
 
@@ -968,9 +967,9 @@ through Lean's kernel and checks every theorem in them. The run fails if
 a theorem depends on an axiom other than propext, Classical.choice or
 Quot.sound. A run in std checks std's own modules and loader.
 
-Before building, the run prints the solcore-lean checkout Lake resolved (from
-lake-manifest.json) and its commit. It requires a clean git checkout at the
-commit named by std's proofs unless you pass --allow-unpinned-solcore-lean.
+The default solcore-lean package is lean/ beside the selected std directory.
+The run passes its absolute path as SOLCORE_LEAN and checks lake-manifest.json.
+An explicit SOLCORE_LEAN elsewhere requires --allow-unpinned-solcore-lean.
 The proof check still has to pass.
 
 Options:
@@ -978,8 +977,7 @@ Options:
   --std-root DIR        Set the std library root
   --no-build            Write the files without running Lake or the proof check
   --allow-unpinned-solcore-lean
-                        Check against a solcore-lean checkout other than the
-                        clean one at std/proofs/solcore-lean.commit
+                        Use a SOLCORE_LEAN package other than the one beside std
   -h, --help            Show this help text
   -V, --version         Show version information
 "

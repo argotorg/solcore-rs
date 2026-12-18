@@ -3,7 +3,7 @@ defaultTargets = ["Main", "Sol"]
 
 [[require]]
 name = "solcore-lean"
-path = "../../solcore-lean"
+path = "../../../../../../lean"
 
 [[require]]
 name = "StdProofs"
