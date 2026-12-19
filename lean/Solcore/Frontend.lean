@@ -4,7 +4,7 @@ import Solcore.Frontend.Current
 /-!
 # Frontend
 
-Two compilers to Core, and an older chain that neither of them uses. Read in this order.
+The source compiler and the fragment adapters. Read in this order.
 `docs/guide/frontend.md` lists every file and the main theorems.
 
 1. **Public API.** `SourceCompiler` exports what `SourceCoreExecution` defines: `compile`,
@@ -18,7 +18,6 @@ Two compilers to Core, and an older chain that neither of them uses. Read in thi
 4. **Lowering.** `SourceCoreElaboration`, then `SourceCore/`, from expressions and data to the
    source-compatible functions. `SourceCoreCompiler` gives one compiler entry, and
    `SourceCoreIndexedSession` the persistent sessions.
-5. **Rust Hull.** A separate path, with the area's main theorems. `RustHull` has its own guide.
 
 `Current` imports every stage of the pipeline. `Fragments` imports the historical adapters: the
 pipeline reaches only `WordLiteral` from them, so a reader can skip them. The proofs that lowered

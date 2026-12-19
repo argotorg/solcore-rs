@@ -7,8 +7,8 @@ Lean model: the probe's 39 raw return data, short, malformed or with trailing
 bytes, and 19 canonical encodings of tuples, `bytes` values and static and
 dynamic enums, five of them decoded as another type. A row is std's revert
 data, `0x08638556` or nothing for an unknown tag, or the decoded record: the
-constructor index and four Words. The probe ran every row on imported Hull, O0,
-O2 and Yul. The byte-level model gives each row exactly, and original Core's
+constructor index and four Words.
+The byte-level model gives each row exactly, and original Core's
 resume phase, run through the public top-level runner on the kept input 0, the
 returned status and the data, gives it under the selector and empty-revert
 rules with the flag and size in slot 1 and the record in slots 2 to 6. Changed

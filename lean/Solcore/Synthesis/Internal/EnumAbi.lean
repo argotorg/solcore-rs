@@ -616,7 +616,7 @@ def resultType : Ty := .sum .word (.sum .word .word)
 /-- Slot zero, the length and two elements' index and three Words. -/
 def slotCount : Nat := 10
 
-/-- std's `Panic(uint256)` selector: since solcore-rs `e2eef194`, an index past
+/-- std's `Panic(uint256)` selector. An index past
 the length is `out_of_bounds()`, which panics with `outOfBoundsPanic`. -/
 def outOfBoundsError : Nat := 0x4e487b71
 
@@ -3601,7 +3601,7 @@ enum written out over a zeroed byte memory. The encoder is `encodeVariant` with
 the head sizes of `ABIAttribs`, the unit, `uint256` and pair encoders and
 `encodeIntoFromBytesLike`. A reverted transaction keeps the prior slots. It
 shares nothing with the Core contract but that step and the tags. Tests compare
-the two; neither is an oracle for the differential paths. -/
+the two. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Stateful.EnumReturnExecution

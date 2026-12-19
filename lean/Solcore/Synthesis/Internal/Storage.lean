@@ -2,7 +2,7 @@ import Solcore.Synthesis.Internal.Aggregates
 import Solcore.Core.Wire.Codec
 import Solcore.ContractRuntime.Internal.ContractLaws
 import Solcore.Core.Wire.Conversions
-import Solcore.Frontend.RustHull.Precompiles
+import Solcore.Synthesis.Internal.Keccak
 import Solcore.ContractRuntime.Internal.TopLevelLaws
 import Lean.Data.Json
 import Solcore.Synthesis.Stateful.Sequence
@@ -120,7 +120,7 @@ section
 -- leanmerge: from Solcore.Synthesis.Core.StorageContract
 /-! A fixed two-slot storage protocol around a checked, closed aggregate DAG.
 Only storageRead, storageWrite and inputDataWordBE? from the Wire host table are
-used by this wrapper. Differential cases supply exactly the run(uint256)
+used by this wrapper. Cases supply exactly the run(uint256)
 selector and one ABI Word; malformed calldata behavior is outside this profile.
 The original Core entry closure is bound once for each contract invocation. -/
 set_option autoImplicit false
@@ -207,12 +207,8 @@ counter to slot zero, rereads all three, and lets the original flags parity
 select return or revert. The public contract runtime commits or rolls back the
 resulting working world.
 
-The hash closure absorbs the two big-endian Words as one Keccak block, a small
-new piece of code, and then applies the Core Keccak-f[1600] permutation and
-digest builders the Hull import path uses for its `keccak256` builtin. Those
-builders are proved against the independent `KeccakSemantics` specification
-(`KeccakPermutationCorrespondence.permute_evaluates` and
-`KeccakAbsorptionCorrespondence.digest_evaluates`). -/
+The hash closure absorbs the two big-endian Words as one Keccak block and then
+applies the Core Keccak-f[1600] permutation and digest builders. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Core.StorageMapping
@@ -220,7 +216,6 @@ namespace Solcore.Synthesis.Core.StorageMapping
 open Solcore.Core (Word)
 open Solcore.Core.Wire
 open Solcore.ContractRuntime
-open Solcore.Frontend.RustHull
 
 def version : String := "core-keccak-mapping-contract-v1"
 def resultType : Ty := .sum .word (.sum .word .word)
@@ -354,9 +349,7 @@ original flags parity then selects return or revert. The public contract
 runtime commits or rolls back the resulting working world.
 
 Slots are hashed with the mapping profile's closure, built from the Core
-Keccak-f[1600] permutation and digest builders the Hull import path uses for
-its `keccak256` builtin and proved against the independent `KeccakSemantics`
-specification. -/
+Keccak-f[1600] permutation and digest builders. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Core.StorageLedger

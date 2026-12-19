@@ -6353,7 +6353,7 @@ def runTupleResults : IO Unit := do
 
 /-- The functions of upstream's `checked-arith`,
 `unchecked-scope`, `shift-operators`, `int-ops` and `issue92-checked-defaults`
-fixtures (`tests/e2e/*/main.sol` at e2eef194) that need no conversion and no
+fixtures (`tests/e2e/*/main.sol`) that need no conversion and no
 contract storage, as top-level functions, and the ones that convert only to
 reach a type adapted where the meaning is kept: `uint256(0)` is `0` at
 `uint256`, a `Typedef.abs(Typedef.rep(s))` amount or value is a parameter of
@@ -6541,7 +6541,7 @@ def runUpstreamFixtures : IO Unit := do
   IO.println "SOURCE_CORE_UPSTREAM_INTEGER_FIXTURES_PASS: the cases of upstream's checked-arith, unchecked-scope, shift-operators, int-ops and issue92-checked-defaults fixtures that need no contract storage, with afterBlock, ltSigned, runtimePatterns, narrowAmount, wordShift, mulNeg, divSigned, explicitWord and negI8 … negI256 as upstream wrote them with uint256(w), Typedef.abs and Typedef.rep, so none stays adapted, and basic's bnoteq, give the fixtures' values and panic codes"
 
 /-- The 34 functions of upstream's `mem-array`, `array-syntax`, `array-slice` and
-`memory-array-abi` fixtures (`tests/e2e/*/main.sol` at e2eef194) that Lean's native pipeline can
+`memory-array-abi` fixtures (`tests/e2e/*/main.sol`) that Lean's native pipeline can
 run, as upstream wrote them, with the contracts' methods as functions: mem-array's 11, `bump(r)`
 included; array-syntax's `sumAll`, `pair`, `local`, `returned`, `nested` and `callResultLength`;
 array-slice's `build()` and its 11 public functions that need no storage; and memory-array-abi's
@@ -7387,10 +7387,10 @@ private def panics {artifact : Artifact} (session : Session artifact) (key : Key
   | .ok _ => throw (IO.userError s!"{label} did not fail")
   | .error error => throw (IO.userError s!"{label}: {reprStr error}")
 
-/-- Upstream's `closure-parameters` fixture (`tests/e2e/closure-parameters/main.sol` at
-e2eef194): its top-level helpers and the 23 public functions that need no contract storage and no
+/-- Upstream's `closure-parameters` fixture (`tests/e2e/closure-parameters/main.sol`):
+its top-level helpers and the 23 public functions that need no contract storage and no
 inline assembly, as upstream wrote them, with the contract's methods as functions. They include
-the storage-free factory cases at this pin, `runtimeFactory`, `computedFactory` and
+the storage-free factory cases, `runtimeFactory`, `computedFactory` and
 `unusedComputedFactory`. The fixture's other 12 calls read or write the contract's `count`,
 `incremented` or `locked`, or run `assemblyCapture`'s inline Yul, which the native pipeline does
 not have. -/
@@ -7578,12 +7578,11 @@ private def closureParameterNames : List String := [
   "shadowed", "captured", "capturedFieldName", "capturedBeforeAssignment", "named", "recursive",
   "nullary", "multipleArgs"]
 
-/-- Lean's own storage-free analogs of the factory cases that upstream's bf7114a8 and ad1f49cf
-added at this pin, which use contract storage. A memory array that the factory writes stands for
+/-- Lean's own storage-free analogs of the factory cases that use contract storage.
+A memory array that the factory writes stands for
 the storage (`factoryEffectOrder`, `unusedFactoryEffects`, `discardedFactoryEffects`,
 `reassignedFactoryEffects`), and a caller's local or an expired block local shadows a name the
-closure uses (`factoryLocalShadows`, `factoryCallerShadows`, `factoryExpiredShadow`). The pinned
-driver gives these values too, on Sonatina O0 and O2 and on Yul. -/
+closure uses (`factoryLocalShadows`, `factoryCallerShadows`, `factoryExpiredShadow`). -/
 private def closureFactoryWorkspace : Workspace.RawWorkspace := {
   entry := "main.solc", externalLibraries := [], mainSources := [{path := "main.solc", content := "pragma solcore;\n" ++ String.intercalate "\n" [
     "function makeAdder(value: uint256) returns (function (uint256) returns (uint256)) {",
@@ -7717,7 +7716,7 @@ private def runClosureParameterFixtures : IO Unit := do
     require (completed.value == word expected)
       s!"{analogNames[index]!}({argument}) gave {reprStr completed.value}"
     analogSession := completed.session
-  IO.println "SOURCE_CORE_CLOSURE_PARAMETERS_PASS: upstream's closure-parameters cases that need no contract storage and no inline assembly, as upstream wrote them, give the fixture's values and Panic(0x11), a closure factory's checked addition panicking when the factory runs, and Lean's storage-free analogs of its storage cases give the pinned driver's values: a factory's writes happen when it runs, in order, whether its closure is used, discarded or replaced, and its closure reads the factory's own bindings, not a caller's or an expired local's"
+  IO.println "SOURCE_CORE_CLOSURE_PARAMETERS_PASS: upstream's closure-parameters cases that need no contract storage and no inline assembly, as upstream wrote them, give the fixture's values and Panic(0x11), a closure factory's checked addition panicking when the factory runs, and Lean's storage-free analogs of its storage cases give the expected values: a factory's writes happen when it runs, in order, whether its closure is used, discarded or replaced, and its closure reads the factory's own bindings, not a caller's or an expired local's"
 
 /-- Twelve data types that each double their argument for the next, then a thirteenth that holds
 it: a finite program whose last instantiation, `E12<T>`, has 8192 nodes. Upstream's emitter lowers
@@ -7742,7 +7741,7 @@ private def runLayoutBound : IO Unit := do
   | .ok _ => throw (IO.userError "the doubling program compiled")
   IO.println "SOURCE_CORE_LAYOUT_BOUND_PASS: a finite program whose twelve data types each double their argument is refused once an instantiation passes upstream's default --pe-max-type-nodes, at the thirteenth"
 
-/-- Upstream's layout fixtures (`crates/hull/tests/fixtures/layouts` at `e2eef194`), generated by
+/-- Upstream's layout fixtures (`crates/hull/tests/fixtures/layouts`), generated by
 `gen_test.py`, as records: name, expectation, the type that a non-regular one names,
 whether `main` takes a word, and the source. -/
 private def layoutFixtures : List (String × String × String × Bool × String) := [

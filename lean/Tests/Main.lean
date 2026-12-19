@@ -232,14 +232,6 @@ import Solcore.Test.SourceSemantics.CoreLowering.NestedFormation
 import Solcore.Test.SourceSemantics.CoreLowering.Evidence.Scoped
 import Solcore.Test.SourceSemantics.CoreLowering.Method.PublicSequences
 import Solcore.Test.SourceSemantics.CoreLowering.CoercionPublic
-import Solcore.Test.Frontend.RustHull.Runtime
-import Solcore.Test.Frontend.RustHull.YulPrimitives
-import Solcore.Test.Frontend.RustHull.Effects
-import Solcore.Test.Frontend.RustHull.Correspondence
-import Solcore.Test.Frontend.RustHull.Accounts
-import Solcore.Test.Frontend.RustHull.Creation
-import Solcore.Test.Frontend.RustHull.Calls
-import Solcore.Frontend.RustHull.Safety
 import Solcore.Test.Synthesis.SourceMeaning
 import Solcore.Test.Synthesis.Malformed
 import Solcore.Test.Synthesis.Bytes
@@ -2055,7 +2047,6 @@ def run : IO Unit := do
   SourceInputCases.testSourceInputCases
   SourcePrimitiveEmitter.testSourcePrimitiveEmitter
   SourcePrimitiveCases.testSourcePrimitiveCases
-  SourcePrimitiveCorpus.testSourcePrimitiveCorpus
   SourceAssemblyCases.testSourceAssemblyCases
   SourceAssemblyMemoryCases.testSourceAssemblyMemoryCases
   SourceEnumCases.testSourceEnumCases
@@ -2071,14 +2062,11 @@ def run : IO Unit := do
   CallGraphGenerator.testCallGraphGenerator
   SourceCallGraphEmitter.testSourceCallGraphEmitter
   SourceCallGraphCases.testSourceCallGraphCases
-  SourceCallGraphCorpus.testSourceCallGraphCorpus
   SourceCallGraphLoopEmitter.testSourceCallGraphLoopEmitter
   SourceCallGraphLoopCases.testSourceCallGraphLoopCases
-  SourceCallGraphLoopCorpus.testSourceCallGraphLoopCorpus
   SourceAssemblyLoopCases.testSourceAssemblyLoopCases
   SourceAggregateCallGraphEmitter.testSourceAggregateCallGraphEmitter
   SourceAggregateCallGraphCases.testSourceAggregateCallGraphCases
-  SourceAggregateCallGraphCorpus.testSourceAggregateCallGraphCorpus
   SourceFunctionEmitter.testSourceFunctionEmitter
   SourceFunctionCases.testSourceFunctionCases
   SourceMutationEmitter.testSourceMutationEmitter
@@ -2124,59 +2112,6 @@ end Tests
 
 def main : IO UInt32 := do
   Tests.SourcePathExtensions.run
-  Tests.RustYulPrimitives.run
-  Tests.RustHullDecode.run
-  Tests.RustHullMemory.run
-  Tests.RustHullKeccak.run
-  Tests.RustHullYul.run
-  Tests.RustHullAmbient.run
-  Tests.RustHullCreation.run
-  Tests.RustHullAccountLifecycle.run
-  Tests.RustHullAccountState.run
-  Tests.RustHullAccountInspection.run
-  Tests.RustHullCreationRuntime.run
-  Tests.RustHullWorld.run
-  Tests.RustHullCreationAccounts.run
-  Tests.RustHullMemorySnapshot.run
-  Tests.RustHullImageComparison.run
-  Tests.RustHullWorldEffects.run
-  Tests.RustHullLowering.run
-  Tests.RustHullCodeImage.run
-  Tests.RustHullObjectLinking.run
-  Tests.RustHullLinkedContract.run
-  Tests.RustHullHashes.run
-  Tests.RustHullSecp256k1.run
-  Tests.RustHullPrecompiles.run
-  Tests.RustHullP256.run
-  Tests.RustHullLogs.run
-  Tests.RustHullCalls.run
-  Tests.RustHullEffectReceipts.run
-  Tests.RustHullAccounts.run
-  Tests.RustHullScalarExecution.run
-  Tests.RustHullPureCorrespondence.run
-  Tests.RustHullRankedCorrespondence.run
-  Tests.RustHullRecursiveCorrespondence.run
-  Tests.RustHullLocalCallsCorrespondence.run
-  Tests.RustHullLoopCorrespondence.run
-  Tests.RustHullFaultCorrespondence.run
-  Tests.RustHullProductCorrespondence.run
-  Tests.RustHullMatchCorrespondence.run
-  Tests.RustHullMemoryCorrespondence.run
-  Tests.RustHullRuntimeEffectsCorrespondence.run
-  Tests.RustHullEnvironmentCorrespondence.run
-  Tests.RustHullLogCorrespondence.run
-  Tests.RustHullTerminationCorrespondence.run
-  Tests.RustHullMemoryCopyCorrespondence.run
-  Tests.RustHullKeccakCorrespondence.run
-  Tests.RustHullAccountCorrespondence.run
-  Tests.RustHullCodeImageCorrespondence.run
-  Tests.RustHullReturnDataCorrespondence.run
-  Tests.RustHullCallCorrespondence.run
-  Tests.RustHullChildCallCorrespondence.run
-  Tests.RustHullNestedChildCallRuntime.run
-  Tests.RustHullCallModeRuntime.run
-  Tests.RustHullLifecycleRuntime.run
-  Tests.RustHullRootCallRuntime.run
   Tests.SourceCoreSelectedLexicalFailure.run
   Tests.SourceCoreSelectedOrdinaryStageLift.run
   Tests.SourceCoreSelectedLexicalSourceFirst.run
@@ -2248,86 +2183,58 @@ def main : IO UInt32 := do
   Tests.staticSemanticsSpineTests
   Tests.run
   Tests.SourceScalarMeaning.testSourceScalarMeaning
-  Tests.RustHullPrecompileCorrespondence.run
   Tests.SourceKeyedStorageEmitter.testSourceKeyedStorageEmitter
   Tests.SourceKeyedStorageCases.testSourceKeyedStorageCases
-  Tests.SourceKeyedStorageCorpus.testSourceKeyedStorageCorpus
   Tests.SourceDynamicArrayEmitter.testSourceDynamicArrayEmitter
   Tests.SourceDynamicArrayCases.testSourceDynamicArrayCases
-  Tests.SourceDynamicArrayCorpus.testSourceDynamicArrayCorpus
   Tests.SourceMalformedCalldataGolden.testSourceMalformedCalldataGolden
   Tests.SourceMalformedCalldataCases.testSourceMalformedCalldataCases
-  Tests.SourceMalformedCalldataCorpus.testSourceMalformedCalldataCorpus
   Tests.SourceMalformedNestedArrayGolden.testSourceMalformedNestedArrayGolden
   Tests.SourceMalformedNestedArrayCases.testSourceMalformedNestedArrayCases
-  Tests.SourceMalformedNestedArrayCorpus.testSourceMalformedNestedArrayCorpus
   Tests.SourceMalformedBytesGolden.testSourceMalformedBytesGolden
   Tests.SourceMalformedBytesCases.testSourceMalformedBytesCases
-  Tests.SourceMalformedBytesCorpus.testSourceMalformedBytesCorpus
   Tests.SourceMethodsGolden.testSourceMethodsGolden
   Tests.SourceMethodsCases.testSourceMethodsCases
-  Tests.SourceMethodsCorpus.testSourceMethodsCorpus
   Tests.SourceStorageLoopGolden.testSourceStorageLoopGolden
   Tests.SourceStorageLoopCases.testSourceStorageLoopCases
-  Tests.SourceStorageLoopCorpus.testSourceStorageLoopCorpus
   Tests.SourceKeccakLoopGolden.testSourceKeccakLoopGolden
   Tests.SourceKeccakLoopCases.testSourceKeccakLoopCases
-  Tests.SourceKeccakLoopCorpus.testSourceKeccakLoopCorpus
   Tests.SourceAssemblyStorageLoopGolden.testSourceAssemblyStorageLoopGolden
   Tests.SourceAssemblyStorageLoopCases.testSourceAssemblyStorageLoopCases
-  Tests.SourceAssemblyStorageLoopCorpus.testSourceAssemblyStorageLoopCorpus
   Tests.SourceAssemblyKeccakLoopGolden.testSourceAssemblyKeccakLoopGolden
   Tests.SourceAssemblyKeccakLoopCases.testSourceAssemblyKeccakLoopCases
-  Tests.SourceAssemblyKeccakLoopCorpus.testSourceAssemblyKeccakLoopCorpus
   Tests.SourceAdtStorageGolden.testSourceAdtStorageGolden
   Tests.SourceAdtStorageCases.testSourceAdtStorageCases
-  Tests.SourceAdtStorageCorpus.testSourceAdtStorageCorpus
   Tests.SourceTupleReturnGolden.testSourceTupleReturnGolden
   Tests.SourceTupleReturnCases.testSourceTupleReturnCases
-  Tests.SourceTupleReturnCorpus.testSourceTupleReturnCorpus
   Tests.SourceBytesReturnGolden.testSourceBytesReturnGolden
   Tests.SourceBytesReturnCases.testSourceBytesReturnCases
-  Tests.SourceBytesReturnCorpus.testSourceBytesReturnCorpus
   Tests.SourceEnumReturnGolden.testSourceEnumReturnGolden
   Tests.SourceEnumReturnCases.testSourceEnumReturnCases
-  Tests.SourceEnumReturnCorpus.testSourceEnumReturnCorpus
   Tests.SourceEnumArgumentGolden.testSourceEnumArgumentGolden
   Tests.SourceEnumArgumentCases.testSourceEnumArgumentCases
-  Tests.SourceEnumArgumentCorpus.testSourceEnumArgumentCorpus
   Tests.SourceEnumArrayGolden.testSourceEnumArrayGolden
   Tests.SourceEnumArrayCases.testSourceEnumArrayCases
-  Tests.SourceEnumArrayCorpus.testSourceEnumArrayCorpus
   Tests.SourceArrayReturnGolden.testSourceArrayReturnGolden
   Tests.SourceArrayReturnCases.testSourceArrayReturnCases
-  Tests.SourceArrayReturnCorpus.testSourceArrayReturnCorpus
   Tests.SourceConstructorArgumentGolden.testSourceConstructorArgumentGolden
   Tests.SourceCallReturnGolden.testSourceCallReturnGolden
   Tests.SourceCallSequenceGolden.testSourceCallSequenceGolden
   Tests.SourceCallReturnCases.testSourceCallReturnCases
   Tests.SourceCallSequenceCases.testSourceCallSequenceCases
-  Tests.SourceCallReturnCorpus.testSourceCallReturnCorpus
-  Tests.SourceCallSequenceCorpus.testSourceCallSequenceCorpus
   Tests.SourceCallBranchGolden.testSourceCallBranchGolden
   Tests.SourceCallBranchCases.testSourceCallBranchCases
-  Tests.SourceCallBranchCorpus.testSourceCallBranchCorpus
   Tests.SourceConstructorArgumentCases.testSourceConstructorArgumentCases
-  Tests.SourceConstructorArgumentCorpus.testSourceConstructorArgumentCorpus
   Tests.SourceAggregatePrimitives.testSourceAggregatePrimitives
   Tests.SourceAggregateMeaning.testSourceAggregateMeaning
   Tests.SourceEventLogEmitter.testSourceEventLogEmitter
   Tests.SourceEventLogCases.testSourceEventLogCases
-  Tests.SourceEventLogCorpus.testSourceEventLogCorpus
-  Tests.RustHullCreationCorrespondence.run
   Tests.SourceAggregateCallGraphMeaning.testSourceAggregateCallGraphMeaning
   Tests.SourceCallValueEmitter.testSourceCallValueEmitter
   Tests.SourceCallValueCases.testSourceCallValueCases
-  Tests.SourceCallValueCorpus.testSourceCallValueCorpus
-  Tests.RustHullCreationAdmittedCorrespondence.run
   Tests.SourceCallGraphLoopMeaning.testSourceCallGraphLoopMeaning
   Tests.SourceDynamicBytesEmitter.testSourceDynamicBytesEmitter
   Tests.SourceDynamicBytesCases.testSourceDynamicBytesCases
-  Tests.SourceDynamicBytesCorpus.testSourceDynamicBytesCorpus
-  Tests.RustHullCreationFaultCorrespondence.run
   Tests.SourceCoreGeneralizedExport.AcceptedTickRuntime.run
   Tests.SourceCoreAcceptedOneCall.AcceptedCallRuntime.run
   Tests.SourceCoreAcceptedOneCall.AcceptedNestedCallRuntime.run
@@ -2363,29 +2270,19 @@ def main : IO UInt32 := do
   Tests.SourceLoopMeaning.testSourceLoopMeaning
   Tests.SourceForwardedCallEmitter.testSourceForwardedCallEmitter
   Tests.SourceForwardedCallCases.testSourceForwardedCallCases
-  Tests.SourceForwardedCallCorpus.testSourceForwardedCallCorpus
-  Tests.RustHullRevertCorrespondence.run
   Tests.SourceGenericMeaning.testSourceGenericMeaning
   Tests.SourceStorageMappingEmitter.testSourceStorageMappingEmitter
   Tests.SourceStorageMappingCases.testSourceStorageMappingCases
-  Tests.SourceStorageMappingCorpus.testSourceStorageMappingCorpus
-  Tests.RustHullAssemblyCorrespondence.run
   Tests.SourceStorageMeaning.testSourceStorageMeaning
-  Tests.RustHullYulBlockCorrespondence.run
   Tests.SourceStorageLedgerEmitter.testSourceStorageLedgerEmitter
   Tests.SourceStorageLedgerCases.testSourceStorageLedgerCases
-  Tests.SourceStorageLedgerCorpus.testSourceStorageLedgerCorpus
   Tests.SourceRollbackMeaning.testSourceRollbackMeaning
-  Tests.RustHullYulControlCorrespondence.run
   Tests.SourceLongBytesEmitter.testSourceLongBytesEmitter
   Tests.SourceLongBytesCases.testSourceLongBytesCases
-  Tests.SourceLongBytesCorpus.testSourceLongBytesCorpus
   Tests.SourceKeyedMeaning.testSourceKeyedMeaning
   Tests.SourceLogMeaning.testSourceLogMeaning
-  Tests.RustHullYulArithmeticCorrespondence.run
   Tests.SourceNestedArrayEmitter.testSourceNestedArrayEmitter
   Tests.SourceNestedArrayCases.testSourceNestedArrayCases
-  Tests.SourceNestedArrayCorpus.testSourceNestedArrayCorpus
   Tests.EvmOpcodes.run
   Tests.EvmYul.run
   IO.println "solcore-lean tests passed"

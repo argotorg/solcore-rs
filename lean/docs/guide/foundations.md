@@ -9,7 +9,7 @@ and a short front; only TypeSystem and Resolved have an `Internal/`.
 | [`Resolved`](../../Solcore/Resolved.lean) | stable identities and scopes; resolved local expressions and their lowering to Core | identities: both. Expressions: the frontend's staging, `Frontend/Fragments`, and the staging proofs of Core lowering | `Workspace/Syntax`, [Core](core.md) |
 | [`Workspace`](../../Solcore/Workspace.lean) | canonical paths and identities, validation of a raw workspace | the native frontend, which validates every input; its `ModuleId` reaches everything through `Resolved.DeclarationId` | nothing |
 | [`Abi`](../../Solcore/Abi.lean) | Keccak-256 and the static Word ABI | the frontend's public API (`Frontend/SourceCoreExecution`), Synthesis | [ContractRuntime](contract-runtime.md), Core |
-| [`Util`](../../Solcore/Util.lean) | fixed-width radix and hex codecs, a JSON number helper | ContractRuntime's `RuntimeScalars`, the Core wire codec, the Rust Hull decoder | nothing |
+| [`Util`](../../Solcore/Util.lean) | fixed-width radix and hex codecs, a JSON number helper | ContractRuntime's `RuntimeScalars`, the Core wire codec | nothing |
 
 The import chain is `Workspace/Path`, `Workspace/Syntax`, `Resolved/Identity`, then
 `TypeSystem/Type`: a type parameter belongs to a `Resolved.DeclarationId`, which holds a
@@ -209,8 +209,7 @@ Generic helpers with no Solcore syntax, typing or semantics:
 (`Util.jsonNatural?`, `jsonNatural_toJson`).
 
 `jsonNatural?` accepts every JSON number whose value is a natural number, decimal and exponent
-spellings included. The Core wire codec and the Rust Hull decoder both use it, so a change there
-changes what both accept. Keep `Util` free of Solcore types.
+spellings included. The Core wire codec uses it. Keep `Util` free of Solcore types.
 
 ## Testing
 

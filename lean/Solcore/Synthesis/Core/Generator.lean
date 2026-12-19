@@ -96,8 +96,8 @@ section
 Revisions two and three of the pure G0 generation choices.
 
 The grammar, the budget split and the checker sealing are those of revision
-one. Only the way lcg64-v1 draws become choices and Word literals differs, so
-revision one stays bit-for-bit for the fixed corpora. Revision three restricts
+one. Only the way lcg64-v1 draws become choices and Word literals differs.
+Revision three restricts
 revision two's grammar to a per-case swarm mask; with the full mask the
 grammar is revision two itself.
 -/
@@ -372,7 +372,7 @@ namespace Solcore.Synthesis.Core
 open Solcore.Core.Wire
 
 /--
-The replay-visible G0 choice semantics. Fixed corpora pin `v1`; `v2` mixes
+The replay-visible G0 choice semantics. `v2` mixes
 each draw, takes choices from its upper bits and widens the literal bank; `v3`
 restricts `v2` to a swarm mask drawn once per case; `v4` restricts that mask
 further to the features the profile's emitter renders.

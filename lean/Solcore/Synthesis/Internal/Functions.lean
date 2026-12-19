@@ -124,8 +124,7 @@ def fromProgram? (source : CheckedWordProgram) (selected : Nat) : Option Checked
 theorem wellTyped (function : CheckedWordFunction) : function.program.WellTyped :=
   Program.check_full_sound function.checked
 
-/-- Apply the original Core lambda to the runtime input. No source or Hull
-compilation participates in this independent observation path. -/
+/-- Apply the original Core lambda to the runtime input. -/
 def instantiate (function : CheckedWordFunction) (input : Word) : Program := {
   resultType := .word
   dataDefinitions := []

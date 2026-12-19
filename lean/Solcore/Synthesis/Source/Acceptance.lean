@@ -25,7 +25,7 @@ open Solcore.Core (Word)
 
 /-- The acceptance filter of a generated runtime-input function. -/
 inductive Acceptance where
-  /-- The profile's own filters only; fixed corpora use this. -/
+  /-- The profile's own filters only. -/
   | profile
   /-- The profile's own filters, then the exclusion of boundary identities. -/
   | nonIdentity
@@ -85,7 +85,7 @@ open Solcore.Synthesis.Core
 
 /-- How a generated function's runtime inputs are listed. -/
 inductive InputSelection where
-  /-- The profile's boundary inputs only; fixed corpora use this. -/
+  /-- The profile's boundary inputs only. -/
   | boundary
   /-- The boundary inputs followed by `seededInputs` of the case seed. -/
   | seeded

@@ -9,8 +9,7 @@ exposes. The [umbrella](../../Solcore/ContractRuntime.lean) imports the area.
   contracts through `TopLevelExecution` and the call phases; `Abi`, through
   `BalancedTopLevelExecution.runWithEnvironment` ([Foundations](foundations.md)); and the Core wire
   codec, which imports `Internal/ScalarText`.
-- Native source contracts are not connected to it yet (README's Proof status). The Rust Hull
-  import has an account runtime of its own.
+- Native source contracts are not connected to it yet (README's Proof status).
 
 ## How it builds on Core
 

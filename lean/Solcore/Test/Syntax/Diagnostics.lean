@@ -1203,11 +1203,7 @@ end
 section
 -- leanmerge: from Solcore.Test.SyntaxParserUpstreamFixtures
 /-!
-Pinned positive parser fixtures from `solcore-rs` commit
-`18fd9f75d290df0070e21ee56e0a5691f232596f`.
-
-The sources are embedded so this regression does not depend on an external
-checkout at test time.
+Positive parser fixtures with embedded sources.
 -/
 
 set_option autoImplicit false

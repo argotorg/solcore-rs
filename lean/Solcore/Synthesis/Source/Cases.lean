@@ -13,8 +13,7 @@ machine. Main declarations: `caseSchema`, `corpusSchema`, `observe`, `generateCa
 -/
 
 /-! Replayable source cases retain the original checked Core computation.
-Observations use the existing Core machine. Source emission is independently
-checked by the Rust compiler in the external comparison runner. -/
+Observations use the existing Core machine. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Source

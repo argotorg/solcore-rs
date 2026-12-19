@@ -1937,8 +1937,7 @@ def replayCase (profile : Profile) (json : Json) (fuel : Nat) : Except String Js
     throw (profile.label ++ " provenance contains unexpected fields")
   return fresh
 
-/-- A shrink response stops before its compressed cases would exceed 1.5 MB,
-below the campaign's 2 MiB tool-output limit. -/
+/-- A shrink response stops before its compressed cases would exceed 1.5 MB. -/
 def shrinkBytes : Nat := 1500000
 
 def shrinkCases (profile : Profile) (json : Json) (limit fuel : Nat) : Except String Json := do

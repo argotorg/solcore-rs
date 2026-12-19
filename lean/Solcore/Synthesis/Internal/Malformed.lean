@@ -179,8 +179,8 @@ another selector reaches the default fallback (`0x4924aef0`); a head shorter
 than 64 bytes, a head offset, length word or element region outside the
 calldata, or a length whose 32-fold product would wrap reverts with
 `ABIInputTruncated` (`0x08638556`). Overlapping offsets and trailing bytes are
-not checked. A rejection reverts with the error selector as its Word payload,
-which the comparison relates to std's four-byte revert data. The protocol is
+not checked. A rejection reverts with the error selector as its Word payload.
+The protocol is
 the dynamic-array one: at most three decoded elements fold through a closed
 aggregate step, element `i` writing slot `1 + i`; slot zero holds the
 accumulator and slot four the running length, and odd flags revert. -/

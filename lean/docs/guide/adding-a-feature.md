@@ -12,25 +12,13 @@ areas, and each area's page has the recipe for its part: [Syntax](syntax.md),
 
 ## Before code
 
-**Follow upstream at the pin.** Lean follows the semantics of [solcore-rs](../../../README.md) at the revision
-given in the [Lean README](../../README.md).
-Where Lean decides to differ, the affected programs are not comparison
-cases (see the [rules](differential-testing.md#rules)).
-
-**Probe the pinned Rust paths.** For shifts and `unchecked` blocks:
-- hand-written contracts were compiled through checked Hull export
-  ([`export-rust-hull.py`](../../scripts/export-rust-hull.py)), Sonatina O0 and O2, and Yul
-  ([`export-rust-yul.py`](../../scripts/export-rust-yul.py) with solc), and run on Anvil and in the
-  Lean Hull runner, against a model read from std, the compiler crates and upstream's fixtures;
-- a compile probe recorded which sources the frontend accepts, and the code of each rejection.
-
-When every path agrees with the model, the results are the specification and the tests' expected
-values. The pinned checkouts live under `.upstream/`, which Git ignores; [Workflow](workflow.md)
-says how to prepare them.
+Probe the [compiler](../../../README.md) with small programs. Record which ones it accepts,
+the results they produce, and the diagnostics for rejected programs. Check the expected
+values against the language rules and document any deliberate difference in Lean.
 
 ## The layers, with shifts
 
-The shift commit left Core, ContractRuntime, the Hull importer, TypeSystem and Synthesis unchanged.
+The shift operators left Core, ContractRuntime, TypeSystem and Synthesis unchanged.
 This is what it changed, in pipeline order; each layer's recipe is on its area's page.
 
 | Layer | What shifts changed | Recipe |
@@ -65,13 +53,6 @@ A new constructor reaches every match on its type, including the paths that must
 
 ## After the Lean side
 
-**The differential-testing profile.** These profiles compare the Rust paths with a Core reference of
-their own and do not go through Lean's source frontend, so they can land first, and for shifts they
-did: `runtime-checked-arithmetic` and `runtime-shifts`, in
-[`Synthesis/Internal/Integers.lean`](../../Solcore/Synthesis/Internal/Integers.lean).
-[Synthesis](synthesis.md#add-a-profile) gives the steps, and
-[Differential testing](differential-testing.md) the comparison model.
-
 **Docs.** Update README when public behaviour changes: closures by value changed README's account
 of closures, and shifts needed no README change. Update the guide pages and module docs of what you
 touched ([Conventions](conventions.md#documentation)).
@@ -105,7 +86,7 @@ semantics](source-semantics.md#closures-capture-by-value) states the rule, and
 
 ## Checklist
 
-- [ ] Probe the pinned Rust paths; record upstream's semantics and any deliberate difference.
+- [ ] Record the compiler's semantics and any deliberate difference in Lean.
 - [ ] Syntax: operators or AST, parser and grammar, with soundness, totality and outcome proofs.
 - [ ] Typing: inference and dispatch, their invariants, and soundness against the declarative rule.
 - [ ] Source semantics: typing, evaluation and fault rules, and the preservation cases.
@@ -114,5 +95,4 @@ semantics](source-semantics.md#closures-capture-by-value) states the rule, and
 - [ ] CoreLowering: the new cases, with any changed profile passed through.
 - [ ] Public-API tests with the probe's expected values, registered in `Tests/Main.lean`, and the
   checks in [Workflow](workflow.md#before-you-commit).
-- [ ] A differential-testing profile, if none covers the construct.
 - [ ] README if public behaviour changed, and the guide pages.

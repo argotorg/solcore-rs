@@ -1,5 +1,5 @@
 import Solcore.Synthesis.Core.EnumData
-import Solcore.Frontend.RustHull.Precompiles
+import Solcore.Synthesis.Internal.Keccak
 import Solcore.Core.Wire.Codec
 import Solcore.Synthesis.Source.Emitter
 import Solcore.Synthesis.Internal.Enums
@@ -28,8 +28,8 @@ every variable and slice of a value and never through a copy. An array is its
 elements. No address, length header, free-memory pointer or std function
 appears in the reference. An out-of-range access makes it return the right
 injection of its failure's code: std's `OutOfBounds()` revert for a value's
-Words and bytes, read and written through `slice_` and `truncate`, and since
-solcore-rs `e2eef194` std's `Panic(0x32)` for an array element. Nothing here
+Words and bytes, read and written through `slice_` and `truncate`, and
+std's `Panic(0x32)` for an array element. Nothing here
 reads source text. -/
 set_option autoImplicit false
 
@@ -38,7 +38,6 @@ namespace Solcore.Synthesis.Core.MemoryValues
 open Solcore.Core (Word)
 open Solcore.Core.Wire
 open Solcore.Synthesis.Core.Enums (Gen draw drawWeighted)
-open Solcore.Frontend.RustHull
 
 def memoryVersion : String := "core-memory-values-v2"
 
@@ -429,8 +428,7 @@ private def coreBinary (op : Solcore.Core.BinaryOp) (left right : Solcore.Core.E
 /-- `fun (length, w0, w1, w2, w3) => keccak256` of the first `length` bytes of
 `w0 ++ w1 ++ w2 ++ w3`: each Word byte-reversed by five group swaps so that
 its four 64-bit lanes are shifts of it, Ethereum's `0x01` at offset `length`
-and `0x80` at offset 135, then the Core Keccak-f[1600] permutation and digest
-of the Hull import path. -/
+and `0x80` at offset 135, then the Core Keccak-f[1600] permutation and digest. -/
 def coreHash : Solcore.Core.Expr := Id.run do
   let mut lets : Lets := {size := 1}
   let mut parts : Array Nat := #[]
@@ -1729,8 +1727,7 @@ def profileVersion : String := "runtime-memory-values-v1/plan-seed-v1"
 def outOfBounds : String := "0xb4120f14"
 
 /-- std's `Panic(0x32)`, the whole revert data of a memory array's element
-access past its length, through `IndexAccess` or `a[i]`, since solcore-rs
-`e2eef194`. -/
+access past its length, through `IndexAccess` or `a[i]`. -/
 def arrayOutOfBounds : String := "0x4e487b71" ++ String.ofList (List.replicate 62 '0') ++ "32"
 
 /-- The revert data of an out-of-range access's failure code. -/
@@ -2192,8 +2189,7 @@ def replayCase (json : Json) (fuel : Nat) : Except String Json := do
     throw "memory value provenance contains unexpected fields"
   return fresh
 
-/-- A shrink response stops before its compressed cases would exceed 1.5 MB,
-below the campaign's 2 MiB tool-output limit. -/
+/-- A shrink response stops before its compressed cases would exceed 1.5 MB. -/
 def shrinkBytes : Nat := 1500000
 
 def shrinkCases (json : Json) (limit fuel : Nat) : Except String Json := do

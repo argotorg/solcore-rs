@@ -81,7 +81,7 @@ def typeNodes : Ty → Nat
 nodes, so a recursive type whose arguments grow fast stops before it exhausts the fuel. -/
 def maxTypeNodes : Nat := 4096
 
-/-! Upstream's layout finiteness (`crates/hull/src/emit/layout_finiteness.rs` at `e2eef194`): a data
+/-! Upstream's layout finiteness (`crates/hull/src/emit/layout_finiteness.rs`): a data
 type expands into finitely many instantiations unless a cycle of its parameters' flows into its own
 recursive occurrences wraps an argument in a constructor, a product, a function or a qualifier.
 Arguments are lazy, so a parameter that no payload uses is never expanded. -/

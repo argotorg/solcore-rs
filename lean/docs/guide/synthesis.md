@@ -1,21 +1,17 @@
 # Synthesis
 
-`Solcore/Synthesis` generates the programs of the differential tests against solcore-rs. A case
-is a checked Core program, the original Core reference, with the Solcore source text that an
-emitter prints from it. The runners in `scripts/` compile that text with the Rust toolchain, run
-it, and compare the result with the reference; [Differential testing](differential-testing.md)
-explains the comparison.
+`Solcore/Synthesis` generates checked Core programs and emits Solcore source for them.
+A case pairs the original Core program with the text an emitter prints from it.
 
 - **Generators** draw checked programs or plans from a seed, and reduce them.
 - **Emitters** print a program or plan as a contract.
 - **Profiles** pair a generator with an emitter and a case format; a stateful profile adds a
-  transaction model. A failing run names its profile.
+  transaction model.
 - **Emitter meaning** (`Source/ScalarMeaning/`) proves, for some emitters, that the printed text
   means what the Core program computes, under an independent source semantics.
 
 The area builds on Core (the checker, the Wire codec, the machine) and on ContractRuntime (the
-top-level transaction). No other area imports it: its users are the case tools in `Tests/`, the
-tests in `Solcore/Test/Synthesis/`, and the Python runners, which read the JSON the tools print. The
+top-level transaction). The tests in `Solcore/Test/Synthesis/` exercise the profiles. The
 [umbrella](../../Solcore/Synthesis.lean) gives the reading order.
 
 ## Where things are
@@ -61,84 +57,77 @@ generation and reductions), the emitters, for stateful profiles the transaction 
 emitter, are in its namespace below, under `Solcore.Synthesis.Source`, with `generateCases`,
 `emitCase` and, for a stateful profile, `observe`.
 
-The pure profiles share `semantic-case-tool`. Each has a generate command and a matching `-emit`
-command; `observe`, `replay` and `shrink` choose the profile by the case's schema.
+The assembly, memory and storage profiles use the [Core Keccak builders](../../Solcore/Synthesis/Internal/Keccak.lean)
+for the permutation and digest.
 
-| Profile | Namespace | Command | File |
-| --- | --- | --- | --- |
-| `closed-g0` | (root) | `generate` | [`Source/Cases`](../../Solcore/Synthesis/Source/Cases.lean) |
-| `runtime-word` | `Input` | `input-generate` | [`Internal/Functions`](../../Solcore/Synthesis/Internal/Functions.lean) |
-| `runtime-functions` | `Function` | `function-generate` | [`Internal/Functions`](../../Solcore/Synthesis/Internal/Functions.lean) |
-| `runtime-primitives` | `Primitive` | `primitive-generate` | [`Internal/Functions`](../../Solcore/Synthesis/Internal/Functions.lean) |
-| `runtime-mutation` | `Mutation` | `mutation-generate` | [`Internal/Functions`](../../Solcore/Synthesis/Internal/Functions.lean) |
-| `runtime-call-graphs` | `CallGraph` | `call-graph-generate` | [`Internal/CallGraphs`](../../Solcore/Synthesis/Internal/CallGraphs.lean) |
-| `runtime-aggregates` | `Aggregate` | `aggregate-generate` | [`Internal/Aggregates`](../../Solcore/Synthesis/Internal/Aggregates.lean) |
-| `runtime-aggregate-call-graphs` | `AggregateCallGraph` | `aggregate-call-graph-generate` | [`Internal/Aggregates`](../../Solcore/Synthesis/Internal/Aggregates.lean) |
-| `runtime-loops` | `Loop` | `loop-generate` | [`Internal/Loops`](../../Solcore/Synthesis/Internal/Loops.lean) |
-| `runtime-nested-loops` | `NestedLoop` | `nested-loop-generate` | [`Internal/Loops`](../../Solcore/Synthesis/Internal/Loops.lean) |
-| `runtime-call-graph-loops` | `CallGraphLoop` | `call-graph-loop-generate` | [`Internal/Loops`](../../Solcore/Synthesis/Internal/Loops.lean) |
-| `runtime-loop-closures` | `LoopClosure` | `loop-closure-generate` | [`Internal/Loops`](../../Solcore/Synthesis/Internal/Loops.lean) |
-| `runtime-recursion` | `Recursion` | `recursion-generate` | [`Internal/Loops`](../../Solcore/Synthesis/Internal/Loops.lean) |
-| `runtime-recursive-loops` | `RecursiveLoop` | `recursive-loop-generate` | [`Internal/Loops`](../../Solcore/Synthesis/Internal/Loops.lean) |
-| `runtime-closures` | `Closure` | `closure-generate` | [`Internal/LanguageFeatures`](../../Solcore/Synthesis/Internal/LanguageFeatures.lean) |
-| `runtime-comptime` | `Comptime` | `comptime-generate` | [`Internal/LanguageFeatures`](../../Solcore/Synthesis/Internal/LanguageFeatures.lean) |
-| `runtime-generics` | `Generic` | `generic-generate` | [`Internal/LanguageFeatures`](../../Solcore/Synthesis/Internal/LanguageFeatures.lean) |
-| `runtime-modules` | `Modules` | `module-generate` | [`Internal/LanguageFeatures`](../../Solcore/Synthesis/Internal/LanguageFeatures.lean) |
-| `runtime-assembly` | `Assembly` | `assembly-generate` | [`Internal/Assembly`](../../Solcore/Synthesis/Internal/Assembly.lean) |
-| `runtime-assembly-memory` | `AssemblyMemory` | `assembly-memory-generate` | [`Internal/Assembly`](../../Solcore/Synthesis/Internal/Assembly.lean) |
-| `runtime-assembly-loops` | `AssemblyLoop` | `assembly-loop-generate` | [`Internal/Assembly`](../../Solcore/Synthesis/Internal/Assembly.lean) |
-| `runtime-enums` | `Enums` | `enum-generate` | [`Internal/Enums`](../../Solcore/Synthesis/Internal/Enums.lean) |
-| `runtime-traits` | `Traits` | `trait-generate` | [`Internal/Traits`](../../Solcore/Synthesis/Internal/Traits.lean) |
-| `runtime-trait-hierarchies` | `Hierarchies` | `hierarchy-generate` | [`Internal/Traits`](../../Solcore/Synthesis/Internal/Traits.lean) |
-| `runtime-memory-values` | `MemoryValues` | `memory-values-generate` | [`Internal/MemoryValues`](../../Solcore/Synthesis/Internal/MemoryValues.lean) |
-| `runtime-memory-calls` | `MemoryCalls` | `memory-calls-generate` | [`Internal/MemoryCalls`](../../Solcore/Synthesis/Internal/MemoryCalls.lean) |
-| `runtime-revert-data` | `RevertData` | `revert-data-generate` | [`Internal/RevertData`](../../Solcore/Synthesis/Internal/RevertData.lean) |
-| `runtime-halts` | `Halts` | `halt-generate` | [`Internal/RevertData`](../../Solcore/Synthesis/Internal/RevertData.lean) |
-| `runtime-checked-arithmetic` | `CheckedArithmetic` | `checked-arithmetic-generate` | [`Internal/Integers`](../../Solcore/Synthesis/Internal/Integers.lean) |
-| `runtime-shifts` | `Shifts` | `shift-generate` | [`Internal/Integers`](../../Solcore/Synthesis/Internal/Integers.lean) |
-| `runtime-memory-arrays` | `MemoryArrays` | `memory-arrays-generate` | [`Internal/Arrays`](../../Solcore/Synthesis/Internal/Arrays.lean) |
-| `runtime-array-abi` | `ArrayAbi` | `array-abi-generate` | [`Internal/Arrays`](../../Solcore/Synthesis/Internal/Arrays.lean) |
-| `runtime-closure-captures` | `ClosureCaptures` | `closure-captures-generate` | [`Internal/Captures`](../../Solcore/Synthesis/Internal/Captures.lean) |
-| `runtime-closure-factories` | `ClosureFactories` | `closure-factories-generate` | [`Internal/Captures`](../../Solcore/Synthesis/Internal/Captures.lean) |
-
-Each stateful profile has a case tool of its own. The five two-contract profiles (`stateful-calls`,
-`stateful-forwarded-value`, `stateful-call-returns`, `stateful-call-sequences`,
-`stateful-call-branches`) run through the call runner, the others through the storage runner.
-
-| Profile | Namespace | Tool | File |
-| --- | --- | --- | --- |
-| `stateful-storage` | `Storage` | `semantic-storage-tool` | [`Internal/Storage`](../../Solcore/Synthesis/Internal/Storage.lean) |
-| `stateful-storage-rollback` | `StorageRollback` | `semantic-storage-rollback-tool` | [`Internal/Storage`](../../Solcore/Synthesis/Internal/Storage.lean) |
-| `stateful-keyed-storage` | `KeyedStorage` | `semantic-keyed-storage-tool` | [`Internal/Storage`](../../Solcore/Synthesis/Internal/Storage.lean) |
-| `stateful-mapping` | `StorageMapping` | `semantic-mapping-tool` | [`Internal/Storage`](../../Solcore/Synthesis/Internal/Storage.lean) |
-| `stateful-ledger` | `StorageLedger` | `semantic-ledger-tool` | [`Internal/Storage`](../../Solcore/Synthesis/Internal/Storage.lean) |
-| `stateful-storage-loops` | `StorageLoop` | `semantic-storage-loop-tool` | [`Internal/StorageLoops`](../../Solcore/Synthesis/Internal/StorageLoops.lean) |
-| `stateful-keccak-loops` | `KeccakLoop` | `semantic-keccak-loop-tool` | [`Internal/StorageLoops`](../../Solcore/Synthesis/Internal/StorageLoops.lean) |
-| `stateful-assembly-storage-loops` | `AssemblyStorageLoop` | `semantic-assembly-storage-loop-tool` | [`Internal/Assembly`](../../Solcore/Synthesis/Internal/Assembly.lean) |
-| `stateful-assembly-keccak-loops` | `AssemblyKeccakLoop` | `semantic-assembly-keccak-loop-tool` | [`Internal/Assembly`](../../Solcore/Synthesis/Internal/Assembly.lean) |
-| `stateful-adt-storage` | `AdtStorage` | `semantic-adt-storage-tool` | [`Internal/AdtStorage`](../../Solcore/Synthesis/Internal/AdtStorage.lean) |
-| `stateful-logs` | `EventLog` | `semantic-log-tool` | [`Internal/AdtStorage`](../../Solcore/Synthesis/Internal/AdtStorage.lean) |
-| `stateful-calls` | `NestedCall` | `semantic-call-tool` | [`Internal/Calls`](../../Solcore/Synthesis/Internal/Calls.lean) |
-| `stateful-call-value` | `CallValue` | `semantic-call-value-tool` | [`Internal/Calls`](../../Solcore/Synthesis/Internal/Calls.lean) |
-| `stateful-forwarded-value` | `ForwardedCall` | `semantic-forward-tool` | [`Internal/Calls`](../../Solcore/Synthesis/Internal/Calls.lean) |
-| `stateful-methods` | `Methods` | `semantic-methods-tool` | [`Internal/Calls`](../../Solcore/Synthesis/Internal/Calls.lean) |
-| `stateful-call-returns` | `CallReturn` | `semantic-call-return-tool` | [`Internal/CallReturns`](../../Solcore/Synthesis/Internal/CallReturns.lean) |
-| `stateful-call-sequences` | `CallSequence` | `semantic-call-sequence-tool` | [`Internal/CallReturns`](../../Solcore/Synthesis/Internal/CallReturns.lean) |
-| `stateful-call-branches` | `CallBranch` | `semantic-call-branch-tool` | [`Internal/CallReturns`](../../Solcore/Synthesis/Internal/CallReturns.lean) |
-| `stateful-constructor-arguments` | `ConstructorArguments` | `semantic-constructor-argument-tool` | [`Internal/ConstructorArguments`](../../Solcore/Synthesis/Internal/ConstructorArguments.lean) |
-| `stateful-bytes-returns` | `BytesReturn` | `semantic-bytes-return-tool` | [`Internal/AbiReturns`](../../Solcore/Synthesis/Internal/AbiReturns.lean) |
-| `stateful-tuple-returns` | `TupleReturn` | `semantic-tuple-return-tool` | [`Internal/AbiReturns`](../../Solcore/Synthesis/Internal/AbiReturns.lean) |
-| `stateful-array-returns` | `ArrayReturn` | `semantic-array-return-tool` | [`Internal/AbiReturns`](../../Solcore/Synthesis/Internal/AbiReturns.lean) |
-| `stateful-enum-returns` | `EnumReturn` | `semantic-enum-return-tool` | [`Internal/EnumAbi`](../../Solcore/Synthesis/Internal/EnumAbi.lean) |
-| `stateful-enum-arguments` | `EnumArgument` | `semantic-enum-argument-tool` | [`Internal/EnumAbi`](../../Solcore/Synthesis/Internal/EnumAbi.lean) |
-| `stateful-enum-array-arguments` | `EnumArray` | `semantic-enum-array-tool` | [`Internal/EnumAbi`](../../Solcore/Synthesis/Internal/EnumAbi.lean) |
-| `stateful-dynamic-array` | `DynamicArray` | `semantic-dynamic-array-tool` | [`Internal/AbiValues`](../../Solcore/Synthesis/Internal/AbiValues.lean) |
-| `stateful-bytes` | `DynamicBytes` | `semantic-bytes-tool` | [`Internal/AbiValues`](../../Solcore/Synthesis/Internal/AbiValues.lean) |
-| `stateful-long-bytes` | `LongBytes` | `semantic-long-bytes-tool` | [`Internal/AbiValues`](../../Solcore/Synthesis/Internal/AbiValues.lean) |
-| `stateful-nested-array` | `NestedArray` | `semantic-nested-array-tool` | [`Internal/AbiValues`](../../Solcore/Synthesis/Internal/AbiValues.lean) |
-| `stateful-malformed-calldata` | `MalformedCalldata` | `semantic-malformed-calldata-tool` | [`Internal/Malformed`](../../Solcore/Synthesis/Internal/Malformed.lean) |
-| `stateful-malformed-bytes` | `MalformedBytes` | `semantic-malformed-bytes-tool` | [`Internal/Malformed`](../../Solcore/Synthesis/Internal/Malformed.lean) |
-| `stateful-malformed-nested-array` | `MalformedNestedArray` | `semantic-malformed-nested-array-tool` | [`Internal/Malformed`](../../Solcore/Synthesis/Internal/Malformed.lean) |
+| Profile | Namespace | File |
+| --- | --- | --- |
+| `closed-g0` | (root) | [`Source/Cases`](../../Solcore/Synthesis/Source/Cases.lean) |
+| `runtime-word` | `Input` | [`Internal/Functions`](../../Solcore/Synthesis/Internal/Functions.lean) |
+| `runtime-functions` | `Function` | [`Internal/Functions`](../../Solcore/Synthesis/Internal/Functions.lean) |
+| `runtime-primitives` | `Primitive` | [`Internal/Functions`](../../Solcore/Synthesis/Internal/Functions.lean) |
+| `runtime-mutation` | `Mutation` | [`Internal/Functions`](../../Solcore/Synthesis/Internal/Functions.lean) |
+| `runtime-call-graphs` | `CallGraph` | [`Internal/CallGraphs`](../../Solcore/Synthesis/Internal/CallGraphs.lean) |
+| `runtime-aggregates` | `Aggregate` | [`Internal/Aggregates`](../../Solcore/Synthesis/Internal/Aggregates.lean) |
+| `runtime-aggregate-call-graphs` | `AggregateCallGraph` | [`Internal/Aggregates`](../../Solcore/Synthesis/Internal/Aggregates.lean) |
+| `runtime-loops` | `Loop` | [`Internal/Loops`](../../Solcore/Synthesis/Internal/Loops.lean) |
+| `runtime-nested-loops` | `NestedLoop` | [`Internal/Loops`](../../Solcore/Synthesis/Internal/Loops.lean) |
+| `runtime-call-graph-loops` | `CallGraphLoop` | [`Internal/Loops`](../../Solcore/Synthesis/Internal/Loops.lean) |
+| `runtime-loop-closures` | `LoopClosure` | [`Internal/Loops`](../../Solcore/Synthesis/Internal/Loops.lean) |
+| `runtime-recursion` | `Recursion` | [`Internal/Loops`](../../Solcore/Synthesis/Internal/Loops.lean) |
+| `runtime-recursive-loops` | `RecursiveLoop` | [`Internal/Loops`](../../Solcore/Synthesis/Internal/Loops.lean) |
+| `runtime-closures` | `Closure` | [`Internal/LanguageFeatures`](../../Solcore/Synthesis/Internal/LanguageFeatures.lean) |
+| `runtime-comptime` | `Comptime` | [`Internal/LanguageFeatures`](../../Solcore/Synthesis/Internal/LanguageFeatures.lean) |
+| `runtime-generics` | `Generic` | [`Internal/LanguageFeatures`](../../Solcore/Synthesis/Internal/LanguageFeatures.lean) |
+| `runtime-modules` | `Modules` | [`Internal/LanguageFeatures`](../../Solcore/Synthesis/Internal/LanguageFeatures.lean) |
+| `runtime-assembly` | `Assembly` | [`Internal/Assembly`](../../Solcore/Synthesis/Internal/Assembly.lean) |
+| `runtime-assembly-memory` | `AssemblyMemory` | [`Internal/Assembly`](../../Solcore/Synthesis/Internal/Assembly.lean) |
+| `runtime-assembly-loops` | `AssemblyLoop` | [`Internal/Assembly`](../../Solcore/Synthesis/Internal/Assembly.lean) |
+| `runtime-enums` | `Enums` | [`Internal/Enums`](../../Solcore/Synthesis/Internal/Enums.lean) |
+| `runtime-traits` | `Traits` | [`Internal/Traits`](../../Solcore/Synthesis/Internal/Traits.lean) |
+| `runtime-trait-hierarchies` | `Hierarchies` | [`Internal/Traits`](../../Solcore/Synthesis/Internal/Traits.lean) |
+| `runtime-memory-values` | `MemoryValues` | [`Internal/MemoryValues`](../../Solcore/Synthesis/Internal/MemoryValues.lean) |
+| `runtime-memory-calls` | `MemoryCalls` | [`Internal/MemoryCalls`](../../Solcore/Synthesis/Internal/MemoryCalls.lean) |
+| `runtime-revert-data` | `RevertData` | [`Internal/RevertData`](../../Solcore/Synthesis/Internal/RevertData.lean) |
+| `runtime-halts` | `Halts` | [`Internal/RevertData`](../../Solcore/Synthesis/Internal/RevertData.lean) |
+| `runtime-checked-arithmetic` | `CheckedArithmetic` | [`Internal/Integers`](../../Solcore/Synthesis/Internal/Integers.lean) |
+| `runtime-shifts` | `Shifts` | [`Internal/Integers`](../../Solcore/Synthesis/Internal/Integers.lean) |
+| `runtime-memory-arrays` | `MemoryArrays` | [`Internal/Arrays`](../../Solcore/Synthesis/Internal/Arrays.lean) |
+| `runtime-array-abi` | `ArrayAbi` | [`Internal/Arrays`](../../Solcore/Synthesis/Internal/Arrays.lean) |
+| `runtime-closure-captures` | `ClosureCaptures` | [`Internal/Captures`](../../Solcore/Synthesis/Internal/Captures.lean) |
+| `runtime-closure-factories` | `ClosureFactories` | [`Internal/Captures`](../../Solcore/Synthesis/Internal/Captures.lean) |
+| `stateful-storage` | `Storage` | [`Internal/Storage`](../../Solcore/Synthesis/Internal/Storage.lean) |
+| `stateful-storage-rollback` | `StorageRollback` | [`Internal/Storage`](../../Solcore/Synthesis/Internal/Storage.lean) |
+| `stateful-keyed-storage` | `KeyedStorage` | [`Internal/Storage`](../../Solcore/Synthesis/Internal/Storage.lean) |
+| `stateful-mapping` | `StorageMapping` | [`Internal/Storage`](../../Solcore/Synthesis/Internal/Storage.lean) |
+| `stateful-ledger` | `StorageLedger` | [`Internal/Storage`](../../Solcore/Synthesis/Internal/Storage.lean) |
+| `stateful-storage-loops` | `StorageLoop` | [`Internal/StorageLoops`](../../Solcore/Synthesis/Internal/StorageLoops.lean) |
+| `stateful-keccak-loops` | `KeccakLoop` | [`Internal/StorageLoops`](../../Solcore/Synthesis/Internal/StorageLoops.lean) |
+| `stateful-assembly-storage-loops` | `AssemblyStorageLoop` | [`Internal/Assembly`](../../Solcore/Synthesis/Internal/Assembly.lean) |
+| `stateful-assembly-keccak-loops` | `AssemblyKeccakLoop` | [`Internal/Assembly`](../../Solcore/Synthesis/Internal/Assembly.lean) |
+| `stateful-adt-storage` | `AdtStorage` | [`Internal/AdtStorage`](../../Solcore/Synthesis/Internal/AdtStorage.lean) |
+| `stateful-logs` | `EventLog` | [`Internal/AdtStorage`](../../Solcore/Synthesis/Internal/AdtStorage.lean) |
+| `stateful-calls` | `NestedCall` | [`Internal/Calls`](../../Solcore/Synthesis/Internal/Calls.lean) |
+| `stateful-call-value` | `CallValue` | [`Internal/Calls`](../../Solcore/Synthesis/Internal/Calls.lean) |
+| `stateful-forwarded-value` | `ForwardedCall` | [`Internal/Calls`](../../Solcore/Synthesis/Internal/Calls.lean) |
+| `stateful-methods` | `Methods` | [`Internal/Calls`](../../Solcore/Synthesis/Internal/Calls.lean) |
+| `stateful-call-returns` | `CallReturn` | [`Internal/CallReturns`](../../Solcore/Synthesis/Internal/CallReturns.lean) |
+| `stateful-call-sequences` | `CallSequence` | [`Internal/CallReturns`](../../Solcore/Synthesis/Internal/CallReturns.lean) |
+| `stateful-call-branches` | `CallBranch` | [`Internal/CallReturns`](../../Solcore/Synthesis/Internal/CallReturns.lean) |
+| `stateful-constructor-arguments` | `ConstructorArguments` | [`Internal/ConstructorArguments`](../../Solcore/Synthesis/Internal/ConstructorArguments.lean) |
+| `stateful-bytes-returns` | `BytesReturn` | [`Internal/AbiReturns`](../../Solcore/Synthesis/Internal/AbiReturns.lean) |
+| `stateful-tuple-returns` | `TupleReturn` | [`Internal/AbiReturns`](../../Solcore/Synthesis/Internal/AbiReturns.lean) |
+| `stateful-array-returns` | `ArrayReturn` | [`Internal/AbiReturns`](../../Solcore/Synthesis/Internal/AbiReturns.lean) |
+| `stateful-enum-returns` | `EnumReturn` | [`Internal/EnumAbi`](../../Solcore/Synthesis/Internal/EnumAbi.lean) |
+| `stateful-enum-arguments` | `EnumArgument` | [`Internal/EnumAbi`](../../Solcore/Synthesis/Internal/EnumAbi.lean) |
+| `stateful-enum-array-arguments` | `EnumArray` | [`Internal/EnumAbi`](../../Solcore/Synthesis/Internal/EnumAbi.lean) |
+| `stateful-dynamic-array` | `DynamicArray` | [`Internal/AbiValues`](../../Solcore/Synthesis/Internal/AbiValues.lean) |
+| `stateful-bytes` | `DynamicBytes` | [`Internal/AbiValues`](../../Solcore/Synthesis/Internal/AbiValues.lean) |
+| `stateful-long-bytes` | `LongBytes` | [`Internal/AbiValues`](../../Solcore/Synthesis/Internal/AbiValues.lean) |
+| `stateful-nested-array` | `NestedArray` | [`Internal/AbiValues`](../../Solcore/Synthesis/Internal/AbiValues.lean) |
+| `stateful-malformed-calldata` | `MalformedCalldata` | [`Internal/Malformed`](../../Solcore/Synthesis/Internal/Malformed.lean) |
+| `stateful-malformed-bytes` | `MalformedBytes` | [`Internal/Malformed`](../../Solcore/Synthesis/Internal/Malformed.lean) |
+| `stateful-malformed-nested-array` | `MalformedNestedArray` | [`Internal/Malformed`](../../Solcore/Synthesis/Internal/Malformed.lean) |
 
 ## Definitions and theorems you build on
 
@@ -150,9 +139,8 @@ Each stateful profile has a case tool of its own. The five two-contract profiles
 - **The case format.** Each profile's `caseSchema`, plan schema and versions (`profileVersion`,
   `generatorVersion`, `emitterVersion`, `wrapperVersion`) are recorded in its cases and corpora.
   `replayCase` requires the versions to match, re-checks the plan, re-emits the source and compares
-  it; it never trusts a saved result. The case tools print this JSON, and
-  `scripts/semantic-*-corpus.json` stores it.
-- **`Sequence.maxTransactions`** bounds a scenario, here and in `Tests/RustHull*ScenarioRun.lean`.
+  it. It never trusts a saved result.
+- **`Sequence.maxTransactions`** bounds the number of transactions in a scenario.
 - **The emitter theorems.** `<Name>.emit_source_meaning`, in
   `Solcore.Synthesis.Source.ScalarMeaning`, says: if `<Name>.emit` succeeds, running the emitted
   text under the source semantics, which lexes and parses it, gives what the original Core computes.
@@ -170,7 +158,7 @@ Each stateful profile has a case tool of its own. The five two-contract profiles
 ### Add a profile
 
 1. **Definitions first.** Settle the profile's definitions, what it generates and how its Core
-   reference models it, before any profile code. Keep the probe's outputs under `.upstream/`.
+   reference models it, before any profile code.
 2. **Lean sections** in the family's `Internal/` file, or in a new file for a new family (import a
    new pure family from [`Solcore/Synthesis/Source.lean`](../../Solcore/Synthesis/Source.lean), as
    the others are):
@@ -181,37 +169,11 @@ Each stateful profile has a case tool of its own. The five two-contract profiles
    - for a stateful profile, `Stateful.<Name>Execution`: the transactions on ContractRuntime;
    - the cases in the profile's namespace: `caseSchema`, `generateCases`, `emitCase`,
      `replayCase`, `shrinkCases`, `observe` (`Source.CheckedArithmetic` is short).
-3. **Case tool.**
-   - Pure: in [`Tests/SemanticCaseTool.lean`](../../Tests/SemanticCaseTool.lean), import the file
-     and add the `<name>-generate` entry of `generator`, a bound in `maximumNodes` if it is not 512,
-     the `<name>-emit` command, the schema's branches in `observe`, `replay` and `shrink`, and the
-     usage text.
-   - Stateful: a new `Tests/Semantic<Name>Tool.lean`, its `lean_exe` in
-     [`lakefile.lean`](../../lakefile.lean), and its entry in `TARGETS` of
-     `scripts/prepare-semantic-tools.py`.
-4. **Lean tests,** as sections of the family's file in `Solcore/Test/Synthesis/`, each registered
+3. **Lean tests,** as sections of the family's file in `Solcore/Test/Synthesis/`, each registered
    in `Tests/Main.lean` (see [Tests](tests.md)): for a pure profile a cases test with golden sources
-   and results from an independent model (`Tests.SourceIntegerCases`); for a stateful one golden,
-   cases and corpus tests (`Tests.SourceCallBranchGolden`, `…Cases`, `…Corpus`), the last reading
-   the fixed corpus.
-5. **Runner registration.**
-   - Pure: in `scripts/semantic-differential.py`, the schema in `CASE_PROFILES` and
-     `CASE_CONTRACTS`, the plan's validation, the plan key in `validate_replayed_case`, and
-     `REVERTING_SCHEMAS` if the reference can revert; in `scripts/semantic-campaign.py`,
-     `PROFILE_COMMANDS`, the version fields and the coverage.
-   - Stateful: an entry in `PROFILES` of `scripts/semantic-storage-differential.py` or
-     `scripts/semantic-call-differential.py`, and its support in `semantic-storage-campaign.py` or
-     `semantic-call-campaign.py`.
-   - Both: `PROFILES` in `scripts/semantic-suite.py`: the manifest stem, the campaign family and the
-     default random node budget.
-6. **Corpus.** `scripts/<stem>-corpus.json`, and for a pure profile a validator
-   `Tests/scripts/test-semantic-<name>-corpus.py`.
-7. **Script tests.** Extend the adapter's and the campaign's tests. `scripts/test-semantic-suite.py`
-   and `scripts/test-export-rust-yul.py` pin profile and case counts, and stateful profiles have
-   also needed changes to `test-semantic-yul.py` and `test-semantic-fuzz.py`. Run every
-   `scripts/test-semantic-*.py`.
-8. **Docs.** The shared counts in README's Differential testing and `scripts/SEMANTIC_CI.md`.
-   Add the profile's row to this page.
+   and results from an independent model (`Tests.SourceIntegerCases`). For a stateful profile, add
+   golden tests and case tests (`Tests.SourceCallBranchGolden`, `Tests.SourceCallBranchCases`).
+4. **Docs.** Add the profile's row to this page.
 
 ### Change what an emitter prints
 
@@ -220,8 +182,7 @@ Each stateful profile has a case tool of its own. The five two-contract profiles
 2. Bump each affected profile's `emitterVersion`, so that older saved cases fail their version
    check instead of replaying under the new text. Bump its `profileVersion` too only when the
    programs it accepts change.
-3. Regenerate the fixed corpora of those profiles, and update the golden sources in their Lean
-   tests and corpus validators.
+3. Update the golden sources in the profiles' Lean tests.
 4. If the emitter has a theorem, update its proof: the `*_render_spec` induction in
    `Source/ScalarMeaning/Internal/` and the profile's `emit_preserves_meaning`. A new printed form
    also needs the grammar, its round trip, and possibly the semantics.
@@ -237,14 +198,13 @@ The event-log and keyed-storage emitters were proved this way.
    kind, with lemmas in `Source/ScalarMeaning/Internal/`.
 3. Add an executable check to `Solcore/Test/Synthesis/SourceMeaning.lean`: it runs actual emitter
    output through the source semantics and compares it with Core. Register it in `Tests/Main.lean`.
-4. Update README's Differential testing paragraph and the list above.
+4. Update the list above and README's [Proof status](../../README.md#proof-status).
 
 ## Pitfalls
 
-- **Saved cases replay exactly.** The fixed corpora regenerate from their seeds, so G0 revision
-  `v1` stays bit for bit; a different draw is a new `GeneratorRevision`. Bump a profile's versions
-  whenever its generation or its text changes.
-- **The emitted text is the test input.** A renderer change changes the cases and corpora of every
+- **Saved cases replay exactly.** A different draw is a new `GeneratorRevision`. Bump a profile's
+  versions whenever its generation or its text changes.
+- **The emitted text is the test input.** A renderer change changes the cases of every
   profile that uses it. Where no theorem covers an emitter, it is trusted: Core typing of a checked
   plan says nothing about what the emitter prints.
 - **The source scan covers `Source/ScalarMeaning/` and follows project imports.** Words such as `partial`,
@@ -256,8 +216,6 @@ The event-log and keyed-storage emitters were proved this way.
 - **`lake build Solcore.Synthesis` does not build everything.** The umbrella reaches neither
   `Source/ScalarMeaning/` nor `Internal/AbiReturns`, `CallReturns`, `ConstructorArguments`,
   `EnumAbi` and `Malformed`. Build those by module name; `lake build` and `lake test` reach all.
-- **Tools are separate targets.** `lake build` builds the library, not the case tools. The corpus
-  validators run the tools in `.lake/build/bin/` by default, so rebuild a tool after a change.
 
 ## Testing
 
@@ -279,7 +237,7 @@ The event-log and keyed-storage emitters were proved this way.
 | [`Calls`](../../Solcore/Test/Synthesis/Calls.lean) | `stateful-call-value`, `-forwarded-value`, `-call-returns`, `-call-sequences`, `-call-branches`, `-constructor-arguments` |
 | [`Malformed`](../../Solcore/Test/Synthesis/Malformed.lean) | The three malformed-calldata profiles |
 | [`SourceMeaning`](../../Solcore/Test/Synthesis/SourceMeaning.lean) | The emitter theorems' definitions on actual emitter output |
-| [`Solcore/Test/SourceCallReturnGolden`](../../Solcore/Test/SourceCallReturnGolden.lean) | The golden rows of `stateful-call-returns`, which `scripts/test-semantic-call-differential.py` also reads |
+| [`Solcore/Test/SourceCallReturnGolden`](../../Solcore/Test/SourceCallReturnGolden.lean) | The golden rows of `stateful-call-returns` |
 
 ```sh
 lake build Solcore.Synthesis                                          # front and most families
@@ -287,9 +245,5 @@ lake build Solcore.Synthesis.Internal.Integers                        # one fami
 lake build Solcore.Synthesis.Source.ScalarMeaning.StatefulTheorems    # every emitter proof
 lake build Solcore.Test.Synthesis.Scalars                             # one test file's build checks
 lake test                                                             # all IO tests
-lake build semanticCaseTool && python3 Tests/scripts/test-semantic-shift-corpus.py
 node scripts/check-kernel.mjs                                         # after touching ScalarMeaning
 ```
-
-[Workflow](workflow.md#when-you-touch-the-differential-tests) covers the tool preparation, the
-script tests and the suites.

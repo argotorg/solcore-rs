@@ -686,8 +686,7 @@ array encoder's offset, length and element loop, each element's codec, and for
 `bytes` elements `encodeIntoFromBytesLike`, which copies the length Word and
 the data from the element's memory and zeroes the rest of the last Word. A
 reverted transaction keeps the prior slots. It shares nothing with the Core
-contract but that step. Tests compare the two; neither is an oracle for the
-differential paths. -/
+contract but that step. Tests compare the two. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Stateful.ArrayReturnExecution
@@ -1476,8 +1475,7 @@ evaluated alone in Core, the method's three memory Words and std's
 `encodeIntoFromBytesLike`, which writes the offset, copies the length Word and
 `length` data bytes and zeroes the rest of the last Word. A reverted
 transaction keeps the prior slots. It shares nothing with the Core contract but
-that step. Tests compare the two; neither is an oracle for the differential
-paths. -/
+that step. Tests compare the two. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Stateful.BytesReturnExecution
@@ -2122,8 +2120,7 @@ storage.
 `model` is an independent reading of the emitted source: a slot map, the step
 evaluated alone in Core, and the returned Words listed in source order. A
 reverted transaction keeps the prior slots. It shares nothing with the Core
-contract but that step. Tests compare the two; neither is an oracle for the
-differential paths. -/
+contract but that step. Tests compare the two. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Stateful.TupleReturnExecution

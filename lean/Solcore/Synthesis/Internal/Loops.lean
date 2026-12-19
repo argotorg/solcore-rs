@@ -215,7 +215,7 @@ def nodeCount (generated : Generated) : Nat := programNodes (generated.plan.inst
 end Generated
 
 /-- Scale the upper half of one draw to the mask list. A remainder of those bits
-cycles poorly over consecutive campaign seeds. The scalar generator starts from
+cycles poorly over consecutive seeds. The scalar generator starts from
 the following state, so mask and helper count use different draws. -/
 def generate (request : Request) : Except Error Generated := do
   if request.maxProgramNodes > 512 then throw .budgetTooLarge

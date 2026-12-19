@@ -2989,7 +2989,7 @@ contract C {
 }
 ")]
 
-/-- The span of the field that closes a cycle, at solcore-rs's rule (compiler `ccf1a829`). -/
+/-- The span of the field that closes a cycle. -/
 private def recursionSpans : List (String × String) := [("main.sol", "pragma solcore;
 
 // The span of the field that closes a cycle: a function type from its keyword
@@ -3016,7 +3016,7 @@ enum Pair {
 ")]
 
 /-- A field with a part that does not resolve still closes a cycle through its other parts
-(compiler `ccf1a829`: SC0261 at 2:20 and 3:24, with SC0103 at the undefined `X`). -/
+(SC0261 at 2:20 and 3:24, with SC0103 at the undefined `X`). -/
 private def recursionPartlyUnresolved : List (String × String) := [("main.sol", "pragma solcore;
 enum Broken { Case((X,Broken)) }
 enum TT { More(function(X) returns (TT)) }

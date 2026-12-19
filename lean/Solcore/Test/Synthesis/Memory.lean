@@ -374,8 +374,7 @@ private def fixtureB : Plan := {
     .call 1 (.pair 1) (.literal 61) .input .direct .add 3,
     .action (.observe .xor 7 (.slice 0) (.byte (.input 8 31)))]}
 
-/-- From the Python model of `Tests/scripts/test-semantic-memory-call-corpus.py`;
-an out-of-range input reads or writes a bytes value, `OutOfBounds()`. -/
+/-- An out-of-range input reads or writes a bytes value, `OutOfBounds()`. -/
 private def fixtureAResults : List (Nat × (Nat ⊕ Nat)) := [
   (0, .inl 72242028008843834408630760672861491772646845153315677968046753082743170501259),
   (1, .inl 28794986706600237396589248746379040974034525714432669763486185533587286561136),
@@ -1080,8 +1079,7 @@ private def fixturePlan : Plan := {steps := [
     .bytes (.toBytes (.value (.slice 0)))],
   .action (.observe .add 9 (.bytes 0) (.word (.input 3 40)))]}
 
-/-- From the Python model of `Tests/scripts/test-semantic-memory-value-corpus.py`;
-each out-of-range input fails at the loop's element read at position three,
+/-- Each out-of-range input fails at the loop's element read at position three,
 `Panic(0x32)`. -/
 private def fixtureResults : List (Nat × (Nat ⊕ Nat)) := [
   (0, .inl 21608449789222171400017857054612460352274887628236327849281298773463202112237),

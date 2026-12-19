@@ -1,7 +1,7 @@
 import Solcore.Synthesis.Internal.Functions
 import Solcore.Synthesis.Core.Shrink
 import Solcore.Core.Wire.Conversions
-import Solcore.Frontend.RustHull.Precompiles
+import Solcore.Synthesis.Internal.Keccak
 import Solcore.Synthesis.Core.Generator
 import Solcore.Synthesis.Core.Seed
 import Solcore.Synthesis.Internal.Aggregates
@@ -22,15 +22,13 @@ and a schedule over the 96-byte window above the free-memory pointer. The
 reference keeps no memory. The window is three let-bound Words with byte
 placement as shifts and masks, and the optional hash is a let-bound closure
 over two read Words built from the Core Keccak-f[1600] permutation and digest
-builders of the Hull import path, the builders of the mapping profile's
-closure. Nothing here reads the Yul text. -/
+builders shared with the mapping profile's closure. Nothing here reads the Yul text. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Core.AssemblyMemory
 
 open Solcore.Core (Word)
 open Solcore.Core.Wire
-open Solcore.Frontend.RustHull
 
 def version : String := "core-assembly-memory-v1"
 

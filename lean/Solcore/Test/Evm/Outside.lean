@@ -122,7 +122,7 @@ private def creationContextOK (q : CreateQuestion) (dst : Word) (salt : Option W
     (a creator).nonce == w 1 && (a creator).balance == w 45 && (q.child.world.slots dst).storage (w 0) == w 0
 
 private def creations : IO Unit := do
-  -- Independent CREATE and CREATE2 vectors also used in the repository's Hull tests.
+  -- Independent CREATE and CREATE2 vectors.
   for (op, dst) in [(Opcode.create, w 0xf2048c36a5536fea3bc71d49ed59f2c65c546eea),
       (.create2, w 0xb928f69bb1d91cd65274e3c79d8986362984fda3)] do
     let salt := if op == .create2 then some (w 0) else none

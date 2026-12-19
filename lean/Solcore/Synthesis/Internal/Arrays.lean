@@ -9,8 +9,7 @@ The profiles `runtime-memory-arrays` and `runtime-array-abi`.
 
 section
 -- leanmerge: from Solcore.Synthesis.Core.Arrays
-/-! std's memory arrays and slices in pure functions since solcore-rs
-`e2eef194` (#145), the plans of the `runtime-memory-arrays` and
+/-! std's memory arrays and slices in pure functions. The plans of the `runtime-memory-arrays` and
 `runtime-array-abi` profiles: `T[]` of one of the twelve integer types made
 with `new T[](n)`, literals, aliases, `toArray` copies and a helper's result;
 element reads and writes, compound and unchecked ones and writes through a
@@ -3474,8 +3473,7 @@ def replayCase (profile : Profile) (json : Json) (fuel : Nat) : Except String Js
     throw (profile.label ++ " provenance contains unexpected fields")
   return fresh
 
-/-- A shrink response stops before its compressed cases would exceed 1.5 MB,
-below the campaign's 2 MiB tool-output limit. -/
+/-- A shrink response stops before its compressed cases would exceed 1.5 MB. -/
 def shrinkBytes : Nat := 1500000
 
 def shrinkCases (profile : Profile) (json : Json) (limit fuel : Nat) : Except String Json := do

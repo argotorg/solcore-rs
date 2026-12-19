@@ -85,7 +85,7 @@ inductive ProgramCheckError where
       (method : ProgramImplMethodId)
       (reason : TraitResolution.InconclusiveReason
         ProgramTraitId TypeSystem.Ty ProgramImplId)
-  /-- Upstream's `SC0248` (`7bdd9a0a`): a direct superclass of the
+  /-- Upstream's `SC0248`: a direct superclass of the
   implementation's head that its conditions do not state, and that is not
   provided where it is declared. -/
   | missingSuperclassInstance

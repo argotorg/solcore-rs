@@ -4,8 +4,8 @@ import Solcore.Synthesis.Source
 /-!
 # Synthesis
 
-The generators of the semantic differential tests. A case is a checked Core program with its
-reference result, and the source text an emitter prints from it. Read in this order.
+A case pairs a checked Core program and its reference result with the source text an
+emitter prints from it. Read in this order.
 `docs/guide/synthesis.md` lists every file, and maps every profile to its file.
 
 1. **What a case is.** `Source/Cases` is the shape of a case and a corpus. `Source/Acceptance` says

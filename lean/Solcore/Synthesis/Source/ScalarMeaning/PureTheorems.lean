@@ -24,7 +24,7 @@ section
 `run()`) and the runtime-input wrapper (`Input.emit`, method `run(uint256)`).
 The emitted source text parses to a source file whose independently defined
 method result is the Word returned by the original Core program under the
-Core machine (`runStateful`) used as the differential-testing oracle. -/
+Core machine (`runStateful`). -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Source.ScalarMeaning

@@ -301,7 +301,7 @@ def check_source_rules():
                 "encoder-overlap": ["SC0218"], "decoder-overlap": ["SC0218", "SC0218"],
                 "layout-overlap": ["SC0218"], "source-checks/foreign-mapping": ["SC0201"]}
     refusals = [(source(k), codes) for k, codes in expected.items()]
-    refusals += [(p, ["SC0261"]) for p in sorted((ROOT / "Tests/Fixtures/RustHullRecursive").glob("*.sol"))]
+    refusals += [(p, ["SC0261"]) for p in sorted((ROOT / "Tests/Fixtures/RecursiveLayouts").glob("*.sol"))]
     for path, codes in refusals:
         with TemporaryDirectory() as scratch:
             p = subprocess.run([SOLCORE, "--std-root", STD, "--color", "never", "--emit-sail", "-o",

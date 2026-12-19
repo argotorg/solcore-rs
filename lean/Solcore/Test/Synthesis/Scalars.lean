@@ -1261,8 +1261,7 @@ end
 section
 -- leanmerge: from Solcore.Test.SourceInputCases
 /-! Runtime-input generation, original-Core observation, strict replay and
-closed-lambda shrinking. Compiler agreement is checked separately by the real
-Rust/Core/EVM integration runner. -/
+closed-lambda shrinking. -/
 set_option autoImplicit false
 
 namespace Tests.SourceInputCases
@@ -1674,7 +1673,7 @@ references compute each operation exactly on Core's integers, range-check or
 wrap it, and raise `Panic(code)` or std's `DirtyHigherBitsForInteger()` as
 revert data; they agree with the plans' direct interpreter over Lean integers
 on generated plans, and four fixtures' sources and results are golden, the
-results from the corpus validator's separate Python model. Admission refuses
+results from an independent Python model. Admission refuses
 types, inputs, amounts, helpers, groups and steps outside each profile;
 generation draws every shape and replays exactly; tampering is refused, and
 reductions are strictly smaller and replay. -/
@@ -1779,7 +1778,7 @@ private def shiftB : Plan := {
 private def arithmeticASource : String :=
   "pragma solcore;\nimport * from std;\nimport * from std.unsigned;\nimport * from std.signed;\nimport * from std.unchecked.signed;\nimport * from std.dispatch;\nimport { signextend as sc_signextend } from std.opcodes;\n\nfunction sc_h0(sc_p: int8, sc_q: int8) returns (int8) {\n    unchecked {\n        return (sc_p * sc_q);\n    }\n}\n\nfunction sc_h1(sc_p: int8, sc_q: int8) returns (int8) {\n    return (sc_p / sc_q);\n}\n\nfunction sc_apply(sc_f: function (int8) returns (int8), sc_v: int8) returns (int8) {\n    return sc_f(sc_v);\n}\n\ncontract SynthesizedCheckedArithmetic {\n    function run(input: int8) public returns (int8) {\n        let sc_x: word = Typedef.rep(input);\n        let sc_a0: int8 = input;\n        let sc_a1: int8 = Typedef.abs(sc_signextend(0, (sc_x + 128)));\n        let sc_a2: int8 = Typedef.abs(sc_signextend(0, (sc_x + 127)));\n        let sc_acc: word = 0;\n        let sc_v0: int8 = (sc_a0 + 1);\n        let sc_v1: int8 = sc_h1(sc_a1, sc_a2);\n        let sc_v2: int8 = 0;\n        let sc_v3: int8 = 0;\n        let sc_v4: int8 = 0;\n        let sc_d0 = 1;\n        if (sc_x > 7) {\n            sc_d0 = 115792089237316195423570985008687907853269984665640564039457584007913129639935;\n        }\n        let sc_e0 = 0;\n        unchecked {\n            sc_v2 = (sc_a1 / (-1));\n            sc_v3 = (-sc_a1);\n            sc_v4 = sc_h0(sc_v0, sc_a2);\n            sc_e0 = (sc_d0 + 1);\n        }\n        let sc_d1 = 115792089237316195423570985008687907853269984665640564039457584007913129639935;\n        if ((sc_x & 1) == 0) {\n            sc_d1 = 0;\n        }\n        let sc_v5: int8 = sc_apply(lam (sc_l: int8) -> int8 {\n            unchecked {\n                return (sc_l - (-128));\n            }\n        }, sc_v2);\n        let sc_v6: int8 = sc_v3;\n        sc_v6 %= sc_a0;\n        let sc_e1 = (sc_d1 - 1);\n        sc_acc = ((sc_acc * 1099511628211) ^ Typedef.rep(sc_v0));\n        sc_acc = ((sc_acc * 1099511628211) ^ Typedef.rep(sc_v1));\n        sc_acc = ((sc_acc * 1099511628211) ^ Typedef.rep(sc_v2));\n        sc_acc = ((sc_acc * 1099511628211) ^ Typedef.rep(sc_v3));\n        sc_acc = ((sc_acc * 1099511628211) ^ Typedef.rep(sc_v4));\n        sc_acc = ((sc_acc * 1099511628211) ^ Typedef.rep(sc_e0));\n        sc_acc = ((sc_acc * 1099511628211) ^ Typedef.rep(sc_v5));\n        sc_acc = ((sc_acc * 1099511628211) ^ Typedef.rep(sc_v6));\n        sc_acc = ((sc_acc * 1099511628211) ^ Typedef.rep(sc_e1));\n        return Typedef.abs(sc_acc);\n    }\n}\n"
 
-/-- From the Python model of `Tests/scripts/test-semantic-checked-arithmetic-corpus.py`. -/
+/-- Expected results from an independent Python model. -/
 private def arithmeticAResults : List String := [
     "0x4e487b710000000000000000000000000000000000000000000000000000000000000012",
     "115792089237316195423570985008687907853269984665640564039457584007913129639831",
@@ -1797,7 +1796,7 @@ private def arithmeticAResults : List String := [
 private def arithmeticBSource : String :=
   "pragma solcore;\nimport * from std;\nimport * from std.unsigned;\nimport * from std.unchecked.unsigned;\nimport * from std.dispatch;\n\nfunction sc_h0(sc_p: uint64, sc_q: uint64) returns (uint64) {\n    return (sc_p - sc_q);\n}\n\nfunction sc_apply(sc_f: function (uint64) returns (uint64), sc_v: uint64) returns (uint64) {\n    return sc_f(sc_v);\n}\n\ncontract SynthesizedCheckedArithmetic {\n    function run(input: uint256) public returns (uint256) {\n        let sc_x: word = Typedef.rep(input);\n        let sc_a0: uint64 = Typedef.abs((sc_x & 0xffffffffffffffff));\n        let sc_a1: uint64 = Typedef.abs(((sc_x + 1) & 0xffffffffffffffff));\n        let sc_a2: uint64 = Typedef.abs(((sc_x + 18446744073709551615) & 0xffffffffffffffff));\n        let sc_acc: word = 0;\n        let sc_d0 = 1;\n        if (sc_x == 255) {\n            sc_d0 = 115792089237316195423570985008687907853269984665640564039457584007913129639935;\n        }\n        let sc_v0: uint64 = sc_a0;\n        sc_v0 *= sc_a1;\n        let sc_e0 = (sc_d0 + 1);\n        let sc_v1: uint64 = 0;\n        let sc_v2: uint64 = 0;\n        let sc_v3: uint64 = 0;\n        unchecked {\n            sc_v1 = (0 - sc_a1);\n            sc_v2 = sc_h0(18446744073709551615, sc_v1);\n            sc_v3 = sc_apply(lam (sc_l: uint64) -> uint64 {\n                return (sc_l + sc_a0);\n            }, sc_v0);\n        }\n        let sc_v4: uint64 = (sc_v2 % sc_a2);\n        let sc_v5: uint64 = (-sc_v4);\n        sc_acc = ((sc_acc * 1099511628211) ^ Typedef.rep(sc_v0));\n        sc_acc = ((sc_acc * 1099511628211) ^ Typedef.rep(sc_e0));\n        sc_acc = ((sc_acc * 1099511628211) ^ Typedef.rep(sc_v1));\n        sc_acc = ((sc_acc * 1099511628211) ^ Typedef.rep(sc_v2));\n        sc_acc = ((sc_acc * 1099511628211) ^ Typedef.rep(sc_v3));\n        sc_acc = ((sc_acc * 1099511628211) ^ Typedef.rep(sc_v4));\n        sc_acc = ((sc_acc * 1099511628211) ^ Typedef.rep(sc_v5));\n        return uint256(sc_acc);\n    }\n}\n"
 
-/-- From the Python model of `Tests/scripts/test-semantic-checked-arithmetic-corpus.py`. -/
+/-- Expected results from an independent Python model. -/
 private def arithmeticBResults : List String := [
     "26959943495939220800718331828086778140708015150586758381788765843113",
     "0x4e487b710000000000000000000000000000000000000000000000000000000000000012",
@@ -1815,7 +1814,7 @@ private def arithmeticBResults : List String := [
 private def shiftASource : String :=
   "pragma solcore;\nimport * from std;\nimport * from std.unsigned;\nimport * from std.signed;\nimport * from std.unchecked.signed;\nimport * from std.dispatch;\nimport { signextend as sc_signextend } from std.opcodes;\n\ncontract SynthesizedShifts {\n    function run(input: uint256) public returns (uint256) {\n        let sc_x: word = Typedef.rep(input);\n        let sc_a0: int16 = Typedef.abs(sc_signextend(1, sc_x));\n        let sc_a1: int16 = Typedef.abs(sc_signextend(1, (sc_x + 32768)));\n        let sc_k0: word = sc_x;\n        let sc_k1: uint8 = Typedef.abs(((sc_x + 7) & 0xff));\n        let sc_acc: word = 0;\n        let sc_v0: int16 = (sc_a0 << sc_k1);\n        let sc_v1: int16 = (sc_a1 >> 300);\n        let sc_v2: int16 = 0;\n        let sc_v3: int16 = 0;\n        unchecked {\n            sc_v2 = sc_v0;\n            sc_v2 <<= sc_k0;\n            sc_v3 = ((-32768) >> sc_k1);\n        }\n        let sc_v4: int16 = sc_v1;\n        sc_v4 >>= 15;\n        sc_acc = ((sc_acc * 1099511628211) ^ Typedef.rep(sc_v0));\n        sc_acc = ((sc_acc * 1099511628211) ^ Typedef.rep(sc_v1));\n        sc_acc = ((sc_acc * 1099511628211) ^ Typedef.rep(sc_v2));\n        sc_acc = ((sc_acc * 1099511628211) ^ Typedef.rep(sc_v3));\n        sc_acc = ((sc_acc * 1099511628211) ^ Typedef.rep(sc_v4));\n        return uint256(sc_acc);\n    }\n}\n"
 
-/-- From the Python model of `Tests/scripts/test-semantic-checked-arithmetic-corpus.py`. -/
+/-- Expected results from an independent Python model. -/
 private def shiftAResults : List String := [
     "115792089237316195423570985008687907853268655437643201475389458753201454373290",
     "115792089237316195423570984634543488104466189583693770850429139307045459162154",
@@ -1833,7 +1832,7 @@ private def shiftAResults : List String := [
 private def shiftBSource : String :=
   "pragma solcore;\nimport * from std;\nimport * from std.unsigned;\nimport * from std.dispatch;\n\ncontract SynthesizedShifts {\n    function run(input: uint256) public returns (uint256) {\n        let sc_x: word = Typedef.rep(input);\n        let sc_a0: word = sc_x;\n        let sc_a1: word = (sc_x + 3);\n        let sc_k0: uint256 = Typedef.abs((sc_x + 255));\n        let sc_k1: uint16 = Typedef.abs(((sc_x + 256) & 0xffff));\n        let sc_k2: uint128 = Typedef.abs((sc_x & 0xffffffffffffffffffffffffffffffff));\n        let sc_acc: word = 0;\n        let sc_v0: word = (sc_a0 << sc_k0);\n        let sc_v1: word = (sc_a1 >> sc_k1);\n        let sc_v2: word = sc_v0;\n        sc_v2 >>= sc_k2;\n        let sc_v3: word = (115792089237316195423570985008687907853269984665640564039457584007913129639935 << 256);\n        sc_acc = ((sc_acc * 1099511628211) ^ sc_v0);\n        sc_acc = ((sc_acc * 1099511628211) ^ sc_v1);\n        sc_acc = ((sc_acc * 1099511628211) ^ sc_v2);\n        sc_acc = ((sc_acc * 1099511628211) ^ sc_v3);\n        return uint256(sc_acc);\n    }\n}\n"
 
-/-- From the Python model of `Tests/scripts/test-semantic-checked-arithmetic-corpus.py`. -/
+/-- Expected results from an independent Python model. -/
 private def shiftBResults : List String := [
     "0",
     "0",
@@ -2598,8 +2597,7 @@ end
 section
 -- leanmerge: from Solcore.Test.SourceMutationEmitter
 /-! Mutable-local regressions: reads snapshot before later writes, elided Unit
-binders retain their indices, and cells do not alias across bindings or calls.
-The independent Core result remains the oracle for subsequent Rust/EVM tests. -/
+binders retain their indices, and cells do not alias across bindings or calls. -/
 set_option autoImplicit false
 
 namespace Tests.SourceMutationEmitter
@@ -2991,8 +2989,7 @@ end
 section
 -- leanmerge: from Solcore.Test.SourcePrimitiveCases
 /-! Runtime-input generation, original-Core observation, strict replay and
-closed-lambda shrinking. Compiler agreement is checked separately by the real
-Rust/Core/EVM integration runner. -/
+closed-lambda shrinking. -/
 set_option autoImplicit false
 
 namespace Tests.SourcePrimitiveCases
@@ -3317,137 +3314,6 @@ def testSourcePrimitiveCases : IO Unit := do
   shrinkChecks
 
 end Tests.SourcePrimitiveCases
-end
-
-section
--- leanmerge: from Solcore.Test.SourcePrimitiveCorpus
-/-! Validate the committed primitive corpus against actual checked Core
-execution. Expected Words are fixed boundary goldens, never compiler output.
-This module does not compile Rust or execute an EVM. -/
-set_option autoImplicit false
-
-namespace Tests.SourcePrimitiveCorpus
-
-open Lean Solcore.Core Solcore.Synthesis.Core Solcore.Synthesis.Source
-
-private def require (condition : Bool) (message : String) : Except String Unit :=
-  if condition then .ok () else .error message
-
-private def string (value : Json) (key : String) : Except String String :=
-  value.getObjValAs? String key
-
-private def strings (value : Json) (key : String) : Except String (List String) := do
-  let entries ← value.getObjValAs? (List String) key
-  require (entries.eraseDups == entries) (key ++ " contains duplicates")
-  return entries
-
-private def sameMembers (left right : List String) : Bool :=
-  left.all right.contains && right.all left.contains
-
-private def versions : List (String × String) := [
-  ("profileVersion", Primitive.profileVersion), ("functionVersion", wordFunctionVersion),
-  ("abstractionVersion", abstractionVersion), ("generatorVersion", Primitive.generatorVersion),
-  ("baseGeneratorVersion", Solcore.Synthesis.Core.generatorVersion), ("boundaryVersion", Primitive.boundaryVersion),
-  ("emitterVersion", Primitive.emitterVersion), ("wrapperVersion", Primitive.wrapperVersion)]
-
-/-- Materialize and replay every original function application in one bounded
-Core run, before any shared case-tool executable needs to be rebuilt. -/
-def validateManifest (manifest : Json) (fuel : Nat := 2000) : Except String Json := do
-  require ((← string manifest "schema") == "solcore-lean.semantic-corpus-manifest.v1" &&
-    (← string manifest "profile") == "runtime-primitives" &&
-    (← string manifest "coverageKind") == "core-ast-features") "unexpected primitive manifest scope"
-  for (key, expected) in versions do
-    require ((← string manifest key) == expected) ("primitive manifest changed " ++ key)
-  let requiredFeatures ← strings manifest "requiredFeatures"
-  require (sameMembers requiredFeatures (Feature.catalog.toList.map featureName))
-    "primitive corpus must require every scalar AST feature"
-  let requiredInputs ← strings manifest "requiredInputs"
-  require (sameMembers requiredInputs (Primitive.boundaryInputs.map fun value => toString value.val))
-    "primitive corpus must require all eight boundary inputs"
-  let requiredLiterals ← strings manifest "requiredWordLiterals"
-  let entries ← manifest.getObjValAs? (Array Json) "cases"
-  require (0 < entries.size && entries.size ≤ 128) "primitive corpus must contain 1..128 cases"
-  let mut identifiers : List String := []
-  let mut inputs : List String := []
-  let mut featureUnion : List String := []
-  let mut literalUnion : List String := []
-  let mut sources : List (String × String) := []
-  let mut reductions := 0
-  for entry in entries do
-    let identifier ← string entry "id"
-    require (!identifier.isEmpty && identifier.length ≤ 80 && !identifiers.contains identifier)
-      "primitive case ID is empty, duplicated or too long"
-    identifiers := identifiers ++ [identifier]
-    let original ← entry.getObjVal? "program"
-    let function ← Primitive.checkedFunction original
-    require (Wire.encodeProgram function.program == original) (identifier ++ ": noncanonical function")
-    let input ← Primitive.inputWord (← string entry "input")
-    let expected ← Primitive.inputWord (← string entry "expectedCore")
-    let expectedFeatures ← strings entry "expectedFeatures"
-    let actualFeatures := (features function.body).map featureName
-    require (sameMembers expectedFeatures actualFeatures && actualFeatures.contains "local")
-      (identifier ++ ": expected features differ or original function lacks runtime locals")
-    let origin := Json.mkObj [("kind", toJson "imported")]
-    let saved ← Primitive.emitCase function input origin fuel
-    require (saved == (← Primitive.emitCase function input origin fuel)) (identifier ++ ": nondeterministic emission")
-    require ((← Primitive.replayCase saved fuel) == saved) (identifier ++ ": native replay differs")
-    let admitted ← Primitive.caseProgram saved
-    require admitted.program.check (identifier ++ ": original Core application failed its checker")
-    let actual ← saved.getObjVal? "directCore"
-    require ((← string actual "status") == "returned" && (← string actual "word") == toString expected.val)
-      (identifier ++ ": actual Core result differs from its independent boundary golden")
-    let forged := saved.setObjVal! "directCore" (Json.mkObj [("status", toJson "forged")])
-    require ((← Primitive.replayCase forged fuel) == saved) (identifier ++ ": stored observation became an oracle")
-    let source ← string saved "source"
-    let key := original.compress
-    if let some (_, previous) := sources.find? (fun item => item.1 == key) then
-      require (source == previous) (identifier ++ ": emitted source depends on runtime input")
-    else sources := sources ++ [(key, source)]
-    let candidates ← Primitive.shrinkCases saved 4 fuel
-    for reduced in (← candidates.getObjValAs? (Array Json) "cases") do
-      let candidate ← Primitive.caseProgram reduced
-      require (candidate.program.check &&
-        (complexity candidate.program.body).isStrictlySmaller (complexity admitted.program.body))
-        (identifier ++ ": shrink is untyped or not strictly smaller")
-      require ((← Primitive.replayCase reduced fuel) == reduced) (identifier ++ ": reduced case failed replay")
-      reductions := reductions + 1
-    inputs := (inputs ++ [toString input.val]).eraseDups
-    featureUnion := (featureUnion ++ actualFeatures).eraseDups
-    literalUnion := (literalUnion ++ (wordLiterals function.body).map (fun value => toString value.val)).eraseDups
-  require (requiredFeatures.all featureUnion.contains) "native-completed cases missed required AST features"
-  require (requiredInputs.all inputs.contains) "native-completed cases missed required runtime inputs"
-  require (requiredLiterals.all literalUnion.contains) "native-completed cases missed required Word literals"
-  return Json.mkObj [
-    ("status", toJson "complete"), ("cases", toJson entries.size), ("functions", toJson sources.length),
-    ("features", toJson featureUnion.length), ("inputs", toJson inputs.length), ("shrinks", toJson reductions),
-    ("nativeCoreExecuted", toJson true), ("rustExecuted", toJson false), ("evmExecuted", toJson false)]
-
-private def checked {α : Type} (result : Except String α) : IO α :=
-  match result with
-  | .ok value => pure value
-  | .error error => throw (IO.userError error)
-
-private def rejects {α : Type} (result : Except String α) : IO Unit :=
-  match result with
-  | .error _ => pure ()
-  | .ok _ => throw (IO.userError "invalid primitive corpus unexpectedly passed")
-
-def testSourcePrimitiveCorpus : IO Unit := do
-  let manifest ← checked (Json.parse (← IO.FS.readFile "scripts/semantic-primitive-corpus.json"))
-  let summary ← checked (validateManifest manifest)
-  let entries ← checked (manifest.getObjValAs? (Array Json) "cases")
-  let some first := entries[0]? | throw (IO.userError "missing first primitive case")
-  let expected ← checked (Primitive.inputWord (← checked (string first "expectedCore")))
-  let incorrect := first.setObjVal! "expectedCore" (toJson (toString ((expected.val + 1) % (2 ^ 256))))
-  rejects (validateManifest (manifest.setObjVal! "cases" (.arr (entries.set! 0 incorrect))))
-  rejects (validateManifest (manifest.setObjVal! "profile" (toJson "runtime-word")))
-  rejects (validateManifest (manifest.setObjVal! "cases" (.arr #[])))
-  rejects (validateManifest (manifest.setObjVal! "requiredInputs" (toJson ([] : List String))))
-  rejects (validateManifest (manifest.setObjVal! "requiredFeatures" (toJson ([] : List String))))
-  rejects (validateManifest manifest 0)
-  IO.println summary.compress
-
-end Tests.SourcePrimitiveCorpus
 end
 
 section

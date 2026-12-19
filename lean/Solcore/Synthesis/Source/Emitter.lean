@@ -171,9 +171,8 @@ end
 
 section
 -- leanmerge: from Solcore.Synthesis.Source.Emitter
-/-! Deterministic source emission for the initial differential-testing subset.
-The input is checker-sealed Core. Source rendering is tested against the pinned
-Rust frontend. `ScalarMeaning.emit_source_meaning` relates the emitted text to
+/-! Deterministic source emission for checker-sealed Core.
+`ScalarMeaning.emit_source_meaning` relates the emitted text to
 the original Core result under an independent source semantics. -/
 set_option autoImplicit false
 

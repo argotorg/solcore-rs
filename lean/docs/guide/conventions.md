@@ -15,7 +15,7 @@ This page covers:
 | `Solcore/<Area>/Internal/<Topic>.lean` | Everything else, by topic: supporting lemmas, case analyses, certificates, receipts and executable helpers. |
 
 A large part of an area has its own subdirectory, laid out the same way. Examples are
-`Solcore/Syntax/Parser`, `Solcore/Syntax/Grammar`, `Solcore/Frontend/RustHull` and
+`Solcore/Syntax/Parser`, `Solcore/Syntax/Grammar` and
 `Solcore/SourceSemantics/CoreLowering`.
 
 **Sections and namespaces.**
@@ -49,7 +49,7 @@ A large part of an area has its own subdirectory, laid out the same way. Example
   - A few modules are left out of their umbrella on purpose. `SourceSemantics/CompiledBodies` and
     `SourceSemantics/Staging/Preservation` use Core lowering files, so the Core lowering umbrella
     imports them. `Synthesis/Source/ScalarMeaning/` and some synthesis families are reached only
-    from tools and tests. Each area's page says what its umbrella leaves out.
+    from tests. Each area's page says what its umbrella leaves out.
   - A test runs only once it is registered; see [Tests](tests.md).
 
 ## What moving code can change

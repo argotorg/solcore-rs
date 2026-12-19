@@ -150,8 +150,7 @@ without a default, a data type among them, a read of an absent cell and a write 
 (`Dynamic.ProjectionsFaults.indexDefaultUnavailable`; compiled code reports
 `SourceTypedRuntime.RuntimeError.typeMismatch`). A copy of an uninitialized cell is uninitialized,
 so the capture never faults, but a read in the body does. Lean and Rust disagree on any program
-that reads a local before assigning it, so such a program is not a comparison case
-([differential testing](differential-testing.md#rules)).
+that reads a local before assigning it.
 
 **How the semantics does it.** A closure still holds an environment of locations; the copies are
 fresh cells.

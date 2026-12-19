@@ -3310,7 +3310,7 @@ private def implementationHeadsOverlap
   | .ok _ => true
   | .error _ => false
 
-/-- Upstream's `SC0247` (`4f22ddb0`): a default implementation whose head
+/-- Upstream's `SC0247`: a default implementation whose head
 overlaps an earlier default's of the same trait, when either of the two has no
 where predicates, since a goal both decide is ambiguous and nothing tells them
 apart. Defaults of the standard library and those of other libraries are

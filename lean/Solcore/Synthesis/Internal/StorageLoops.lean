@@ -432,7 +432,7 @@ while loop over a slot map, each key's slot is hashed with that separate
 Keccak, every iteration appends one log, and a reverted transaction keeps the
 prior slots and commits no log. It evaluates the step's Core alone at each
 argument and shares nothing with the guarded contract but that step. Tests
-compare the two; neither is an oracle for the differential paths. -/
+compare the two. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Stateful.KeccakLoopExecution
@@ -1145,7 +1145,7 @@ storage.
 while loop over a slot map, the slots are computed from the counter, and
 reverted transactions keep the prior slots. It evaluates the step's Core alone
 at each argument and shares nothing with the guarded contract but that step.
-Tests compare the two; neither is an oracle for the differential paths. -/
+Tests compare the two. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Stateful.StorageLoopExecution

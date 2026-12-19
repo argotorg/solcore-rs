@@ -16,7 +16,6 @@ README's [Proof status](../../README.md#proof-status) says what is proved.
 | [Conventions](conventions.md) | Before your first change: how an area is laid out, where a declaration goes, the proof rules, and how to find code by an older module path |
 | [Workflow](workflow.md) | To build, test and check a change, locally and as CI does |
 | [Adding a language feature](adding-a-feature.md) | To take a source construct from the parser to the tests, through every layer |
-| [Differential testing](differential-testing.md) | To work on the comparison with solcore-rs: the three paths, how to read a disagreement, the rules |
 
 ## Areas
 
@@ -29,8 +28,7 @@ Alongside that path:
 - `SourceSemantics` gives source programs a meaning of their own.
 - `SourceSemantics/CoreLowering` proves, for part of the language, that the compiled Core agrees
   with that meaning.
-- `Frontend/RustHull` imports the Rust compiler's Hull IR and runs it on Core.
-- `Synthesis` generates and emits the programs of the differential tests.
+- `Synthesis` generates checked Core programs and emits Solcore source.
 
 | Page | Code | What it does |
 | --- | --- | --- |
@@ -39,10 +37,10 @@ Alongside that path:
 | [Core](core.md) | `Solcore/Core` | The typed target language: syntax, typing, evaluator, machine, host requests and safety |
 | [ContractRuntime](contract-runtime.md) | `Solcore/ContractRuntime` | Accounts, frames, transactions, nested calls and creation over checked Core |
 | [Source semantics](source-semantics.md) | `Solcore/SourceSemantics` without `CoreLowering` | The independent semantics of source programs, and its type preservation |
-| [Frontend](frontend.md) | `Solcore/Frontend` | The native compiler from source to Core, and the Rust Hull import |
+| [Frontend](frontend.md) | `Solcore/Frontend` | The native compiler from source to Core |
 | [Core lowering](core-lowering.md) | `Solcore/SourceSemantics/CoreLowering` | Proofs that compiled Core agrees with the source semantics |
 | [Synthesis](synthesis.md) | `Solcore/Synthesis` | Program generators, source emitters and their meaning proofs |
-| [Tests](tests.md) | `Solcore/Test`, `Tests` | Tests by subject, the test driver and the tool executables |
+| [Tests](tests.md) | `Solcore/Test`, `Tests` | Tests by subject, the test driver and fixtures |
 
 The areas are not strict layers. Some examples:
 - The source semantics is stated over the frontend's typed IR (`Frontend/SourceInference`).

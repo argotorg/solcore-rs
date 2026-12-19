@@ -85,8 +85,7 @@ def choiceSize : List Payload → Nat
 
 def minVariants : Nat := 2
 def maxVariants : Nat := 4
-/-- At most four enum slots keep every observed set within the declared-slot
-Hull runner's 32 slots. -/
+/-- A shape has at most four enum slots. -/
 def maxChoiceSlots : Nat := 4
 def recordFields : Nat := 3
 
@@ -901,8 +900,7 @@ stores its variant's tags and payload at the layout's offsets, a clear writes
 the payload-free variant's tags alone, an update writes its field alone and a
 read decodes the tags from the outermost level. It evaluates the step's Core
 alone at each argument and shares nothing with the contract but that step and
-the layout's sizes. Tests compare the two; neither is an oracle for the
-differential paths. -/
+the layout's sizes. Tests compare the two. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Stateful.AdtStorageExecution

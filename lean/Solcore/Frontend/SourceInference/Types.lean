@@ -640,7 +640,7 @@ mutual
 
 /-- A goal of the retained evidence that a default implementation decides
 although upstream's solver, following the same implementations to it, never
-uses a default there (`1c7fe983`, `SC0207`): its subject's coherence head is a
+uses a default there (`SC0207`): its subject's coherence head is a
 type parameter, no ordinary implementation matches it, and the body's givens
 do not provide it. The walk stops at a goal that upstream may decide another
 way: one the givens provide, one with an open type variable, one that two

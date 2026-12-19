@@ -9,8 +9,6 @@ Run the following commands from `lean/` unless indicated otherwise. README's
 - Node.js, for the kernel check.
 - Python 3.11 or later, for the scripts.
 - For the compiler and std proofs, use this repository's Rust toolchain.
-- The differential tests have their own reference compiler and use Anvil and, for Yul, solc.
-  `python3 scripts/prepare-semantic-tools.py --plan` prints the versions they need.
 
 ## While you work
 
@@ -26,22 +24,13 @@ Run the following commands from `lean/` unless indicated otherwise. README's
   - `lake test` builds and runs the test driver `solcore-tests`
     ([`Tests/Main.lean`](../../Tests/Main.lean)).
   - [Tests](tests.md) says how the tests are organized.
-- **Executables.**
-  - Each case tool and runner of the differential tests is a `lean_exe` in
-    [`lakefile.lean`](../../lakefile.lean).
-  - `lake build <name>` builds one of them.
 
 ## Before you commit
 
-The nested [semantic workflow](../../.github/workflows/semantic.yml) records the following
-checks. GitHub runs workflows from the repository's top-level `.github/workflows/`.
-
 ```sh
 node scripts/check-kernel.mjs --source-only
-for test in scripts/test-semantic-*.py scripts/test-prepare-semantic-tools.py \
-    scripts/test-export-rust-*.py; do
-  python3 "$test"
-done
+python3 -B scripts/test-semantic-standard-modules.py
+python3 -B scripts/producer-comparison/test_structure.py
 git diff --check
 lake build
 node scripts/check-kernel.mjs
@@ -53,8 +42,7 @@ Use `--source-only` for the textual scan before building. The full
 declarations. The [project check](#proofs-in-a-contract-project) below replays the modules
 of a proof project after its own build.
 
-Keep each commit to one logical change with its verification. Do not mix an unrelated proof change
-into a change to the differential harness.
+Keep each commit to one logical change with its verification.
 
 ## Checking std's proofs
 
@@ -125,26 +113,6 @@ an empty file list or a Lean version other than 4.33.1 gives exit code 2.
 
 `scripts/check-project.sh` runs the script on its fixture project: on the files that pass, and
 on files it must refuse.
-
-## When you touch the differential tests
-
-- **Prepare and verify the tools.**
-  - `python3 scripts/prepare-semantic-tools.py --prepare` rebuilds stale tools from the pinned
-    checkouts under `.upstream/`, which Git ignores.
-  - It fetches only with `--allow-network`, which a fresh checkout needs once.
-  - `--verify` is a read-only readiness check.
-- **Validate the corpora you changed.**
-  - `Tests/scripts/test-semantic-*-corpus.py` check fixed corpora with the native tools, without an
-    EVM.
-  - For example, for the loop corpus:
-    `python3 Tests/scripts/test-semantic-corpus.py --manifest scripts/semantic-loop-corpus.json`.
-- **Check the fixtures** with `python3 scripts/semantic-fixtures.py --check`.
-- **Run the other harnesses.** The semantic workflow lists only some `scripts/test-*.py` files. The other checks include
-  the source-to-Rust harnesses (`test-source-*-rust.py`), which run Lean's source semantics against the
-  Rust compiler.
-- **Run suites.** `scripts/semantic-suite.py` runs the fixed and random suites. See
-  [`scripts/SEMANTIC_CI.md`](../../scripts/SEMANTIC_CI.md) and
-  [Differential testing](differential-testing.md).
 
 ## Refactoring without changing declarations
 

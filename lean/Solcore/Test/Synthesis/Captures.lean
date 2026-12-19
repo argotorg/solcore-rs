@@ -12,8 +12,8 @@ Their Core references capture by value: a closure loads snapshots of what it
 captures when it is created and copies them into fresh cells at every call,
 while the contract field and the fold are shared cells. They agree with the
 plans' direct interpreter on generated plans, and four fixtures' sources and
-results are golden, the results from the corpus validator's separate Python
-model. Admission refuses undeclared locals, the forms the pin rejects with
+results are golden, with results from an independent
+Python model. Admission refuses undeclared locals, the forms the pin rejects with
 `SC0422`, and factories, observations and loops outside each profile;
 generation draws every shape and replays exactly; tampering is refused, and
 reductions are strictly smaller and replay. -/
@@ -141,7 +141,7 @@ private def factoryB : Plan := {
 private def captureASource : String :=
   "pragma solcore;\nimport * from std;\nimport * from std.dispatch;\n\nfunction sc_apply<a>(f: function (a) returns (a), x: a) returns (a) {\n    return f(x);\n}\n\nfunction sc_twice<a>(f: function (a) returns (a), x: a) returns (a) {\n    return f(f(x));\n}\n\ncontract SynthesizedClosureCaptures {\n    sc_n: word;\n\n    function run(input: uint256) public returns (uint256) {\n        let sc_x: word = Typedef.rep(input);\n        let sc_r: word = 0;\n        let sc_v0: word = sc_x;\n        let sc_f0: function (word) returns (word) = lam (sc_a: word) -> word {\n            sc_v0 = (sc_v0 + sc_a);\n            return sc_v0;\n        };\n        sc_r = ((sc_r * 1099511628211) ^ sc_f0(1));\n        sc_r = ((sc_r * 1099511628211) ^ sc_twice(sc_f0, 2));\n        sc_v0 = (sc_v0 * 3);\n        let sc_f1: function (word) returns (word) = lam (sc_a: word) -> word {\n            let sc_w0: word = (sc_a ^ sc_v0);\n            let sc_g0: function (word) returns (word) = lam (sc_b: word) -> word {\n                sc_n = (sc_n + sc_b);\n                return sc_w0;\n            };\n            return sc_g0(sc_a);\n        };\n        let sc_i0: word = 0;\n        while (sc_i0 < 2) {\n            sc_r = ((sc_r * 1099511628211) ^ sc_apply(sc_f1, sc_x));\n            sc_n = (sc_n + 1);\n            sc_i0 = sc_i0 + 1;\n        }\n        sc_r = ((sc_r * 1099511628211) ^ Typedef.rep(uint256(sc_n) + uint256(sc_v0)));\n        sc_r = ((sc_r * 1099511628211) ^ sc_v0);\n        return uint256(sc_r);\n    }\n}\n"
 
-/-- From the Python model of `Tests/scripts/test-semantic-closure-captures-corpus.py`. -/
+/-- Expected results from an independent Python model. -/
 private def captureAResults : List String := [
     "1606938047434833335972620096188801788358848000783666274102747",
     "3213876094869666671945237533921608854007411392590644407808148",
@@ -159,7 +159,7 @@ private def captureAResults : List String := [
 private def captureBSource : String :=
   "pragma solcore;\nimport * from std;\nimport * from std.dispatch;\n\nfunction sc_twice<a>(f: function (a) returns (a), x: a) returns (a) {\n    return f(f(x));\n}\n\ncontract SynthesizedClosureCaptures {\n    function run(input: uint256) public returns (uint256) {\n        let sc_x: word = Typedef.rep(input);\n        let sc_r: word = 0;\n        let sc_f0: function (word) returns (word) = lam (sc_a: word) -> word {\n            return (sc_a + sc_x);\n        };\n        let sc_f1: function (word) returns (word) = lam (sc_a: word) -> word {\n            return (sc_f0(sc_a) * 2);\n        };\n        sc_f0 = lam (sc_a: word) -> word {\n            return (sc_a - 1);\n        };\n        let sc_f2: function (word) returns (word) = sc_f0;\n        sc_r = ((sc_r * 1099511628211) ^ sc_f1(5));\n        sc_r = ((sc_r * 1099511628211) ^ sc_twice(sc_f2, sc_x));\n        let sc_f3: function (word) returns (word) = lam (sc_a: word) -> word {\n            sc_f0 = sc_f2;\n            sc_x = (sc_x + 7);\n            return sc_f0(sc_x);\n        };\n        sc_r = ((sc_r * 1099511628211) ^ sc_f3(0));\n        sc_r = ((sc_r * 1099511628211) ^ Typedef.rep(uint256(1000) / uint256(sc_x)));\n        sc_r = ((sc_r * 1099511628211) ^ sc_x);\n        return uint256(sc_r);\n    }\n}\n"
 
-/-- From the Python model of `Tests/scripts/test-semantic-closure-captures-corpus.py`. -/
+/-- Expected results from an independent Python model. -/
 private def captureBResults : List String := [
     "0x4e487b710000000000000000000000000000000000000000000000000000000000000012",
     "115792089237316195423570984991149888177543539850739298945253853506823501643279",
@@ -177,7 +177,7 @@ private def captureBResults : List String := [
 private def factoryASource : String :=
   "pragma solcore;\nimport * from std;\nimport * from std.dispatch;\n\nfunction sc_apply<a>(f: function (a) returns (a), x: a) returns (a) {\n    return f(x);\n}\n\nfunction sc_twice<a>(f: function (a) returns (a), x: a) returns (a) {\n    return f(f(x));\n}\n\nfunction sc_mk0(sc_p: word) returns (function (word) returns (word)) {\n    let sc_v0: word = (sc_p * 3);\n    let sc_f0: function (word) returns (word) = lam (sc_a: word) -> word {\n        return (sc_v0 + sc_a);\n    };\n    sc_v0 = (sc_v0 + 1);\n    return sc_f0;\n}\n\ncontract SynthesizedClosureFactories {\n    sc_n: word;\n\n    function sc_mk1(sc_p: word) returns (function (word) returns (word)) {\n        sc_n = (sc_n + 1);\n        let sc_v0: word = Typedef.rep(uint256(sc_p) + uint256(sc_n));\n        return lam (sc_a: word) -> word {\n            sc_v0 = (sc_v0 + sc_a);\n            return (sc_v0 + sc_n);\n        };\n    }\n\n    function run(input: uint256) public returns (uint256) {\n        let sc_x: word = Typedef.rep(input);\n        let sc_r: word = 0;\n        let sc_f0: function (word) returns (word) = sc_mk0(sc_x);\n        let sc_f1: function (word) returns (word) = sc_mk1(5);\n        let sc_f2: function (word) returns (word) = sc_mk1(sc_x);\n        sc_r = ((sc_r * 1099511628211) ^ sc_f0(2));\n        sc_r = ((sc_r * 1099511628211) ^ sc_twice(sc_f1, 1));\n        let sc_f3: function (word) returns (word) = lam (sc_a: word) -> word {\n            let sc_g0: function (word) returns (word) = sc_mk0(sc_a);\n            return sc_g0(sc_x);\n        };\n        sc_r = ((sc_r * 1099511628211) ^ sc_apply(sc_f3, sc_n));\n        sc_mk1(sc_x);\n        sc_r = ((sc_r * 1099511628211) ^ (sc_f2(0) + sc_n));\n        return uint256(sc_r);\n    }\n}\n"
 
-/-- From the Python model of `Tests/scripts/test-semantic-closure-captures-corpus.py`. -/
+/-- Expected results from an independent Python model. -/
 private def factoryAResults : List String := [
     "2658455994745679875199835067228688289",
     "6646139986792268601675609808846645438",
@@ -195,7 +195,7 @@ private def factoryAResults : List String := [
 private def factoryBSource : String :=
   "pragma solcore;\nimport * from std;\nimport * from std.dispatch;\n\nfunction sc_twice<a>(f: function (a) returns (a), x: a) returns (a) {\n    return f(f(x));\n}\n\nfunction sc_mk0(sc_p: word) returns (function (word) returns (word)) {\n    return lam (sc_a: word) -> word {\n        return (sc_a ^ sc_p);\n    };\n}\n\nfunction sc_mk1(sc_p: word) returns (function (word) returns (word)) {\n    let sc_f0: function (word) returns (word) = sc_mk0((sc_p + 1));\n    let sc_v0: word = sc_f0(sc_p);\n    return lam (sc_a: word) -> word {\n        return (sc_p + sc_v0);\n    };\n}\n\ncontract SynthesizedClosureFactories {\n    sc_n: word;\n\n    function run(input: uint256) public returns (uint256) {\n        let sc_x: word = Typedef.rep(input);\n        let sc_r: word = 0;\n        let sc_f0: function (word) returns (word) = sc_mk1(7);\n        let sc_f1: function (word) returns (word) = sc_mk0(sc_x);\n        sc_r = ((sc_r * 1099511628211) ^ sc_f0(1));\n        sc_f1 = sc_mk1(sc_x);\n        sc_f0 = sc_f1;\n        let sc_f2: function (word) returns (word) = lam (sc_a: word) -> word {\n            sc_n = (sc_n + sc_a);\n            let sc_w0: word = Typedef.rep(uint256(sc_n) / uint256(sc_a));\n            return sc_w0;\n        };\n        sc_r = ((sc_r * 1099511628211) ^ sc_f2(sc_x));\n        sc_r = ((sc_r * 1099511628211) ^ sc_f0(sc_n));\n        sc_r = ((sc_r * 1099511628211) ^ (sc_n - sc_twice(sc_f1, 3)));\n        return uint256(sc_r);\n    }\n}\n"
 
-/-- From the Python model of `Tests/scripts/test-semantic-closure-captures-corpus.py`. -/
+/-- Expected results from an independent Python model. -/
 private def factoryBResults : List String := [
     "0x4e487b710000000000000000000000000000000000000000000000000000000000000012",
     "115792089237316195423570985008687907853240741649698586421033012037584448992090",

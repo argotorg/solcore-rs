@@ -367,8 +367,7 @@ section
 -- leanmerge: from Solcore.Test.CoreSynthesisGeneratorV2
 /-! Executable regressions for revision two of the checked G0 generator: its
 replay vectors, its checker and budget bounds, and the decorrelation of its
-choices. Revision one's own exact behavior is pinned by the existing tests and
-fixed corpora. -/
+choices. Revision one's own exact behavior is pinned by the existing tests. -/
 
 set_option autoImplicit false
 
@@ -1517,7 +1516,7 @@ section
 -- leanmerge: from Solcore.Test.SourceGeneratorRevisionCases
 /-! Every G0-based case profile generates, records, replays and reduces cases
 of either G0 revision. Generation without a revision keeps `v1`, which the
-existing case tests and fixed corpora pin. -/
+existing case tests pin. -/
 set_option autoImplicit false
 
 namespace Tests.SourceGeneratorRevisionCases
@@ -1878,7 +1877,7 @@ section
 /-! Seeded runtime inputs: their replay vectors and value ranges, and their
 generation, recording, replay, tampering and reduction in every runtime-input
 profile. Generation without a selection keeps the boundary inputs, which the
-existing case tests and fixed corpora pin. -/
+existing case tests pin. -/
 set_option autoImplicit false
 
 namespace Tests.SourceSeededInputCases
@@ -1957,7 +1956,7 @@ private structure Profile where
   boundaries : List Word
   nodes : Nat
 
-/-- G0-based profiles run with revision two, as random campaigns do. -/
+/-- G0-based profiles run with revision two. -/
 private def profiles : List Profile := [
   ⟨"runtime-word", fun seed nodes count attempts fuel inputs =>
       Input.generateCases seed nodes count attempts fuel .v2 inputs,
@@ -2067,7 +2066,7 @@ section
 /-! Every stateful profile generates its checked step with any G0 revision,
 records it, replays it and passes it to its reductions, together with revision
 three's swarm mask. Generation without a revision keeps `v1`, which the
-existing case tests and fixed corpora pin. -/
+existing case tests pin. -/
 set_option autoImplicit false
 
 namespace Tests.SourceStatefulGeneratorRevisionCases
@@ -2215,8 +2214,7 @@ section
 /-! Every stateful profile generates a requested sequence length as the first
 transactions of its consecutive three-transaction blocks, records any length
 other than three, replays exactly that length and first removes the last
-transaction when it shrinks. The existing case tests and fixed corpora pin the
-three-transaction default. -/
+transaction when it shrinks. The case tests pin the three-transaction default. -/
 set_option autoImplicit false
 
 namespace Tests.SourceStatefulSequenceCases
@@ -2503,8 +2501,7 @@ end
 section
 -- leanmerge: from Solcore.Test.SourceSynthesisEmitter
 /-! Source-emission regressions for the supported scalar subset. These tests
-check representation and scope; Rust acceptance and differential execution
-are separate checks, not consequences of these string assertions. -/
+check representation and scope. -/
 set_option autoImplicit false
 namespace Tests.SourceSynthesisEmitter
 
@@ -2514,7 +2511,7 @@ open Solcore.Synthesis.Source
 
 private def word (value : Nat) : Wire.Expr := .word (Word.ofNatModulo value)
 
-/-- A shared fixture carrier for the case runner and external Rust checks. -/
+/-- A scalar program for the emission tests. -/
 def fixtureProgram (body : Wire.Expr) : Wire.Program :=
   {resultType := .word, dataDefinitions := [], body}
 

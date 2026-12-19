@@ -1,4 +1,4 @@
-import Solcore.Frontend.RustHull.Semantics.Digests
+import Solcore.Frontend.Internal.Sha256
 import Solcore.Frontend.StandardSourceDigests
 import Solcore.Workspace.Syntax
 
@@ -7,7 +7,7 @@ import Solcore.Workspace.Syntax
 
 Std mode checks the SHA-256 of each integer module against `standardSourceDigests`, generated
 from `std/` by `scripts/standard-modules.py`, before loading the sources
-(`StandardReach.loadProgramWith`). The digest is `RustHull.Sha256Semantics`'s compression
+(`StandardReach.loadProgramWith`). The digest is `Sha256`'s compression
 over the message padded to whole blocks (FIPS 180-4, 5.1.1 and 6.2).
 -/
 
@@ -42,9 +42,9 @@ def blockWords (block : List UInt8) : List Word :=
 /-- The SHA-256 of a byte string, as the 256-bit word of its eight chaining words. -/
 def sha256 (bytes : ByteArray) : Word :=
   let message := padded bytes
-  RustHull.Sha256Semantics.digest ((pieces 64 message.length message).foldl
-    (fun state block => RustHull.Sha256Semantics.compress state (blockWords block))
-    RustHull.Sha256Semantics.initial)
+  Sha256.digest ((pieces 64 message.length message).foldl
+    (fun state block => Sha256.compress state (blockWords block))
+    Sha256.initial)
 
 /-- A word as its 64 lowercase hexadecimal digits. -/
 def hex (word : Word) : String :=

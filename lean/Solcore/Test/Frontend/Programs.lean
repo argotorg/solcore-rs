@@ -1526,7 +1526,7 @@ private def acceptedDefaultEvidence (label name : String) (lines : List String) 
       | none => throw (IO.userError s!"{label}: {name} was not checked")
 
 /-- Upstream's `default_not_used_for_type_parameter` and
-`default_not_used_for_tuple_of_type_parameter` (`1c7fe983`, `SC0207`) and the
+`default_not_used_for_tuple_of_type_parameter` (`SC0207`) and the
 rule they check: a default implementation never decides a goal whose subject's
 coherence head, the subject itself or a product's first component, is a type
 parameter of the checked body, so such a goal must come from a `where`
@@ -4482,7 +4482,7 @@ private def acceptedImplMethodPredicates (label content : String) :
       implementation.methods.flatMap fun method => method.wherePredicates)
   | .error errors => throw (IO.userError s!"{label} was rejected: {reprStr errors}")
 
-/-- Upstream's `impl_method_extra_constraint` (`81afb96b`, `SC0249`) and the
+/-- Upstream's `impl_method_extra_constraint` (`SC0249`) and the
 rule it checks: an implementation method may require only its trait method's
 predicates, instantiated at the head, and its implementation's own, which
 contain the trait's instantiated where predicates.  Upstream's bodies call
@@ -4576,7 +4576,7 @@ private def defaultOverlapSignatures (content : String) :
   let source ← parsed "defaults.solc" content
   pure (buildProgramSignatures (← catalog [source]))
 
-/-- Upstream's `overlapping_unconditional_default` (`4f22ddb0`, `SC0247`) and
+/-- Upstream's `overlapping_unconditional_default` (`SC0247`) and
 the rule it checks: a default implementation is refused when its subject, the
 trait's main argument, unifies with an earlier default's of the same trait and
 either of the two has no where predicates. -/
@@ -4652,7 +4652,7 @@ private def orphanCount (files : List (String × List String)) : Option Nat :=
       then some errors.length else none
 
 /-- Upstream's `orphan_impl_in_sibling_module` and
-`orphan_tuple_impl_follows_first_element` (`02456cee`, `282cb2c8`, `SC0246`) and
+`orphan_tuple_impl_follows_first_element` (`SC0246`) and
 the rule they check: an implementation sits in its trait's module or in the
 module of the type at its subject's coherence head, a product's first
 component, or in a module that sees that module through imports and

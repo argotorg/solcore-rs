@@ -232,7 +232,7 @@ Build the umbrella and work up from the lowest failing file: its importers fail 
 
 The lowering mirrors the source rule of
 [closures by value](source-semantics.md#closures-capture-by-value) allocation by allocation. Core's
-syntax and semantics, the Hull importer and the contract runtime did not change.
+syntax and semantics and the contract runtime did not change.
 
 **Lowering**, in `SourceCoreSourceCells` and `SourceCoreFunctions` of
 [Frontend/SourceCore/Lowering](../../Solcore/Frontend/SourceCore/Lowering.lean). `copyScope` copies

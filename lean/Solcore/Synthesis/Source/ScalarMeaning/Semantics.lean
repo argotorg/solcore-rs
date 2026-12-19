@@ -11,9 +11,9 @@ section
 -- leanmerge: from Solcore.Synthesis.Source.ScalarMeaning.Semantics
 /-! Independent meaning of the emitted Rust-dialect fragment. Words are
 natural numbers below `2^256`; operators follow the EVM instruction that the
-pinned standard library (`std/std.sol` and `std/opcodes.sol` at solcore-rs
-`e2eef19409fc8879cd4a9cc342ed60e3152f72c0`) selects for `word` operands. Pairs,
-`sum`, `inl` and `inr` are frontend builtins at the same revision
+standard library (`std/std.sol` and `std/opcodes.sol`)
+selects for `word` operands. Pairs,
+`sum`, `inl` and `inr` are frontend builtins
 (`crates/hir/src/nameres/builtins.rs`); this fragment has pairs of words and
 sums of two words. Locals live in a stack of lexical scopes: `let` declares in
 the innermost scope, assignment updates the nearest binding, and each `if`

@@ -1,19 +1,15 @@
 # Frontend
 
-`Solcore/Frontend` compiles programs to Core. It holds two compilers and an older chain of
-adapters:
+`Solcore/Frontend` compiles programs to Core.
 
 - **The native pipeline** takes a `Workspace.RawWorkspace` of source files and produces checked
   programs, a closed specialization plan, Core code and sessions. Its public API is
   [`SourceCompiler`](../../Solcore/Frontend/SourceCompiler.lean).
-- **Rust Hull** imports the typed Hull that the pinned solcore-rs exports, runs it on the Core
-  machine, and proves its safety and, for part of it, its meaning. Its entry point is
-  [`RustHull`](../../Solcore/Frontend/RustHull.lean).
 - **Fragments** are the historical adapters. Nothing in the pipeline imports them, and they stay
   because tests use them.
 
 The [umbrella](../../Solcore/Frontend.lean) imports the pipeline (through
-[`Current`](../../Solcore/Frontend/Current.lean)) and the fragments, but not Rust Hull.
+[`Current`](../../Solcore/Frontend/Current.lean)) and the fragments.
 
 - **What it builds on.** [Syntax](syntax.md) for parsing; [Foundations](foundations.md) for the
   workspace, resolved names, source types and the ABI; [Core](core.md) as the target. The pipeline
@@ -21,7 +17,7 @@ The [umbrella](../../Solcore/Frontend.lean) imports the pipeline (through
   `SourceSemantics/Staging/Classification`.
 - **What builds on it.** The [source semantics](source-semantics.md) is stated over the typed IR of
   `SourceInference/TypedIR`, and [core lowering](core-lowering.md) over the actual compiler
-  functions. The generators of [Synthesis](synthesis.md) import `RustHull/Precompiles` for Keccak.
+  functions.
   The tests and README use the public APIs.
 
 ## Where things are
@@ -58,7 +54,7 @@ builtins (`ProgramPublicStandard`). An import of std binds its `panic` to the bu
 wildcard import by name (`standardPanicBindings`), a plain or namespace import qualified
 (`standardPanicQualified`), and a user module's relay through its importers. Finalization
 refuses a code that is no constant below 256 and a `panic` that no call takes
-(`validatePanicCode`). In std mode (the native tool's `stdRoot`), those of `std`,
+(`validatePanicCode`). In std mode, those of `std`,
 `std.unsigned`, `std.signed`, `std.unchecked.unsigned` and `std.unchecked.signed` that the
 program's imports reach, directly or through each other's (`reachedModules`), load from std's
 sources in place of their names, each with the declarations the program reaches; std's other
@@ -90,7 +86,7 @@ artifact. `SourceCoreExecution.prepare` turns that artifact into the recipe that
 | [`ProgramInterfaces`](../../Solcore/Frontend/ProgramInterfaces.lean) | Identities, the declaration catalog `ProgramEnvironment`, interfaces, and loading: `loadProgram`, `ProgramLoadError` |
 | [`ProgramImports`](../../Solcore/Frontend/ProgramImports.lean) | `ProgramImports`, `buildProgramImports`, `ProgramImportError` |
 | [`StandardModules`](../../Solcore/Frontend/StandardModules.lean) | Module paths, opcode functions, exports, namespaces, origins, visible constructors and trait methods generated from `std/` |
-| [`StandardSourceDigests`](../../Solcore/Frontend/StandardSourceDigests.lean) | SHA-256 digests generated from the five integer modules in `std/` |
+| [`StandardSourceDigests`](../../Solcore/Frontend/StandardSourceDigests.lean) | [SHA-256](../../Solcore/Frontend/Internal/Sha256.lean) digests generated from the five integer modules in `std/` |
 | [`StandardSources`](../../Solcore/Frontend/StandardSources.lean) | Std mode's input: std's integer modules read from a std root and checked against those digests (`verify`) |
 | [`StandardReach`](../../Solcore/Frontend/StandardReach.lean) | Std mode's load (`loadProgramWith`, or `loadProgramWithParsed` beside std modules already parsed): the std integer modules a program's imports reach (`reachedModules`) as Lean's standard library, with the declarations it reaches (`reach`); with no std source it is `loadProgram` |
 | [`ProgramTypeResolution`](../../Solcore/Frontend/ProgramTypeResolution.lean) | `ProgramTypeScope`, `validateProgramTypeScope`, `ProgramTypeResolutionError`; `resolveNamedProgramType`, which takes a module's own types, then its imports', then the builtins `word`, `bool` and the twelve fixed-width types (`builtinTypeName?`), so `Word`, `Bool`, `Unit` and `unit` name nothing (`SC0103`) |
@@ -155,49 +151,6 @@ The proofs are in three `Internal/` directories. A new lemma goes in the file of
 | [`SourceCore/Internal/Entries`](../../Solcore/Frontend/SourceCore/Internal/Entries.lean) | Prepared entries, public values, the assignment policy |
 | [`SourceCore/Internal/FaultSites`](../../Solcore/Frontend/SourceCore/Internal/FaultSites.lean) | Source diagnostics for Core language failures, such as the sites of an assignment's operands (`SourceCoreAssignmentFaultSites.operandTarget`) |
 
-### Rust Hull
-
-The specification gives Hull a meaning without Core's evaluator, although the effect files in
-`Semantics/` reuse a few compiler definitions (see Pitfalls). The theorems connect it to the
-compiler.
-
-| File | Holds |
-| --- | --- |
-| **Specification** | |
-| [`RustHull/Syntax`](../../Solcore/Frontend/RustHull/Syntax.lean) | `Ty`, `Expr`, `Stmt`, `Function`, `YulStmt`; the pin `upstreamCommit` |
-| [`RustHull/Decode`](../../Solcore/Frontend/RustHull/Decode.lean) | `decode`, `decodeText`, `DecodeLimits`, `DecodeError` |
-| [`RustHull/Semantics`](../../Solcore/Frontend/RustHull/Semantics.lean) | The independent meaning, `Semantics.EvalFunction`, over abstract effects `Semantics.ExternalSemantics` |
-| [`Semantics/Memory`](../../Solcore/Frontend/RustHull/Semantics/Memory.lean), [`Digests`](../../Solcore/Frontend/RustHull/Semantics/Digests.lean), [`World`](../../Solcore/Frontend/RustHull/Semantics/World.lean), [`Accounts`](../../Solcore/Frontend/RustHull/Semantics/Accounts.lean) | Memory, copies and snapshots; Keccak, SHA-256, RIPEMD-160; storage, environment, logs, code images, account observation and lifecycle; account calls and their transport |
-| [`Semantics/Layers`](../../Solcore/Frontend/RustHull/Semantics/Layers.lean), [`Frames`](../../Solcore/Frontend/RustHull/Semantics/Frames.lean) | The stacked effect layers; child frames, call modes, creation, revert and `YulSemantics` |
-| **Compiler** | |
-| [`RustHull/Memory`](../../Solcore/Frontend/RustHull/Memory.lean), [`Precompiles`](../../Solcore/Frontend/RustHull/Precompiles.lean) | Byte memory and logs (`Memory`, `Logs`) and digests and precompiles (`Keccak.hash`, `Precompiles.staticCall`) as Core code, with no Hull syntax |
-| [`RustHull/LoweringSupport`](../../Solcore/Frontend/RustHull/LoweringSupport.lean) | `LowerM`, `LoweringError`, `Scope`, `Signature`, `CodeBuilder` |
-| [`RustHull/Effects`](../../Solcore/Frontend/RustHull/Effects.lean) | Accounts, ambient observations, calls, creation (`CreationRuntime`), and the effect builtins |
-| [`RustHull/Lowering`](../../Solcore/Frontend/RustHull/Lowering.lean) | `lowerExpression`, `lowerStatement`, `lowerBuiltin`, `lowerFunction`, `assemble`, and inline Yul (`YulLowering.lowerExpr`) |
-| [`RustHull/CodeImage`](../../Solcore/Frontend/RustHull/CodeImage.lean) | Linked code images: `CodeImage.resolve`, `ObjectLinking.link`; the pin `backendRevision` |
-| [`RustHull/AccountRuntime`](../../Solcore/Frontend/RustHull/AccountRuntime.lean) | Message frames: `AccountRuntime.compileFrame`, `MemorySnapshot` |
-| [`RustHull/Contract`](../../Solcore/Frontend/RustHull/Contract.lean), [`LinkedContract`](../../Solcore/Frontend/RustHull/LinkedContract.lean), [`ScalarExecution`](../../Solcore/Frontend/RustHull/ScalarExecution.lean) | The entry points: `Contract.prepare`, `Contract.runWithReceipt`, `LinkedContract.prepareDeployment`, `ScalarExecution.prepare` |
-| **Theorems** | |
-| [`RustHull/Safety`](../../Solcore/Frontend/RustHull/Safety.lean) | Successful preparation excludes Core machine faults |
-| [`RustHull/Correspondence`](../../Solcore/Frontend/RustHull/Correspondence.lean) | Meaning of functions and programs without external effects |
-| [`ContractStateTheorems`](../../Solcore/Frontend/RustHull/ContractStateTheorems.lean), [`ContractCodeTheorems`](../../Solcore/Frontend/RustHull/ContractCodeTheorems.lean), [`ContractCallTheorems`](../../Solcore/Frontend/RustHull/ContractCallTheorems.lean) | Meaning of contracts, one theorem per effect layer |
-
-| `RustHull/Internal/` file | Topic |
-| --- | --- |
-| [`Derivations`](../../Solcore/Frontend/RustHull/Internal/Derivations.lean) | Simulation by induction on a finite Hull derivation, inline Yul included |
-| [`Statements`](../../Solcore/Frontend/RustHull/Internal/Statements.lean) | Expressions, patterns, assignments and straight-line statements in the lowering output |
-| [`NamedFunctions`](../../Solcore/Frontend/RustHull/Internal/NamedFunctions.lean), [`PublicFunctions`](../../Solcore/Frontend/RustHull/Internal/PublicFunctions.lean) | Function installation and calls; the public theorems for call-free functions |
-| [`LoweringFacts`](../../Solcore/Frontend/RustHull/Internal/LoweringFacts.lean) | Shapes of the lowering output, literals, scope coverage, receipts |
-| [`MemoryState`](../../Solcore/Frontend/RustHull/Internal/MemoryState.lean), [`StorageState`](../../Solcore/Frontend/RustHull/Internal/StorageState.lean) | Core memory, copies and logs, and Core storage, against the independent state |
-| [`Digests`](../../Solcore/Frontend/RustHull/Internal/Digests.lean) | Core Keccak, SHA-256 and RIPEMD-160 against their independent definitions |
-| [`EffectBuiltins`](../../Solcore/Frontend/RustHull/Internal/EffectBuiltins.lean), [`CallBuiltins`](../../Solcore/Frontend/RustHull/Internal/CallBuiltins.lean), [`CreationBuiltin`](../../Solcore/Frontend/RustHull/Internal/CreationBuiltin.lean) | The builtin compiler: state builtins; calls, revert and inline Yul; CREATE and CREATE2 |
-| [`EffectLayers`](../../Solcore/Frontend/RustHull/Internal/EffectLayers.lean), [`TerminationLayers`](../../Solcore/Frontend/RustHull/Internal/TerminationLayers.lean), [`AccountLayers`](../../Solcore/Frontend/RustHull/Internal/AccountLayers.lean), [`CallEffects`](../../Solcore/Frontend/RustHull/Internal/CallEffects.lean) | Frame and message proofs, layer by layer (`compileFrame_preserves`) |
-| [`RuntimeFrames`](../../Solcore/Frontend/RustHull/Internal/RuntimeFrames.lean), [`RuntimeObjects`](../../Solcore/Frontend/RustHull/Internal/RuntimeObjects.lean) | One compiled frame; object initialization and the code catalog |
-| [`LinkedWorld`](../../Solcore/Frontend/RustHull/Internal/LinkedWorld.lean) | Catalog links and executable identities survive call-free operations |
-| [`CallLayout`](../../Solcore/Frontend/RustHull/Internal/CallLayout.lean), [`CallStates`](../../Solcore/Frontend/RustHull/Internal/CallStates.lean), [`CallTransport`](../../Solcore/Frontend/RustHull/Internal/CallTransport.lean) | The call layer's layout and state relation; its resources and callbacks; caller-frame transport and the identity precompile |
-| [`AccountCalls`](../../Solcore/Frontend/RustHull/Internal/AccountCalls.lean), [`ChildFrames`](../../Solcore/Frontend/RustHull/Internal/ChildFrames.lean), [`ChildFrameCalls`](../../Solcore/Frontend/RustHull/Internal/ChildFrameCalls.lean) | Account dispatch and call modes; fresh child frames; finite call trees and root reentry |
-| [`Creation`](../../Solcore/Frontend/RustHull/Internal/Creation.lean) | Addresses, handlers and transport of CREATE and CREATE2 |
-
 ### Fragments
 
 [`Fragments`](../../Solcore/Frontend/Fragments.lean) imports these. They share only `WordLiteral`
@@ -219,14 +172,9 @@ with the pipeline, but their matches on the syntax operators need a case for eac
 | `checkProgram_success_signature_formation`, `checkProgram_success_method_body`, `SourceInference.checkFunctionBody_success_declaration` | What checking guarantees for signatures, methods and bodies: each checked implementation method under its trait's synthetic signature, or, for a method of an implementation of the builtin `Int`, the implementation's own (`functionSignatureOfMethod`) | The source semantics, core lowering, tests |
 | `SourceCoreIndexedSession.Recipe.prepare_compiled`, `SourceCoreCompiler.Compiled.artifact_fields`, `Session.start_indexed` | Recipes, artifacts and sessions come from the actual compilation | Core lowering, tests; the source semantics uses `artifact_fields` |
 | `SourceSemantics.CaptureBinders.copiedBinder?` | Which binders a closure copies | One decision for the source semantics and `SourceCore/Lowering` |
-| `Contract.prepare_resumes_safe`, `LinkedContract.prepare_resumes_safe`, `ScalarExecution.prepare_resumes_never_faults` | After successful preparation, no chain of resumptions hits a Core machine fault; language failures, reverts and exhausted fuel remain | README's Proof status |
-| `Correspondence.prepare_recursive_program_resumes`, with `prepare_ranked_program_resumes` and `prepare_pure_program_resumes` | A finite independent evaluation of an eligible program relates its result and heap to every chain of public resumptions, which completes exactly when the fuel reaches the transition count | README's Proof status, tests |
-| The `prepare_resumes_exact` and `compileObject_resumes_exact` theorems of `ContractMemoryCorrespondence`, `ContractCallModeCorrespondence` and the other layers | The same for contracts, one effect layer at a time, from actual compilation to public receipts | README's Proof status, tests |
 
 The source semantics and core lowering use none of the other results, such as
-`checkProgram_success_unique_fuel` or `Bootstrap.ready_indexed`. The Hull meaning theorems do not
-yet cover the elliptic-curve precompiles, creation with init frames, more of inline Yul, and object
-linking.
+`checkProgram_success_unique_fuel` or `Bootstrap.ready_indexed`.
 
 ## Making changes
 
@@ -264,8 +212,7 @@ compiler's steps:
    data-place lowering refuses Word-only operators at `integer` leaves, the shared assignment
    premise reads `operator.wordOnly = false`.
 9. **Tests**: a public-API test with a `run`, called from `Tests/Main.lean`, such as
-   `Tests.SourceCoreShiftExecution`, with the expected values of the pinned Rust paths and the
-   programs that must be rejected.
+   `Tests.SourceCoreShiftExecution`, with the expected values and the programs that must be rejected.
 
 ### A change to what an existing construct compiles to
 
@@ -282,44 +229,11 @@ Define it in `SourceCoreExecution` and add it to the `export` lists of `SourceCo
 `UnifiedCorpus` in `Solcore/Test/SourceSemantics/CoreLowering` checks the exports with `rfl`, and
 `#check_failure` probes there and in `Source/Compiler` assert names that must stay absent.
 
-### Rust Hull: executable support for a builtin or construct
-
-1. A new node in the export: `RustHull/Syntax` and `RustHull/Decode`. The decoder rejects unknown
-   fields, another schema and another upstream revision.
-2. The compiler: `RustHull/Lowering` and `LoweringSupport`, the effect builtins in
-   `RustHull/Effects`, frames in `AccountRuntime`, code images in `CodeImage`, and the boundaries in
-   `Contract` and `LinkedContract`.
-3. `RustHull/Safety` must still prove the safety theorems for the new code.
-4. Tests in `Solcore/Test/Frontend/RustHull/`, with fixtures under `Tests/Fixtures/`, and a runner
-   or script when Rust output is compared, as `Tests/RustHullOpcodeWrappersRun.lean` and
-   `scripts/test-rust-opcode-wrappers.py` are for the opcode wrappers.
-
-### Rust Hull: connecting a feature to the meaning theorems
-
-1. The independent rule: for Yul, `YulSemantics` in `Semantics/Frames`; for a precompile, its
-   digest in `Semantics/Digests` and its dispatch in `Semantics/Accounts`.
-2. The simulation in `RustHull/Internal/`: `Derivations` and `CallBuiltins` for Yul; `Digests` and
-   `CallTransport` for a precompile.
-3. The public theorem of the layer, and a consumer of it in the tests, such as those in
-   `Solcore/Test/Frontend/RustHull/Effects`.
-4. A feature is connected only when its independent derivation reaches the actual compiler and
-   the public run and resume API.
-
 ### Standard modules
 
 From `lean/`, run `python3 -B scripts/standard-modules.py --write` to generate
 `StandardModules.lean` and `StandardSourceDigests.lean` from [std](../../../std/).
 Use `--check` to compare both tables with the source files.
-
-### Rust Hull: an exporter change or a new pin
-
-- In Lean: `RustHull.upstreamCommit`, `CodeImage.backendRevision` when the backend moves, the
-  revision named in `RustHull/Lowering`'s inline-Yul section, and the sample export in
-  `Solcore/Test/Frontend/RustHull/Effects`. Grep for the old revision. Raise `DecodeLimits` if
-  exports grow.
-- Outside Lean: the exporters and manifests; see [Differential testing](differential-testing.md)
-  and [`scripts/RUST_PARITY.md`](../../scripts/RUST_PARITY.md). Moving the pin is a change of its
-  own.
 
 ## Pitfalls
 
@@ -352,30 +266,11 @@ Use `--check` to compare both tables with the source files.
 - **Tests assert imports.** `#check_failure` probes keep `SourceCore/CompatibleCatalog` below the
   value encoder of `SourceCore/Compatible` (`Compatible/Payloads`) and `SourceCoreLegacyHeapImport`
   out of the public API (`UnifiedCorpus`). A new import can break them.
-- **Hull files kept apart on purpose:**
-  - `RustHull/Memory`, which holds `Logs`, and `RustHull/Precompiles` import no Hull syntax: the
-    generators import `Precompiles`, and under `open Core` their `Expr` means `Core.Expr`, which
-    `RustHull.Expr` would make ambiguous. The test file `RustHull/YulPrimitives` stays apart from
-    `RustHull/Runtime` for the same reason.
-  - `CreationRuntime` stays in `RustHull/Effects`, below `Lowering`: it uses `CodeBuilder.boolean`,
-    and `Lowering` declares a `boolean` of its own.
-  - `Internal/CallLayout` stays apart from `Internal/CallStates`: `call_fixed_separation` unfolds
-    `Layout` so often that it passes the heartbeat limit when `Layout` is in the same file.
-- **The Hull specification shares some compiler definitions.** `Semantics/World` uses
-  `AccountState.Account` from `RustHull/Effects` and `Memory.packBytes` from `RustHull/Memory`, and
-  `YulSemantics` uses `YulFragment.primitives` from `RustHull/Lowering`. Changing one of these
-  changes the specification as well.
-- **A frame result is not a public theorem.** `compileFrame_preserves` is a step towards a contract
-  theorem, which starts at actual compilation and ends at public receipts.
 
 ## Testing
 
 ```sh
 lake build Solcore.Frontend                          # the native pipeline and the fragments
-lake build Solcore.Frontend.RustHull                 # the Hull importer, without its theorems
-lake build Solcore.Frontend.RustHull.Safety          # the Hull safety theorems
-lake build Solcore.Frontend.RustHull.Correspondence  # the function meaning theorems
-lake build Solcore.Frontend.RustHull.ContractCallTheorems  # with the state and code theorems
 lake test                                            # every test, through Tests/Main.lean
 ```
 
@@ -384,10 +279,6 @@ lake test                                            # every test, through Tests
 | Loading and checking | [`Programs`](../../Solcore/Test/Frontend/Programs.lean), [`PublicBoundary`](../../Solcore/Test/Frontend/PublicBoundary.lean), [`Source/Inference`](../../Solcore/Test/Frontend/Source/Inference.lean) |
 | Staging, specialization, plans | [`Source/Specialization`](../../Solcore/Test/Frontend/Source/Specialization.lean), [`Source/Staged`](../../Solcore/Test/Frontend/Source/Staged.lean), [`Source/StagedIntegers`](../../Solcore/Test/Frontend/Source/StagedIntegers.lean), [`Source/CompilationPlan`](../../Solcore/Test/Frontend/Source/CompilationPlan.lean) |
 | The public compiler and sessions | [`Source/Compiler`](../../Solcore/Test/Frontend/Source/Compiler.lean), [`Source/TypedRuntime`](../../Solcore/Test/Frontend/Source/TypedRuntime.lean), and the execution tests in [`Foundations/Execution`](../../Solcore/Test/SourceSemantics/CoreLowering/Foundations/Execution.lean) |
-| Rust Hull | [`Solcore/Test/Frontend/RustHull/`](../../Solcore/Test/Frontend/RustHull), the runners `Tests/RustHull*Run.lean`, the fixtures in `Tests/Fixtures/` |
 | Fragments | The other files in [`Solcore/Test/Frontend/`](../../Solcore/Test/Frontend) |
 
-Some Hull runners are executables of their own, such as `rustHullScenario`
-(`lake build rustHullScenario`); others run as scripts, such as
-`lake env lean --run Tests/RustHullWorldRun.lean`. [Tests](tests.md) says how the tests are
-organized.
+[Tests](tests.md) says how the tests are organized.

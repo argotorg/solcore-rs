@@ -2,7 +2,7 @@
 
 `Solcore/Test/` holds the tests and their shared fixtures, by subject, in directories that mirror
 the library. `Tests/` holds the test driver [`Tests/Main.lean`](../../Tests/Main.lean), the
-executables of the differential tests, focused runners, fixtures and the corpus validators. Each
+fixtures and checks for the evaluator and the source frontend. Each
 area's page lists the tests that cover it; this page says how tests are written, registered, run
 and compared.
 
@@ -11,10 +11,10 @@ and compared.
 - **Checks that run when a file builds.** `example`s and `theorem`s proved by `decide`, `rfl`,
   `simp` or `native_decide`, and `#check_failure` probes. Building the file runs them.
 - **IO tests.** A `def … : IO Unit` that throws `IO.userError` when a check fails, usually through
-  a private helper of its section (`assertTrue`, `check`, `ensure`, `require`, `get`). Only the
-  driver, or a focused runner, runs them.
-- **Golden and corpus tests** are IO tests whose expected values are written in the file or read
-  from a fixed corpus; see [Expected values](#expected-values).
+  a private helper of its section (`assertTrue`, `check`, `ensure`, `require`, `get`).
+  The driver runs the registered tests.
+- **Golden tests** compare results with expected values written in the test file.
+  See [Expected values](#expected-values).
 
 A merged test file is a sequence of sections. Each starts at a line
 `-- leanmerge: from <old module>` and keeps that module's namespace, such as
@@ -33,12 +33,11 @@ A merged test file is a sequence of sections. Each starts at a line
 | [`Frontend/`](../../Solcore/Test/Frontend) | [Frontend](frontend.md): checked programs and runtime fragments | `ClosedSourceBodies`, `ClosedSourceData`, `ClosedStrictWords`, `ComputationOwners`, `ComputationRuntime`, `DeepGroupedConditionals`, `ExpectedDataImages`, `ExpectedLambdas`, `ExpectedPairedBridges`, `GroupedConditionals`, `LambdaDepth`, `LocalApplicationGroups`, `LocalExpressions`, `LocalFunctions`, `MatchCounts`, `OwnerExpressions`, `Programs`, `PublicBoundary`, `RecursiveComputations`, `RecursiveConditionals`, `RecursiveEntries`, `RecursiveFunctions`, `RecursiveLazy`, `RecursiveRuntimeEntries`, `RecursiveTypedLetEntries`, `RecursiveUnary`, `ReturnBodies`, `RuntimeFunctions`, `RuntimeParameters`, `RuntimeValues`, `StructuralForms`, `SymbolicDepth`, `TerminalBodies`, `TerminalTreeInvariance`, `TerminalTreeRunner`, `TypedLetBodies`, `TypedLetBodyRunner`, `TypedLetBodyStore`, `WordOperators`; and the native frontend's rules, each case at upstream's measured verdict or at the rule Lean keeps: `BuiltinSum`, `ComptimeLocals`, `DataArrays`, `FieldElementWrites`, `FromIntegerSelection`, `ImportParity`, `IntImplementations`, `LiteralTargets`, `MatchBinderStages`, `MethodKeys`, `MethodTypeParameters`, `OperatorImplementations`, `OperatorMethodCalls`, `Panic`, `QualifiedNames`, `Spellings`, `StagedCalls`, `StandardMode`, `StdOpcodes`, `TraitMethodCalls` |
 | [`Frontend/TypedLetTrees/`](../../Solcore/Test/Frontend/TypedLetTrees) | [Frontend](frontend.md): typed let trees | `Evaluation`, `Evaluator`, `Owner`, `RawOwner`, `Runner`, `Store`, `Trees`, `TypeExtension` |
 | [`Frontend/Source/`](../../Solcore/Test/Frontend/Source) | [Frontend](frontend.md): the native compiler | `CompilationPlan`, `Compiler`, `CompilerFeatureSupport` (a shared fixture), `Inference`, `Specialization`, `Staged`, `StagedIntegers`, `TypedRuntime` |
-| [`Frontend/RustHull/`](../../Solcore/Test/Frontend/RustHull) | [Frontend](frontend.md): the imported Hull, its execution and its correspondence with upstream | `Accounts`, `Calls`, `Correspondence`, `Creation`, `Effects`, `Runtime`, `YulPrimitives` |
 | [`SourceSemantics/`](../../Solcore/Test/SourceSemantics) | [Source semantics](source-semantics.md): the semantics and inference | `Assembly`, `CompiledOrigins`, `Inference`, `IntegerBitNot`, `Semantics`, `SemanticsBoundary`, `SemanticsSubstitution` |
 | [Strings](../../Solcore/Test/SourceSemantics/Strings.lean) | Allocation and revert on empty, short and multiword strings, Keccak on bytes and words, concatenation, byte length, and an invalid store after a successful header write. |
 | [`SourceSemantics/CoreLowering/`](../../Solcore/Test/SourceSemantics/CoreLowering) | [Core lowering](core-lowering.md): fixtures, compiled programs, public execution | The table below |
-| [`Synthesis/`](../../Solcore/Test/Synthesis) | [Synthesis](synthesis.md#testing): generators, emitters, golden rows, fixed corpora | `Aggregates`, `Arrays`, `Bytes`, `CallGraphs`, `Calls`, `Captures`, `Enums`, `EventsAndReverts`, `Generators`, `Loops`, `Malformed`, `Memory`, `Scalars`, `SourceMeaning`, `Storage`, `Traits` |
-| [`SourceCallReturnGolden.lean`](../../Solcore/Test/SourceCallReturnGolden.lean) | [Synthesis](synthesis.md#testing) | Stays at the top level; see [Pitfalls](#pitfalls) |
+| [`Synthesis/`](../../Solcore/Test/Synthesis) | [Synthesis](synthesis.md#testing): generators, emitters, golden rows | `Aggregates`, `Arrays`, `Bytes`, `CallGraphs`, `Calls`, `Captures`, `Enums`, `EventsAndReverts`, `Generators`, `Loops`, `Malformed`, `Memory`, `Scalars`, `SourceMeaning`, `Storage`, `Traits` |
+| [`SourceCallReturnGolden.lean`](../../Solcore/Test/SourceCallReturnGolden.lean) | [Synthesis](synthesis.md#testing) | Golden rows for call return data |
 
 `SourceSemantics/CoreLowering/`:
 
@@ -68,16 +67,7 @@ A merged test file is a sequence of sections. Each starts at a line
 | Path | What it is | How it runs |
 | --- | --- | --- |
 | [`Main.lean`](../../Tests/Main.lean) | The test driver. A few older tests are defined in it. | `lake test` (`lean_exe solcoreTests`, executable `solcore-tests`) |
-| `Semantic*Tool.lean` | The case tools of the synthesis profiles: `SemanticCaseTool` for every pure profile, one tool per stateful profile; see [Synthesis](synthesis.md#profiles) | One `lean_exe` each in [`lakefile.lean`](../../lakefile.lean) |
-| `SemanticNativeTool.lean` | The native path's tool: Lean's native frontend on one program, run once per input, or on a batch of programs with std parsed once | `lean_exe semanticNativeTool`; `scripts/semantic-native.py` runs it |
-| `RustHullContractRun.lean`, `RustHull*ScenarioRun.lean` | The imported-Hull runners of the differential tests | One `lean_exe` each (`rust-hull-*`) |
-| The other `RustHull*Run.lean`, `RustHull*Profile.lean`, `RustParity.lean` | Scripts with a `main`. Some run one group of driver tests: `RustHullKeccakRun.lean` is `def main : IO Unit := Tests.RustHullKeccak.run`. `scripts/rust-*-parity.py` and `scripts/test-rust-opcode-wrappers.py` run others. | `lake env lean --run Tests/<File>.lean`; no target builds them |
-| [`Fixtures/`](../../Tests/Fixtures) | Inputs of scripts: the EVM account reference (`EvmAccounts/`, for `scripts/evm-account-reference.py`; the Hull creation tests repeat its address vectors) and Solidity sources for `scripts/test-rust-opcode-wrappers.py` and `scripts/test-rust-recursive-layouts.py` | — |
-| [`scripts/`](../../Tests/scripts) | The corpus validators `test-semantic-*-corpus.py` and `test-semantic-chunked-generation.py`, which run the native case tools and no EVM | `python3 Tests/scripts/<file>` |
-
-Every executable other than the driver and `semantic-native-tool` is also listed in `TARGETS` of
-`scripts/prepare-semantic-tools.py`, which prepares them for the differential tests; a new one goes
-in both places. `semantic-native.py` checks the native tool's identity itself.
+| [`Fixtures/`](../../Tests/Fixtures) | Yul blocks, token examples and recursive layouts | Yul tests and frontend checks |
 
 ## The driver
 
@@ -104,8 +94,7 @@ one, search for its namespace or for the marker `-- leanmerge: from Solcore.Test
      `IO.userError`.
    - Use an independent source for expected values; see [Expected values](#expected-values).
 4. **Register it** in `Tests/Main.lean`: `import` the file if it is new, and call the entry point
-   from `main` or from `Tests.run`. Every test file is reachable from the driver's imports today;
-   keep it so.
+   from `main` or from `Tests.run`.
 5. **Build the file, then run the driver:** `lake build Solcore.Test.<Dir>.<File>`, then
    `lake test`.
 
@@ -118,22 +107,14 @@ For example, the cases test of two synthesis profiles, the section `Tests.Source
 lake build Solcore.Test.Syntax.Yul                  # one file: its examples, theorems and probes
 lake build                                          # every module under Solcore/, tests included
 lake test                                           # builds and runs the driver: every IO test
-lake env lean --run Tests/RustHullWorldRun.lean     # one group of driver tests, through its runner
-python3 Tests/scripts/test-semantic-shift-corpus.py # one corpus validator
 ```
 
 - `lake build` builds every test file, because the library's glob is `Solcore.*`. `lake test`
   builds only what the driver imports.
 - A full `lake test` takes about half an hour.
-- There is no option to run part of the driver. To run one group, use a focused runner of the shape
-  above, after building the test module it imports (`lake env` builds nothing): for
-  `RustHullWorldRun.lean`, `lake build Solcore.Test.Frontend.RustHull.Accounts`.
-- The corpus validators run the tools in `.lake/build/bin/` by default, `semantic-case-tool` for
-  the pure profiles; build them first, for example with `lake build semanticCaseTool`.
-- Run the driver from `lean/`. The corpus tests and the P256 vectors are read from
-  `scripts/` by relative paths.
-- The [semantic workflow](workflow.md#before-you-commit) runs the source scan and Python tests
-  before `lake build`, then checks the built declarations before `lake test`.
+- There is no option to run part of the driver. Run it from `lean/` so that the Yul tests
+  can read `Tests/Fixtures/Yul/assembly-blocks.json`.
+- [Workflow](workflow.md#before-you-commit) lists the checks to run before committing.
 
 ## `native_decide`
 
@@ -150,12 +131,8 @@ so a test directory alone does not exempt a file.
   is expected.
 - **Golden tests** write the expected source text or rows in the test file. The values come from a
   model independent of the code under test, such as a Python model, `cast`, or fixed boundary Words.
-  For example, `Tests.SourceCallBranchGolden` says its rows come from an independent Python model,
-  and the primitive corpus test says its expected Words are "never compiler output". When a
-  deliberate change moves a golden value, take the new value from the independent model.
-- **Corpus tests** read a fixed corpus, `scripts/semantic-*-corpus.json`, and check each entry
-  against a fresh Core run. The Python validators in `Tests/scripts/` check other corpora with
-  fresh runs of the native tools; some also re-emit each source and compare it exactly.
+  For example, `Tests.SourceCallBranchGolden` takes its rows from an independent Python model.
+  When a deliberate change moves a golden value, take the new value from the independent model.
 
 ## Pitfalls
 
@@ -185,6 +162,3 @@ so a test directory alone does not exempt a file.
   - **Names in reach.** `LexicalFailureForward` keeps its names out of `Selected/Faulting`, which
     opens their namespace, and `UnifiedOperatorCorpus` keeps a public `Compiled` from
     `Callable/Prepared`.
-- **`SourceCallReturnGolden.lean` stays where it is.** `scripts/test-semantic-call-differential.py`
-  reads it by path and takes its golden rows with a regular expression, so keep each row in the form
-  `("…", "…", "0x…", "…")`, and keep other four-string tuples out of the file.

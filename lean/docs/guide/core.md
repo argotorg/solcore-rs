@@ -3,14 +3,13 @@
 `Solcore/Core` is the typed language that every program compiles to: its syntax, typing and checker,
 a big-step evaluator, a CEK machine with fuel, host requests, and the safety proofs. The
 [umbrella](../../Solcore/Core.lean) imports all of it except the JSON boundary
-[`Wire`](../../Solcore/Core/Wire.lean) and `Internal/LocalLoopCorrespondence`, which only the Rust
-Hull import uses.
+[`Wire`](../../Solcore/Core/Wire.lean).
 
 - **Builds on.** Nothing in `Solcore`, except that the wire codec imports `Util/Json` and
   `ContractRuntime/Internal/ScalarText`.
 - **Built on by.** [ContractRuntime](contract-runtime.md), which runs checked Core contracts; the
-  [Frontend](frontend.md), whose native compiler emits Core and rechecks it with `infer?`, and whose
-  Rust Hull import translates Hull into Core; [Core lowering](core-lowering.md), over `Evaluates`
+  [Frontend](frontend.md), whose native compiler emits Core and rechecks it with `infer?`,
+  [Core lowering](core-lowering.md), over `Evaluates`
   and the conventions below; `Resolved` and `Abi` ([Foundations](foundations.md)); and
   [Synthesis](synthesis.md), which exchanges Core programs as wire JSON.
 
@@ -55,7 +54,6 @@ The front is the specification and the main theorems:
 | [`HostLaws`](../../Solcore/Core/Internal/HostLaws.lean) | host lookups, `Program.checkHost`, each request's response, `HostSuspension.resume`, `hostAdvance` against its relations |
 | [`HostPreservation`](../../Solcore/Core/Internal/HostPreservation.lean) | laws of the `HostTyping` relations, preservation and progress with host requests |
 | [`ConventionLaws`](../../Solcore/Core/Internal/ConventionLaws.lean), [`MappingLaws`](../../Solcore/Core/Internal/MappingLaws.lean) | typing and evaluation laws of `Conventions` and `Mappings`, one section per convention |
-| [`LocalLoopCorrespondence`](../../Solcore/Core/Internal/LocalLoopCorrespondence.lean) | stage-by-stage evaluation bridges for `LocalLoop` |
 
 ## Definitions and theorems you build on
 
@@ -71,11 +69,11 @@ for Core.
 | `runStateful_evaluation_sound`, `evaluation_runStateful_complete_with_sufficient_fuel` | a finished run is an evaluation; an evaluation is reached with enough fuel | Core lowering, Frontend tests |
 | `steps_from_initial_sound` (`Internal/Simulation`), `advance_next_iff`, `runStateful_sound` (`Internal/MachineLaws`) | lower-level forms of the same | `Frontend/Fragments` and its tests |
 | `runStateful_resume`, `Steps.resumed_done_iff` | continuing an exhausted run is one larger run | Frontend tests, `Frontend/Fragments` |
-| `Program.checked_run_never_faults`, `Program.checked_runStateful_has_type`, `well_typed_runStateful_has_type`, `well_typed_runStateful_resume_has_type` | finite execution safety: no fault, and every result typed, a checkpoint included | README's claim; the native compiler, Rust Hull, tests |
+| `Program.checked_run_never_faults`, `Program.checked_runStateful_has_type`, `well_typed_runStateful_has_type`, `well_typed_runStateful_resume_has_type` | finite execution safety: no fault, and every result typed, a checkpoint included | README's claim; the native compiler and tests |
 | `UnaryOp.apply_total_of_type`, `BinaryOp.apply_total_of_types`, `TernaryOp.apply_total_of_types`, and each `apply_result_type` | an operator returns a value of its result type on every operand of its declared types | `state_progress` and host progress |
 | `hostRun`, `hostRun_hasType`, `hostRun_never_faults`, `hostRun_done_sound`, `hostRun_suspended_sound` | runs that stop at host requests, and their safety | ContractRuntime's `HostDriver` |
 | `HostRequest.Response`, `HostRequest.responseValue_hasType` (`Internal/HostPreservation`) | each request fixes the type of its answer | why every `HostHandler` keeps states typed |
-| `LanguageResult`, `Conventions`, `Mappings` | language failures and compiled-code conventions | the native compiler emits them, Core lowering proves over them, the Rust Hull import uses some |
+| `LanguageResult`, `Conventions`, `Mappings` | language failures and compiled-code conventions | the native compiler emits them, Core lowering proves over them |
 | `Wire.decodeProgram`, `Wire.encodeProgram` | the canonical JSON form | Synthesis generators |
 
 ## Faults, language failures and fuel

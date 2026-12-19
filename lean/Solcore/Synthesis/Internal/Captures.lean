@@ -542,7 +542,7 @@ def usesField (plan : Plan) : Bool :=
 end Plan
 
 /-! The interpreter: the same semantics over Lean numbers and closure values,
-for shapes, generation filters and the validators' model. -/
+for shapes and generation filters. -/
 
 /-- A closure value: its lambda and the scopes it captured, innermost first, as
 they were when it was created. -/
@@ -1068,7 +1068,7 @@ def factoriesShapes (plan : Plan) : List (String × List String) := plan.shapes 
 
 end Plan
 
-/-- Every value a fixed corpus of a profile requires, by dimension. -/
+/-- The profile's coverage values by dimension. -/
 def capturesInventory : List (String × List String) := [
   ("capture", ["arg", "body-value", "closure", "input", "nothing", "value"]),
   ("field", ["body-read", "body-write", "run-read", "run-write"]),
@@ -2035,8 +2035,7 @@ def replayCase (profile : Profile) (json : Json) (fuel : Nat) : Except String Js
     throw (profile.label ++ " provenance contains unexpected fields")
   return fresh
 
-/-- A shrink response stops before its compressed cases would exceed 1.5 MB,
-below the campaign's 2 MiB tool-output limit. -/
+/-- A shrink response stops before its compressed cases would exceed 1.5 MB. -/
 def shrinkBytes : Nat := 1500000
 
 def shrinkCases (profile : Profile) (json : Json) (limit fuel : Nat) : Except String Json := do
