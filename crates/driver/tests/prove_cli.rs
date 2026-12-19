@@ -720,11 +720,15 @@ fn prove_finds_the_git_checkout_in_lakes_packages_directory() {
     let root = project.path();
     let lake = FakeLake::new(root);
     let proofs = root.join("proofs");
-    for (packages, input_rev) in [
-        (".lake/packages", None),
-        (".lake/other packages", Some("main")),
+    for (packages, input_rev, sub_dir) in [
+        (".lake/packages", None, None),
+        (".lake/other packages", Some("main"), None),
+        (".lake/packages", Some("main"), Some("lean")),
     ] {
-        let checkout = proofs.join(packages).join("solcore-lean");
+        let mut checkout = proofs.join(packages).join("solcore-lean");
+        if let Some(dir) = sub_dir {
+            checkout.push(dir);
+        }
         fs::create_dir_all(checkout.parent().unwrap()).unwrap();
         fs::rename(&lake.checkout, &checkout).unwrap();
         let manifest = serde_json::json!({
@@ -733,7 +737,7 @@ fn prove_finds_the_git_checkout_in_lakes_packages_directory() {
             "packages": [{
                 "name": "«solcore-lean»", "scope": "", "type": "git", "inherited": false,
                 "url": "https://example.invalid/solcore-lean", "rev": "0".repeat(40),
-                "inputRev": input_rev, "subDir": null, "configFile": "lakefile.lean",
+                "inputRev": input_rev, "subDir": sub_dir, "configFile": "lakefile.lean",
                 "manifestFile": "lake-manifest.json"
             }]
         });
@@ -785,6 +789,19 @@ fn prove_uses_the_package_beside_std_and_rejects_stale_manifests() {
         "-- checker\n",
     );
     let other = fs::canonicalize(other).unwrap();
+
+    let overrides = root.join("proofs/.lake/package-overrides.json");
+    let entries = serde_json::json!({
+        "version": "1.2.0",
+        "packages": [{"name": "«solcore-lean»", "inherited": false, "type": "path", "dir": other}]
+    });
+    write_file(&overrides, &entries.to_string());
+    let output = run(&mut lake.prove(root));
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("package-overrides.json"));
+    assert_eq!(lake.calls(), ["resolve-deps"]);
+    fs::remove_file(overrides).unwrap();
+
     let external = || {
         let mut command = lake.prove(root);
         command

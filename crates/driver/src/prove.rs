@@ -229,17 +229,46 @@ impl ProofBuild {
 
     /// Read the actual package directory. Lake may keep an old manifest entry.
     fn resolved_solcore_lean(&self) -> Result<PathBuf, String> {
+        let read = |path: &Path| {
+            fs::read(path)
+                .map_err(|err| err.to_string())
+                .and_then(|bytes| {
+                    serde_json::from_slice::<Value>(&bytes).map_err(|err| err.to_string())
+                })
+                .map_err(|err| format!("failed to read `{}`: {err}", path.display()))
+        };
         let manifest_file = self.dir.join("lake-manifest.json");
-        let manifest: Value = fs::read(&manifest_file)
-            .map_err(|err| err.to_string())
-            .and_then(|bytes| serde_json::from_slice(&bytes).map_err(|err| err.to_string()))
-            .map_err(|err| format!("failed to read `{}`: {err}", manifest_file.display()))?;
+        let manifest = read(&manifest_file)?;
         let entry = solcore_lean_entry(&manifest).ok_or_else(|| {
             format!(
                 "`{}` has no package `{SOLCORE_LEAN_PACKAGE}`: the lakefile must require solcore-lean",
                 manifest_file.display()
             )
         })?;
+        let packages = manifest["packagesDir"].as_str().unwrap_or(".lake/packages");
+        let checkout = self.package_dir(&manifest_file, packages, entry)?;
+        // Lake overlays these entries when it builds from the manifest.
+        let file = self.dir.join(".lake/package-overrides.json");
+        if file
+            .try_exists()
+            .map_err(|err| format!("{}: {err}", file.display()))?
+            && let Some(entry) = solcore_lean_entry(&read(&file)?)
+            && self.package_dir(&file, packages, entry)? != checkout
+        {
+            return Err(format!(
+                "`{}` overrides solcore-lean with a different directory. Remove or align that entry",
+                file.display()
+            ));
+        }
+        Ok(checkout)
+    }
+
+    fn package_dir(
+        &self,
+        manifest_file: &Path,
+        packages: &str,
+        entry: &Value,
+    ) -> Result<PathBuf, String> {
         let field = |name: &str| {
             entry[name].as_str().ok_or_else(|| {
                 format!(
@@ -252,8 +281,9 @@ impl ProofBuild {
             "path" => self.dir.join(field("dir")?),
             "git" => self
                 .dir
-                .join(manifest["packagesDir"].as_str().unwrap_or(".lake/packages"))
-                .join(SOLCORE_LEAN_PACKAGE),
+                .join(packages)
+                .join(SOLCORE_LEAN_PACKAGE)
+                .join(entry["subDir"].as_str().unwrap_or_default()),
             other => {
                 return Err(format!(
                     "`{}`: package `{SOLCORE_LEAN_PACKAGE}` has the unknown type `{other}`",
@@ -430,7 +460,7 @@ fn solcore_lean_entry(manifest: &Value) -> Option<&Value> {
     manifest["packages"]
         .as_array()?
         .iter()
-        .find(|entry| entry["name"] == "«solcore-lean»" || entry["name"] == SOLCORE_LEAN_PACKAGE)
+        .rfind(|entry| entry["name"] == "«solcore-lean»" || entry["name"] == SOLCORE_LEAN_PACKAGE)
 }
 
 /// The flag that lets a run check the proofs against an unpinned solcore-lean.
