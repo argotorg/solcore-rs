@@ -1,8 +1,8 @@
 import SolStd.Std
 import Solcore.Prove.Tactic
 
-/-! The frame of a loaded std body, needed to lift a law to every run at an entry: solcore-lean's
-generic `solcore_method_frame` and `solcore_function_frame` at std's namespace. -/
+/-! Apply `solcore_method_frame` and `solcore_function_frame` in std's namespace.
+The frame of a loaded std body lifts a law to every run at an entry. -/
 
 /-- `std_method_frame M`: the frame of the prepared body of std's method `M`
 (`Sol.Std.std.«impl#Add<uint256>».add`), at no type arguments. -/

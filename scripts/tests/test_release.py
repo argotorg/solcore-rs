@@ -263,7 +263,7 @@ class NativeTests(unittest.TestCase):
         [(archive, kind, info)] = self.build()
         self.assertEqual(kind, "native")
         self.assertEqual(info["commit"], self.metadata["commit"])
-        self.assertNotIn("solcore_lean_commit", info)
+        self.assertEqual(set(info), {*self.metadata, "target", "rustc", "e2e", "lean_toolchain"})
         self.assertEqual(info["lean_toolchain"], "leanprover/lean4:v4.33.1")
         extracted = self.root.parent / "extracted"
         release.unpack(archive, extracted)

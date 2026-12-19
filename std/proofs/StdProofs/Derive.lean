@@ -1,7 +1,7 @@
 import StdProofs.Values
 
-/-! Preparing and registering a law in one command at a user's instantiation. Ported from
-solcore-lean's `Std/Laws/Derive.lean`; both commands take std as the default base. -/
+/-! Prepare and register a law at a user's instantiation in one command.
+Both commands take std as the default base. -/
 namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval

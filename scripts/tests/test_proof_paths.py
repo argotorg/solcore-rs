@@ -28,7 +28,7 @@ class ProofPaths(unittest.TestCase):
 import os, sys
 from pathlib import Path
 root = Path(__file__).resolve().parents[1]
-assert Path(os.environ["SOLCORE_LEAN"]) == root / "lean"
+assert "SOLCORE_LEAN" not in os.environ
 assert "SOLCORE_STD" not in os.environ
 assert os.environ["LAKE_NO_CACHE"] == "true"
 assert Path(sys.argv[2]) == root / "lean/Solcore/Prove/Tactic"
@@ -51,6 +51,13 @@ sys.exit(42)
     def test_toolchain_drift_stops_before_source_checks(self):
         (self.root / "lean/lean-toolchain").write_text("other\n")
         self.assertEqual(self.invoke().returncode, 1)
+
+    def test_missing_library_reports_the_lakefile_beside_std(self):
+        lakefile = self.root / "lean/lakefile.lean"
+        lakefile.unlink()
+        result = self.invoke()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"Missing {lakefile}", result.stderr)
 
     def test_clean_refuses_uncommitted_files(self):
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)

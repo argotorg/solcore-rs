@@ -11,8 +11,8 @@ solcore prove
 loader `SolStd.Std` to `.solcore/SolStd/`, and runs `lake build`. Lake builds the loader and each proof file
 outside `.lake` and `.solcore`, excluding `lakefile.lean`. The project checker then checks
 their theorems and replays their modules through Lean's kernel. The loader loads std
-as the namespace `Sol.Std`. The driver passes the path of
-[solcore-lean](../../lean/) to Lake and checks that the manifest resolves that package.
+as the namespace `Sol.Std`. The driver passes the absolute path of [the Lean library](../../lean/)
+beside std to Lake and checks that the manifest names the same directory.
 
 In a user's project, `solcore prove` copies this directory to `proofs/.solcore/StdProofs/`
 (without `.lake`, `.solcore` and `lake-manifest.json`) and writes the copy's loader the same
@@ -29,7 +29,7 @@ call does: its result and final state, or its revert data.
 
 The laws are in namespace `Solcore.Prove.StdLaws`. The base layers are `Opcodes`, `Opcodes/Calls` and
 `Values`; the generic helpers (`solcore_data`, `implEvidence`, `evidenceDictionary`, `nominalWord`,
-`storageRef`, `stringAllocation`) are solcore-lean's, in `Solcore.Prove.Tactic`. `Derive` adds the commands `solcore_derive` and
+`storageRef`, `stringAllocation`) come from `Solcore.Prove.Tactic`. `Derive` adds the commands `solcore_derive` and
 `solcore_word_rep`. Each assembly wrapper of `std.opcodes` is prepared
 once and has one law tagged `@[solcore_law]`.
 `Events` holds what events need: a log of the 32 bytes at offset 0 with its final state, `log1<t>` and `bytes32`'s `Typedef`.

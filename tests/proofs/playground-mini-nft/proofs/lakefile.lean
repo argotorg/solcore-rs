@@ -4,9 +4,8 @@ open Lake DSL
 package «playground-mini-nft» where
   leanOptions := #[⟨`warningAsError, true⟩]
 
-/-- `solcore prove` supplies the absolute package path for this project and its
-dependencies. The relative default is for this directory in the source tree.
-After moving the package, remove the stale Lake manifest and rerun `solcore prove`. -/
+/-- `solcore prove` supplies the absolute path of `lean/` beside std so copied
+projects and std's proofs use the same library. The relative path works in this tree. -/
 require «solcore-lean» from run_io do
   return System.FilePath.mk ((← IO.getEnv "SOLCORE_LEAN").getD "../../../../lean")
 

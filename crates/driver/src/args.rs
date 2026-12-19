@@ -21,8 +21,6 @@ pub(crate) struct ProveArgs {
     pub(crate) manifest_path: Option<PathBuf>,
     pub(crate) std_root: Option<PathBuf>,
     pub(crate) no_build: bool,
-    /// Allow a SOLCORE_LEAN package other than the one beside std.
-    pub(crate) allow_unpinned: bool,
 }
 
 /// Parsed command-line arguments for a compiler run.
@@ -639,10 +637,6 @@ fn parse_prove_args(mut iter: impl Iterator<Item = OsString>) -> Result<ParsedAr
                 args.no_build = true;
                 continue;
             }
-            Some("--allow-unpinned-solcore-lean") => {
-                args.allow_unpinned = true;
-                continue;
-            }
             Some("--manifest-path") => (&mut args.manifest_path, None, "--manifest-path", "PATH"),
             Some("--std-root") => (&mut args.std_root, None, "--std-root", "DIR"),
             _ => {
@@ -1057,22 +1051,18 @@ of std's proofs. Each file must belong to a library, even if nothing imports
 it. Proof files are the .lean files in the proof directory outside .lake and
 .solcore, excluding the lakefile.
 
-After the build, solcore-lean replays the project's modules and loaders
+After the build, the checker replays the project's modules and loaders
 through Lean's kernel and checks every theorem in them. The run fails if
 a theorem depends on an axiom other than propext, Classical.choice or
 Quot.sound. A run in std checks std's own modules and loader.
 
-The default solcore-lean package is lean/ beside the selected std directory.
-The run passes its absolute path as SOLCORE_LEAN and checks lake-manifest.json.
-An explicit SOLCORE_LEAN elsewhere requires --allow-unpinned-solcore-lean.
-The proof check still has to pass.
+The Lean library is in lean/ beside the selected std directory. The driver
+passes its absolute path to Lake and checks it against lake-manifest.json.
 
 Options:
   --manifest-path PATH   Use PATH instead of searching for solcore.toml from the current directory up
   --std-root DIR        Set the std library root
   --no-build            Write the files without running Lake or the proof check
-  --allow-unpinned-solcore-lean
-                        Use a SOLCORE_LEAN package other than the one beside std
   -h, --help            Show this help text
   -V, --version         Show version information
 "

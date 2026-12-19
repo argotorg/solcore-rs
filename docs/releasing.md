@@ -102,7 +102,7 @@ header of `editors/emacs-solcore/solcore-mode.el` equal to the compiler version,
 which also names the Vim and Emacs archives, and update the version in the
 installation commands of `README.md` and the editor package READMEs.
 
-The source commit identifies the compiler, [Lean package](../lean/) and [std proofs](../std/proofs/).
+The compiler, [Lean library](../lean/) and [std proofs](../std/proofs/) share one source commit.
 Record the Lean toolchain in the release notes and refer readers to `manifest.json` for
 the source commit. Review and commit all release sources, scripts, lockfiles and notes.
 

@@ -6,7 +6,7 @@
 # std's proofs or is listed in `scripts/std-coverage.txt`.
 #
 # Usage: scripts/check-proofs.sh [--clean] [solcore]
-# Use this checkout's std and lean. --clean requires a clean combined worktree.
+# Use this tree's std and Lean library. --clean requires a clean worktree.
 set -euo pipefail
 
 usage='Usage: scripts/check-proofs.sh [--clean] [solcore]'
@@ -24,15 +24,15 @@ compiler=${1:-${SOLCORE:-$root/target/debug/solcore}}
 compiler=$(command -v -- "$compiler") || {
     echo "Pass the built solcore binary as the argument or set SOLCORE" >&2; exit 1; }
 compiler=$(cd -- "$(dirname -- "$compiler")" && pwd)/$(basename -- "$compiler")
-export SOLCORE_LEAN="$root/lean" LAKE_NO_CACHE=true
-unset SOLCORE_STD
-[[ -f $SOLCORE_LEAN/lakefile.lean ]] || { echo "Missing $SOLCORE_LEAN/lakefile.lean" >&2; exit 1; }
-cmp "$SOLCORE_LEAN/lean-toolchain" "$root/std/proofs/lean-toolchain"
+export LAKE_NO_CACHE=true
+unset SOLCORE_STD SOLCORE_LEAN
+[[ -f $root/lean/lakefile.lean ]] || { echo "Missing $root/lean/lakefile.lean" >&2; exit 1; }
+cmp "$root/lean/lean-toolchain" "$root/std/proofs/lean-toolchain"
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/check-proofs.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
-# Keep the same relationship for the clean copy used by the compiler.
-ln -s "$SOLCORE_LEAN" "$work/lean"
+# The driver looks for the Lean library beside the staged std.
+ln -s "$root/lean" "$work/lean"
 std_root="$work/std"
 std_generated="$std_root/proofs/.solcore/SolStd"
 
@@ -52,6 +52,9 @@ seed_copy() {
         cp -R "$std_root/proofs/.lake/build" "$1/.lake/build"
 }
 
+# Direct Lake calls in staged projects need the same path the driver supplies.
+project_lake() { SOLCORE_LEAN="$root/lean" lake "$@"; }
+
 check_std() (
     echo 'Checking std/proofs'
     export_clean "$root/std" "$std_root"
@@ -63,7 +66,7 @@ check_std() (
     test -s "$std_root/proofs/.lake/build/lib/lean/SolStd/Std.olean"
     echo "std's loader written and std's proofs built"
     # Each body of std has a law, or is listed in scripts/std-coverage.txt.
-    (cd "$std_root/proofs" && lake env lean "$root/scripts/std-coverage.lean") >"$work/std-laws.json" 2>"$log" ||
+    (cd "$std_root/proofs" && project_lake env lean "$root/scripts/std-coverage.lean") >"$work/std-laws.json" 2>"$log" ||
         unexpected "std's coverage did not run"
     log="$work/std-coverage.log"
     python3 "$root/scripts/std-coverage.py" "$work/std-laws.json" "$std_generated/std.sail.json" \
@@ -87,7 +90,7 @@ check_theorems() {
         echo 'import Main'
         if [[ $1 == erc20-public ]]; then printf '%s\n' 'import Main.EntryGuards' 'import Main.Runtime'; fi
         printf '#print axioms MiniERC20.%s\n' "${theorems[@]}"
-    } | (cd "$proofs" && lake env lean --stdin) > "$scratch/axioms" || { cat "$scratch/axioms" >&2; exit 1; }
+    } | (cd "$proofs" && project_lake env lean --stdin) > "$scratch/axioms" || { cat "$scratch/axioms" >&2; exit 1; }
     python3 - "$scratch/axioms" "${theorems[@]}" <<'PY'
 import re, sys
 from pathlib import Path
@@ -107,7 +110,7 @@ PY
 
     # Compare the complete binder telescope and result of each entry theorem to its
     # method theorem specialized at the loaded program.
-    (cd "$proofs" && lake env lean --stdin) <<'LEAN'
+    (cd "$proofs" && project_lake env lean --stdin) <<'LEAN'
 import Main
 open Lean Meta Elab Command Solcore Solcore.Prove
 
@@ -135,7 +138,7 @@ LEAN
 
 check_runtime_entries() {
     local check="$root/scripts/check-runtime-entries.lean"
-    (cd "$proofs" && lake env lean "$check")
+    (cd "$proofs" && project_lake env lean "$check")
     echo 'six runtime entry statements match their method hypotheses, ABI, and final states'
 
     # Change only the externally observed bool in the handwritten approve theorem.
@@ -147,7 +150,7 @@ old = "(Evm.wordBytes (flagWord true))"
 assert text.count(old) == 1
 Path(sys.argv[2]).write_text(text.replace(old, "(Evm.wordBytes (flagWord false))"))
 PYPLANT
-    if (cd "$proofs" && lake env lean PlantedEntry.lean) > "$log" 2>&1; then
+    if (cd "$proofs" && project_lake env lean PlantedEntry.lean) > "$log" 2>&1; then
         unexpected 'approve with false output unexpectedly built'
     fi
     grep -Eq '^PlantedEntry.lean:[0-9]+:[0-9]+: error: .*runtime entry statement' "$log" ||
@@ -255,7 +258,7 @@ main_path.write_text(text.replace(std_hash, "0" * len(std_hash)))
 print(std_hash)
 PY
 )
-    if (cd "$proofs" && lake build) > "$log" 2>&1; then
+    if (cd "$proofs" && project_lake build) > "$log" 2>&1; then
         unexpected 'main document with a planted std hash unexpectedly built'
     fi
     zeros=$(printf '%*s' "${#hash}" '' | tr ' ' 0)
@@ -577,7 +580,7 @@ check_tutorial() (
     {
         echo 'import Vault'
         printf '#print axioms Vault.%s\n' "${theorems[@]}"
-    } | (cd "$proofs" && lake env lean --stdin) > "$scratch/axioms" || { cat "$scratch/axioms" >&2; exit 1; }
+    } | (cd "$proofs" && project_lake env lean --stdin) > "$scratch/axioms" || { cat "$scratch/axioms" >&2; exit 1; }
     python3 - "$scratch/axioms" "${theorems[@]}" <<'PY'
 import re, sys
 from pathlib import Path
@@ -597,8 +600,8 @@ PY
 )
 
 start=$SECONDS
-# No command of std's proofs or of solcore-lean's tactics reserves an ordinary word for a project.
-python3 "$root/scripts/check-syntax-atoms.py" "$root/std/proofs/StdProofs" "$SOLCORE_LEAN/Solcore/Prove/Tactic"
+# Neither std's proofs nor the Lean library's tactics may reserve an ordinary word.
+python3 "$root/scripts/check-syntax-atoms.py" "$root/std/proofs/StdProofs" "$root/lean/Solcore/Prove/Tactic"
 # Both packages elaborate these same proofs against their own generated Sol.Main.
 for file in Main.lean Main/{Approve,Calls,Every,Fields,Mint,Regression,State,Transfer}.lean; do
     cmp "$root/examples/erc20/proofs/$file" "$root/examples/erc20-public/proofs/$file"

@@ -14,7 +14,7 @@
    "manifestFile": "lake-manifest.json",
    "inherited": false,
    "dir":
-   "/path/to/solcore-lean",
+   "../../../lean",
    "configFile": "lakefile.lean"}],
  "name": "VaultProofs",
  "lakeDir": ".lake",

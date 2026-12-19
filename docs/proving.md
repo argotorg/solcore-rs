@@ -4,9 +4,8 @@ This tutorial proves properties of a small contract, from the source to a theore
 transaction. Its example is the project [`examples/tutorial`](../examples/tutorial), which
 `scripts/check-proofs.sh` builds, so every Lean excerpt below is checked code.
 
-Use a built `solcore`, [the Lean package](../lean/) from the same checkout as
-[std](../std/), and the toolchain in [`std/proofs/lean-toolchain`](../std/proofs/lean-toolchain)
-through `elan`. Build the library in `lean/` first.
+Build `solcore` and [the Lean library in `lean/`](../lean/) before starting.
+Use `elan` with the toolchain in [`std/proofs/lean-toolchain`](../std/proofs/lean-toolchain).
 
 ## 1. The workflow
 
@@ -42,17 +41,13 @@ examples/tutorial/
   proofs/.solcore/          written by `solcore prove`
 ```
 
-Run `solcore prove` from the project root. The driver selects [`lean/`](../lean/) beside
-the std directory it uses, even for a project outside this repository. It passes the absolute
-path to Lake as `SOLCORE_LEAN` and prints the resolved package path before building.
+Run `solcore prove` from the project root. The driver uses the Lean library in `lean/` beside
+the [std](../std/) directory it compiles with, even for a project outside this repository.
+It sets `SOLCORE_LEAN` for each Lake process and prints the absolute path before building.
 
 Lake records the dependency in `proofs/lake-manifest.json`. If that file retains an old path,
 remove the generated manifest and rerun `solcore prove`. For direct Lake commands in a copied
-project, export `SOLCORE_LEAN` as the absolute path to the same package.
-
-To use another package, set `SOLCORE_LEAN` and pass `--allow-unpinned-solcore-lean`.
-The driver resolves a relative value from the proof directory. Even with the flag, the
-manifest's path must agree and the project proof check must pass.
+project, pass the path printed by `solcore prove` as `SOLCORE_LEAN`.
 
 `solcore prove` compiles `src/main.sol`, writes `proofs/.solcore/Sol/main.sail.json` and its
 loader `proofs/.solcore/Sol/Main.lean`, copies std's proofs to `proofs/.solcore/StdProofs/`, and
@@ -65,12 +60,12 @@ Lake gets the default targets and the paths of every proof file, every generated
 the copied std files. Proof files are the `.lean` files in `proofs/` outside `.lake` directories
 and `proofs/.solcore/`, excluding `proofs/lakefile.lean`. Put your proof files in one of the
 lakefile's libraries. For example, `lean_lib Vault` takes `Vault.lean` and the files under `Vault/`.
-Even a file that nothing imports must build. After the build, solcore-lean checks the project's
+Even a file that nothing imports must build. After the build, `solcore prove` checks the project's
 theorems and replays its modules, including the loaders, through Lean's kernel.
 
 A **SAIL document** (`*.sail.json`) is the compiler's typed program: every function body with its
 types resolved and every call bound to the function or impl it reaches. The **loader**
-(`Sol.Main`) reads it into solcore-lean's source semantics as `Sol.Main.program`, and checks it
+(`Sol.Main`) reads it into the Lean library's source semantics as `Sol.Main.program` and checks it
 against std's own document. A library under `[libraries]` in `solcore.toml` gets a document of its
 own, which the documents that use it name by its hash, so `solcore prove` refuses libraries that
 import each other in a cycle; the modules of one library may import each other.
@@ -449,10 +444,9 @@ ran before the loop, `solcore_generalize_fresh` first makes their cells variable
 ## 11. Checking
 
 The `built` line from `solcore prove` counts the files Lake built. The driver then runs
-[`scripts/check-project-proofs.lean`](../lean/scripts/check-project-proofs.lean)
-from the solcore-lean package Lake resolved. A missing
-or incompatible checker fails the run, even with `--allow-unpinned-solcore-lean`. On success
-the last line gives the number of theorems checked and project modules replayed.
+[`lean/scripts/check-project-proofs.lean`](../lean/scripts/check-project-proofs.lean).
+A missing or incompatible checker fails the run. On success the last line gives the
+number of theorems checked and project modules replayed.
 
 The check follows the statements and proofs of all stored project theorems, including private
 and generated ones, through definitions and imports. Only `propext`, `Classical.choice` and
