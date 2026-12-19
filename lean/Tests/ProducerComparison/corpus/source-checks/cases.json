@@ -442,77 +442,77 @@
   },
   {
     "id": "yul-namespace-source",
-    "source": "yul-namespace",
+    "source": "../../../../../crates/uitest/tests/fixtures/typeck/yul_namespace",
     "nativeProfile": "fullSourceChecks",
     "input": {"entry": "main:main.source"},
     "expect": {"verdict": {"kind": "writerRefusal", "nativeStatus": "checkRejected"}, "native": {"status": "checkRejected", "diagnostics": [{"code": "SC0125", "related": [33, 34], "span": [97, 98]}, {"code": "SC0125", "related": [52, 53], "span": [140, 141]}], "isolatedFlow": []}, "sail": {"status": "writerRefusal"}}
   },
   {
     "id": "yul-namespace-sameBlock",
-    "source": "yul-namespace",
+    "source": "../../../../../crates/uitest/tests/fixtures/typeck/yul_namespace",
     "nativeProfile": "fullSourceChecks",
     "input": {"entry": "main:main.sameBlock"},
     "expect": {"verdict": {"kind": "writerRefusal", "nativeStatus": "checkRejected"}, "native": {"status": "checkRejected", "diagnostics": [{"code": "SC0125", "related": [216, 217], "span": [240, 241]}, {"code": "SC0125", "related": [264, 265], "span": [283, 284]}], "isolatedFlow": []}, "sail": {"status": "writerRefusal"}}
   },
   {
     "id": "yul-namespace-nested",
-    "source": "yul-namespace",
+    "source": "../../../../../crates/uitest/tests/fixtures/typeck/yul_namespace",
     "nativeProfile": "fullSourceChecks",
     "input": {"entry": "main:main.nested"},
     "expect": {"verdict": {"kind": "writerRefusal", "nativeStatus": "checkRejected"}, "native": {"status": "checkRejected", "diagnostics": [{"code": "SC0125", "related": [346, 347], "span": [384, 385]}, {"code": "SC0125", "related": [427, 428], "span": [461, 462]}], "isolatedFlow": []}, "sail": {"status": "writerRefusal"}}
   },
   {
     "id": "yul-namespace-headers",
-    "source": "yul-namespace",
+    "source": "../../../../../crates/uitest/tests/fixtures/typeck/yul_namespace",
     "nativeProfile": "fullSourceChecks",
     "input": {"entry": "main:main.headers"},
     "expect": {"verdict": {"kind": "writerRefusal", "nativeStatus": "checkRejected"}, "native": {"status": "checkRejected", "diagnostics": [{"code": "SC0125", "related": [530, 537], "span": [562, 569]}, {"code": "SC0125", "related": [530, 537], "span": [598, 605]}, {"code": "SC0125", "related": [626, 629], "span": [630, 633]}, {"code": "SC0125", "related": [666, 667], "span": [692, 693]}], "isolatedFlow": []}, "sail": {"status": "writerRefusal"}}
   },
   {
     "id": "binding-lists-free",
-    "source": "binding-lists",
+    "source": "../../../../../crates/uitest/tests/fixtures/typeck/binding_lists",
     "nativeProfile": "fullSourceChecks",
     "input": {"entry": "main:main.free"},
     "expect": {"verdict": {"kind": "writerRefusal", "nativeStatus": "checkRejected"}, "native": {"status": "checkRejected", "diagnostics": [{"code": "SC0124", "related": [51, 52], "span": [60, 61]}], "isolatedFlow": []}, "sail": {"status": "writerRefusal"}}
   },
   {
     "id": "binding-lists-T-m",
-    "source": "binding-lists",
+    "source": "../../../../../crates/uitest/tests/fixtures/typeck/binding_lists",
     "nativeProfile": "fullSourceChecks",
     "input": {"entry": "main:main.T.m"},
     "expect": {"verdict": {"kind": "writerRefusal", "nativeStatus": "checkRejected"}, "native": {"status": "checkRejected", "diagnostics": [{"code": "SC0124", "related": [131, 132], "span": [137, 138]}], "isolatedFlow": []}, "sail": {"status": "writerRefusal"}}
   },
   {
     "id": "binding-lists-impl-T-word-m",
-    "source": "binding-lists",
+    "source": "../../../../../crates/uitest/tests/fixtures/typeck/binding_lists",
     "nativeProfile": "fullSourceChecks",
     "input": {"entry": "main:main.impl#T<word>.m"},
     "expect": {"verdict": {"kind": "writerRefusal", "nativeStatus": "checkRejected"}, "native": {"status": "checkRejected", "diagnostics": [{"code": "SC0124", "related": [177, 178], "span": [186, 187]}], "isolatedFlow": []}, "sail": {"status": "writerRefusal"}}
   },
   {
     "id": "binding-lists-C-constructor",
-    "source": "binding-lists",
+    "source": "../../../../../crates/uitest/tests/fixtures/typeck/binding_lists",
     "nativeProfile": "fullSourceChecks",
     "input": {"entry": "main:main.C.constructor"},
     "expect": {"verdict": {"kind": "writerRefusal", "nativeStatus": "checkRejected"}, "native": {"status": "checkRejected", "diagnostics": [{"code": "SC0124", "related": [230, 231], "span": [239, 240]}], "isolatedFlow": []}, "sail": {"status": "writerRefusal"}}
   },
   {
     "id": "binding-lists-C-method",
-    "source": "binding-lists",
+    "source": "../../../../../crates/uitest/tests/fixtures/typeck/binding_lists",
     "nativeProfile": "fullSourceChecks",
     "input": {"entry": "main:main.C.method"},
     "expect": {"verdict": {"kind": "writerRefusal", "nativeStatus": "checkRejected"}, "native": {"status": "checkRejected", "diagnostics": [{"code": "SC0124", "related": [294, 295], "span": [303, 304]}], "isolatedFlow": []}, "sail": {"status": "writerRefusal"}}
   },
   {
     "id": "binding-lists-closure",
-    "source": "binding-lists",
+    "source": "../../../../../crates/uitest/tests/fixtures/typeck/binding_lists",
     "nativeProfile": "fullSourceChecks",
     "input": {"entry": "main:main.closure"},
     "expect": {"verdict": {"kind": "writerRefusal", "nativeStatus": "checkRejected"}, "native": {"status": "checkRejected", "diagnostics": [{"code": "SC0124", "related": [356, 357], "span": [365, 366]}], "isolatedFlow": []}, "sail": {"status": "writerRefusal"}}
   },
   {
     "id": "binding-lists-yulLists",
-    "source": "binding-lists",
+    "source": "../../../../../crates/uitest/tests/fixtures/typeck/binding_lists",
     "nativeProfile": "fullSourceChecks",
     "input": {"entry": "main:main.yulLists"},
     "expect": {"verdict": {"kind": "writerRefusal", "nativeStatus": "checkRejected"}, "native": {"status": "checkRejected", "diagnostics": [{"code": "SC0124", "related": [473, 474], "span": [476, 477]}, {"code": "SC0124", "related": [512, 513], "span": [515, 516]}, {"code": "SC0124", "related": [542, 543], "span": [548, 549]}, {"code": "SC0124", "related": [600, 601], "span": [603, 604]}, {"code": "SC0124", "related": [637, 638], "span": [640, 641]}, {"code": "SC0124", "related": [676, 677], "span": [679, 680]}], "isolatedFlow": []}, "sail": {"status": "writerRefusal"}}

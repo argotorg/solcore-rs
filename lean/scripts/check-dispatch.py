@@ -89,14 +89,13 @@ def scenarios(path, refused):
 
 def source(label):
     if label == "erc20":
-        # Copies of the ERC20 examples (Tests/Fixtures/MiniERC20/README.md).
-        return ROOT / "Tests/Fixtures/MiniERC20/erc20/main.sol"
+        return ROOT.parent / "examples/erc20/src/main.sol"
     if label == "erc20-public":
-        return ROOT / "Tests/Fixtures/MiniERC20/erc20-public/main.sol"
+        return ROOT.parent / "examples/erc20-public/src/main.sol"
     if label == "ownable":
         return ROOT.parent / "tests/e2e/ownable/main.sol"
     if label == "returning":
-        return ROOT / "Solcore/Prove/Load/Test/fixtures/returning/main.sol"
+        return ROOT.parent / "crates/driver/tests/fixtures/sail/returning/main.sol"
     if label == "abi_tuple_wire":
         return ROOT.parent / "tests/proofs/std-e2e/src/abi_tuple_wire.sol"
     return FIX / label / "main.sol"

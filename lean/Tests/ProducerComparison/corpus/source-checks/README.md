@@ -1,5 +1,5 @@
-The assignment, comptime, Yul and repeated-pattern inputs preserve the source from
-the Rust compiler's definite-assignment tests. The diagnostic fixture lists half-open
+An entry of `diagnostics.json` with a `source` is a fixture of the Rust compiler's
+own tests, read where they keep it. The diagnostic fixture lists half-open
 UTF-8 byte ranges, followed by the original binding's range when an error names it.
 `cases.json` compares the examples from the definite-assignment rule with the Rust
 compiler. `refusals` identifies a separate header or inference refusal that can

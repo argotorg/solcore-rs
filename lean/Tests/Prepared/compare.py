@@ -21,9 +21,8 @@ from standard_sources import standard_paths
 SOLCORE = Path(os.environ.get("SOLCORE") or ROOT.parent / "target/debug/solcore").resolve()
 STD = ROOT.parent / "std"
 LOAD = ROOT / "Solcore/Prove/Load/Test/fixtures"
-RETURNING = ROOT / "Solcore/Prove/Load/Test/fixtures/returning"
-# Copies of the ERC20 examples (Tests/Fixtures/MiniERC20/README.md).
-ERC20 = ROOT / "Tests/Fixtures/MiniERC20"
+EXAMPLES = ROOT.parent / "examples"
+RETURNING = ROOT.parent / "crates/driver/tests/fixtures/sail/returning/main.sol"
 
 
 def same(label, actual, expected):
@@ -248,8 +247,7 @@ def check_local_data():
         "nested_generic_adt_constructor": {"Box.mk": 3},
     }.items():
         kind = "hir-ty/tests/fixtures/ok/typeck" if name.startswith("nested") else "hull/tests/fixtures/layouts"
-        source = corpus / name / "main.sol"
-        same(name, source.read_bytes(), (ROOT.parent / "crates" / kind / name / "main.sol").read_bytes())
+        source = ROOT.parent / "crates" / kind / name / "main.sol"
         _, functions = applications(source, counts)
         if name == "contract_local_growing_behind_pointer":
             call = functions[prefix + "C.main"]["body"][0]["e"]
@@ -301,7 +299,10 @@ def check_source_rules():
                 "encoder-overlap": ["SC0218"], "decoder-overlap": ["SC0218", "SC0218"],
                 "layout-overlap": ["SC0218"], "source-checks/foreign-mapping": ["SC0201"]}
     refusals = [(source(k), codes) for k, codes in expected.items()]
-    refusals += [(p, ["SC0261"]) for p in sorted((ROOT / "Tests/Fixtures/RecursiveLayouts").glob("*.sol"))]
+    layouts = ROOT.parent / "crates/hull/tests/fixtures/layouts"
+    refusals += [(path, ["SC0261"]) for path in (ROOT / "Tests/Fixtures/RecursiveLayouts/base.sol",
+                                                 layouts / "recursive_construction/main.sol",
+                                                 layouts / "recursive_field_match/main.sol")]
     for path, codes in refusals:
         with TemporaryDirectory() as scratch:
             p = subprocess.run([SOLCORE, "--std-root", STD, "--color", "never", "--emit-sail", "-o",
@@ -340,10 +341,10 @@ def main():
         raise SystemExit(run.stdout or run.returncode)
     rows = [json.loads(line) for line in run.stdout.splitlines()]
     docs = {
-        "erc20": (LOAD / "128minierc20.sail.json", ERC20 / "erc20/main.sol"),
-        "public": (ERC20 / "erc20-public/main.sail.json", ERC20 / "erc20-public/main.sol"),
+        "erc20": (LOAD / "128minierc20.sail.json", EXAMPLES / "erc20/src/main.sol"),
+        "public": (EXAMPLES / "erc20-public/proofs/.solcore/Sol/main.sail.json", EXAMPLES / "erc20-public/src/main.sol"),
         "ownable": (LOAD / "ownable.sail.json", ROOT.parent / "tests/e2e/ownable/main.sol"),
-        "returning": (RETURNING / "main.sail.json", RETURNING / "main.sol"),
+        "returning": (LOAD / "returning/main.sail.json", RETURNING),
     }
     for name, (doc, source) in docs.items():
         row, = [r for r in rows if r["case"] == name]

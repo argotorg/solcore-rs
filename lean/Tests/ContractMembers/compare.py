@@ -50,7 +50,7 @@ def sail_cases(tmp, binary):
     selected = os.environ.get("SOLCORE") or str(ROOT.parent / "target/debug/solcore")
     compiler = Path(shutil.which(selected) or selected).resolve()
     # Write every document from the same std so their dependency hashes agree.
-    for name, path, _, inputs in cases():
+    for name, path, inputs in cases():
         if name in ("missing", "mapping-alias", "whole-mapping", "constructor-capture"):
             continue
         work = tmp / name
@@ -221,7 +221,7 @@ def results(tmp, native, strict=False):
     for head, rows in scopes(native):
         name = head["case"]
         visited.add(name)
-        _, path, _, inputs = corpus[name]
+        _, path, inputs = corpus[name]
         if name in ("missing", "mapping-alias", "whole-mapping", "private-main", "public-main", "constructor-capture"):
             failures = [r for r in [head, *rows] if r["kind"] == "error"]
             if len(failures) != 1:
@@ -378,7 +378,7 @@ def main():
         tmp = Path(td)
         request = tmp / "inputs.json"
         requests = [dict(label=n, path=str(path), runs=[full_input(i) for i in inputs])
-                    for n, path, _, inputs in cases()]
+                    for n, path, inputs in cases()]
         write_json(request, requests)
         with (tmp / "native.jsonl").open("w") as out:
             run([native, STD, request], stdout=out)

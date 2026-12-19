@@ -6,17 +6,20 @@
     "compiler": []
   },
   "assigned": {
+    "source": "../../../../../crates/hir-ty/tests/fixtures/ok/definite_assignment",
     "bodies": ["sum", "both", "proxyValue", "proxy", "marker", "inferredMarker", "early", "loopInit", "unused", "nestedMatch", "nestedLoops", "assemblyPaths", "switchOrHalt", "shadow", "earlyExits", "leaves"],
     "errors": [],
     "compiler": []
   },
   "checked-assembly": {
+    "source": "../../../../../crates/hir-ty/tests/fixtures/ok/definite_assignment_checked_assembly",
     "bodies": ["getUnit", "initialized", "checked"],
     "errors": [],
     "refusals": {"initialized": "unification"},
     "compiler": []
   },
   "comptime": {
+    "source": "../../../../../crates/uitest/tests/fixtures/typeck/definite_assignment_unit_comptime",
     "bodies": ["pair", "generic", "unused", "later", "singleton", "unreachable"],
     "errors": [
       ["SC0250", 142, 143, 118, 119],
@@ -113,6 +116,7 @@
     "compiler": []
   },
   "patterns": {
+    "source": "../../../../../crates/uitest/tests/fixtures/typeck/repeated_pattern_bindings",
     "bodies": ["staticColumns", "nestedStaticPattern", "partialColumns", "runtimeColumns", "restoreOuter", "repeatedRuntimeBinder", "repeatedStaticBinder"],
     "errors": [
       ["SC0123", 275, 280, 268, 273],
@@ -134,6 +138,7 @@
     ]
   },
   "patterns-nested": {
+    "source": "../../../../../crates/uitest/tests/fixtures/nameres/duplicate_pattern_binding",
     "bodies": ["tuple", "nested", "columns"],
     "errors": [
       ["SC0123", 128, 129, 125, 126],
@@ -181,6 +186,7 @@
     ]
   },
   "unassigned": {
+    "source": "../../../../../crates/uitest/tests/fixtures/typeck/definite_assignment",
     "bodies": ["direct", "branch", "loopBody", "selfRead", "compound", "closure", "assemblyRead", "assemblyIf", "partialSwitch", "generic", "loopPost", "nestedMatch", "assemblyPost", "loopCapture", "shadow", "multiRead", "writeField", "writeIndex", "shortCircuit", "stops", "afterCall", "nestedCapture", "innerLocal", "choice", "partialChoice", "closureWrite", "bodyWriteBeforePost"],
     "errors": [
       ["SC0250", 99, 100, 79, 80],
@@ -308,6 +314,7 @@
     ]
   },
   "yul-functions": {
+    "source": "../../../../../crates/uitest/tests/fixtures/typeck/yul_duplicate_function",
     "bodies": ["bad"],
     "errors": [
       ["SC0432", 90, 91]
@@ -317,6 +324,7 @@
     ]
   },
   "yul-values": {
+    "source": "../../../../../crates/uitest/tests/fixtures/typeck/yul_result_counts",
     "bodies": ["bad"],
     "errors": [
       ["SC0445", 127, 133],
@@ -352,6 +360,7 @@
     ]
   },
   "binding-lists": {
+    "source": "../../../../../crates/uitest/tests/fixtures/typeck/binding_lists",
     "bodies": ["free", "m", "constructor", "main", "method", "closure", "yulLists"],
     "headers": ["T.m"],
     "errors": [
@@ -385,6 +394,7 @@
     ]
   },
   "yul-namespace": {
+    "source": "../../../../../crates/uitest/tests/fixtures/typeck/yul_namespace",
     "bodies": ["source", "sameBlock", "nested", "headers"],
     "errors": [
       ["SC0125", 97, 98, 33, 34],
@@ -412,6 +422,7 @@
     ]
   },
   "yul-words": {
+    "source": "../../../../../crates/uitest/tests/fixtures/typeck/yul_word_validity",
     "bodies": ["cases", "initializer", "guards", "words"],
     "errors": [
       ["SC0252", 106, 110, 88, 89],

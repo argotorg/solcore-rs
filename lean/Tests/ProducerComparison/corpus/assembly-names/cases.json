@@ -1,7 +1,7 @@
 [
   {
     "id": "asm-empty",
-    "source": "asm-scope",
+    "source": "../../../../../tests/e2e/asm-scope",
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.AssemblyScope.main"},
     "compiledWord": 147,
@@ -9,7 +9,7 @@
   },
   {
     "id": "asm-byte",
-    "source": "asm-scope",
+    "source": "../../../../../tests/e2e/asm-scope",
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.AssemblyScope.main", "initial": {"call": {"calldata": [0]}}},
     "compiledWord": 252,
@@ -17,14 +17,14 @@
   },
   {
     "id": "asm-scope-written",
-    "source": "asm-scope",
+    "source": "../../../../../tests/e2e/asm-scope",
     "nativeProfile": "fullSourceChecks",
     "input": {"entry": "main:main.AssemblyScope.main"},
     "expect": {"native": {"status": "missingHeader", "phase": "written", "diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "missingHeader", "sailStatus": "checkAccepted"}}
   },
   {
     "id": "array-runtime",
-    "source": "array-implicit",
+    "source": "../../../../../tests/e2e/array-implicit",
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ArrayImplicitRuntime.main"},
     "compiledWord": 21020,
@@ -32,7 +32,7 @@
   },
   {
     "id": "array-implicit-written",
-    "source": "array-implicit",
+    "source": "../../../../../tests/e2e/array-implicit",
     "nativeProfile": "fullSourceChecks",
     "input": {"entry": "main:main.ArrayImplicitRuntime.main"},
     "expect": {"verdict": {"kind": "missingHeader", "sailStatus": "checkAccepted"}, "native": {"status": "missingHeader", "phase": "written", "diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}}
@@ -62,7 +62,7 @@
   },
   {
     "id": "zeroize-0",
-    "source": "zeroize-memory-range",
+    "source": "../../../../../tests/e2e/zeroize-memory-range",
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 0}}]}}], "initial": {"memorySize": 96, "memory": [[95, 128]]}},
     "compiledWord": 1,
@@ -70,7 +70,7 @@
   },
   {
     "id": "zeroize-1",
-    "source": "zeroize-memory-range",
+    "source": "../../../../../tests/e2e/zeroize-memory-range",
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 1}}]}}], "initial": {"memorySize": 96, "memory": [[95, 128]]}},
     "compiledWord": 1,
@@ -78,7 +78,7 @@
   },
   {
     "id": "zeroize-31",
-    "source": "zeroize-memory-range",
+    "source": "../../../../../tests/e2e/zeroize-memory-range",
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 31}}]}}], "initial": {"memorySize": 96, "memory": [[95, 128]]}},
     "compiledWord": 1,
@@ -86,7 +86,7 @@
   },
   {
     "id": "zeroize-32",
-    "source": "zeroize-memory-range",
+    "source": "../../../../../tests/e2e/zeroize-memory-range",
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 32}}]}}], "initial": {"memorySize": 96, "memory": [[95, 128]]}},
     "compiledWord": 1,
@@ -94,7 +94,7 @@
   },
   {
     "id": "zeroize-33",
-    "source": "zeroize-memory-range",
+    "source": "../../../../../tests/e2e/zeroize-memory-range",
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 33}}]}}], "initial": {"memorySize": 96, "memory": [[95, 128]]}},
     "compiledWord": 1,
@@ -102,7 +102,7 @@
   },
   {
     "id": "zeroize-65",
-    "source": "zeroize-memory-range",
+    "source": "../../../../../tests/e2e/zeroize-memory-range",
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange", "args": [{"ctor": {"typeName": "std:std.uint256", "name": "uint256", "args": [{"word": {"value": 65}}]}}], "initial": {"memorySize": 96, "memory": [[95, 128]]}},
     "compiledWord": 1,
@@ -110,7 +110,7 @@
   },
   {
     "id": "zeroize-memory-range-written",
-    "source": "zeroize-memory-range",
+    "source": "../../../../../tests/e2e/zeroize-memory-range",
     "nativeProfile": "fullSourceChecks",
     "input": {"entry": "main:main.ZeroizeMemoryRange.exactRange"},
     "expect": {"native": {"status": "missingHeader", "phase": "written", "diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "missingHeader", "sailStatus": "checkAccepted"}}
@@ -291,7 +291,7 @@
   },
   {
     "id": "lifetimes-true-corrected",
-    "source": "control-flow-corrected",
+    "source": "../../../../../tests/e2e/control-flow-local-lifetimes",
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ControlFlowLocalLifetimes.assemblyLexicalScopes", "args": [{"bool": {"value": true}}]},
     "compiledWord": 21,
@@ -299,7 +299,7 @@
   },
   {
     "id": "lifetimes-false-corrected",
-    "source": "control-flow-corrected",
+    "source": "../../../../../tests/e2e/control-flow-local-lifetimes",
     "nativeProfile": "fullSource",
     "input": {"entry": "main:main.ControlFlowLocalLifetimes.assemblyLexicalScopes", "args": [{"bool": {"value": false}}]},
     "compiledWord": 14,
@@ -307,7 +307,7 @@
   },
   {
     "id": "control-flow-corrected-written",
-    "source": "control-flow-corrected",
+    "source": "../../../../../tests/e2e/control-flow-local-lifetimes",
     "nativeProfile": "fullSourceChecks",
     "input": {"entry": "main:main.ControlFlowLocalLifetimes.assemblyLexicalScopes"},
     "expect": {"native": {"status": "missingHeader", "phase": "written", "diagnostics": [], "isolatedFlow": []}, "sail": {"status": "checkAccepted", "body": "emitted"}, "verdict": {"kind": "missingHeader", "sailStatus": "checkAccepted"}}

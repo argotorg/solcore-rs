@@ -442,10 +442,9 @@ def main : IO Unit := do
   PreparedTest.testRuntimeMain
   PreparedTest.testGeneric (repo / "std")
   for (name, path) in [("ownable", repo / "tests/e2e/ownable/main.sol"),
-      -- Copies of the ERC20 examples (`Tests/Fixtures/MiniERC20/README.md`).
-      ("erc20", pkg / "Tests/Fixtures/MiniERC20/erc20/main.sol"),
-      ("public", pkg / "Tests/Fixtures/MiniERC20/erc20-public/main.sol"),
-      ("returning", pkg / "Solcore/Prove/Load/Test/fixtures/returning/main.sol")] do
+      ("erc20", repo / "examples/erc20/src/main.sol"),
+      ("public", repo / "examples/erc20-public/src/main.sol"),
+      ("returning", repo / "crates/driver/tests/fixtures/sail/returning/main.sol")] do
     PreparedTest.observeContract name path
   for name in ["asm-scope", "asm-string-escapes", "ignored-call-effects", "proxy-variant"] do
     PreparedTest.observeContract name (repo / "tests/e2e" / name / "main.sol")

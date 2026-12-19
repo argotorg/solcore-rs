@@ -19,12 +19,17 @@ def module(name):
     return "fixture_" + name.replace("-", "_")
 
 
+def fixture_text(name, spec):
+    # A fixture of the Rust compiler's own tests is read where they keep it.
+    return (FIXTURES / spec.get("source", name) / "main.sol").read_text()
+
+
 def run(standard, fixtures, std):
     entry = "pragma solcore; import * from std;"
     sources = []
     if not std:
-        for name in fixtures:
-            sources.append((module(name) + ".sol", (FIXTURES / name / "main.sol").read_text()))
+        for name, spec in fixtures.items():
+            sources.append((module(name) + ".sol", fixture_text(name, spec)))
         # Only the modules the entry reaches are checked. A qualified import reaches a fixture
         # without bringing its names into the entry's scope or another fixture's.
         entry += "".join(f" import {module(name)};" for name in fixtures)
@@ -34,10 +39,10 @@ def run(standard, fixtures, std):
     return worker("compareNative", ROOT, request)
 
 
-def check_compiler_diagnostics(directory, expected):
+def check_compiler_diagnostics(expected):
     compiler = Path(os.environ.get("SOLCORE") or ROOT.parent / "target/debug/solcore").resolve()
     for name, spec in expected.items():
-        source = (directory / name / "main.sol").read_text()
+        source = fixture_text(name, spec)
         request = {"language": "Solcore", "sources": {"main.sol": {"content": source}},
                    "settings": {"solcore": {"entrypoint": "main.sol", "stage": "frontend"}}}
         proc = subprocess.run([compiler, "--standard-json"], input=json.dumps(request), text=True,
@@ -154,7 +159,7 @@ def main():
         std_test(rows)
     else:
         fixtures_test(rows, expected)
-        check_compiler_diagnostics(FIXTURES, expected)
+        check_compiler_diagnostics(expected)
         print("Rust compiler diagnostic ranges passed.")
 
 

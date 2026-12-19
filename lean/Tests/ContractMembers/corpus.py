@@ -4,10 +4,6 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-LOAD = ROOT / "Solcore/Prove/Load/Test/fixtures"
-# Copies of the ERC20 examples (Tests/Fixtures/MiniERC20/README.md).
-ERC20 = ROOT / "Tests/Fixtures/MiniERC20"
-RETURNING = ROOT / "Solcore/Prove/Load/Test/fixtures/returning"
 
 
 def word(n):
@@ -42,13 +38,13 @@ def erc20():
 
 def cases():
     cases = [
-        ("ownable", ROOT.parent / "tests/e2e/ownable/main.sol", LOAD / "ownable.sail.json",
+        ("ownable", ROOT.parent / "tests/e2e/ownable/main.sol",
          [invoke("Ownable.constructor"), invoke("Ownable.$solcore$constructor$start"), invoke("Ownable.owner.ref"), invoke("Ownable.getOwner", storage=[[0, 11]]),
           invoke("Ownable.changeOwner", nominal("address", 22), storage=[[0, 11]]),
           invoke("Ownable.changeOwner", nominal("address", 22), storage=[[0, 99]])]),
-        ("erc20", ERC20 / "erc20/main.sol", LOAD / "128minierc20.sail.json", erc20()),
-        ("public", ERC20 / "erc20-public/main.sol", ERC20 / "erc20-public/main.sail.json", erc20()),
-        ("returning", RETURNING / "main.sol", RETURNING / "main.sail.json",
+        ("erc20", ROOT.parent / "examples/erc20/src/main.sol", erc20()),
+        ("public", ROOT.parent / "examples/erc20-public/src/main.sol", erc20()),
+        ("returning", ROOT.parent / "crates/driver/tests/fixtures/sail/returning/main.sol",
          [invoke("Returning.constructor"), invoke("Returning.fallback"),
           invoke("Returning.$solcore$constructor$copy_arguments_for_constructor"), invoke("Returning.$solcore$constructor$start")])]
     local = {
@@ -63,4 +59,4 @@ def cases():
         "forward": [invoke("Forward.main"), invoke("Forward.visible")],
         "mapping-alias": [], "whole-mapping": [], "missing": [], "private-main": [],
         "public-main": [], "constructor-capture": []}
-    return cases + [(n, HERE / "fixtures" / (n + ".sol"), None, inputs) for n, inputs in local.items()]
+    return cases + [(n, HERE / "fixtures" / (n + ".sol"), inputs) for n, inputs in local.items()]
