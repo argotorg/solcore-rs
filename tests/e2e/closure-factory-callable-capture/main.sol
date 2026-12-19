@@ -15,6 +15,10 @@ function double(x: uint256) returns (uint256) {
     return x + x;
 }
 
+function triple(x: uint256) returns (uint256) {
+    return x + x + x;
+}
+
 function addThen(base: uint256, next: function (uint256) returns (uint256)) returns (function (uint256) returns (uint256)) {
     return lam (x: uint256) -> uint256 {
         return next(base + x);
@@ -26,6 +30,34 @@ function shiftThen(base: uint256, next: function (uint256) returns (uint256)) re
     let shifted = next(base);
     return lam (x: uint256) -> uint256 {
         return next(shifted + x);
+    };
+}
+
+function adjustThen(base: uint256, next: function (uint256) returns (uint256)) returns (function (uint256) returns (uint256)) {
+    let shifted = base;
+    shifted = shifted + 1;
+    if (base > 3) {
+        shifted = shifted + 2;
+    }
+    return lam (x: uint256) -> uint256 {
+        return next(shifted + x);
+    };
+}
+
+function shiftInAssembly(base: uint256, next: function (uint256) returns (uint256)) returns (function (uint256) returns (uint256)) {
+    let value: word = Typedef.rep(base);
+    assembly {
+        value := add(value, 4)
+    }
+    let shifted = uint256(value);
+    return lam (x: uint256) -> uint256 {
+        return next(shifted + x);
+    };
+}
+
+function combine(base: uint256, first: function (uint256) returns (uint256), second: function (uint256) returns (uint256)) returns (function (uint256) returns (uint256)) {
+    return lam (x: uint256) -> uint256 {
+        return first(base) + second(x);
     };
 }
 
@@ -56,6 +88,27 @@ contract ClosureFactoryCallableCapture {
     // #[(1) -> 22]
     function prefix(x: uint256) public returns (uint256) {
         let g = shiftThen(base, double);
+        return g(x);
+    }
+
+    // Both assignments run at base = 5, giving 2 * (5 + 1 + 2 + 1) = 18.
+    // #[(1) -> 18]
+    function assignedLocal(x: uint256) public returns (uint256) {
+        let g = adjustThen(base, double);
+        return g(x);
+    }
+
+    // Assembly adds 4 to the local, giving 2 * (5 + 4 + 1) = 20.
+    // #[(1) -> 20]
+    function assemblyLocal(x: uint256) public returns (uint256) {
+        let g = shiftInAssembly(base, double);
+        return g(x);
+    }
+
+    // The closure doubles the base and triples the input, giving 2 * 5 + 3 * 1 = 13.
+    // #[(1) -> 13]
+    function twoCallables(x: uint256) public returns (uint256) {
+        let g = combine(base, double, triple);
         return g(x);
     }
 

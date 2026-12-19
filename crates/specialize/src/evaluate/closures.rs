@@ -54,6 +54,29 @@ pub(super) struct ClosureFactory<'db> {
     payload: MonoTy<'db>,
 }
 
+struct FactoryAssignments<'a, 'db> {
+    db: &'db dyn Db,
+    bindings: &'a VEnv<'db>,
+    assigned: bool,
+}
+
+impl<'db> Visitor<'db> for FactoryAssignments<'_, 'db> {
+    fn visit_stmt(&mut self, stmt: &MonoStmt<'db>) {
+        self.assigned |= match &stmt.kind {
+            MonoStmtKind::Assign { lhs, .. } => {
+                lvalue_root_name(lhs).is_none_or(|name| self.bindings.contains_key(&name))
+            }
+            MonoStmtKind::Assembly(body) => yul_written_names(self.db, body)
+                .iter()
+                .any(|name| self.bindings.contains_key(name)),
+            _ => false,
+        };
+        if !self.assigned {
+            walk_stmt(self, stmt);
+        }
+    }
+}
+
 struct FactoryScope<'a, 'db> {
     types: TypeReg<'db>,
     if_stmt_spans: &'a FxHashSet<Span<'db>>,
@@ -125,13 +148,6 @@ impl<'db> Evaluator<'db> {
             return Some(factory.clone());
         }
         let mut function = self.functions.get(name)?.clone();
-        // A closure clone names its fixed callables as free variables until
-        // it is evaluated. They stay static in the lifted lambda.
-        let bindings = self
-            .closure_clone_envs
-            .get(name)
-            .cloned()
-            .unwrap_or_default();
         if !ty_is_function(self.db, function.ret.ty())
             || ty_is_comptime(self.db, function.ret.ty())
             || function.params.iter().any(|param| {
@@ -147,6 +163,27 @@ impl<'db> Evaluator<'db> {
         let MonoStmtKind::Return(Some(value)) = &last.kind else {
             return None;
         };
+        // Keep the clone's fixed callables static in the helper and lifted
+        // lambda only if no assignment anywhere in the factory can write
+        // a bound name. Shadowed names and unknown targets count too.
+        let mut bindings = self
+            .closure_clone_envs
+            .get(name)
+            .cloned()
+            .unwrap_or_default();
+        if !bindings.is_empty() {
+            let mut assignments = FactoryAssignments {
+                db: self.db,
+                bindings: &bindings,
+                assigned: false,
+            };
+            for stmt in &function.body {
+                assignments.visit_stmt(stmt);
+            }
+            if assignments.assigned {
+                bindings.clear();
+            }
+        }
         // Capture classification must use the factory's scope at its return,
         // not caller locals or declarations whose nested scope has ended.
         let mut scope = FactoryScope {
