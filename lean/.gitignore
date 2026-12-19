@@ -1,0 +1,9 @@
+/.lake/
+/build/
+/.upstream/
+/.refactor/
+/questions.md
+.DS_Store
+
+# Python caches created by comparison scripts and tests
+__pycache__/

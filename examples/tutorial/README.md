@@ -5,6 +5,6 @@ box (`src/main.sol`), with each method's outcomes (`proofs/Vault/Methods.lean`),
 `deposit` and `withdraw` (`proofs/Vault/Invariant.lean`) and entry theorems
 (`proofs/Vault/Entry.lean`).
 
-From this directory, with `SOLCORE_LEAN` naming your solcore-lean checkout, run `solcore prove`.
-`scripts/check-proofs.sh` builds it from a clean copy and checks that the tutorial quotes it
+Run `solcore prove` here with the checkout's compiler. It selects [the Lean package](../../lean/).
+[The proof check](../../scripts/check-proofs.sh) builds it from a clean copy and checks that the tutorial quotes it
 exactly: change the two together.

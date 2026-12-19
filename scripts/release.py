@@ -203,17 +203,17 @@ def pack_source(commit, destination, top, epoch):
 
 
 def proof_toolchain(root):
-    """The solcore-lean commit and Lean toolchain that std's proofs were checked with."""
-    proofs = root / "std" / "proofs"
-    values = {}
-    for key, name in (("solcore_lean_commit", "solcore-lean.commit"), ("lean_toolchain", "lean-toolchain")):
-        path = proofs / name
-        require(path.is_file(), f"Missing std/proofs/{name}")
-        values[key] = path.read_text(encoding="utf-8").strip()
-    require(re.fullmatch(r"[0-9a-f]{40}", values["solcore_lean_commit"]),
-            "std/proofs/solcore-lean.commit must hold one full solcore-lean commit")
-    require(re.fullmatch(r"[^\s]+", values["lean_toolchain"]), "std/proofs/lean-toolchain must hold one toolchain")
-    return values
+    """Check both package roots before packaging std from the source snapshot."""
+    def read(name):
+        path = root / name
+        require(path.is_file(), f"Missing {name}")
+        value = path.read_text(encoding="utf-8").strip()
+        require(re.fullmatch(r"[^\s]+", value), f"{name} must hold one toolchain")
+        return value
+
+    toolchain = read("std/proofs/lean-toolchain")
+    require(read("lean/lean-toolchain") == toolchain, "Lean and std use different toolchains")
+    return {"lean_toolchain": toolchain}
 
 
 def smoke_prove(root, payload, smoke, suffix, env):

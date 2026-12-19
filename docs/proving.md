@@ -4,14 +4,15 @@ This tutorial proves properties of a small contract, from the source to a theore
 transaction. Its example is the project [`examples/tutorial`](../examples/tutorial), which
 `scripts/check-proofs.sh` builds, so every Lean excerpt below is checked code.
 
-You need a built `solcore`, a checkout of solcore-lean at the commit in
-[`std/proofs/solcore-lean.commit`](../std/proofs/solcore-lean.commit), and the Lean toolchain in
-[`std/proofs/lean-toolchain`](../std/proofs/lean-toolchain) (through `elan`).
+Use a built `solcore`, [the Lean package](../lean/) from the same checkout as
+[std](../std/), and the toolchain in [`std/proofs/lean-toolchain`](../std/proofs/lean-toolchain)
+through `elan`. Build the library in `lean/` first.
 
 ## 1. The workflow
 
-1. Write the contract in `src/`.
-2. Run `solcore prove`: it compiles the contract and writes a Lean project that loads it.
+1. Start from the project template in section 2 and write the contract in `src/`.
+2. Run `solcore prove` to compile the contract and generate the documents and loaders for the
+   template's Lean project.
 3. For each method, prove a **law** (its outcome from any heap) with `solcore_run`. A loop
    gets a law of its own (`solcore_loop`).
 4. Project each law to a **result** (`Returns` or `Reverts`) with `solcore_project`.
@@ -21,8 +22,8 @@ You need a built `solcore`, a checkout of solcore-lean at the commit in
 
 Section 12 says where each tactic and command is defined.
 
-You prove nothing about std: std's functions already have laws (in
-[`std/proofs`](../std/proofs)), and `solcore_run` applies them.
+The tutorial uses existing laws for std's functions from [`std/proofs`](../std/proofs).
+`solcore_run` applies them.
 
 ## 2. The project
 
@@ -41,23 +42,17 @@ examples/tutorial/
   proofs/.solcore/          written by `solcore prove`
 ```
 
-Set `SOLCORE_LEAN` to your solcore-lean checkout (an absolute path), then run from the project
-root:
+Run `solcore prove` from the project root. The driver selects [`lean/`](../lean/) beside
+the std directory it uses, even for a project outside this repository. It passes the absolute
+path to Lake as `SOLCORE_LEAN` and prints the resolved package path before building.
 
-```bash
-export SOLCORE_LEAN=/path/to/solcore-lean
-solcore prove
-```
+Lake records the dependency in `proofs/lake-manifest.json`. If that file retains an old path,
+remove the generated manifest and rerun `solcore prove`. For direct Lake commands in a copied
+project, export `SOLCORE_LEAN` as the absolute path to the same package.
 
-Lake records the solcore-lean path in `proofs/lake-manifest.json` at the first build. After
-pointing `SOLCORE_LEAN` elsewhere, remove that file and run `lake build -R` once in `proofs/`;
-otherwise the old checkout stays in use.
-
-Before building, `solcore prove` prints the solcore-lean checkout Lake resolved and its commit.
-It requires a clean git checkout at the commit in std's `solcore-lean.commit`.
-`--allow-unpinned-solcore-lean` lets you use another revision or a checkout with local changes.
-Even with that flag, the manifest's path must agree with `SOLCORE_LEAN` and the proof check
-must pass.
+To use another package, set `SOLCORE_LEAN` and pass `--allow-unpinned-solcore-lean`.
+The driver resolves a relative value from the proof directory. Even with the flag, the
+manifest's path must agree and the project proof check must pass.
 
 `solcore prove` compiles `src/main.sol`, writes `proofs/.solcore/Sol/main.sail.json` and its
 loader `proofs/.solcore/Sol/Main.lean`, copies std's proofs to `proofs/.solcore/StdProofs/`, and
@@ -140,8 +135,8 @@ def depositOf (s : Evm.State) (who : Word) : Word := s.storage (depositSlot who)
 
 ## 5. The shape of a law
 
-Three forms, from `Solcore.Prove` (solcore-lean `Solcore/Prove/Tactic/Outcome.lean` and
-`Cells.lean`):
+The three forms come from `Solcore.Prove` in [Outcome.lean](../lean/Solcore/Prove/Tactic/Outcome.lean)
+and [Cells.lean](../lean/Solcore/Prove/Tactic/Cells.lean).
 
 - `CallOutcome (applyFunction p M.instantiation [] args) h result final`: called from the heap
   `h` (the caller's local cells and the EVM state `h.evm`), the method ends with `result`
@@ -433,8 +428,7 @@ Its proof is `evalLoop_induction` with an invariant `Inv k h`: `k` rounds are le
 each one round, and `solcore_step Clear in p [facts]` runs it: `round` (the condition holds and
 the next heap satisfies `Inv k`) and `exit` (at `Inv 0` the condition is false). Inside a round
 the frame's cells are written in place: `read_set` and `write_set` read and write one local
-there, `read_written` and `write_written` several. The steps are in solcore-lean's
-`Solcore/Prove/Tactic/DESIGN.md`, "A loop".
+there, `read_written` and `write_written` several. See [A loop](../lean/Solcore/Prove/Tactic/DESIGN.md#a-loop) for the steps.
 
 The function's law runs the body to the loop, rewrites the loop by its law and runs on:
 
@@ -455,7 +449,8 @@ ran before the loop, `solcore_generalize_fresh` first makes their cells variable
 ## 11. Checking
 
 The `built` line from `solcore prove` counts the files Lake built. The driver then runs
-`scripts/check-project-proofs.lean` from the solcore-lean checkout Lake resolved. A missing
+[`scripts/check-project-proofs.lean`](../lean/scripts/check-project-proofs.lean)
+from the solcore-lean package Lake resolved. A missing
 or incompatible checker fails the run, even with `--allow-unpinned-solcore-lean`. On success
 the last line gives the number of theorems checked and project modules replayed.
 
@@ -477,7 +472,7 @@ In the tutorial, the checker replays the four `Vault` modules and the generated 
 The copy of std supplies imports. To replay std's own modules and loader, run `solcore prove`
 in std. The counts say nothing about which contract properties you chose to state.
 
-In this repository, `SOLCORE_LEAN=<checkout> scripts/check-proofs.sh <solcore>` rebuilds std's
+In this repository, `scripts/check-proofs.sh <solcore>` rebuilds std's
 proofs and the tutorial, among other projects, from clean copies.
 
 When the contract changes, run `solcore prove`: the loader is rewritten, and a law whose body
@@ -485,8 +480,8 @@ changed fails where the run no longer meets its statement.
 
 ## 12. Where things are
 
-The tactics and commands are solcore-lean's, under `Solcore/Prove`; `Solcore/Prove/Tactic.lean`'s
-header lists the files in the order a proof meets them. Those this tutorial uses:
+The tactics and commands live under [`Solcore/Prove`](../lean/Solcore/Prove/).
+The header of [Tactic.lean](../lean/Solcore/Prove/Tactic.lean) lists the files in the order a proof meets them.
 
 | You write | Defined in |
 |---|---|
@@ -495,7 +490,7 @@ header lists the files in the order a proof meets them. Those this tutorial uses
 | `CallOutcome`, `Returns`, `Reverts` | `Tactic/Cells.lean`, `Tactic/Outcome.lean` |
 | `solcore_loop`, `solcore_frame_facts`, `solcore_generalize_fresh` | `Tactic/Loop/Command.lean`; the lemmas a loop's law uses (`evalLoop_induction`, `read_set`, …) are in `Tactic/Loop/Laws.lean` |
 | `solcore_field` | std's `StdProofs/Field.lean` |
-| `solcore_prepare_entry`, `solcore_entry_frame`, `solcore_entry` | std's `StdProofs/Entry/Prepare.lean`, `StdProofs/Entry/Codec.lean` and `StdProofs/Entry/Command.lean`, over solcore-lean's `Solcore/Prove/Project/Entry` |
+| `solcore_prepare_entry`, `solcore_entry_frame`, `solcore_entry` | std's `StdProofs/Entry/Prepare.lean`, `StdProofs/Entry/Codec.lean` and `StdProofs/Entry/Command.lean`, over [Project/Entry](../lean/Solcore/Prove/Project/Entry/) |
 
 Two more tactics appear in std's proofs. `solcore_opcode A fuel n` proves the law of a wrapper
 around an EVM opcode by running its assembly with `n` steps of Yul fuel (`Tactic/Opcode.lean`).

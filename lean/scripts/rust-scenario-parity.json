@@ -1,0 +1,568 @@
+{
+  "upstreamCommit": "d1b5ac28c0a5821c1a56758f182e27bc5e7c4f09",
+  "scope": "All 77 raw scenarios selected by upstream source_e2e_scenario; 107 method-directive fixtures remain a separate inventory.",
+  "gasPolicy": "Absent unless explicitly configured per fixture. 30m is a fixed available-gas input, not metered EVM execution.",
+  "fixtures": [
+    {
+      "id": "abi-address-array",
+      "source": "tests/e2e/abi-address-array/main.sol",
+      "sha256": "f2d793ad2689f21b184565b1ed9e83ff6cd0242df3ff09bad62390551e1a0469",
+      "contract": "AddressArr",
+      "expectedCallCount": 4
+    },
+    {
+      "id": "abi-array-sum",
+      "source": "tests/e2e/abi-array-sum/main.sol",
+      "sha256": "23c247c1334c875bfe1a22a171e77aa258541604fbf520f980420db54f10ab0e",
+      "contract": "Batch",
+      "expectedCallCount": 6
+    },
+    {
+      "id": "abi-batch-adt",
+      "source": "tests/e2e/abi-batch-adt/main.sol",
+      "sha256": "d65f9c46e6840583701aee44c563936102bfbfa1e9662786e8cb7ed9c122624b",
+      "contract": "BatchDecoder",
+      "expectedCallCount": 4
+    },
+    {
+      "id": "abi-bytes-array",
+      "source": "tests/e2e/abi-bytes-array/main.sol",
+      "sha256": "ee390f3f90d1d312873a2c048b77e3c8e44479d586f73d922fc4f155ed5224b4",
+      "contract": "BytesArray",
+      "expectedCallCount": 4
+    },
+    {
+      "id": "abi-constructor-bounds",
+      "source": "tests/e2e/abi-constructor-bounds/main.sol",
+      "sha256": "eff6ac591d7fe7b76e07cbe0d73b27c54d69e4dba3fccca22c61a98bc6e04b71",
+      "contract": "ConstructorBounds",
+      "expectedCallCount": 0
+    },
+    {
+      "id": "abi-dyn-sum",
+      "source": "tests/e2e/abi-dyn-sum/main.sol",
+      "sha256": "a1fd455316c03e011098b5c85e6ed16f50cb717ac276e292082fb101fa0485bf",
+      "contract": "DynSumArr",
+      "expectedCallCount": 3
+    },
+    {
+      "id": "abi-dyn-sum-return",
+      "source": "tests/e2e/abi-dyn-sum-return/main.sol",
+      "sha256": "837d7ff43a59f6f1baa66f8fa1b681eab31d352f5c05a1d4eb09053261f7118e",
+      "contract": "DynSumRet",
+      "expectedCallCount": 7
+    },
+    {
+      "id": "abi-encode-adt",
+      "source": "tests/e2e/abi-encode-adt/main.sol",
+      "sha256": "52aa9f0e00d8238e0f7b8098cfb0c01b85a1dbe36ac6598c81a68dc34fb08448",
+      "contract": "AbiEncodeAdt",
+      "expectedCallCount": 5
+    },
+    {
+      "id": "abi-encode-types",
+      "source": "tests/e2e/abi-encode-types/main.sol",
+      "sha256": "220eda50a07a9802fe9b3504986912256ac67de72bf29021a96f6e72aaf72bc2",
+      "contract": "AbiEncodeTypes",
+      "expectedCallCount": 9
+    },
+    {
+      "id": "abi-input-bounds",
+      "source": "tests/e2e/abi-input-bounds/main.sol",
+      "sha256": "dfb3b0ae3116822e94aa5864cb2f7760ed14e289c2916e9c1d07d060dda4ef57",
+      "contract": "AbiInputBounds",
+      "expectedCallCount": 25
+    },
+    {
+      "id": "abi-sum-roundtrip",
+      "source": "tests/e2e/abi-sum-roundtrip/main.sol",
+      "sha256": "2d595199e3060b2db3ac90e55effe45a8b185f4d94c0d2cc7ac5c0ed5d765f8a",
+      "contract": "SumRoundtrip",
+      "expectedCallCount": 12
+    },
+    {
+      "id": "abi-tuple-array",
+      "source": "tests/e2e/abi-tuple-array/main.sol",
+      "sha256": "c41f2bd04e7c8487d37477a42625d30cc70a2cefcd7fe9659aede938fed5ad7a",
+      "contract": "AbiTupleArray",
+      "expectedCallCount": 6
+    },
+    {
+      "id": "abi-tuple-offset",
+      "source": "tests/e2e/abi-tuple-offset/main.sol",
+      "sha256": "7946b3200ea1bb645f6763228404950a5681f37d77060b33e6329345a698e690",
+      "contract": "AbiTupleOffset",
+      "expectedCallCount": 2
+    },
+    {
+      "id": "abi-unit-array",
+      "source": "tests/e2e/abi-unit-array/main.sol",
+      "sha256": "18b08a87b5eef5f3e8a1763745140f726a4f900e15584ab1c7ffb2a1c2e76d48",
+      "contract": "UnitArrays",
+      "expectedCallCount": 14
+    },
+    {
+      "id": "array-copy",
+      "source": "tests/e2e/array-copy/main.sol",
+      "sha256": "476889c036deb1877eef4171358666cf307da2316e31ceaa2317cc65e57d72ad",
+      "contract": "ArrayCopy",
+      "expectedCallCount": 26
+    },
+    {
+      "id": "array-implicit",
+      "source": "tests/e2e/array-implicit/main.sol",
+      "sha256": "d34e28ac23d1de15e578a73a8d46518231684bb51937c70273bd4ea63fc2b72b",
+      "contract": "ArrayImplicitRuntime",
+      "expectedCallCount": 1
+    },
+    {
+      "id": "array-literals",
+      "source": "tests/e2e/array-literals/main.sol",
+      "sha256": "7868aeb5701179829294a84facbe768b76ceb76e4867a52d26e45c1587cde476",
+      "contract": "ArrayLit",
+      "expectedCallCount": 23
+    },
+    {
+      "id": "array-nested",
+      "source": "tests/e2e/array-nested/main.sol",
+      "sha256": "aa379c4c878d8342e30c376603a2749eed4f5021082cb07fbd3e1a664d7e5a12",
+      "contract": "NestedArray",
+      "expectedCallCount": 21
+    },
+    {
+      "id": "array-ops",
+      "source": "tests/e2e/array-ops/main.sol",
+      "sha256": "7aa61adf85efdcb71b0e443c55e91dc92ae43462727d2ce9cf07f5b599166c20",
+      "contract": "ArrayOps",
+      "expectedCallCount": 20
+    },
+    {
+      "id": "array-string",
+      "source": "tests/e2e/array-string/main.sol",
+      "sha256": "c08f85befac7a5bd36d48cc6a94c4d0f517d03e152b4dd38f1e010a0a7a80a9c",
+      "contract": "ArrayString",
+      "expectedCallCount": 16
+    },
+    {
+      "id": "arraylit",
+      "source": "tests/e2e/arraylit/main.sol",
+      "sha256": "7868aeb5701179829294a84facbe768b76ceb76e4867a52d26e45c1587cde476",
+      "contract": "ArrayLit",
+      "expectedCallCount": 23
+    },
+    {
+      "id": "asm-break-continue-leave",
+      "source": "tests/e2e/asm-break-continue-leave/main.sol",
+      "sha256": "e5f5a29a20570c110b33d985600a2335eec15003ca9b365ae63b8fb5b95e7cfd",
+      "contract": "C",
+      "expectedCallCount": 2
+    },
+    {
+      "id": "asm-scope",
+      "source": "tests/e2e/asm-scope/main.sol",
+      "sha256": "10098ef508eebdf43457b0d90b1ffa7a362fc7007e595e624ebc2eb9af06dc92",
+      "contract": "AssemblyScope",
+      "expectedCallCount": 2
+    },
+    {
+      "id": "asm-string-escapes",
+      "source": "tests/e2e/asm-string-escapes/main.sol",
+      "sha256": "40ca6f25f85035e54eb16823e0498d065b7e6b5d3e6b8ac9bc5640eebdaea78d",
+      "contract": "AssemblyStringEscapes",
+      "expectedCallCount": 1
+    },
+    {
+      "id": "asm-substitution",
+      "source": "tests/e2e/asm-substitution/main.sol",
+      "sha256": "31281011fa12ba7b5ebccb042016de10f3d22b66deb4ca219921befa28c578ea",
+      "contract": "C",
+      "expectedCallCount": 2
+    },
+    {
+      "id": "assembly",
+      "source": "tests/e2e/assembly/main.sol",
+      "sha256": "8793652bbefac5c1c325a0274f090ec7ad537532588e7ddec623d07bb75b72ac",
+      "contract": "C",
+      "expectedCallCount": 1
+    },
+    {
+      "id": "basic",
+      "source": "tests/e2e/basic/main.sol",
+      "sha256": "d13a51df29d8b55e60fb32a95357a34d8fe8678a539499f2087834a9a834d52c",
+      "contract": "C",
+      "expectedCallCount": 44,
+      "coreFuel": 15000000,
+      "availableGas": "30000000",
+      "capabilityNotes": [
+        "Constructor measured at 11,032,131 Core transitions with the scenario account context, returning the exact 11,674-byte runtime; this fixture uses an explicit 15m transition limit. Self raw_call vectors require a fixed available-gas input."
+      ]
+    },
+    {
+      "id": "calldata-slice",
+      "source": "tests/e2e/calldata-slice/main.sol",
+      "sha256": "58e36c96dea935d2bd1db96469eba2377f43a27ac9f3c43bd2d51f768ac2df2b",
+      "contract": "CalldataSlice",
+      "expectedCallCount": 7
+    },
+    {
+      "id": "checked-arith",
+      "source": "tests/e2e/checked-arith/main.sol",
+      "sha256": "5770bc7531ffbb5e55597be36fb4c292c60c9636d07d7eed1398cee804a5687b",
+      "contract": "CheckedArith",
+      "expectedCallCount": 42
+    },
+    {
+      "id": "concat",
+      "source": "tests/e2e/concat/main.sol",
+      "sha256": "a73abf85e1c0c17a09bc6a46a4087fa69128af2610de75db55c39ce8fdef55da",
+      "contract": "C",
+      "expectedCallCount": 20
+    },
+    {
+      "id": "deposit",
+      "source": "tests/e2e/deposit/main.sol",
+      "sha256": "5b207acca372f54ae4a94aaf238582d90318f7bf7de30d3084715ed1bda0ae4a",
+      "contract": "DepositContract",
+      "expectedCallCount": 15,
+      "coreFuel": 25000000,
+      "availableGas": "30000000",
+      "capabilityNotes": [
+        "Constructor measured at 16,525,108 Core transitions with the scenario account context; this fixture uses an explicit 25m transition limit. Other fixtures except basic keep the 10m default. Available gas is an independent fixed environment input."
+      ]
+    },
+    {
+      "id": "derive-contract-local",
+      "source": "tests/e2e/derive-contract-local/main.sol",
+      "sha256": "784c12b9a47b84c650ece232942d94abf9fe0360d3067ba083f0935811100930",
+      "contract": "DeriveContractLocal",
+      "expectedCallCount": 6
+    },
+    {
+      "id": "derive-ord",
+      "source": "tests/e2e/derive-ord/main.sol",
+      "sha256": "c38cbe81c2315f40d2249235d4dd0ed7c36c6cce27d72d936678510a2aab03cb",
+      "contract": "DeriveOrd",
+      "expectedCallCount": 6
+    },
+    {
+      "id": "ecrecover",
+      "source": "tests/e2e/ecrecover/main.sol",
+      "sha256": "9c440cb0203ea5a95e32d98098cece64aaee75a7f2b54fcf06431acf13543f10",
+      "contract": "EcrecoverTest",
+      "expectedCallCount": 3,
+      "availableGas": "30000000"
+    },
+    {
+      "id": "eip712",
+      "source": "tests/e2e/eip712/main.sol",
+      "sha256": "50bbc24d3f27881ef26c10fc0a8aa5733d4de512e03d6b2b0009602b528e737b",
+      "contract": "EIP712Mail",
+      "expectedCallCount": 4,
+      "availableGas": "30000000"
+    },
+    {
+      "id": "fallback",
+      "source": "tests/e2e/fallback/main.sol",
+      "sha256": "dad50f197250fced36f656e60d001d66217724a574c37f1d48cc4a34a90c6e9d",
+      "contract": "WithFallback",
+      "expectedCallCount": 4
+    },
+    {
+      "id": "field-access-in-tuple",
+      "source": "tests/e2e/field-access-in-tuple/main.sol",
+      "sha256": "c9a24351ce965363ce8001000ef70d9cd0d4067cdaf99458553ec05df2e8fd15",
+      "contract": "C",
+      "expectedCallCount": 2
+    },
+    {
+      "id": "forloops",
+      "source": "tests/e2e/forloops/main.sol",
+      "sha256": "8831d19a12ebf886b33de67c4da96633e279371e480812b3a09f61c08d698eff",
+      "contract": "C",
+      "expectedCallCount": 8
+    },
+    {
+      "id": "generic-product",
+      "source": "tests/e2e/generic-product/main.sol",
+      "sha256": "f095ce62eb2573db1960c73fb0bd372cb959871245d9c3a7901527c358a44f68",
+      "contract": "GenericProduct",
+      "expectedCallCount": 3
+    },
+    {
+      "id": "generic-sum",
+      "source": "tests/e2e/generic-sum/main.sol",
+      "sha256": "e11fa40f784fc3e862fbfa5801a6feb3f16bf445433449b2e951387e5b344ce4",
+      "contract": "GenericSum",
+      "expectedCallCount": 5
+    },
+    {
+      "id": "hashes",
+      "source": "tests/e2e/hashes/main.sol",
+      "sha256": "858c175381242adb025e2af64850dccbe771d53713dc4057313b47d16b8f261a",
+      "contract": "C",
+      "expectedCallCount": 7,
+      "availableGas": "30000000"
+    },
+    {
+      "id": "ignored-builtin-effects",
+      "source": "tests/e2e/ignored-builtin-effects/main.sol",
+      "sha256": "764f4359c09ab13f96160d25cae4e709e9a713ad353e3ec2759d8f498935f7ad",
+      "contract": "IgnoredBuiltinEffects",
+      "expectedCallCount": 4
+    },
+    {
+      "id": "ignored-call-effects",
+      "source": "tests/e2e/ignored-call-effects/main.sol",
+      "sha256": "c015b53610052e4a356543660ec010ac13475aaaeb3166ca1531bcc7275298f3",
+      "contract": "IgnoredCallEffects",
+      "expectedCallCount": 2
+    },
+    {
+      "id": "int-ops",
+      "source": "tests/e2e/int-ops/main.sol",
+      "sha256": "0417c66c17cb3efe64a8f7420077e3859c52c343753df0d4f2f418ef01fc1f3b",
+      "contract": "IntOps",
+      "expectedCallCount": 7
+    },
+    {
+      "id": "manual-sigstring-table",
+      "source": "tests/e2e/manual-sigstring-table/main.sol",
+      "sha256": "076233a79dd2caf3e00446ecb59c47db9c4e786b740729a1d350e5163c23284e",
+      "contract": "C",
+      "expectedCallCount": 3
+    },
+    {
+      "id": "memory",
+      "source": "tests/e2e/memory/main.sol",
+      "sha256": "3825826ee762acf5ef2eedfefc046faec0b4bd56de40ac60e8f0f8982d28c981",
+      "contract": "C",
+      "expectedCallCount": 2
+    },
+    {
+      "id": "memory-allocation-bounds",
+      "source": "tests/e2e/memory-allocation-bounds/main.sol",
+      "sha256": "975ca89f7ec242825e97ebe30095f0256aabb96f451d514befe14a3a2914940a",
+      "contract": "C",
+      "expectedCallCount": 6
+    },
+    {
+      "id": "memory-array-abi",
+      "source": "tests/e2e/memory-array-abi/main.sol",
+      "sha256": "b7a460cea2e2b02e2dac5f9552a5886aa80a7cf2698bd614c69644248d2fc6a2",
+      "contract": "MemoryArrayAbi",
+      "expectedCallCount": 9
+    },
+    {
+      "id": "mini-erc20",
+      "source": "tests/e2e/mini-erc20/main.sol",
+      "sha256": "8bad7dcfa3bff7ff51a25721b9b30533f016b0b9cc00f4fddc670b8cafbd83dc",
+      "contract": "MiniERC20",
+      "expectedCallCount": 3
+    },
+    {
+      "id": "msg-context",
+      "source": "tests/e2e/msg-context/main.sol",
+      "sha256": "9f5692f232738f91b4e8b825556669214b04c399b1ab68c82ccd09082da37cff",
+      "contract": "MsgContext",
+      "expectedCallCount": 4
+    },
+    {
+      "id": "neg",
+      "source": "tests/e2e/neg/main.sol",
+      "sha256": "3574327b21a92ea4aed853e6a8a5da57b90a5ccd76599fac0fbec502c905ca2f",
+      "contract": "NegPair",
+      "expectedCallCount": 1
+    },
+    {
+      "id": "nonpayable-ctor",
+      "source": "tests/e2e/nonpayable-ctor/main.sol",
+      "sha256": "7f1a0c3b4e260913876f2f3968a612c7e61c942e0f7b484ccaf95d9c604b5354",
+      "contract": "NonPayableCtor",
+      "expectedCallCount": 0
+    },
+    {
+      "id": "ownable",
+      "source": "tests/e2e/ownable/main.sol",
+      "sha256": "293744b766bc55a4334d5de7ac85fd52fba1e6120b1e81d55413e6a08b12e499",
+      "contract": "Ownable",
+      "expectedCallCount": 4
+    },
+    {
+      "id": "p256verify",
+      "source": "tests/e2e/p256verify/main.sol",
+      "sha256": "c5c383d1a40e66dfabf37e25ecd3a7aefc790d17354b25f05980ed7398cf54b6",
+      "contract": "P256Test",
+      "expectedCallCount": 2,
+      "availableGas": "30000000",
+      "capabilityNotes": [
+        "Requires P256VERIFY precompile at address 0x100; any unsupported effect remains a failing observation."
+      ]
+    },
+    {
+      "id": "payable",
+      "source": "tests/e2e/payable/main.sol",
+      "sha256": "6aa8845187d3b1147349314143e2170075167516cd1fc3f61208041930d883cb",
+      "contract": "PayableTest",
+      "expectedCallCount": 7
+    },
+    {
+      "id": "payable-ctor",
+      "source": "tests/e2e/payable-ctor/main.sol",
+      "sha256": "9e4e064ce44f21fe813d54878b5a331e95e7a0b875daba3b70dbb96e60d792e0",
+      "contract": "PayableCtor",
+      "expectedCallCount": 1
+    },
+    {
+      "id": "proxy-variant",
+      "source": "tests/e2e/proxy-variant/main.sol",
+      "sha256": "e885f179f6858b210340f6657412321af2176c35870aa470b78708e8878e4a9b",
+      "contract": "ProxyVariant",
+      "expectedCallCount": 1
+    },
+    {
+      "id": "raw-vector",
+      "source": "tests/e2e/raw-vector/main.sol",
+      "sha256": "cf135f75b59fecb4c52161141ee5d7cef9d30a8cee96e8cd4632a9ff092f0dd8",
+      "contract": "RawVector",
+      "expectedCallCount": 4
+    },
+    {
+      "id": "revert-raw",
+      "source": "tests/e2e/revert-raw/main.sol",
+      "sha256": "729249aea9aca832295ff3e53c3423a3c39a516bac8f714a1fe7b99205028218",
+      "contract": "Foo",
+      "expectedCallCount": 2
+    },
+    {
+      "id": "slices",
+      "source": "tests/e2e/slices/main.sol",
+      "sha256": "6a6261c6c8ae65b2a73b090e3cc6accf957a2d9c8c8ea33f8de4d76f56fc255e",
+      "contract": "C",
+      "expectedCallCount": 34,
+      "availableGas": "30000000"
+    },
+    {
+      "id": "specialise-sum-of-product",
+      "source": "tests/e2e/specialise-sum-of-product/main.sol",
+      "sha256": "f4c2a896749926379fb8e6a612ec8530ec69c839de49ffde1857be25769d6fc2",
+      "contract": "SpecialiseSumOfProduct",
+      "expectedCallCount": 1
+    },
+    {
+      "id": "std-storage-bytes",
+      "source": "tests/e2e/std-storage-bytes/main.sol",
+      "sha256": "ecbed4ec1f575c479f293aedd19d61aa095c4ca1cac403418d4c5d07d3121743",
+      "contract": "StorageBytes",
+      "expectedCallCount": 16
+    },
+    {
+      "id": "storage",
+      "source": "tests/e2e/storage/main.sol",
+      "sha256": "bc34bfd27bfdecc8a241ffe278ab4831679de0de1375970834085f1dcf5f1b8a",
+      "contract": "C",
+      "expectedCallCount": 4
+    },
+    {
+      "id": "storage-adt-abi",
+      "source": "tests/e2e/storage-adt-abi/main.sol",
+      "sha256": "127d0845277209dec031b678e629e7f60aa0baae937803e2b57430944da5baa2",
+      "contract": "C",
+      "expectedCallCount": 10
+    },
+    {
+      "id": "storage-adt-bool",
+      "source": "tests/e2e/storage-adt-bool/main.sol",
+      "sha256": "b8433b8548994f587e7d413d400e77b28c312f7e26c9afc98247e83e00359133",
+      "contract": "C",
+      "expectedCallCount": 26
+    },
+    {
+      "id": "storage-adt-enum",
+      "source": "tests/e2e/storage-adt-enum/main.sol",
+      "sha256": "14e864e9766a3af827428416a0212bc7e1003e3c446c4db621de9bd0de1e4f49",
+      "contract": "C",
+      "expectedCallCount": 18
+    },
+    {
+      "id": "storage-adt-field",
+      "source": "tests/e2e/storage-adt-field/main.sol",
+      "sha256": "6ced3143ad1d277ea8d3a530c6803be2fe4ad7f1253ae6030b275b408b4fdb7b",
+      "contract": "C",
+      "expectedCallCount": 19
+    },
+    {
+      "id": "storage-adt-mapping",
+      "source": "tests/e2e/storage-adt-mapping/main.sol",
+      "sha256": "264759d56f24f165a4362146cfe5eb9801a635e225f517d9dbb4f2e9aa6efb2c",
+      "contract": "C",
+      "expectedCallCount": 20
+    },
+    {
+      "id": "storage-adt-recursive-ok",
+      "source": "tests/e2e/storage-adt-recursive-ok/main.sol",
+      "sha256": "d7f0ada73fc18713fd6b0c06304be2ecda3383efad9360eebce139dc669af770",
+      "contract": "C",
+      "expectedCallCount": 0
+    },
+    {
+      "id": "storage-array",
+      "source": "tests/e2e/storage-array/main.sol",
+      "sha256": "6b6b9b8f5042272c326937a79705b56abf5e2232ece58024f753bce0a2cf49c2",
+      "contract": "MemberRegistry",
+      "expectedCallCount": 11
+    },
+    {
+      "id": "storage-dynamic-field",
+      "source": "tests/e2e/storage-dynamic-field/main.sol",
+      "sha256": "4f1fd1d10cb422fcd42aa9056375827f47745b377db57ceac40d5a456bc3869a",
+      "contract": "C",
+      "expectedCallCount": 21
+    },
+    {
+      "id": "stringlit",
+      "source": "tests/e2e/stringlit/main.sol",
+      "sha256": "c54027e2b01d8e0070fa1125e5e4a27387b8603067ebd7008fe8dc880074db4b",
+      "contract": "C",
+      "expectedCallCount": 2
+    },
+    {
+      "id": "struct-storage",
+      "source": "tests/e2e/struct-storage/main.sol",
+      "sha256": "2b38199d4171f0c06e3313c9f22b6dd8bafcb96dc3ed50818046f00a1a79c986",
+      "contract": "C",
+      "expectedCallCount": 9
+    },
+    {
+      "id": "struct-storage-updates",
+      "source": "tests/e2e/struct-storage-updates/main.sol",
+      "sha256": "64fb57af66dd8b779af3d0ff118ebf70c177f124ca795d29e675b52140755c9d",
+      "contract": "StructStorageUpdates",
+      "expectedCallCount": 1
+    },
+    {
+      "id": "sum-wide-product",
+      "source": "tests/e2e/sum-wide-product/main.sol",
+      "sha256": "58f279186518962e092dc2b077c7a6ae293a42652f237ff48fe25d14dbd7443a",
+      "contract": "C",
+      "expectedCallCount": 2
+    },
+    {
+      "id": "ufcs-array",
+      "source": "tests/e2e/ufcs-array/main.sol",
+      "sha256": "5bdcc4e68b956e5086c7a08f1a8d0b3e4381f3390cf8f52f73659273eb4d0014",
+      "contract": "MemberRegistry",
+      "expectedCallCount": 11
+    },
+    {
+      "id": "weth9",
+      "source": "tests/e2e/weth9/main.sol",
+      "sha256": "fc027fb60f46abfe994a49c5d4422e616f6e117a4c4c4c31d4c4df930974740b",
+      "contract": "WETH9",
+      "expectedCallCount": 15,
+      "availableGas": "30000000",
+      "capabilityNotes": [
+        "Requires account balance and external value-transfer call effects beyond single-contract storage; no external world is fabricated."
+      ]
+    }
+  ]
+}

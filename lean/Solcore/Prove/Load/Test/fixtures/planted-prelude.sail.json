@@ -1,0 +1,13 @@
+{
+ "format": "solcore.sail/1",
+ "library": "prelude",
+ "compiler": "planted",
+ "hash": "3e1d5fc58057fcad67192a57a0f4fc9f5c7c824b4ffc658063dc3ce777ce3fc3",
+ "sources": [],
+ "depends": [],
+ "adts": [],
+ "traits": [],
+ "impls": [],
+ "functions": [],
+ "contracts": []
+}

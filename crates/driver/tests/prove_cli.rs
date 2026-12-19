@@ -196,7 +196,7 @@ dir = 'unused/../lean'
     {
         // Both loaders belong to the project, even without any handwritten proofs.
         fs::write(lean.join("lakefile.toml"), LAKEFILE).unwrap();
-        let lake = FakeLake::new(root);
+        let lake = FakeLake::new(&root.join("compiler"));
         let output = run(lake
             .prove(root)
             .arg("--manifest-path=custom.toml")
@@ -403,6 +403,19 @@ fn prove_runs_lake_in_the_proofs_directory_and_forwards_output_and_status() {
     }
 }
 
+/// Lake lists a library's modules by reading the directory its `andSubmodules` pattern names
+/// and stops when that directory is absent.
+#[test]
+fn template_has_the_directory_its_library_pattern_reads() {
+    let proofs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/template/proofs");
+    let lakefile = fs::read_to_string(proofs.join("lakefile.lean")).unwrap();
+    assert!(lakefile.contains("globs := #[.andSubmodules `Main]"));
+    assert!(
+        proofs.join("Main").is_dir(),
+        "the template's `Main` library reads `proofs/Main/`"
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn prove_builds_every_proof_file_by_its_path() {
@@ -450,7 +463,7 @@ fn prove_builds_every_proof_file_by_its_path() {
     assert_eq!(
         lake.calls(),
         [
-            "resolve-deps".to_owned(),
+            "resolve-deps -R".to_owned(),
             build.join(" "),
             lake.check_call(
                 "Deep/Er/X.lean Main/Extra.lean Main.lean Notes.lean .solcore/Sol/Main.lean"
@@ -532,9 +545,8 @@ fn prove_requires_the_project_check_after_a_successful_build() {
     assert_eq!(output.status.code(), Some(1));
     assert!(stderr(&output).ends_with(&format!(
         "solcore prove: missing checker `{}`. Use a solcore-lean revision with the \
-         v1 project proof checker (std's proofs name commit {})\n",
-        script.display(),
-        lake.commit
+         v1 project proof checker\n",
+        script.display()
     )));
     assert!(!stderr(&output).contains("solcore prove: checked"));
     assert_eq!(lake.calls().len(), 2);
@@ -546,7 +558,7 @@ fn prove_fails_if_lake_cannot_start_the_checker() {
     let project = project();
     let root = project.path();
     let lake = FakeLake::new(root);
-    // Only the stub is on PATH, so git is unavailable too.
+    // The stub removes itself after a successful build.
     let output = run(lake
         .prove(root)
         .arg("--allow-unpinned-solcore-lean")
@@ -571,6 +583,7 @@ fn prove_uses_the_manifest_checker_and_preserves_paths_with_spaces() {
     let lake = FakeLake::new(root);
     write_file(&root.join("proofs/Main/With space.lean"), "import Main\n");
     let checkout = root.join("resolved checkout");
+    write_file(&checkout.join("lakefile.lean"), "import Lake\n");
     write_file(
         &checkout.join("scripts/check-project-proofs.lean"),
         "-- checker\n",
@@ -583,7 +596,8 @@ fn prove_uses_the_manifest_checker_and_preserves_paths_with_spaces() {
     fs::write(root.join("proofs/lake-manifest.json"), manifest.to_string()).unwrap();
     let output = run(lake
         .prove(root)
-        .env_remove("SOLCORE_LEAN")
+        .env("SOLCORE_LEAN", "../resolved checkout")
+        .env("EXPECTED_LEAN", &checkout)
         .arg("--allow-unpinned-solcore-lean"));
     assert_success(&output);
     let calls = lake.calls();
@@ -600,7 +614,8 @@ fn prove_uses_the_manifest_checker_and_preserves_paths_with_spaces() {
     ));
     let output = run(lake
         .prove(root)
-        .env_remove("SOLCORE_LEAN")
+        .env("SOLCORE_LEAN", "../resolved checkout")
+        .env("EXPECTED_LEAN", &checkout)
         .arg("--allow-unpinned-solcore-lean")
         .env("CHECK_CODE", "1")
         .env("CHECK_ERROR", "disallowed axiom sorryAx"));
@@ -638,7 +653,7 @@ fn prove_names_each_file_lake_did_not_check() {
     assert_eq!(
         calls[..2],
         [
-            "resolve-deps".to_owned(),
+            "resolve-deps -R".to_owned(),
             format!(
                 "build @ Main.lean Unimported.lean .solcore/Sol/Main.lean {}",
                 std_copy_files(&proofs).join(" ")
@@ -688,12 +703,14 @@ fn prove_stops_before_the_build_if_lake_cannot_resolve_dependencies() {
     let project = project();
     let root = project.path();
     let lake = FakeLake::new(root);
-    let output = run(lake.prove(root).env_remove("SOLCORE_LEAN"));
+    let output = run(lake
+        .prove(root)
+        .env("LAKE_RESOLVE_ERROR", "resolution failed"));
     assert_eq!(output.status.code(), Some(1));
     let error = stderr(&output);
-    assert!(error.contains("set SOLCORE_LEAN"), "{error}");
+    assert!(error.contains("resolution failed"), "{error}");
     assert!(error.contains("`lake resolve-deps` in"), "{error}");
-    assert_eq!(lake.calls(), ["resolve-deps"]);
+    assert_eq!(lake.calls(), ["resolve-deps -R"]);
 }
 
 #[cfg(unix)]
@@ -703,7 +720,7 @@ fn prove_accepts_the_bare_solcore_lean_name_and_a_relative_path() {
     let root = project.path();
     let lake = FakeLake::new(root);
     let manifest = serde_json::json!({
-        "packages": [{"name": "solcore-lean", "type": "path", "dir": "../solcore-lean"}]
+        "packages": [{"name": "solcore-lean", "type": "path", "dir": "../lean"}]
     });
     fs::write(root.join("proofs/lake-manifest.json"), manifest.to_string()).unwrap();
     assert_success(&run(&mut lake.prove(root)));
@@ -716,11 +733,15 @@ fn prove_finds_the_git_checkout_in_lakes_packages_directory() {
     let root = project.path();
     let lake = FakeLake::new(root);
     let proofs = root.join("proofs");
-    for (packages, input_rev) in [
-        (".lake/packages", None),
-        (".lake/other packages", Some("main")),
+    for (packages, input_rev, sub_dir) in [
+        (".lake/packages", None, None),
+        (".lake/other packages", Some("main"), None),
+        (".lake/packages", Some("main"), Some("lean")),
     ] {
-        let checkout = proofs.join(packages).join("solcore-lean");
+        let mut checkout = proofs.join(packages).join("solcore-lean");
+        if let Some(dir) = sub_dir {
+            checkout.push(dir);
+        }
         fs::create_dir_all(checkout.parent().unwrap()).unwrap();
         fs::rename(&lake.checkout, &checkout).unwrap();
         let manifest = serde_json::json!({
@@ -728,18 +749,26 @@ fn prove_finds_the_git_checkout_in_lakes_packages_directory() {
             "packagesDir": packages,
             "packages": [{
                 "name": "«solcore-lean»", "scope": "", "type": "git", "inherited": false,
-                "url": "https://example.invalid/solcore-lean", "rev": lake.commit,
-                "inputRev": input_rev, "subDir": null, "configFile": "lakefile.lean",
+                "url": "https://example.invalid/solcore-lean", "rev": "0".repeat(40),
+                "inputRev": input_rev, "subDir": sub_dir, "configFile": "lakefile.lean",
                 "manifestFile": "lake-manifest.json"
             }]
         });
         fs::write(proofs.join("lake-manifest.json"), manifest.to_string()).unwrap();
-        let output = run(&mut lake.prove(root));
+        let checkout = fs::canonicalize(checkout).unwrap();
+        let output = run(lake
+            .prove(root)
+            .env("SOLCORE_LEAN", &checkout)
+            .env("EXPECTED_LEAN", &checkout)
+            .arg("--allow-unpinned-solcore-lean"));
         assert_success(&output);
         assert!(stderr(&output).contains(&format!(
-            "solcore prove: solcore-lean {} at {}\n",
-            lake.commit,
-            fs::canonicalize(&checkout).unwrap().display()
+            "solcore prove: solcore-lean at {}\n",
+            checkout.display()
+        )));
+        assert!(lake.calls()[2].contains(&format!(
+            "{}/scripts/check-project-proofs.lean",
+            checkout.display()
         )));
         fs::rename(&checkout, &lake.checkout).unwrap();
     }
@@ -747,118 +776,83 @@ fn prove_finds_the_git_checkout_in_lakes_packages_directory() {
 
 #[cfg(unix)]
 #[test]
-fn prove_checks_the_solcore_lean_commit_std_proofs_name() {
+fn prove_uses_the_package_beside_std_and_rejects_stale_manifests() {
     const FLAG: &str = "--allow-unpinned-solcore-lean";
     let project = project();
     let root = project.path();
     let lake = FakeLake::new(root);
-    let proofs = fs::canonicalize(root.join("proofs")).unwrap();
-    let manifest = proofs.join("lake-manifest.json");
-    let checkout = fs::canonicalize(&lake.checkout).unwrap();
-    let shown = checkout.display();
-    let pin = &lake.commit;
-    let pin_file = proofs.join(".solcore/StdProofs/solcore-lean.commit");
-    let assert_parts = |output: &Output, code: i32, parts: &[String]| {
-        let error = stderr(output);
-        assert_eq!(output.status.code(), Some(code), "{error}");
-        for part in parts {
-            assert!(error.contains(part.as_str()), "{part}\n{error}");
-        }
-    };
-    let unpinned = format!(
-        "solcore prove: using an unpinned solcore-lean ({FLAG}): std's proofs name {pin}\n"
-    );
+    let manifest = root.join("proofs/lake-manifest.json");
 
-    // The clean checkout at the commit std's proofs name.
+    // Local development needs neither a separate Git root nor a clean tree.
+    write_file(&lake.checkout.join("Extra.lean"), "-- new\n");
     let output = run(&mut lake.prove(root));
-    assert_parts(
-        &output,
-        0,
-        &[format!("solcore prove: solcore-lean {pin} at {shown}\n")],
-    );
+    assert_success(&output);
+    assert!(stderr(&output).contains(&format!(
+        "solcore prove: solcore-lean at {}\n",
+        lake.checkout.display()
+    )));
     assert!(!stderr(&output).contains("unpinned"));
-    assert_eq!(lake.calls()[0], "resolve-deps");
+    assert_eq!(lake.calls()[0], "resolve-deps -R");
+    assert_success(&run(lake.prove(root).env("SOLCORE_LEAN", "../lean")));
 
-    // Another commit: refused before any build, unless the flag is given.
-    fs::write(lake.checkout.join("Solcore.lean"), "-- changed\n").unwrap();
-    git(&lake.checkout, &["commit", "-qam", "another"]);
-    let other = git(&lake.checkout, &["rev-parse", "HEAD"]);
-    let output = run(&mut lake.prove(root));
-    assert_parts(
-        &output,
-        1,
-        &[
-            format!("solcore prove: solcore-lean {other} at {shown}\n"),
-            format!(
-                "solcore-lean at `{shown}` is at commit {other}, but std's proofs were written for commit {pin} (`{}`): check out {pin} there\n",
-                pin_file.display()
-            ),
-            format!("to check the proofs against this checkout all the same, pass {FLAG}\n"),
-        ],
-    );
-    assert_eq!(lake.calls(), ["resolve-deps"]);
-    let output = run(lake.prove(root).arg(FLAG));
-    assert_parts(&output, 0, std::slice::from_ref(&unpinned));
-    assert!(stderr(&output).ends_with(" against an unpinned solcore-lean\n"));
-
-    // Changes over the commit: to a tracked file, and an untracked one.
-    git(&lake.checkout, &["checkout", "-q", pin]);
-    fs::write(lake.checkout.join("Solcore.lean"), "-- edited\n").unwrap();
-    let output = run(&mut lake.prove(root));
-    assert_parts(
-        &output,
-        1,
-        &[format!(
-            "solcore-lean at `{shown}` has changes over its commit: commit or remove them\n   M Solcore.lean\n"
-        )],
-    );
-    git(&lake.checkout, &["checkout", "-q", "--", "Solcore.lean"]);
-    fs::write(lake.checkout.join("Extra.lean"), "-- new\n").unwrap();
-    let output = run(&mut lake.prove(root));
-    assert_parts(&output, 1, &["\n  ?? Extra.lean\n".to_owned()]);
-    fs::remove_file(lake.checkout.join("Extra.lean")).unwrap();
-    assert_success(&run(&mut lake.prove(root)));
-
-    // `SOLCORE_LEAN` names another directory, but the manifest keeps the checkout.
-    let plain = root.join("plain");
-    write_file(&plain.join("Solcore.lean"), "-- no git\n");
+    let other = root.join("another package");
+    write_file(&other.join("lakefile.lean"), "import Lake\n");
     write_file(
-        &plain.join("scripts/check-project-proofs.lean"),
+        &other.join("scripts/check-project-proofs.lean"),
         "-- checker\n",
     );
-    let plain = fs::canonicalize(&plain).unwrap();
-    let stale = format!(
-        "`{}` names solcore-lean at `{shown}`, but `SOLCORE_LEAN` names `{}`: Lake keeps the manifest's path, so remove `{}` and run `lake build -R` once in `{}`",
-        manifest.display(),
-        plain.display(),
-        manifest.display(),
-        proofs.display()
-    );
+    let other = fs::canonicalize(other).unwrap();
+
+    let overrides = root.join("proofs/.lake/package-overrides.json");
+    let entries = serde_json::json!({
+        "version": "1.2.0",
+        "packages": [{"name": "«solcore-lean»", "inherited": false, "type": "path", "dir": other}]
+    });
+    write_file(&overrides, &entries.to_string());
+    let output = run(&mut lake.prove(root));
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("package-overrides.json"));
+    assert_eq!(lake.calls(), ["resolve-deps"]);
+    fs::remove_file(overrides).unwrap();
+
+    let external = || {
+        let mut command = lake.prove(root);
+        command
+            .env("SOLCORE_LEAN", &other)
+            .env("EXPECTED_LEAN", &other);
+        command
+    };
+    let output = run(&mut external());
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains(FLAG));
+    assert!(!lake.log.exists());
+
+    // The flag allows another package, but never a stale manifest.
+    let output = run(external().arg(FLAG));
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("rerun `solcore prove`"));
+    assert_eq!(lake.calls(), ["resolve-deps"]);
+    fs::remove_file(&manifest).unwrap();
+    let output = run(external().arg(FLAG));
+    assert_success(&output);
+    assert_eq!(lake.calls()[0], "resolve-deps -R");
+    assert!(stderr(&output).ends_with(" against an unpinned solcore-lean\n"));
+
+    // Returning to the default must also catch the old path.
     for flag in [None, Some(FLAG)] {
-        let output = run(lake.prove(root).env("SOLCORE_LEAN", &plain).args(flag));
-        assert_parts(&output, 1, std::slice::from_ref(&stale));
+        let output = run(lake.prove(root).args(flag));
+        assert_eq!(output.status.code(), Some(1));
+        assert!(stderr(&output).contains("rerun `solcore prove`"));
         assert_eq!(lake.calls(), ["resolve-deps"]);
     }
 
-    // A directory without git metadata of its own.
-    fs::remove_file(&manifest).unwrap();
-    let output = run(lake.prove(root).env("SOLCORE_LEAN", &plain));
-    assert_parts(
-        &output,
-        1,
-        &[
-            format!(
-                "solcore prove: solcore-lean of unknown commit at {}\n",
-                plain.display()
-            ),
-            format!(
-                "the commit of solcore-lean at `{}` cannot be determined: it is not the top of a git checkout; use a git checkout of solcore-lean at {pin}\n",
-                plain.display()
-            ),
-        ],
-    );
-    let output = run(lake.prove(root).env("SOLCORE_LEAN", &plain).arg(FLAG));
-    assert_parts(&output, 0, &[unpinned]);
+    fs::remove_file(lake.checkout.join("lakefile.lean")).unwrap();
+    let output = run(&mut lake.prove(root));
+    assert_eq!(output.status.code(), Some(1));
+    assert!(stderr(&output).contains("no solcore-lean package"));
+    assert!(!lake.log.exists());
+    assert_success(&run(lake.prove(root).arg("--no-build")));
+    assert!(!lake.log.exists());
 }
 
 #[cfg(unix)]
@@ -880,10 +874,6 @@ fn prove_checks_std_proofs_in_std_package() {
         "theorem law : True := trivial\n",
     );
     let lake = FakeLake::new(dir.path());
-    write_file(
-        &proofs.join("solcore-lean.commit"),
-        &format!("{}\n", lake.commit),
-    );
     assert_success(&run(lake.prove_std(&proofs).arg("--no-build")));
     assert!(!lake.log.exists());
     let output = run(&mut lake.prove_std(&proofs));
@@ -891,14 +881,13 @@ fn prove_checks_std_proofs_in_std_package() {
     assert_eq!(
         lake.calls(),
         [
-            "resolve-deps".to_owned(),
+            "resolve-deps -R".to_owned(),
             "build @ StdProofs/Law.lean StdProofs.lean .solcore/SolStd/Std.lean".to_owned(),
             lake.check_call("StdProofs/Law.lean StdProofs.lean .solcore/SolStd/Std.lean")
         ]
     );
     assert!(stderr(&output).contains(&format!(
-        "solcore prove: solcore-lean {} at {}\n",
-        lake.commit,
+        "solcore prove: solcore-lean at {}\n",
         fs::canonicalize(&lake.checkout).unwrap().display()
     )));
     assert!(
@@ -1173,7 +1162,10 @@ fn copy_sol_files(from: &Path, to: &Path) {
 
 fn cli(dir: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_solcore"));
-    command.current_dir(dir).env_remove("SOLCORE_STD");
+    command
+        .current_dir(dir)
+        .env_remove("SOLCORE_STD")
+        .env_remove("SOLCORE_LEAN");
     command
 }
 
@@ -1252,15 +1244,14 @@ fn count_files(dir: &Path) -> usize {
 /// writes to stdout and stderr and exits with `LAKE_CODE`; a probe (`build --no-build --quiet`)
 /// refuses the paths in `LAKE_UNKNOWN` as targets and finds those in `LAKE_STALE` out of date;
 /// `resolve-deps` writes a manifest naming `SOLCORE_LEAN` as solcore-lean unless there is one, as
-/// Lake keeps a path dependency's entry. With it come a git checkout standing for solcore-lean
-/// and a std root whose proofs name its commit. The checker reports the number of path
+/// Lake keeps a path dependency's entry. Every call must see the expected absolute package
+/// path, including build failure probes. The checker reports the number of path
 /// arguments unless `CHECK_REPLY` overrides its output and exits with `CHECK_CODE`.
 #[cfg(unix)]
 struct FakeLake {
     bin: PathBuf,
     log: PathBuf,
     checkout: PathBuf,
-    commit: String,
     std: PathBuf,
 }
 
@@ -1276,9 +1267,10 @@ impl FakeLake {
             &lake,
             r#"#!/bin/sh
 echo "$*" >> "$LAKE_LOG"
+[ "$SOLCORE_LEAN" = "$EXPECTED_LEAN" ] || exit 97
 if [ "$1" = resolve-deps ]; then
+    if [ -n "$LAKE_RESOLVE_ERROR" ]; then echo "$LAKE_RESOLVE_ERROR" >&2; exit 1; fi
     [ -f lake-manifest.json ] && exit 0
-    [ -n "$SOLCORE_LEAN" ] || { echo 'set SOLCORE_LEAN' >&2; exit 1; }
     printf '{"version": "1.2.0", "packagesDir": ".lake/packages", "packages": [{"type": "path", "scope": "", "name": "«solcore-lean»", "manifestFile": "lake-manifest.json", "inherited": false, "dir": "%s", "configFile": "lakefile.lean"}, {"type": "path", "scope": "", "name": "StdProofs", "manifestFile": "lake-manifest.json", "inherited": false, "dir": ".solcore/StdProofs", "configFile": "lakefile.lean"}], "name": "Proofs", "lakeDir": ".lake", "fixedToolchain": false}\n' "$SOLCORE_LEAN" > lake-manifest.json
     exit 0
 fi
@@ -1319,28 +1311,21 @@ exit "${LAKE_CODE:-0}"
         fs::set_permissions(&lake, fs::Permissions::from_mode(0o755)).unwrap();
         let log = root.join("lake.log");
 
-        let checkout = root.join("solcore-lean");
+        let checkout = root.join("lean");
+        write_file(&checkout.join("lakefile.lean"), "import Lake\n");
         write_file(&checkout.join("Solcore.lean"), "-- solcore-lean\n");
         write_file(
             &checkout.join("scripts/check-project-proofs.lean"),
             "-- checker\n",
         );
-        git(&checkout, &["init", "-q"]);
-        git(
-            &checkout,
-            &["add", "Solcore.lean", "scripts/check-project-proofs.lean"],
-        );
-        git(&checkout, &["commit", "-qm", "solcore-lean"]);
-        let commit = git(&checkout, &["rev-parse", "HEAD"]);
-
-        let std = root.join("pinned-std");
+        let checkout = fs::canonicalize(checkout).unwrap();
+        let std = root.join("test-std");
         copy_sol_files(Path::new(STD_ROOT), &std);
         for (file, text) in [
             ("lean-toolchain", LEAN_TOOLCHAIN),
             ("lakefile.lean", "import Lake\n"),
             ("StdProofs.lean", "import StdProofs.Law\n"),
             ("StdProofs/Law.lean", "theorem law : True := trivial\n"),
-            ("solcore-lean.commit", &format!("{commit}\n")),
         ] {
             write_file(&std.join("proofs").join(file), text);
         }
@@ -1348,7 +1333,6 @@ exit "${LAKE_CODE:-0}"
             bin,
             log,
             checkout,
-            commit,
             std,
         }
     }
@@ -1376,7 +1360,8 @@ exit "${LAKE_CODE:-0}"
             .env_remove("CHECK_REPLY")
             .env_remove("CHECK_CODE")
             .env("LAKE_LOG", &self.log)
-            .env("SOLCORE_LEAN", &self.checkout);
+            .env_remove("LAKE_RESOLVE_ERROR")
+            .env("EXPECTED_LEAN", &self.checkout);
         command
     }
 
@@ -1395,33 +1380,6 @@ exit "${LAKE_CODE:-0}"
             .map(str::to_owned)
             .collect()
     }
-}
-
-/// git in `dir`, with an identity and no hooks or signing of the user's.
-fn git(dir: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args([
-            "-c",
-            "user.name=solcore",
-            "-c",
-            "user.email=solcore@example.invalid",
-            "-c",
-            "commit.gpgsign=false",
-            "-c",
-            "core.hooksPath=/dev/null",
-        ])
-        .args(args)
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .output()
-        .expect("run git");
-    assert!(
-        output.status.success(),
-        "git {args:?}: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8(output.stdout).unwrap().trim().to_owned()
 }
 
 /// The `.lean` files of the project's copy of std's proofs that a run checks, in its order.
