@@ -403,6 +403,19 @@ fn prove_runs_lake_in_the_proofs_directory_and_forwards_output_and_status() {
     }
 }
 
+/// Lake lists a library's modules by reading the directory its `andSubmodules` pattern names
+/// and stops when that directory is absent.
+#[test]
+fn template_has_the_directory_its_library_pattern_reads() {
+    let proofs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/template/proofs");
+    let lakefile = fs::read_to_string(proofs.join("lakefile.lean")).unwrap();
+    assert!(lakefile.contains("globs := #[.andSubmodules `Main]"));
+    assert!(
+        proofs.join("Main").is_dir(),
+        "the template's `Main` library reads `proofs/Main/`"
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn prove_builds_every_proof_file_by_its_path() {

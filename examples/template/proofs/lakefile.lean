@@ -16,7 +16,8 @@ require StdProofs from ".solcore/StdProofs"
 
 /-- Your proofs: `Main.lean` and every module under `Main/`, imported or not. `solcore prove`
 checks every `.lean` file outside `.lake` and `.solcore` except this lakefile. Each proof
-file must be a module of a library here. -/
+file must be a module of a library here. Lake reads the directory `Main/` to list the modules
+and stops if it is absent: keep it while it holds no module. -/
 @[default_target]
 lean_lib Main where
   globs := #[.andSubmodules `Main]

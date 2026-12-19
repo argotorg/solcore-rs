@@ -21,4 +21,5 @@ other than `propext`, `Classical.choice` or `Quot.sound`.
 
 Put your proofs in `proofs/Main.lean` and under `proofs/Main/` so they belong to the lakefile's
 `Main` library. Even a proof file that nothing imports must build and pass the check.
+Keep the directory `proofs/Main/` while it is empty: Lake reads it to list the library's modules.
 `solcore prove --no-build` writes the files without running Lake or the proof check.
