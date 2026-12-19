@@ -1850,6 +1850,10 @@ impl<'db> TypeckDiagnosticCollector<'db> {
         let param_names = param_names(self.db, info.function.sig(self.db).params.atom());
         let mut out = Vec::new();
         for obligation in obligations {
+            // Only arguments in this body can be read from its expression arena.
+            if obligation.body != body {
+                continue;
+            }
             let ComptimeObligationKind::CallParam {
                 function, param, ..
             } = obligation.kind
