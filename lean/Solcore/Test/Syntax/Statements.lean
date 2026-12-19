@@ -3641,12 +3641,10 @@ private def testAtomsAndTuples : IO Unit := do
     assertEqual (byteRange run.value.span) (0, source.utf8ByteSize)
       s!"atom span {source}"
 
-/-- `new T[](n)` allocates and `new` elsewhere stays a name, as in upstream's
-`new_allocates_arrays_and_otherwise_stays_an_identifier`
-(`crates/parser/src/parse/mod.rs:1591`) and
-`formats_new_array_allocations_and_keeps_new_as_an_identifier`
-(`crates/parser/tests/formatting.rs:128`). After `new T[](` the length and the
-`)` are required. -/
+/-- `new T[](n)` allocates an array and `new` elsewhere stays a name, as
+tested in `crates/parser/src/parse/mod.rs:1629` and
+`crates/parser/tests/formatting.rs:128`. After `new T[](` the length and
+the closing `)` are required. -/
 private def testNewArrays : IO Unit := do
   let nested ← runExpression "new array" "new uint256[][](n + 1)"
   assertEqual (expressionShape nested.value)
@@ -3708,12 +3706,10 @@ private def testOptionalBound : IO Unit := do
       assertEqual next.cursor 3 "a bound ends before the `]`"
   | _ => throw (IO.userError "no bound was read before a `]`")
 
-/-- A `:` in brackets makes a slice whose bounds are optional, a conditional
-bound keeps its own colon, and `a[]` gets upstream's error over its brackets,
-as in upstream's `brackets_with_a_colon_parse_as_slices_with_optional_bounds`
-(`crates/parser/src/parse/mod.rs:1622`),
-`formats_slices_without_spaces_around_the_colon`
-(`crates/parser/tests/formatting.rs:138`) and
+/-- A colon in brackets introduces a slice with optional bounds. A conditional
+bound keeps its own colon (`crates/parser/src/parse/mod.rs:1659` and
+`crates/parser/tests/formatting.rs:138`). Both parsers report an error over
+the brackets in `a[]`, as in the fixture
 `crates/uitest/tests/fixtures/parse/empty_index_rejected`. -/
 private def testSlices : IO Unit := do
   let one : ExpressionShape := .literal (.decimal "1")
@@ -3748,7 +3744,7 @@ private def testSlices : IO Unit := do
     "an empty index keeps its base"
   assertEqual (empty.state.diagnostics.map fun item => (byteRange item.span, item.kind))
     [((1, 3), .constraintViolation .emptyIndex)]
-    "an empty index gets upstream's error over its brackets"
+    "an empty index gets the Rust compiler's error over its brackets"
   let fixture : SourceFile := { id := termSource, content := String.intercalate "\n" [
       "pragma solcore;",
       "",
@@ -3761,7 +3757,7 @@ private def testSlices : IO Unit := do
       s!"empty_index_rejected: parser invariant failed: {reprStr error}")
   | .ok output =>
       assertEqual (output.parseDiagnostics.map fun item => (byteRange item.span, item.kind))
-        [((66, 68), .constraintViolation .emptyIndex)] "upstream's empty index fixture"
+        [((66, 68), .constraintViolation .emptyIndex)] "empty index fixture"
   let formatting : SourceFile := { id := termSource, content := String.intercalate "\n" [
       "pragma solcore;",
       "function f(a:uint256[],c:bool)returns(uint256){return a[1 : 3][ : 2].length+" ++

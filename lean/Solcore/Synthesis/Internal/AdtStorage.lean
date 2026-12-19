@@ -14,21 +14,21 @@ The profiles `stateful-adt-storage` and `stateful-logs`.
 
 section
 -- leanmerge: from Solcore.Synthesis.Core.AdtStorage
-/-! A checked contract over enum and struct values in storage, behind the
-pinned std's dispatcher. A case's shape fixes an enum of two to four variants,
-each with zero to three Word fields or one two-Word struct, and a three-field
-record of two Words and that enum at a drawn position. The contract keeps a
-Word accumulator at slot zero, an enum field, a record field, and two
-mappings from a Word key to the enum and to the record. Its methods write,
-clear and read the enum, and write, update one field of and read the record,
-each in its field or behind a key.
+/-! A checked contract over enum and struct values in storage, behind std's
+dispatcher. A case's shape fixes an enum of two to four variants, each with
+zero to three Word fields or one two-Word struct, and a three-field record of
+two Words and that enum at a drawn position. The contract keeps a Word
+accumulator at slot zero, an enum field, a record field, and two mappings from
+a Word key to the enum and to the record. Its methods write, clear and read
+the enum, and write, update one field of and read the record, each in its
+field or behind a key.
 
-The layout is computed here from the shape alone, as the pinned std lays out
-algebraic values, without std's code: a sum of variants occupies one tag slot
-and the larger of its first variant and the sum of the rest, so variant `i`
-of `n` writes tag one at its `i` outer levels, tag zero at its own level
-unless it is the last, and its payload after them. A product's fields follow
-each other. A payload-free write leaves every payload slot as it was. The
+The layout is computed here from the shape alone, as std lays out algebraic
+values, without std's code: a sum of variants occupies one tag slot and the
+larger of its first variant and the sum of the rest, so variant `i` of `n`
+writes tag one at its `i` outer levels, tag zero at its own level unless it is
+the last, and its payload after them. A product's fields follow each other. A
+payload-free write leaves every payload slot as it was. The
 mapping entry of key `k` at base slot `b` starts at `keccak256(b ++ k)`,
 through the mapping profile's Keccak closure. Every written payload Word at
 offset `o` from the written value's first slot holds `r + o·K`, where `r` is
@@ -679,7 +679,7 @@ step of the input plus the accumulator, and branches on the variant and the
 field in nested `if`/`else`. Its values are constructor applications of the
 step result plus literal offsets; reads `match` the value with one arm per
 variant and nested patterns. A mapping entry's field update matches the entry
-and writes a whole record, since the pinned front end rejects a field
+and writes a whole record, since the Rust compiler's checker rejects a field
 assignment through a mapping index. This implementation is separate from the
 original Core contract's slot arithmetic. No emitter proof covers this
 wrapper. -/
@@ -957,7 +957,7 @@ def inputData? (tx : Transaction) : Option HostStorageDriver.InputData :=
   let bytes := inputBytes tx
   if bounded : bytes.size < wordModulus then some ⟨bytes, bounded⟩ else none
 
-/-- The pinned std's first slot of `m[key]` for a mapping at base slot `base`:
+/-- The first slot of `m[key]` in std for a mapping at base slot `base` is
 `keccak256(base ++ key)`, from the independent ABI Keccak. -/
 def entrySlot (base : Nat) (key : Word) : Word :=
   (decodeWordBytesBE? (Solcore.Abi.V1.Keccak256.hash
@@ -1717,8 +1717,8 @@ section
 -- leanmerge: from Solcore.Synthesis.Source.EventLogEmitter
 /-! Emit the fixed event-log protocol. Slot zero receives the step result and
 slot one the counter, in the same order as the original Core contract. Each
-guarded site then applies the step to `result + guard` and calls the pinned
-`std.opcodes` wrapper `log0` to `log4` with its topics and data Words, over a
+guarded site then applies the step to `result + guard` and calls one of the
+`std.opcodes` wrappers `log0` to `log4` with its topics and data Words, over a
 64-byte buffer reserved from the free-memory pointer. Odd flags revert after
 every write and log with the result encoded as exactly 32 bytes; even flags
 return it through the ABI. Only the log arities a plan uses are imported. The

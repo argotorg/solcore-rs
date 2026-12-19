@@ -4,32 +4,28 @@ import Solcore.Frontend.SourceCompiler
 # Literals at a program's type
 
 A literal whose open target finalization closes at a program's type is the literal that type's
-`fromInteger` makes (`ExpressionForm.fromIntegerLiteral`), as upstream calls `Int.fromInteger`
-there. The checker accepts it where an implementation of the builtin `Int` proves its requirement
-and refuses it where none does. The compiler lowers it as a call of that `fromInteger` on its
-signed value, with upstream's results, and runs the call once while compiling, so a `fromInteger`
-that fails on the literal refuses the program, as upstream refuses it (`testChecked`). A method's
-literal is run as a function's, each at a root no source names, so a run that reaches the
-literal's function or `main` runs that function. A literal at a
+`fromInteger` makes (`ExpressionForm.fromIntegerLiteral`), as the Rust compiler calls
+`Int.fromInteger` there. The checker accepts it where an implementation of the builtin `Int` proves
+its requirement and refuses it where none does. The compiler lowers it as a call of that
+`fromInteger` on its signed value, with the Rust compiler's results, and runs the call once while
+compiling, so a `fromInteger` that fails on the literal refuses the program, as the Rust compiler
+refuses it (`testChecked`). A method's literal is run as a function's, each at a root no source
+names, so a run that reaches the literal's function or `main` runs that function. A literal at a
 type parameter that a builtin integer type instantiates is that type's builtin literal, refused
 while compiling out of the type's range. A trait-free operator that waited for such a literal is
-refused with its trait's or function's name at the type (`validateDeferredOperator`), as upstream
-finds no implementation of the trait there, and one whose trait the program declares is that
-trait's method (`testDeferredOperators`). Each case is a source upstream's pinned checker was
-probed with.
+refused with its trait's or function's name at the type (`validateDeferredOperator`), as the Rust
+compiler finds no implementation of the trait there, and one whose trait the program declares is
+that trait's method (`testDeferredOperators`). The cases were checked with the Rust compiler.
 
-The differences from upstream (`testDifferences`):
-- D09, `x += 1` with `Add` at the type, is refused (`compoundTargetNotSupported`), where upstream
-  accepts it with 1006: Lean takes a compound assignment as the builtin, always.
-- D10, `~x` meeting `word` with no `BitNot`, is accepted with 2^256 − 6, where upstream refuses it
-  (`SC0207`): Lean's builtin `~` at `word` needs no trait.
-- C09, a conditional whose arms are literals at the type (`untag(true ? 3 : 4)`), is accepted with
-  3, where upstream refuses it (`SC0201`, expected numeric): Lean types each arm at the expected
-  type.
-- R01, a `fromInteger` that calls the function holding the literal, is accepted with 5, and R02,
-  one that calls `main`, which holds the literal, is refused while compiling, its run out of fuel;
-  upstream refuses both at its staging (`SC0411`), as its comptime evaluation runs only
-  `fromInteger`'s comptime part and these pass the literal's value to a runtime call.
+The cases in `testDifferences` compare Lean with the Rust compiler.
+- D09, `x += 1` with `Add` at the type, is refused (`compoundTargetNotSupported`), where the Rust
+  compiler accepts it with 1006: Lean takes a compound assignment as the builtin, always.
+- D10, `~x` meeting `word` with no `BitNot`, is accepted with 2^256 − 6, where the Rust compiler
+  refuses it (`SC0207`): Lean's builtin `~` at `word` needs no trait.
+- Both compilers accept C09, `untag(true ? 3 : 4)`, and give 3.
+- In R01, `fromInteger` calls the helper that contains the literal. Lean gives 5. In R02 it
+  calls `main`, and Lean runs out of fuel during compilation. The Rust compiler refuses both
+  (`SC0409`).
 -/
 
 set_option autoImplicit false
@@ -122,7 +118,7 @@ private def expectCompileRefused (label : String) (raw : Workspace.RawWorkspace)
         | .error error =>
             throw (IO.userError s!"{label}: refused with {(reprStr error).take 600}")
 
-/-- The literal's run while compiling runs out of fuel, as upstream's does not terminate
+/-- Lean runs out of fuel compiling the literal. The Rust compiler reports nontermination
 (`SC0410`). -/
 private def literalRunOutOfFuel : SourceCoreCompiler.Error → Bool
   | .fromIntegerLiteral _ _ (.outOfFuel _) => true
@@ -237,10 +233,10 @@ private def noBuiltinInt : ProgramCheckError → Bool
   | .noSolution _ predicate => predicate.trait == .builtin .int
   | _ => false
 
-/-- Upstream accepts I01 with 5, A01 with 7, I26 with 7, I28 with 2^256 − 1, G01 with 7, M01 with 5,
-M04 with 20 and M05 with 3, and refuses A02, G02, M02 and M03, whose `fromInteger` does not
-terminate at 20 (`SC0410`), I27 and I29, whose `uint8` it has only with std (`SC0103`), and I01
-without an implementation (`SC0207`). R01 and R02 are Lean's own (`testDifferences`). -/
+/-- The Rust compiler gives 5 for I01 and M01, 7 for A01, I26 and G01, 2^256 − 1 for I28, 20 for
+M04 and 3 for M05. It reports nontermination for A02, G02, M02 and M03 (`SC0410`), an unresolved
+`uint8` for I27 and I29 (`SC0103`) and a type mismatch for I01 without an `Int` implementation
+(`SC0201`). See `testDifferences` for R01 and R02. -/
 private def testChecked : IO Unit := do
   expectResults "I01 a literal at a program's type"
     (workspace (tag ++ [fromC]) "{ let t: Tag = 5; return untag(t); }") [5, 5]
@@ -279,7 +275,8 @@ private def testChecked : IO Unit := do
     (workspace (tag ++ fromChecked ++ bitNotReturning "20") "untag(Tag.T(3))") [3, 3]
 
 private def testDeferredOperators : IO Unit := do
-  -- Upstream refuses D01, D03, D06 and D08 (`SC0207`): no `BitNot`, `Add` or `Eq` at `Tag`.
+  -- The Rust compiler refuses D01, D03, D06 and D08 (`SC0207`): no `BitNot`, `Add` or `Eq` at
+  -- `Tag`.
   expectRefused "D01 a deferred ~ meets Tag, no BitNot"
     (workspace (tag ++ [fromC]) notBody) (operatorNotSupported "BitNot")
   expectRefused "D03 a deferred + meets Tag, no Add"
@@ -288,8 +285,8 @@ private def testDeferredOperators : IO Unit := do
     (workspace (tag ++ [fromC]) compareBody) (operatorNotSupported "Eq")
   expectRefused "D08 a deferred += meets Tag, no Add"
     (workspace (tag ++ [fromC]) compoundBody) compoundTargetNotSupported
-  -- Upstream accepts D02 with 105, D04 with 1006, D05 with 1010, D07 with 5, D11 with 1007 and D12
-  -- with 5.
+  -- The Rust compiler accepts D02 with 105, D04 with 1006, D05 with 1010, D07 with 5, D11 with 1007
+  -- and D12 with 5.
   expectResults "D02 a deferred ~ meets Tag, BitNot at Tag"
     (workspace (tag ++ [fromC] ++ bitNot) notBody) [105, 105]
   expectResults "D04 a deferred + meets Tag, Add at Tag"
@@ -305,19 +302,18 @@ private def testDeferredOperators : IO Unit := do
     (workspace (tag ++ [fromC]) "{ let x = 5; let t: Tag = x; return untag(t); }") [5, 5]
 
 private def testDifferences : IO Unit := do
-  -- Upstream accepts D09 with 1006.
+  -- The Rust compiler accepts D09 with 1006.
   expectRefused "D09 a deferred += meets Tag, Add at Tag"
     (workspace (tag ++ [fromC] ++ add) compoundBody) compoundTargetNotSupported
-  -- Upstream refuses D10 (`SC0207`, no `BitNot` without std).
+  -- The Rust compiler refuses D10 (`SC0207`, no `BitNot` without std).
   expectResults "D10 a deferred ~ meets word"
     (workspace (tag ++ [fromC]) "{ let x = 5; let y = ~x; let t: word = y; return t; }")
     [maximum - 5, maximum - 5]
-  -- Upstream refuses C09 (`SC0201`).
+  -- The Rust compiler also gives 3 for C09.
   expectResults "C09 a conditional's arms at Tag"
     (workspace (tag ++ [fromC]) "untag(true ? 3 : 4)") [3, 3]
-  -- Upstream refuses R01 and R02 at its staging (`SC0411`, a comptime `integer` at run time). They
-  -- show that a literal's run calls the function that holds the literal, `helper` or `main`, and
-  -- not the literal's slice: R01's run returns from `helper`, and R02's recurses through `main`.
+  -- The Rust compiler refuses R01 and R02 during staging (`SC0409`). In Lean the literal's run
+  -- calls the function that contains it. In R01 `helper` returns, and in R02 `main` recurses.
   expectResults "R01 a fromInteger that calls the literal's own function"
     (workspace (tag ++ fromHelper) "helper(0)") [5, 5]
   expectCompileRefused "R02 a fromInteger that calls main, whose literal calls it again"
@@ -327,7 +323,7 @@ def run : IO Unit := do
   testChecked
   testDeferredOperators
   testDifferences
-  IO.println ("literals at a program's type: upstream's results and refusals, the runs while " ++
+  IO.println ("literals at a program's type: results and refusals, the runs while " ++
     "compiling in functions and methods, the builtin's literal at a type parameter, and the " ++
     "differences GREEN")
 

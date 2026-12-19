@@ -541,8 +541,8 @@ def parameterTokens : List String → List Token
       [.ident parameter, .symbol ':', .ident "uint256", .symbol ','] ++
         parameterTokens (next :: rest)
 
-/-- A file's first tokens: the `pragma solcore;` declaration that the pinned compiler requires
-first in every file, then the imports of `std` and `std.dispatch`. -/
+/-- A file starts with `pragma solcore;`, as the Rust compiler requires, followed by
+the imports of `std` and `std.dispatch`. -/
 def importTokens : List Token :=
   [.ident "pragma", .ident "solcore", .symbol ';',
     .ident "import", .symbol '*', .ident "from", .ident "std", .symbol ';',

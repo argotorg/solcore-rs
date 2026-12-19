@@ -34,7 +34,7 @@ def run(standard, fixtures, std):
     return worker("compareNative", ROOT, request)
 
 
-def check_pin(directory, expected):
+def check_compiler_diagnostics(directory, expected):
     compiler = Path(os.environ.get("SOLCORE") or ROOT.parent / "target/debug/solcore").resolve()
     for name, spec in expected.items():
         source = (directory / name / "main.sol").read_text()
@@ -47,10 +47,10 @@ def check_pin(directory, expected):
             if d["severity"] == "error":
                 location = d["sourceLocation"]
                 if location["file"] != "main.sol":
-                    raise ValueError(f"{name}: unexpected pin error in {location['file']}")
+                    raise ValueError(f"{name}: unexpected Rust compiler error in {location['file']}")
                 errors.append([d["type"], location["start"], location["end"]])
-        if sorted(errors, key=lambda d: (d[1], d[0])) != spec["pin"]:
-            raise ValueError(f"{name}: different pinned compiler diagnostics: {errors}")
+        if sorted(errors, key=lambda d: (d[1], d[0])) != spec["compiler"]:
+            raise ValueError(f"{name}: different Rust compiler diagnostics: {errors}")
 
 
 def fixtures_test(rows, expected):
@@ -72,7 +72,7 @@ def fixtures_test(rows, expected):
                 errors.append([d["code"], *d["span"], *(d["related"] or []),
                                *(offset for site in d.get("additionalRelated", []) for offset in site)])
             if row["status"] in ("missingHeader", "inferenceRefusal"):
-                allowed = spec.get("upstream", {}).get(key)
+                allowed = spec.get("refusals", {}).get(key)
                 if allowed is None or allowed not in row["status"] + " " + row["reason"]:
                     raise ValueError(f"{name}.{key}: unrelated refusal: {row}")
         if sorted(errors, key=lambda d: d[1]) != spec["errors"]:
@@ -154,8 +154,8 @@ def main():
         std_test(rows)
     else:
         fixtures_test(rows, expected)
-        check_pin(FIXTURES, expected)
-        print("Pinned compiler diagnostic ranges passed.")
+        check_compiler_diagnostics(FIXTURES, expected)
+        print("Rust compiler diagnostic ranges passed.")
 
 
 if __name__ == "__main__":

@@ -142,8 +142,8 @@ inductive BinderDefaultStage : TypedBinder → Stage → Prop where
 
 /-- The stage a statement `let` requests for its binder from its initializer's stage: a comptime
 local (`TypedBinder.comptimeLocal`, a `let` annotated `comptime<T>`) requests the compile-time stage
-unless its initializer is runtime, as upstream's checker takes a deferred initializer there as an
-obligation, which the compiler discharges by running it; any other binder requests its
+unless its initializer is runtime. The Rust compiler's checker treats a deferred initializer there
+as an obligation that the specializer discharges by running it. Any other binder requests its
 initializer's stage. -/
 def letRequestedStage (binder : TypedBinder) (initializer : Stage) : Stage :=
   if binder.comptimeLocal && initializer != .runtime then .comptime else initializer

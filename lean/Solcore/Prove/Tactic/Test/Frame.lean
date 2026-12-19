@@ -1,8 +1,8 @@
 import Solcore.Prove.Load.Test.Std
 import Solcore.Prove.Tactic
 
-/-! The generic frame forms over the pinned std fixture (`Load/Test/Std.lean`): a function's frame and a
-method's frame, named by the library's namespace. -/
+/-! The generic frame forms over the `Sol.Std` fixture (`Load/Test/Std.lean`), a function's frame
+and a method's frame, named by the library's namespace. -/
 
 namespace Solcore.Prove.Tactic.Test.Frame
 open SourceSemantics Determinism

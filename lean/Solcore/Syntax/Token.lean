@@ -8,7 +8,7 @@ set_option autoImplicit false
 
 namespace Solcore.Syntax
 
-/-- Words emitted as dedicated tokens by the canonical Rust lexer. -/
+/-- Words the Rust compiler's lexer emits as dedicated tokens. -/
 inductive HardKeyword where
   | contractKw
   | importKw

@@ -319,10 +319,10 @@ end
 
 /-- The first entry of a dictionary for this goal, when every later entry for the same goal holds
 the same evidence. A dictionary that holds one goal with two evidences has no answer here, though
-the relation's lookup takes the first: two givens of a callee become one goal when the SAIL reader
-reads two of solcore-rs's function types as one (an argument list and a tuple of the same types),
-and solcore-rs passes each given by its position, so the first entry need not be the evidence the
-compiled code uses. -/
+the relation's lookup takes the first. Two givens of a callee become one goal when the SAIL reader
+treats two function types the Rust compiler distinguishes as one (an argument list and a tuple of
+the same types). The Rust compiler passes each given by position, so the first entry need not be
+the evidence the compiled code uses. -/
 def lookupEvidence? : EvidenceEnvironment → ProgramPredicate → Option TraitEvidence
   | [], _ => none
   | (candidate, evidence) :: rest, goal =>

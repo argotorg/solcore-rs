@@ -81,7 +81,7 @@ def entries():
             proc = subprocess.run([compiler(), directory / "main.sol", "--std-root", ROOT.parent / "std",
                                    "--emit-sail", "--color", "never", "-o", tmp], capture_output=True, text=True)
             if proc.returncode:
-                sys.exit(f"{directory.name}: the compiler refused it: {proc.stderr.strip()}")
+                sys.exit(f"{directory.name}: the Rust compiler refused it: {proc.stderr.strip()}")
             lines = [json.dumps(dict(c["input"], slots=[])) + "\n" for c in spec["calls"]]
             run = subprocess.run([RUNNER, Path(tmp) / "std.sail.json", Path(tmp) / "main.sail.json", spec["contract"]],
                                  input="".join(lines), capture_output=True, text=True, timeout=60)
@@ -98,7 +98,7 @@ def entries():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--record", type=Path, default=BASE)
-    parser.add_argument("--fixture", help="check a single upstream fixture")
+    parser.add_argument("--fixture", help="check a single e2e fixture")
     args = parser.parse_args()
     record = json.loads(gzip.decompress(args.record.read_bytes()))
     if record["format"] != 1:

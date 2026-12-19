@@ -2,32 +2,32 @@ import Solcore.Syntax.Parser
 
 /-! `unchecked { … }` blocks (solcore-rs #119), removed around the parser.
 
-A block is the contextual keyword `unchecked` at the start of a statement
-(after `{`, `}` or `;`) followed by `{`, as upstream reads it. `prepare`
+A block is the contextual keyword `unchecked` at the start of a statement (after
+`{`, `}` or `;`) followed by `{`, as in the Rust compiler's parser. `prepare`
 replaces each such keyword's bytes with spaces, so the parser reads a plain
-block statement starting at the recorded `{` and every other span is
-unchanged. `mark` then gives the block's arithmetic its unchecked operators.
-Neither the parser nor inference gains a statement form.
+block statement starting at the recorded `{` and every other span is unchanged.
+`mark` then gives the block's arithmetic its unchecked operators. Neither the
+parser nor inference gains a statement form.
 
 `mark` also removes every prefix `-` (the unary minus). A `-` applied to a
 numeric literal, through groups and repeated, folds into that literal, whose
-spelling gains or loses a leading `-` and which then spans the negation:
-`-128`, `-(128)` and `- -5` are literals. Any other `-e` reads as `0 - e`, as
-upstream reads it: `subtract`, or `uncheckedSubtract` in a block, with the `0`
-and the operator at the `-`. So inference never meets `negate`.
+spelling gains or loses a leading `-` and which then spans the negation: `-128`,
+`-(128)` and `- -5` are literals. As in the Rust compiler, any other `-e`
+becomes `0 - e` with `subtract`, or `uncheckedSubtract` in a block. The `0` and
+the operator are at the `-`. So inference never meets `negate`.
 
 `mark` also reads a `let` statement's annotation `comptime<T>` at its top as
 `T`, and records the `let`'s name span in its function's `comptimeLets`:
-inference then marks the binder a comptime local, which the plan's staging
-check requires to be comptime-staged and whose initializer the compiler runs,
-as upstream requires a comptime `let`'s value to be known while staged. A loop
+inference then marks the binder a comptime local, which the plan's staging check
+requires to be comptime-staged and whose initializer Lean runs. The Rust
+compiler also requires a comptime `let`'s value to be known while staged. A loop
 header's `let` keeps its annotation.
 
-A block reaches every expression and statement written in it, including
-nested blocks, conditions, loop headers and match arms, but no lambda body:
-a lambda body starts outside any block and may hold its own. Patterns are not
-marked. A block written in another block is rejected, as upstream rejects it
-(`SC0001`), and so is a recorded `{` that starts no block statement. -/
+A block reaches every expression and statement written in it, including nested
+blocks, conditions, loop headers and match arms, but no lambda body: a lambda
+body starts outside any block and may hold its own. Patterns are not marked.
+Like the Rust compiler (`SC0001`), Lean rejects an `unchecked` block inside
+another. It also rejects a recorded `{` that starts no block statement. -/
 
 set_option autoImplicit false
 

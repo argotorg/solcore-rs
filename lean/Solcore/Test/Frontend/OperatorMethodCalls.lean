@@ -3,16 +3,14 @@ import Solcore.Frontend.SourceCompiler
 /-!
 # Operators that call their trait's method
 
-An operator whose trait the module declares or imports is that trait's method called on its
-operands, as upstream reads every operator. Lean keeps its own form, `.binary` or `.unary`, for
-its profile, a trait of one parameter whose method is `(t, t) -> t`, or `-> bool` for `==` and
+When a module declares or imports an operator's trait, the operator calls the trait method on its
+operands, as in the Rust compiler. Lean keeps its own form, `.binary` or `.unary`,
+for its profile, a trait of one parameter whose method is `(t, t) -> t`, or `-> bool` for `==` and
 `>`, and for the builtins. Outside that profile the operator is the Source's method call
 (`ExpressionForm.methodCall`): a method of two parameters, a method with several results or one of
-another type, and a shift at a type no builtin shift takes, `Shl.bshl` and `Shr.bshr`
-(`testAccepted`). Each case is a source upstream's pinned checker was probed with,
-and an accepted one runs at 9 and 2^256 − 1 with the results
-upstream's Hull gives. The builtin shifts and their rule at builtin types keep their results
-(`testUnchanged`).
+another type, and a shift at a type no builtin shift takes, `Shl.bshl` and `Shr.bshr`. The results
+in `testAccepted` match the Rust compiler's Hull at 9 and 2^256 − 1. The builtin shifts and their
+rule at builtin types keep their results (`testUnchanged`).
 -/
 
 set_option autoImplicit false
@@ -119,8 +117,8 @@ private def genericAmount : String :=
 private def twoAmounts : String :=
   "{ let w: word = 3; return primAddWord(untok(Ut.T(a0) << w), untok(Ut.T(0) << Amt.A(10))); }"
 
-/-- The operators upstream accepts, with its results: Lean's method call outside its profile, and
-its own form within it. -/
+/-- Operators accepted by the Rust compiler, with their results: Lean's method call outside its
+profile, and its own form within it. -/
 private def testAccepted : IO Unit := do
   expectResults "op01 two results, the implementation's written as one product"
     [tok, "trait Add<t> { function add(x: t, y: t) returns (word, word); }",
@@ -207,7 +205,7 @@ private def testAccepted : IO Unit := do
       "function shift<t, n>(x: t, k: n) returns (t) where t: Shl<n> { return x << k; }"]
     "{ let k: word = 4; return untok(shift(Ut.T(a0), k)); }" [13, 3]
 
-/-- The forms upstream refuses. -/
+/-- The forms the Rust compiler refuses. -/
 private def testRefused : IO Unit := do
   expectRefused "op07 a method of three parameters, called with two"
     [tok, "trait Add<t> { function add(x: t, y: t, z: t) returns (word); }",
@@ -220,13 +218,13 @@ private def testRefused : IO Unit := do
 
 /-- Lean's builtin shifts and its rule at builtin types. -/
 private def testUnchanged : IO Unit := do
-  -- Upstream refuses a shift at `word` with no `Shl` declared (`SC0207`); Lean's is builtin.
+  -- Lean has a builtin shift at `word`. The Rust compiler requires `Shl` (`SC0207`).
   expectResults "S07 a shift at word, no Shl declared" [] "a0 << 1" [18, 2 ^ 256 - 2]
   -- A program's `Shl` at a builtin type stays refused where it is declared.
   expectRefused "S08 a program's Shl<word, word>"
     [shl2, "impl Shl<word, word> { function bshl(l: word, r: word) returns (word) { return 5; } }"]
     "a0 << 1" "check"
-  -- A compound `<<=` at a declared type waits for its own unit, where upstream gives 12 and 2.
+  -- The Rust compiler gives 12 and 2 for a compound `<<=` at a declared type. Lean refuses it.
   expectRefused "S14 a compound <<= at a declared type" [ut, untok, shl2, atWord]
     "{ let t: Ut = Ut.T(a0); t <<= 3; return untok(t); }" "check"
 
@@ -234,6 +232,6 @@ def run : IO Unit := do
   testAccepted
   testRefused
   testUnchanged
-  IO.println "operator method calls: upstream's forms, refusals and results, and Lean's builtins GREEN"
+  IO.println "operator method calls: forms, refusals, results and Lean's builtins GREEN"
 
 end Tests.OperatorMethodCalls

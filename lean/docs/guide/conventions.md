@@ -118,8 +118,7 @@ pure move.
   - Each umbrella's module doc says what to read first.
   - Keep them current when you add or move a main declaration.
 - **Guide.** This guide describes the code as it is.
-- **Links.** When you rename or move a file, update the links to it in README, this guide and the
-  scripts' guides (`scripts/*.md`).
+- **Links.** When you rename or move a file, update its links in the README and this guide.
 
 ## Following older notes
 

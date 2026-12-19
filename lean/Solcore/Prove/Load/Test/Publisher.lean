@@ -94,7 +94,7 @@ solcore_load Control from "fixtures/publisher/main.sail.json"
   hash "1965d9220057ca5c0b60fd56cd6f52a408b4176a5dde682041c3d4806aa0b305"
 solcore_certify Control
 
--- The native names of `main.sol` are the compiler's: the control's document has the same
+-- The native names in `main.sol` match the Rust compiler's. The control document has the same
 -- declarations, kinds and methods.
 run_cmd do
   let ns ← getCurrNamespace
@@ -105,7 +105,7 @@ run_cmd do
     ((l.library.ids.map fun ((n, k, _) : String × Kind × Resolved.DeclarationId) => s!"{k.word} {n}") ++
       l.library.methodFunctions.map fun ((n, _, _) : String × String × Nat) => s!"method {n}").qsort (· < ·)
   unless names native == names control do
-    throwError "native names {names native} differ from the compiler's {names control}"
+    throwError "native names {names native} differ from the Rust compiler's {names control}"
 
 /-- info: nothing is left out -/
 #guard_msgs in #solcore_left_out Native

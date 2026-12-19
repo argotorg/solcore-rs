@@ -1,4 +1,4 @@
-"""The digest of a hand-made SAIL fixture, as the compiler's writer and the loader compute it.
+"""Compute a hand-made SAIL fixture's digest as the Rust compiler's writer and the Lean loader do.
 
     python3 -I digest.py FILE...           print each file's digest and whether its header states it
     python3 -I digest.py --write FILE...   state each file's digest in its header, in place

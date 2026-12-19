@@ -3,7 +3,7 @@ import SolcoreSource.Published
 /-! Publication of a checked source project over the native std: a derived impl in a module with
 a dispatch adapter, its methods' origins, a qualified constructor pattern, the library's
 identity, which pins the checked bytes and std, and a contract: its members, generated bodies and
-metadata, under the names and with the metadata the compiler's writer gives the same source.
+metadata, with the names and metadata the Rust compiler's SAIL writer gives the same source.
 
 Not in the default build. After `lake build SolcoreSourcePublished`, run from `lean/`:
 

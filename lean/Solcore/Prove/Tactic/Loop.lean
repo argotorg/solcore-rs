@@ -25,6 +25,6 @@ there; this file proves the loop apart and lets the run go on past it.
 * `read_set` and `write_set` read and write the frame's cells inside a round, where the heap is
   `cells.set l c ++ tail`; `read_prefix` and `write_prefix` below any append of cells.
 
-`Tactic/Test/Loop.lean` and solcore-rs `std/proofs/StdProofs/Clear.lean` prove loops this way.
+`Tactic/Test/Loop.lean` and `std/proofs/StdProofs/Clear.lean` prove loops this way.
 `Loop/Laws.lean` holds the lemmas and `Loop/Command.lean` the commands.
 -/

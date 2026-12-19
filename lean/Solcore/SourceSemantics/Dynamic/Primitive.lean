@@ -702,12 +702,12 @@ integers the words stand for, and checked `+ - *`, and `/ %` by a nonzero
 divisor, give the exact result, as a canonical word, when it lies in the type's
 range. Unchecked `+ - *`, and `/ %` by a nonzero divisor, give the exact result
 wrapped to the type's width (`fixedWrap`), so `MIN / -1` gives `MIN`. The
-shifts are upstream's `std` instances at the pin: `<<` is Word's shift, then the
-low `N` bits read at the type (the mask on an unsigned type, `signextend` on a
-signed one), and `>>` is Word's shift on an unsigned type and the arithmetic
-shift on a signed one. The amount is any canonical word of a shift-amount type,
-read as a number; an amount of at least the width gives 0, or -1 for `>>` of a
-negative value, and a shift never panics. -/
+shifts follow std's instances. `<<` is Word's shift, then the low `N` bits
+read at the type (the mask on an unsigned type, `signextend` on a signed one),
+and `>>` is Word's shift on an unsigned type and the arithmetic shift on a
+signed one. The amount is any canonical word of a shift-amount type, read as a
+number; an amount of at least the width gives 0, or -1 for `>>` of a negative
+value, and a shift never panics. -/
 inductive FixedBinaryApplies (type : TypeSystem.FixedInteger) :
     Syntax.BinaryOp → Value → Value → Value → Prop where
   | signedLess (signed : type.signed = true) (left right : Core.Word) :

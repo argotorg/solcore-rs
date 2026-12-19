@@ -3593,16 +3593,16 @@ end Solcore.Syntax.DeclarativeGrammar
 end
 
 section
-/-! Array suffix traces: upstream's fixed-size array error for each sized
-suffix in order, then its nesting error after a run longer than its room. A
-base form's trace comes first, as upstream emits the suffix errors after it. -/
+/-! Array suffix traces follow the Rust compiler's parser. The base form's trace
+comes first, then a fixed-size array error for each sized suffix in order, then
+a nesting error if the run exceeds the remaining depth. -/
 
 set_option autoImplicit false
 
 namespace Solcore.Syntax.DeclarativeGrammar
 
-/-- The diagnostic of one suffix: none for `[]`, and upstream's fixed-size
-array error over the brackets of `[k]`. -/
+/-- One suffix gives no diagnostic for `[]` and the Rust compiler's fixed-size
+array error over the brackets for `[k]`. -/
 def arraySuffixTrace (input : Remainder) (closing : Nat)
     (openingSpan closingSpan : SourceSpan) : List ParseDiagnostic :=
   if closing = input.cursor + 1 then []

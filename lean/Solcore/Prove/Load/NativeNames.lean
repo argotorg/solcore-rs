@@ -1,8 +1,8 @@
 import Solcore.Prove.Load.Fragment
 import Solcore.Frontend.Prepared
 
-/-! The public names of a checked native program, spelled as the compiler's SAIL writer spells
-them, so that a native library publishes the constants a SAIL reading of the same sources does.
+/-! The public names of a checked native program, spelled as in the Rust compiler's SAIL output.
+A native library thus publishes the same constants as a SAIL reading of the same sources.
 
 A name is `library:module.path.item`. An impl's item is `impl#Trait<self,arguments>`, each type
 as the writer prints an impl head: a type parameter of the impl is `$i` by its position, a type

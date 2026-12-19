@@ -112,7 +112,7 @@ def tx(rpc, params):
 def check_expected(label, kind, data, status, actual):
     observed = "success" if status in ("output", "stop") else "revert"
     if (kind != "*" and kind != observed) or (data != "*" and data != actual):
-        raise ValueError(f"{label}: upstream expected {kind} {data}, Anvil gave {status} {actual}")
+        raise ValueError(f"{label}: directive expected {kind} {data}, Anvil gave {status} {actual}")
 
 
 def trace_outcome(trace):

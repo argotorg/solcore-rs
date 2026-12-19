@@ -3,23 +3,23 @@ import Solcore.Frontend.SourceCompiler
 /-!
 # Trait methods called by their names
 
-A trait's method called by its name, bare (`size(x)`) or qualified by its trait (`Size.size(x)`),
-is the Source's method call (`ExpressionForm.methodCall`), which both compilers lower. A bare call
+A trait's method called by its name, bare (`size(x)`) or qualified by its trait (`Size.size(x)`), is
+the Source's method call (`ExpressionForm.methodCall`), which both compilers lower. A bare call
 reaches the one method of its name among the traits its module declares, after the module's locals,
-functions and builtins and before a constructor that shares its type's name, as upstream's
+functions and builtins and before a constructor that shares its type's name, as the Rust compiler's
 `lookup_unqualified_class_method` finds it; a qualified one reaches the method of the trait the
-module declares or imports under that name (`testAccepted`). Its arguments are inferred against
-the method's parameter types, as a function's are (`testHints`). Both come before the compiler forms
+module declares or imports under that name (`testAccepted`). Its arguments are inferred against the
+method's parameter types, as a function's are (`testHints`). Both come before the compiler forms
 Lean gives std's `Typedef`, `Length`, `CanStore`, `toArray` and `lidx`, which stand where the name
-is std's, as upstream reads a program's own trait of such a name as its own. The forms around them keep their
-answers (`testUnchanged`), and the ones upstream refuses are refused (`testRefused`). Each case is
-a source upstream's pinned checker was probed with, and an accepted
-one runs at 9 and 2^256 − 1 with the results upstream's checked Hull gives. The differences that
-stay are in `testDifferences`: a function-typed field is called as `(e.f)(args)`, where upstream
-reads that as the method call `e.f(args)`, and a method call at a comptime parameter is deferred
-where upstream evaluates it while staged. A method call bound to a comptime local is run while
-compiling, so it is accepted with upstream's result. A receiver's method, `e.m(args)`, is the
-method's call with `e` its first argument (`testReceivers`).
+is std's, as the Rust compiler reads a program's own trait of such a name as its own. The forms
+around them keep their answers (`testUnchanged`), and both compilers refuse the same forms in
+`testRefused`. Lean runs the accepted cases at 9 and 2^256 − 1. Lean accepts S08 and R17, which
+the Rust compiler rejects. For R18, Lean expects 7 and the Rust compiler gives 1.
+In `testDifferences`, Lean calls a function-typed field as `(e.f)(args)`. The Rust compiler reads
+that as the method call `e.f(args)`. Lean defers a method call at a comptime parameter, while the
+Rust compiler evaluates it during staging. A method call bound to a comptime local is run while
+compiling, so it is accepted with the Rust compiler's result. A receiver's method, `e.m(args)`, is
+the method's call with `e` as its first argument (`testReceivers`).
 -/
 
 set_option autoImplicit false
@@ -143,7 +143,7 @@ private def tdef : List Workspace.RawSourceFile := [
   { path := "tdef.solc", content := String.intercalate "\n"
       ["pragma solcore;", "export { Typedef };", ownTypedef] }]
 
-/-- The calls upstream accepts, with its results. -/
+/-- The calls the Rust compiler accepts, with its results. -/
 private def testAccepted : IO Unit := do
   expectResults "T01 bare, at word" [] [size, atWord] "size(a0)" same
   expectResults "T02 qualified, at word" [] [size, atWord] "Size.size(a0)" same
@@ -217,7 +217,7 @@ private def testAccepted : IO Unit := do
     "toArray(a0)" [4, 4]
   expectResults "B09 an own method named like std's require, no import" [] ownRequire
     "require(a0)" [2, 2]
-  -- Upstream evaluates the call while staged; Lean's compiler runs it.
+  -- The Rust compiler evaluates the call while staged; Lean's compiler runs it.
   expectResults "U03 a method call bound to a comptime local" [] [size, atWord]
     "{ let k: comptime<word> = 3; let c: comptime<word> = size(k); return c; }" [3, 3]
 
@@ -231,9 +231,9 @@ private def testUnchanged : IO Unit := do
   expectResults "C03 std's Typedef at a synonym" ["import { Typedef } from std;"] ["type T = word;"]
     "{ let t: T = Typedef.abs(a0); return Typedef.rep(t); }" same
 
-/-- The forms upstream refuses. -/
+/-- The forms the Rust compiler refuses. -/
 private def testRefused : IO Unit := do
-  -- The builtin `inl` comes before the method, as upstream's builtin terms do (`SC0201`).
+  -- The builtin `inl` comes before the method, as the Rust compiler's builtin terms do (`SC0201`).
   expectRefused "T07 a builtin's name, bare" []
     ["trait T<a> { function inl(x: a) returns (word); }",
       "impl T<word> { function inl(x: word) returns (word) { return 5; } }"] "inl(a0)" "check"
@@ -253,8 +253,8 @@ private def testRefused : IO Unit := do
   expectRefused "T25 an unknown method of a trait" [] [size, atWord] "Size.length(a0)" "check"
   expectRefused "O12 an imported own Typedef, bare" ["import { Typedef } from tdef;"] [] "rep(a0)"
     "check" tdef
-  -- A function of std the module imports by the name, selected or by a wildcard, comes before
-  -- the module's own method, so upstream calls std's function, at the wrong arguments here.
+  -- A function of std the module imports by the name, selected or by a wildcard, comes before the
+  -- module's own method, so the Rust compiler calls std's function, at the wrong arguments here.
   expectRefused "B01 std's toArray imported by name beside an own method"
     ["import { toArray } from std;"] ownToArray "toArray(a0)" "check"
   expectRefused "B02 std's lidx imported by name beside an own method" ["import { lidx } from std;"]
@@ -313,9 +313,10 @@ private def tr : List Workspace.RawSourceFile := [
       (["pragma solcore;", "export { C, Option(*), unwrap };"] ++ option ++ optionMethod) }]
 
 /-- A trait method's arguments are inferred against the method's parameter types at its trait's
-fresh types, as upstream infers the method first and takes its parameters: a leading-dot constructor, a leading-dot
-`bool` and a lambda with a leading-dot result, bare and qualified, declared or imported; a
-leading dot at the trait's own parameter has no type to resolve against, as upstream refuses it. -/
+fresh types, as the Rust compiler infers the method first and takes its parameters: a leading-dot
+constructor, a leading-dot `bool` and a lambda with a leading-dot result, bare and qualified,
+declared or imported; a leading dot at the trait's own parameter has no type to resolve against, so
+the Rust compiler refuses it. -/
 private def testHints : IO Unit := do
   expectResults "A01 bare, a leading-dot argument" [] (option ++ optionMethod) "m(a0, .Some(6))"
     [6, 6]
@@ -389,19 +390,19 @@ private def typedefRelay : List Workspace.RawSourceFile := [
 
 private def uintRep : String := "{ let x: uint256 = uint256(a0); return x.rep(); }"
 
-/-- A receiver's trait method, `e.m(args)`, is the method's call with `e` its first argument, as
-upstream reads it: the one method of its name among
-the traits the module sees, its own or imported ones, at one, two and three parameters, and at a
-local, a field, a call, a chain, an index or a type variable as the receiver. A field read of the
-method's name stays a field read. A function-typed field is called only as `(e.f)(args)`, as Rust
-calls it: `e.f(args)` is the method's call, and is refused where no trait has the method, as
-upstream refuses it (`SC0101`). The traits a module sees include those an imported namespace
-reaches, qualified, and a std trait that an import shows, by its name, a wildcard or a namespace,
-or through a user module's exports, shows its methods:
-beside a program's method of the name, they are two, and the call is refused. So `e.length()` is
-Lean's form for std's `Length.length` only where no trait the module sees has a method `length`. Std's `Typedef` methods on a receiver, `x.rep()` and `w.abs()`, are the
-qualified calls `Typedef.rep(x)` and `Typedef.abs(w)` where an import shows std's `Typedef` and no
-trait of the program that the module sees has the method, as upstream finds std's alone. -/
+/-- A receiver's trait method, `e.m(args)`, is the method's call with `e` its first argument, as the
+Rust compiler reads it: the one method of its name among the traits the module sees, its own or
+imported ones, at one, two and three parameters, and at a local, a field, a call, a chain, an index
+or a type variable as the receiver. A field read of the method's name stays a field read. A
+function-typed field is called only as `(e.f)(args)`, as in the Rust language: `e.f(args)` is the
+method's call, and both compilers refuse it where no trait has the method (`SC0101`). The traits a
+module sees include those an imported namespace reaches, qualified, and a std trait that an import
+shows, by its name, a wildcard or a namespace, or through a user module's exports, shows its
+methods: beside a program's method of the name, they are two, and the call is refused. So
+`e.length()` is Lean's form for std's `Length.length` only where no trait the module sees has a
+method `length`. Std's `Typedef` methods on a receiver, `x.rep()` and `w.abs()`, are the qualified
+calls `Typedef.rep(x)` and `Typedef.abs(w)` where an import shows std's `Typedef` and no trait of
+the program that the module sees has the method, as the Rust compiler finds std's alone. -/
 private def testReceivers : IO Unit := do
   expectResults "T18 a receiver's method" [] [size, atWord] "a0.size()" same
   expectResults "R01 two parameters" []
@@ -502,20 +503,20 @@ private def testReceivers : IO Unit := do
   expectRefused "S13 rep with an argument" ["import * from std;"] []
     "{ let x: uint256 = uint256(a0); return x.rep(1); }" "check"
 
-/-- The differences from upstream that stay. -/
+/-- Where Lean and the Rust compiler differ. -/
 private def testDifferences : IO Unit := do
-  -- A parenthesized `(e.f)(args)` calls the function-typed field, as Rust reads it, where upstream
-  -- reads it as the method call `e.f(args)`: it refuses it with no method (`SC0101`), and calls
-  -- the method, 1, beside one.
+  -- Lean and the Rust language use `(e.f)(args)` to call the function-typed field. The Rust
+  -- compiler reads it as `e.f(args)`. It reports `SC0101` without a method and returns 1 with one.
   expectResults "R17 a function-typed field called in parentheses" [] holder
     "{ let h: Holder = Holder(seven, 2); return (h.size)(5); }" [7, 7]
   expectResults "R18 the field called in parentheses beside the method" []
     (holderSize ++ holder) "{ let h: Holder = Holder(seven, 2); return (h.size)(5); }" [7, 7]
-  -- So `(x.rep)()` reads a field `rep` and is refused, where upstream calls std's `Typedef.rep`.
+  -- So `(x.rep)()` reads a field `rep` and is refused, where the Rust compiler calls std's
+  -- `Typedef.rep`.
   expectRefused "S14 std's rep called in parentheses" ["import * from std;"] []
     "{ let x: uint256 = uint256(a0); return (x.rep)(); }" "check"
-  -- A method call is deferred, as an ordinary call is, where upstream evaluates it while staged
-  -- and accepts these with 3; the call guard refuses a deferred argument.
+  -- A method call is deferred, as an ordinary call is, where the Rust compiler evaluates it while
+  -- staged and accepts these with 3; the call guard refuses a deferred argument.
   expectRefused "U01 a method call at a comptime parameter" [] [size, atWord, static]
     "{ let k: comptime<word> = 3; return s(size(k)); }" "compile"
   expectRefused "U02 qualified, at a comptime parameter" [] [size, atWord, static]
@@ -528,6 +529,6 @@ def run : IO Unit := do
   testHints
   testReceivers
   testDifferences
-  IO.println "trait method calls: upstream's forms, refusals, results and argument hints, and the differences GREEN"
+  IO.println "trait method calls: forms, refusals, results, argument hints and differences from the Rust compiler GREEN"
 
 end Tests.TraitMethodCalls

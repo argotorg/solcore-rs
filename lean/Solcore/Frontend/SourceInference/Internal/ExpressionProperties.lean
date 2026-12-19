@@ -478,9 +478,9 @@ theorem operatorBuiltin?_returnType {context : Context} {callsInScope : Bool}
     · simp at found
   · simp at found
 
-/-- A builtin call that must give a bool fails for a builtin that gives a word: unification
-cannot make `word` and `bool` equal. So a binary operator that calls a `std.opcodes` function
-in scope is refused, as upstream refuses it. -/
+/-- A builtin call that must give a bool fails for a builtin that gives a word: unification cannot
+make `word` and `bool` equal. So a binary operator that calls a `std.opcodes` function in scope is
+refused, as in the Rust compiler. -/
 theorem recordBuiltinFunctionCall_bool_of_word_false
     {source callee : Syntax.Expr} {name : String}
     {function : BuiltinFunctionId} {arguments : List InferredExpression}

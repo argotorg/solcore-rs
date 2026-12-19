@@ -7,7 +7,7 @@ import Solcore.Prove.Load.Labels
 import Solcore.Prove.Load.PreludeDocument
 import Solcore.SourceSemantics.ProgramCheckingSoundness
 
-/-! Link the fragment under test at the reference catalog's public identities.
+/-! Link the fragment under test at the SAIL catalog's public identities.
 The generated bodies and dictionaries are excluded from the common dependencies. -/
 
 open Lean Solcore Solcore.Frontend Solcore.Frontend.Prepared Solcore.Frontend.SourceInference
@@ -119,7 +119,7 @@ def compareRun (names : Comparison.Names) (reference native : Program) (c : Case
   let right ← Comparison.execute native names c.input
   if let some why := c.refused then
     -- The evaluator refuses this input on both programs; the refusal is what is compared.
-    for (side, r) in [("reference", left), ("native", right)] do
+    for (side, r) in [("SAIL", left), ("native", right)] do
       check ((r.getObjValAs? String "status").toOption == some "evaluatorRefusal" &&
           (r.getObjValAs? String "reason").toOption == some why)
         s!"{c.label}: expected the {side} run to be refused with {why}: {r.compress}"
@@ -127,7 +127,7 @@ def compareRun (names : Comparison.Names) (reference native : Program) (c : Case
   for r in [left, right] do
     check ((r.getObjValAs? String "status").toOption == some "executed") s!"{c.label}: no certified execution: {r.compress}"
   let expected ← left.getObjVal? "outcome"
-  check (expected == c.outcome) s!"{c.label}: expected {c.outcome.compress}, reference produced {expected.compress}"
+  check (expected == c.outcome) s!"{c.label}: expected {c.outcome.compress}, SAIL run gave {expected.compress}"
   if let some wrong := plant then
     check (expected != wrong && (← right.getObjVal? "outcome") == wrong) s!"{c.label}: plant produced the wrong outcome"
   else

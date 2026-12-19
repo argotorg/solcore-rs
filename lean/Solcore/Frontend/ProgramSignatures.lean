@@ -40,8 +40,8 @@ def spelling : BuiltinFunctionId → String
   | .panic => "panic"
 
 /-- Whether a reference's name may denote the function: its spelling, or any name for an opcode,
-which an import of `std.opcodes` binds, an alias among them, or upstream's `primAddWord`, and any
-name for `panic`, which an import of `std` binds. -/
+which an import of `std.opcodes` binds, an alias among them, or the Rust compiler's `primAddWord`,
+and any name for `panic`, which an import of `std` binds. -/
 def namedBy (function : BuiltinFunctionId) (name : String) : Bool :=
   name == function.spelling || function.opcode?.isSome || function == .panic
 
@@ -88,16 +88,16 @@ def scheme (function : BuiltinFunctionId) : TypeSystem.Scheme :=
 
 end BuiltinFunctionId
 
-/-- The builtin an import of upstream's std binds a name to (`ProgramImportedBuiltin`): std's
-`panic`, or one of `std.opcodes`' 26 pure word functions. -/
+/-- The builtin an import from std binds a name to (`ProgramImportedBuiltin`): std's `panic`, or one
+of `std.opcodes`' 26 pure word functions. -/
 def importedBuiltin? (function : String) : Option BuiltinFunctionId :=
   if function == "panic" then some .panic else (WordOpcode.ofName? function).map .wordOpcode
 
 /-- Resolve the deliberately small exact bare compiler-function namespace: the
-closures by their spelling, the opcode `add` by upstream's primitive name
-`primAddWord`, then the conversions by their type's name. No other opcode has a
-bare name. Like upstream's builtin terms, these come after the names a module
-declares or imports, at both identifier sites (`builtinNamed?`). -/
+closures by their spelling, the opcode `add` by the Rust compiler's primitive
+name `primAddWord`, then the conversions by their type's name. No other opcode
+has a bare name. As in the Rust compiler, local and imported names take
+precedence at both identifier sites (`builtinNamed?`). -/
 def builtinFunctionNamed? (name : String) : Option BuiltinFunctionId :=
   match BuiltinFunctionId.all.find? fun function =>
       function.opcode?.isNone && function.spelling == name with
@@ -395,9 +395,8 @@ structure ProgramFunctionSignature where
   returnComptime : Bool
   scheme : ConstrainedDeclarationScheme
   /-- The `where` predicates as written. `scheme.predicates` closes them under
-  their superclasses: the body assumes the closure and its callers prove it,
-  as upstream's local givens give their superclasses. These are the givens
-  that upstream counts when two of them reach one goal. -/
+  their superclasses. The body assumes the closure and its callers prove it.
+  `reachedByTwoGivens` counts the declared givens that reach a goal. -/
   declaredPredicates : List ProgramPredicate := scheme.predicates
   source : Syntax.FunctionDecl
   /-- A method's own type parameters' names, which its body resolves after its
@@ -494,8 +493,8 @@ structure ProgramImplMethodSignature where
   wherePredicates : List ProgramPredicate
   source : Syntax.ImplMethod
   /-- The `where` predicates as written. Once the catalog is built,
-  `wherePredicates` adds their superclasses that a caller proves, as upstream
-  projects them from their dictionaries. -/
+  `wherePredicates` adds their superclasses that a caller proves, as the Rust
+  compiler projects them from their dictionaries. -/
   declaredWherePredicates : List ProgramPredicate := wherePredicates
   /-- The method's own type parameters in source order, owned by its
   implementation at the indices after the implementation's own parameters.
@@ -529,10 +528,9 @@ structure ProgramTraitSignature where
   source : Syntax.TraitDecl
   deriving Repr
 
-/-- A trait of the program named `Coerce` with two parameters: the conventional trait whose
-implementations Lean's coercion search reads, which upstream does not have. `SC0218` compares
-its heads on both arguments, and the weak arguments of `finalize` leave its target to the
-search. -/
+/-- A trait of the program named `Coerce` with two parameters: the conventional trait used by Lean's
+coercion search. The Rust compiler has no such search. `SC0218` compares its heads on both
+arguments, and the weak arguments of `finalize` leave its target to the search. -/
 def isConventionalCoerce (traits : List ProgramTraitSignature) (trait : ProgramTraitId) :
     Bool :=
   traits.any fun signature => trait.declaration? == some signature.id &&
@@ -597,9 +595,9 @@ theorem mem_of_predicateListed {predicates : List ProgramPredicate}
 namespace ProgramTraitMethodSignature
 
 /-- Close the trait method's where predicates under their superclasses, keeping
-them as written in `declaredWherePredicates`. A caller proves the closure, so
-an implementation method's body may assume the superclasses of its own
-predicates, as upstream projects them from their dictionaries. -/
+them as written in `declaredWherePredicates`. A caller proves the closure, so an
+implementation method's body may assume the superclasses of its own predicates,
+as the Rust compiler projects them from their dictionaries. -/
 def closeUnderSuperclasses (traits : List ProgramTraitSignature)
     (method : ProgramTraitMethodSignature) : ProgramTraitMethodSignature :=
   { method with wherePredicates := superclassClosure traits method.wherePredicates }
@@ -762,11 +760,9 @@ def givensReaching (traits : List ProgramTraitSignature)
   declared.eraseDups.filter fun given =>
     (superclassClosure traits [given]).contains goal
 
-/-- Upstream's projection ambiguity (`SC0208`), the one place Lean tests it: a
-goal that two different declared givens reach, directly or through their
-superclasses, is ambiguous where it is used. Upstream ranks every answer rooted
-at a local given alike, so a given that states the superclass is one more
-candidate, while paths from one given and equal givens are one. -/
+/-- Lean's compiler profile treats a goal as ambiguous if two distinct
+declared givens reach it directly or through their superclasses. Each given
+counts once, even if it is repeated or reaches the goal by several paths. -/
 def reachedByTwoGivens (traits : List ProgramTraitSignature)
     (declared : List ProgramPredicate) (goal : ProgramPredicate) : Bool :=
   1 < (givensReaching traits declared goal).length
@@ -1009,13 +1005,12 @@ def functionSignatureOfMethodWithTrait
     declaredPredicates := implementation.declaredWherePredicates ++ method.declaredWherePredicates
   }
 
-/-- The trait method that an implementation of the builtin `Int` implements with
-its `fromInteger`, which no trait signature declares: the builtin's
-`fromInteger(x: integer) returns (T)` at the head's subject `T`, named by the
-implementation (`builtinIntMethodId`). It has the method's own parameters and
-staging, as upstream's `Int` stages both, no `where` predicates and no type
-parameters, as the builtin method has none, and the method's signature as its
-source. -/
+/-- The builtin method `fromInteger(x: integer) returns (T)` at the
+implementation head's subject `T`. No trait signature declares it. The
+implementation names it (`builtinIntMethodId`) and supplies the method's
+parameters, staging and source signature. The Rust compiler stages both the
+input and result of `Int.fromInteger`. The builtin method has no `where`
+predicates or type parameters. -/
 def builtinIntTraitMethod (implementation : ProgramImplementationSignature)
     (method : ProgramImplMethodSignature) : ProgramTraitMethodSignature := {
   id := builtinIntMethodId implementation.id
@@ -1382,8 +1377,8 @@ inductive ProgramSignatureError where
   | duplicateDataConstructor
       (dataType : Resolved.DeclarationId) (name : String)
       (firstIndex duplicateIndex : Nat)
-  /-- A struct whose field name repeats: the name, and the positions of its first occurrence and
-  of the repeat. Upstream refuses it at parse (`SC0001`, "duplicate struct field"). -/
+  /-- A struct whose field name repeats: the name, and the positions of its first occurrence and of
+  the repeat. The Rust compiler's parser rejects it (`SC0001`, "duplicate struct field"). -/
   | duplicateStructField
       (dataType : Resolved.DeclarationId) (name : String)
       (firstIndex duplicateIndex : Nat)
@@ -1729,8 +1724,8 @@ private def traitCandidates
       | .error errors => .error (.importVisibility declaration.id errors)
       | .ok visibility => .ok (visibility.traitsNamed name)
 
-/-- The compiler's trait of a name: `Int`, which every upstream module sees
-without declaring or importing it. -/
+/-- The builtin trait `Int` is visible in every module without a declaration or
+import, as in the Rust compiler. -/
 def builtinTraitNamed? (name : String) : Option BuiltinTraitId :=
   if name = "Int" then some .int else none
 
@@ -2507,16 +2502,16 @@ private theorem validateContained_success
         · exact induction success candidate candidateMember
       · simp [member] at success
 
-/-- Each trait method needs one implementation method with the same
-instantiated parameters and one result tuple: upstream's `SC0221` compares one
-result type, so `returns (a, b)` and `returns ((a, b))` are the same tuple
+/-- Each trait method needs one implementation method with the same instantiated
+parameters and one result tuple: the Rust compiler compares one result type
+(`SC0221`), so `returns (a, b)` and `returns ((a, b))` are the same tuple
 (`Ty.productMany`), and `attachTraitMethods` records the trait method's
 instantiated results. Its predicates must be among those that are provided, as
-upstream checks with `SC0249`: a caller proves the trait method's predicates,
-instantiated at the head, and the implementation adds its own, which contain
-the trait's instantiated where predicates. The rule is membership, so an
-omitted, reordered, repeated or restated predicate is accepted, while one that
-only follows from the provided predicates is refused. -/
+required by `SC0249`: a caller proves the trait method's predicates,
+instantiated at the head, and the implementation adds its own, which contain the
+trait's instantiated where predicates. The rule is membership, so an omitted,
+reordered, repeated or restated predicate is accepted, while one that only
+follows from the provided predicates is refused. -/
 private def validateRequiredImplMethods
     (implementation : Resolved.DeclarationId)
     (substitution : TypeSystem.ParameterSubstitution)
@@ -2962,10 +2957,10 @@ private theorem validatedAndAttachedImplMethods_matchTrait
     subst selected
     exact ⟨method, methodMember, selectedId⟩
 
-/-- An implementation's conditions, then the trait's where predicates at its head
-that they do not state: an implicit restatement, as upstream reads an impl's
-superclasses. `SC0248` checks the implied ones where the implementation is
-declared (`missingSuperclassErrors`). -/
+/-- An implementation's conditions, then the trait's where predicates at its
+head that they do not state: an implicit restatement, as in the Rust compiler's
+treatment of an impl's superclasses. `SC0248` checks the implied ones where the
+implementation is declared (`missingSuperclassErrors`). -/
 def impliedConditions (conditions required : List ProgramPredicate) :
     List ProgramPredicate :=
   conditions ++ required.filter fun predicate =>
@@ -2989,13 +2984,12 @@ theorem mem_impliedConditions_of_mem {conditions required : List ProgramPredicat
     predicate ∈ impliedConditions conditions required :=
   List.mem_append_left _ member
 
-/-- One source method of an implementation of the builtin `Int`, against the
-builtin's one method `fromInteger(x: integer) returns (T)` at the head's subject
-`T`: a method of another name is extra; it has no type parameters of its own, as
-the builtin method has none; its one parameter is an `integer` and
-its result the subject, each comptime or not, as upstream's `Int` types the
-method `integer -> T` and stages both; and its `where` predicates are among the
-implementation's, as the builtin method has none of its own. -/
+/-- Check a method of a builtin `Int` implementation against
+`fromInteger(x: integer) returns (T)` at the head's subject `T`. A method of
+another name is extra. Lean accepts either stage for the parameter and result.
+The Rust compiler gives `Int.fromInteger` the type `integer -> T` and stages
+both. The builtin method has no type parameters or `where` predicates of its
+own, so the method may only use the implementation's predicates. -/
 private def validateBuiltinIntMethod
     (implementation : Resolved.DeclarationId) (subject : TypeSystem.Ty)
     (conditions : List ProgramPredicate) (method : UnmatchedProgramImplMethod) :
@@ -3298,10 +3292,10 @@ private def collectProgramSignatures
               }
       collectProgramSignatures environment traits rest state
 
-/-- Whether two implementation heads can describe one goal: their subjects, the
-trait's main arguments, unify once both heads' parameters are fresh variables
-apart. The trait's other arguments are not compared, as upstream's
-`instance_heads_overlap` does not compare them. -/
+/-- Whether two implementation heads can describe one goal. Like the Rust
+compiler's `instance_heads_overlap`, this checks whether the subjects unify
+after freshening the heads' parameters apart. It ignores the trait's other
+arguments. -/
 private def implementationHeadsOverlap
     (first second : ProgramImplementationSignature) : Bool :=
   let left := TypedTraitResolution.freshenRuleFor first.implRule second.head
@@ -3310,12 +3304,12 @@ private def implementationHeadsOverlap
   | .ok _ => true
   | .error _ => false
 
-/-- Upstream's `SC0247`: a default implementation whose head
-overlaps an earlier default's of the same trait, when either of the two has no
-where predicates, since a goal both decide is ambiguous and nothing tells them
-apart. Defaults of the standard library and those of other libraries are
-compared only among themselves. Lean's implementations are visible everywhere,
-so each is compared with every earlier one. -/
+/-- `SC0247`: a default implementation whose head overlaps an earlier default's
+of the same trait, when either of the two has no where predicates, since a goal
+both decide is ambiguous and nothing tells them apart. Defaults of the standard
+library and those of other libraries are compared only among themselves. Lean's
+implementations are visible everywhere, so each is compared with every earlier
+one. -/
 private def overlappingDefaultErrors :
     List ProgramImplementationSignature → List ProgramImplementationSignature →
       List ProgramSignatureError
@@ -3343,10 +3337,10 @@ private def seenModules (edges : Workspace.ModuleId → List Workspace.ModuleId)
       let added := ((seen.flatMap edges).filter fun id => !seen.contains id).eraseDups
       if added.isEmpty then seen else seenModules edges fuel (seen ++ added)
 
-/-- Whether two ordinary heads of one trait overlap as upstream's `SC0218` reads them: their
-subjects unify once both heads' parameters are apart (`implementationHeadsOverlap`). Lean's own
-`Coerce`, a two-parameter trait of that name, is the one exception: its target is an input of the
-coercion search, so its argument must unify as well. -/
+/-- Whether two ordinary heads of one trait overlap (`SC0218`): their subjects unify once both
+heads' parameters are apart (`implementationHeadsOverlap`). Lean's own `Coerce`, a two-parameter
+trait of that name, is the one exception: its target is an input of the coercion search, so its
+argument must unify as well. -/
 private def ordinaryHeadsOverlap (traits : List ProgramTraitSignature)
     (first second : ProgramImplementationSignature) : Bool :=
   if isConventionalCoerce traits first.head.trait then
@@ -3366,8 +3360,8 @@ def derivedDeclaration (environment : ProgramEnvironment) (id : Resolved.Declara
   | some module => module.source.items.length ≤ id.declarationIndex
   | none => false
 
-/-- The compiler compares written implementations with the generated heads of
-these classes. A generated head never receives the primary diagnostic. -/
+/-- The Rust compiler compares written implementations with the generated heads
+of these classes. A generated head never receives the primary diagnostic. -/
 private def derivedOverlapClass (traits : List ProgramTraitSignature)
     (implementation : ProgramImplementationSignature) : Bool :=
   traits.any fun t =>
@@ -3425,10 +3419,11 @@ private def coherenceWrappers (environment : ProgramEnvironment) :
     guard (entry.2.contains name)
     return declaration.id
 
-/-- The user-defined types upstream's `instance_owners` meets on a subject: the
-declared type at the subject's head, then, while the type is transparent, the
-same for its inner type. A coherence wrapper is transparent to its first type
-argument, a product to its first component and `comptime<t>` to `t`. -/
+/-- The user-defined types the Rust compiler's `instance_owners` finds on a
+subject: the declared type at the subject's head, then, while the type is
+transparent, the same for its inner type. A coherence wrapper is transparent to
+its first type argument, a product to its first component and `comptime<t>` to
+`t`. -/
 private def coherenceOwnerDeclarations (wrappers : List Resolved.DeclarationId) :
     TypeSystem.Ty → List Resolved.DeclarationId
   | .product first _ => coherenceOwnerDeclarations wrappers first
@@ -3439,14 +3434,14 @@ private def coherenceOwnerDeclarations (wrappers : List Resolved.DeclarationId) 
   | .application function _ => coherenceOwnerDeclarations wrappers function
   | _ => []
 
-/-- Upstream's `SC0246` (`check_instance_locality`): an implementation must sit
-next to one of its owners, its trait unless the trait is built in, or a type
+/-- `SC0246` (`check_instance_locality`): an implementation must sit next to one
+of its owners, its trait unless the trait is built in, or a type
 `coherenceOwnerDeclarations` gives for its subject. It is next to an owner in
 the owner's module, or in a module that sees the owner's module and is seen by
 it, so every module that can state a goal sees every implementation that could
-decide it. A derived implementation (`derivedDeclaration`) is left out: upstream
-derives its implementations as solver clauses, which the locality check never
-sees. -/
+decide it. A derived implementation (`derivedDeclaration`) is left out: the Rust
+compiler derives its implementations as solver clauses, which the locality check
+never sees. -/
 private def orphanImplementationErrors (environment : ProgramEnvironment)
     (implementations : List ProgramImplementationSignature) :
     List ProgramSignatureError :=
@@ -3471,14 +3466,14 @@ private def orphanImplementationErrors (environment : ProgramEnvironment)
     if owners.any fun owner => nextTo implementation.id.moduleId owner.moduleId then none
     else some (ProgramSignatureError.orphanImplementation implementation.id)
 
-/-- A type's size as upstream's `Ty::measure` counts it for the Patterson
-condition: one for a parameter or a constructor and one more for each part, with
-`T[]` as std's `memory<DynArray<T>>`, a product as std's pair, and each of a
-function type's parameters. Lean's function type holds its parameters as one
-product, so `function(a, b)` and `function((a, b))` resolve alike, as do
+/-- A type's size as the Rust compiler's `Ty::measure` counts it for the
+Patterson condition: one for a parameter or a constructor and one more for each
+part, with `T[]` as std's `memory<DynArray<T>>`, a product as std's pair, and
+each of a function type's parameters. Lean's function type holds its parameters
+as one product, so `function(a, b)` and `function((a, b))` resolve alike, as do
 `function()` and `function(())`. With `lower`, a product or `()` among a
 function type's parameters (`inParameters`) counts as several parameters or
-none, the least upstream can count; without it, as one tuple, the most. -/
+none, the minimum in the Rust compiler; without it, as one tuple, the most. -/
 def pattersonTypeMeasure (lower : Bool) : Bool → TypeSystem.Ty → Nat
   | true, .constructor (.builtin .unit) => if lower then 0 else 1
   | true, .product left right =>
@@ -3495,14 +3490,14 @@ def pattersonTypeMeasure (lower : Bool) : Bool → TypeSystem.Ty → Nat
       1 + pattersonTypeMeasure lower false left + pattersonTypeMeasure lower false right
   | _, .proxy inner | _, .comptime inner => 1 + pattersonTypeMeasure lower false inner
 
-/-- A predicate's size, its subject's and its arguments', as upstream's
-`Pred::measure` counts it. -/
+/-- The Rust compiler's `Pred::measure` counts the size of a predicate's subject
+and its arguments. -/
 def pattersonPredicateMeasure (lower : Bool) (predicate : ProgramPredicate) : Nat :=
   ((predicate.subject :: predicate.arguments).map (pattersonTypeMeasure lower false)).sum
 
 /-- Whether a module's pragma `name` lifts a check for `trait`, the name its
 implementation's head writes: with no items for every trait, and otherwise for
-the traits it names, as upstream's `PragmaEscape` reads it. -/
+the traits it names, as in the Rust compiler's `PragmaEscape`. -/
 private def pragmaLifts (environment : ProgramEnvironment) (module : Workspace.ModuleId)
     (name trait : String) : Bool :=
   match environment.modules.find? fun candidate => decide (candidate.id = module) with
@@ -3536,8 +3531,8 @@ private def writtenTypeAlias (environment : ProgramEnvironment) (owner : Workspa
   return (d.id.moduleId, (a.value.parameters.map fun g => g.elements.map (·.value)).getD [],
     a.value.value)
 
-/-- A written type's size as upstream's `Ty::measure` counts it (`pattersonTypeMeasure`), read
-from the written type, so a function type keeps its parameter list: each written parameter
+/-- A written type's size as the Rust compiler's `Ty::measure` counts it (`pattersonTypeMeasure`),
+read from the written type, so a function type keeps its parameter list: each written parameter
 counts, `()` among them as one. An alias, written in `owner`, stands for its body, read in its own
 module with its parameters bound to the sizes of the written arguments; `bound` gives the size of
 each type parameter in scope. Any other name counts one, and its arguments. -/
@@ -3577,8 +3572,9 @@ private def writtenPredicateMeasure (environment : ProgramEnvironment) (owner : 
     (bound : List (String × Nat)) (types : List Syntax.TypeExpr) : Nat :=
   (types.map (writtenPattersonMeasure environment owner bound 64)).sum
 
-/-- Upstream's checks of an implementation's head and declared conditions
-(`check_instance_soundness`), on the resolved types, so aliases are expanded:
+/-- The Rust compiler's checks of an implementation's head and declared
+conditions (`check_instance_soundness`), on the resolved types, so aliases are
+expanded:
 - `SC0219`: a default implementation's subject, the trait's main argument, holds
   a type parameter;
 - `SC0212`, the coverage condition: each parameter of the trait's other
@@ -3592,8 +3588,9 @@ private def writtenPredicateMeasure (environment : ProgramEnvironment) (owner : 
   whose most is below the head's least is not, and otherwise the written
   types decide (`writtenPattersonMeasure`).
 
-A derived implementation (`derivedDeclaration`) is left out: upstream derives its
-implementations as solver clauses, which `check_instance_soundness` never sees. -/
+A derived implementation (`derivedDeclaration`) is left out: the Rust compiler
+derives its implementations as solver clauses, which `check_instance_soundness`
+never sees. -/
 private def implementationConditionErrors (environment : ProgramEnvironment)
     (implementations : List ProgramImplementationSignature) :
     List ProgramSignatureError :=

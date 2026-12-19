@@ -4,13 +4,13 @@ import Solcore.Core.Wire.Codec
 /-!
 # The std dispatcher
 
-The Core reference of the pinned std dispatcher that stateful profiles sit behind. Main
-declarations: `StdDispatch.host`, `StdDispatch.readAt`.
+The Core model of std's dispatcher for stateful profiles. Main declarations:
+`StdDispatch.host`, `StdDispatch.readAt`.
 -/
 
-/-! Core expressions for the pinned std's dispatcher and calldata decoder,
-shared by the std-modeling wrappers of malformed calldata. Calldata is read
-through the exact input host functions: `inputDataSize`, `inputDataByte?` and
+/-! Core expressions for std's dispatcher and calldata decoder, shared by the
+std-modeling wrappers of malformed calldata. Calldata is read through the
+exact input host functions: `inputDataSize`, `inputDataByte?` and
 `inputDataWordBE?`, which yields a Word only when all 32 bytes exist. A std
 rejection reverts with its error selector as the Word payload. Each check
 compares before it forms a sum or product, so no checked arithmetic wraps, as

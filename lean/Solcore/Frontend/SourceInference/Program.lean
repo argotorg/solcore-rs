@@ -414,9 +414,9 @@ def placeIndexMentions (state : State) (typeVar : TypeVarId) (place : PlaceResol
 
 /-- Whether a type variable occurs in a compound assignment's target type, for
 an operator that takes its target's type (`compoundTakesTargetType`), in a
-compound shift's amount type: upstream reads `x <<= n` as `x = x << n`, whose
-value and amount are both a shift's operands; or in one of the target's element
-indexes' types. -/
+compound shift's amount type: the Rust compiler reads `x <<= n` as `x = x << n`,
+whose value and amount are both a shift's operands; or in one of the target's
+element indexes' types. -/
 def assignmentMentions (state : State) (typeVar : TypeVarId)
     (assignment : AssignmentResolution) (operator : Syntax.ValueAssignOp)
     (value : ExpressionId) : Bool :=
@@ -428,9 +428,9 @@ def assignmentMentions (state : State) (typeVar : TypeVarId)
     | none => false) ||
   placeIndexMentions state typeVar assignment.target
 
-/-- Whether a type variable occurs in an in-place `~` target's type: upstream
-reads `x ~=` as `x = ~x`, whose operand is the target; or in one of its element
-indexes' types. -/
+/-- Whether a type variable occurs in an in-place `~` target's type: the Rust
+compiler reads `x ~=` as `x = ~x`, whose operand is the target; or in one of its
+element indexes' types. -/
 def bitNotMentions (state : State) (typeVar : TypeVarId)
     (assignment : AssignmentResolution) : Bool :=
   (state.resolve assignment.target.type).freeVariables.contains typeVar ||
@@ -448,8 +448,8 @@ operator (a builtin operator deferred on an open literal, or a comparison), in
 the index type of a memory array read or of `lidx(a, i)`, or the type of a
 memory array literal's element, or in the target type of a compound assignment
 that takes its target's type or of an in-place `~`, a statement's or a `for`
-item's: upstream reads `x op= e` as `x = x op e` and `x ~=` as `x = ~x`, and
-gives a literal in `lidx`'s generic bound `uint256`. -/
+item's: the Rust compiler reads `x op= e` as `x = x op e` and `x ~=` as
+`x = ~x`, and gives a literal in `lidx`'s generic bound `uint256`. -/
 def operatorMentions (state : State) (typeVar : TypeVarId) : Bool :=
   let mentions (operand : ExpressionId) : Bool :=
     match expressionTypeAt? state operand with
@@ -484,10 +484,11 @@ def requirementMentions (state : State) (typeVar : TypeVarId) : Bool :=
       (predicate.subject.freeVariables.contains typeVar ||
         predicate.arguments.any fun argument => argument.freeVariables.contains typeVar)
 
-/-- An open literal defaults to `uint256` when its type occurs in an operator
-or comparison obligation or a requirement other than its own `Int`, or when it
-is negative (`-1`, as upstream, then fails `uint256`'s range). Numeric patterns
-default before literals, so a literal matched by one is `uint256` already. -/
+/-- An open literal defaults to `uint256` when its type occurs in an operator or
+comparison obligation or a requirement other than its own `Int`, or when it is
+negative (as in the Rust compiler, `-1` then falls outside `uint256`'s range).
+Numeric patterns default before literals, so a literal matched by one is
+`uint256` already. -/
 def literalDefaultsToUint256 (state : State) (origin : IntegerLiteralOrigin)
     (typeVar : TypeVarId) : Bool :=
   (match literalSourceAt? state origin.expression with
@@ -533,17 +534,16 @@ def literalFitsTarget (type : Ty) (raw : Nat) : Bool :=
   | .constructor (.builtin (.fixed fixed)) => decide (raw ≤ fixed.maxNat)
   | _ => true
 
-/-- A numeric pattern's final type is a pattern carrier, and its value is in
-that type's range. Only `uint256` has a range among the carriers, and it is
-checked whether the pattern defaulted to it or was declared at it, as
-upstream's `check_integer_literal_pattern_range` does; the compiler checks it
-again. -/
+/-- A numeric pattern's final type must be a pattern carrier and its value must
+fit. Only `uint256` has a range among the carriers. Like the Rust compiler's
+`check_integer_literal_pattern_range`, check both declared and defaulted types.
+Lean checks the range again during compilation. -/
 def validateIntegerPatternTarget (origin : IntegerPatternOrigin)
     (state : State) : Except Error Unit := do
   let type := state.resolve (.variable origin.metavariable)
   if supportedIntegerPatternTarget type then
-    -- A negative pattern fits only a carrier without a range: at `uint256` it
-    -- is refused, `-0` too, as solcore-rs refuses a signed spelling there.
+    -- Only carriers without a range accept negative patterns. The Rust compiler
+    -- rejects signed spellings at `uint256`, even `-0`.
     let fits := if origin.negative then
         match type with
         | .constructor (.builtin (.fixed _)) => false
@@ -610,8 +610,8 @@ def literalValueAt? (state : State) (expression : ExpressionId) : Option Int :=
     | .statement _ => none
 
 /-- A literal's final target is a builtin literal's carrier, where the literal
-fits, or a closed type that its `fromInteger` makes the literal at, as upstream
-calls `Int.fromInteger` there, where every literal fits; an open one is
+fits, or a closed type that its `fromInteger` makes the literal at, as the Rust
+compiler calls `Int.fromInteger` there, where every literal fits; an open one is
 refused. -/
 def validateIntegerLiteralTarget (origin : IntegerLiteralOrigin)
     (state : State) : Except Error Unit := do
@@ -638,7 +638,7 @@ def operandMisfits (state : State) (operand : ExpressionId) (fits : Ty → Bool)
   | .statement _ => false
 
 /-- A compound shift's amount has `word` or an unsigned type, as a binary
-shift's does (`validateShiftOperands`): upstream reads `x <<= n` as
+shift's does (`validateShiftOperands`): the Rust compiler reads `x <<= n` as
 `x = x << n`. Other assignments are not checked here. -/
 def validateShiftAmount (state : State) (operator : Syntax.ValueAssignOp)
     (value : ExpressionId) : Except Error Unit :=
@@ -665,11 +665,11 @@ def validateAssignmentTarget (state : State) (assignment : AssignmentResolution)
   if compoundTargetFits operator type then validateShiftAmount state operator value
   else throw (.compoundTargetNotSupported value operator type)
 
-/-- Check one in-place `~` target's type once the defaults are in
-(`bitNotTargetFits`): upstream reads `x ~=` as `x = ~x`, and defines `BitNot` on
-`word` and the twelve types only, so an `integer` target, one that nothing
-fixes, and any other type are rejected with the trait's name, as an unchecked
-operator's `integer` operand is. -/
+/-- Check the target of an in-place `~` after defaulting (`bitNotTargetFits`).
+The Rust compiler reads `x ~=` as `x = ~x`. Only `word` and the twelve
+fixed-width types have `BitNot` instances in std. An open target, `integer` or
+any other type is rejected with the trait's name, as for an unchecked operator
+on `integer`. -/
 def validateBitNotTarget (state : State) (assignment : AssignmentResolution) :
     Except Error Unit :=
   let type := state.resolve assignment.target.type
@@ -703,10 +703,10 @@ def unaryOperatorName (operator : Syntax.UnaryOp) : String :=
   | .function name => name
 
 /-- An unchecked operator that waited for an open literal operand (it owns no
-requirement besides its coercions') never takes `integer`, for which upstream
-defines no unchecked instance: once the defaults are in, its left operand's
-type must not be `integer`. One that dispatched to a program's own trait owns
-that trait's requirement and is not checked here. -/
+requirement besides its coercions') never takes `integer`, for which std defines
+no unchecked instance: once the defaults are in, its left operand's type must
+not be `integer`. One that dispatched to a program's own trait owns that trait's
+requirement and is not checked here. -/
 def validateUncheckedOperand (state : State) (node : ExpressionNode) : Except Error Unit :=
   match node.form with
   | .binary left operator _ =>
@@ -719,11 +719,11 @@ def validateUncheckedOperand (state : State) (node : ExpressionNode) : Except Er
       else .ok ()
   | _ => .ok ()
 
-/-- A shift types its value and its amount on their own and waits for both
-(`inferBinaryOperator`): once the defaults are in, its value must have `word` or
-one of the twelve types, and its amount `word` or an unsigned one, as upstream's
-`Shl` and `Shr` instances take them. A signed, `integer` or `bool` amount is
-rejected, as upstream's `shift_by_signed_amount` fixture has it. -/
+/-- A shift types its value and amount independently (`inferBinaryOperator`).
+After defaulting, std's `Shl` and `Shr` instances require a `word` or one of the
+twelve fixed-width types for the value, and `word` or an unsigned type for the
+amount. Signed, `integer` and `bool` amounts are rejected. The
+`shift_by_signed_amount` fixture covers the signed case. -/
 def validateShiftOperands (state : State) (node : ExpressionNode) : Except Error Unit :=
   match node.form with
   | .binary left operator right =>
@@ -738,13 +738,14 @@ def validateShiftOperands (state : State) (node : ExpressionNode) : Except Error
       else .ok ()
   | _ => .ok ()
 
-/-- A memory array read infers its index on its own and waits for its type
-(`inferExprFuel`): once the defaults are in, the index must have `word` or one
-of the twelve types, as upstream's read takes it as `Typedef<word>`. Another
-type, such as `bool` or `integer`, is rejected with `operatorNotSupported
-"Typedef"`, as upstream's `bool: Typedef<word>` fails. `lidx(a, i)`'s index is
-checked the same way, as std's `LValueIdxAccess` takes it, and an open literal
-index takes `uint256` as a read's does (`operatorMentions`). -/
+/-- A memory array read infers the index type independently (`inferExprFuel`).
+After defaulting, the index must have type `word` or one of the twelve
+fixed-width types. The Rust compiler requires `Typedef<word>` for the index.
+Lean rejects other types, such as `bool` or `integer`, with
+`operatorNotSupported "Typedef"`, as for an unsatisfied `bool: Typedef<word>`
+bound. The same check applies to the index in `lidx(a, i)` (std's
+`LValueIdxAccess`). An open literal index defaults to `uint256` in both cases
+(`operatorMentions`). -/
 def validateArrayIndex (state : State) (node : ExpressionNode) : Except Error Unit :=
   match node.form with
   | .arrayIndex _ index | .elementRef _ index =>
@@ -753,11 +754,12 @@ def validateArrayIndex (state : State) (node : ExpressionNode) : Except Error Un
       else .ok ()
   | _ => .ok ()
 
-/-- A memory array literal unifies its elements' types with one element type
-and waits for it (`inferExprFuel`): once the defaults are in, a memory array
-must hold it (`Ty.arrayElementAllowed`), as upstream's array of it needs
+/-- A memory array literal unifies its elements' types with one element type and
+waits for it (`inferExprFuel`): once the defaults are in, a memory array must
+hold it (`Ty.arrayElementAllowed`), as std's array literal helpers require
 `Typedef<word>`. Another type, such as `bool`, is rejected with
-`operatorNotSupported "Typedef"`, as upstream's `bool: Typedef<word>` fails. -/
+`operatorNotSupported "Typedef"`, just as `bool: Typedef<word>` fails in the
+Rust compiler. -/
 def validateArrayLiteral (state : State) (node : ExpressionNode) : Except Error Unit :=
   match node.form with
   | .arrayLiteral element _ =>
@@ -771,12 +773,12 @@ defaults are in, a unary operator but `!`, and a binary operator whose builtin
 type is `word` (`binaryBuiltinType`), owning no requirement besides its
 coercions', must have an operand (a binary operator's left one) of `word`,
 `integer` or one of the twelve fixed-width types
-(`supportedIntegerLiteralTarget`). One chosen at a builtin type during
-inference has such an operand already. One that waited is refused with its
-trait's or function's name (`unaryOperatorName`, `binaryOperatorName`) at a
-type no builtin literal takes, as upstream finds no implementation of the trait
-there. One that dispatched to a program's own trait owns that trait's
-requirement and is not checked here. -/
+(`supportedIntegerLiteralTarget`). One chosen at a builtin type during inference
+has such an operand already. One that waited is refused with its trait's or
+function's name (`unaryOperatorName`, `binaryOperatorName`) at a type no builtin
+literal takes, as the Rust compiler finds no implementation of the trait there.
+One that dispatched to a program's own trait owns that trait's requirement and
+is not checked here. -/
 def validateDeferredOperator (state : State) (node : ExpressionNode) : Except Error Unit :=
   match node.form with
   | .unary operator operand =>
@@ -820,12 +822,13 @@ def callsPanicAt (state : State) (reference : ExpressionId) : Bool :=
     | .statement _ => false
 
 /-- A call of the builtin `panic` takes a constant code below 256: its argument
-is a nonnegative integer literal below 256, in groups or not, as every call std's
-integer modules make is. Any other code is refused (`panicCodeNotConstant`),
-where upstream reverts with the word it gets, since Lean's panic fault has a
-byte for its code. A call of another arity was refused by inference. A `panic`
-named as a value, which no call takes as its callee, is refused too
-(`panicNotCalled`), since the code it is called with is no constant. -/
+is a nonnegative integer literal below 256, in groups or not, as every call
+std's integer modules make is. Any other code is refused
+(`panicCodeNotConstant`), since Lean's panic fault has a byte for its code. In
+std, `panic` reverts with the word it gets. A call of another arity was refused
+by inference. A `panic` named as a value, which no call takes as its callee, is
+refused too (`panicNotCalled`), since the code it is called with is no
+constant. -/
 def validatePanicCode (state : State) (node : ExpressionNode) : Except Error Unit :=
   match node.form with
   | .call _ [code] (.builtinFunction .panic) =>
@@ -914,9 +917,9 @@ def builtinOperatorOperand (type : Ty) : Bool :=
   | .constructor (.builtin (.fixed _)) => true
   | _ => false
 
-/-- The binary operator a compound assignment applies, as upstream reads `x op= e` as
-`x = x op e`; none for `=` and the shifts, whose traits are refused where they are implemented at
-a builtin type (`shiftImplementationAtBuiltinType`). -/
+/-- The binary operator a compound assignment applies, as the Rust compiler reads `x op= e` as
+`x = x op e`; none for `=` and the shifts, whose traits are refused where they are implemented at a
+builtin type (`shiftImplementationAtBuiltinType`). -/
 def compoundBinaryOperator? : Syntax.ValueAssignOp → Option Syntax.BinaryOp
   | .add => some .add
   | .subtract => some .subtract
@@ -944,12 +947,11 @@ def traitInModuleScope (environment : ProgramEnvironment) (imports : ImportTable
         decide (declaration.id = trait)
     | .error _ => false
 
-/-- Whether upstream's lookup of an operator's trait method under the operator's trait name
-reaches a trait from a module (`lookup_operator_class_method`): the module's own scope, else the
-scope of each module it imports, whatever the import's form
-(`lookup_imported_operator_class_method`), together with the modules that one imports, whose
-names its imports qualify (`unique_visible_class_method`). A trait counts under the name a scope
-sees it by, so an alias does. -/
+/-- Whether the Rust compiler can reach a trait from a module when looking up an operator's method
+by trait name (`lookup_operator_class_method`): the module's own scope, else the scope of each
+module it imports, whatever the import's form (`lookup_imported_operator_class_method`), together
+with the modules that one imports, whose names its imports qualify (`unique_visible_class_method`).
+A trait counts under the name a scope sees it by, so an alias does. -/
 def operatorTraitReachable (environment : ProgramEnvironment) (imports : ImportTable)
     (module : Workspace.ModuleId) (trait : Resolved.DeclarationId) (declaredName name : String) :
     Bool :=
@@ -959,11 +961,10 @@ def operatorTraitReachable (environment : ProgramEnvironment) (imports : ImportT
         (environment.importedModules imported).any fun further =>
           decide (trait.moduleId = further) && declaredName == name
 
-/-- The implementation that meets an operator's builtin at `operand`, if any: one at `operand`
-or at a type parameter, of a trait that declares `methodName` and that upstream's lookup reaches
-from the module being checked under the name `traitName` (`operatorTraitReachable`), declared so
-or imported under it. A trait of that name without the method gives the operator no second
-meaning. -/
+/-- The implementation that meets an operator's builtin at `operand`, if any: one at `operand` or at
+a type parameter, of a trait that declares `methodName` and that the Rust compiler's lookup reaches
+from the module being checked under the name `traitName` (`operatorTraitReachable`), declared so or
+imported under it. A trait of that name without the method gives the operator no second meaning. -/
 def builtinOperatorMeeting? (context : Context) (traitName methodName : String) (operand : Ty) :
     Option ProgramImplementationSignature :=
   if !builtinOperatorOperand operand then none
@@ -1015,9 +1016,9 @@ def validateBuiltinOperatorForItems (context : Context) (state : State) :
       validateBuiltinOperatorForItems context state rest
   | _ :: rest => validateBuiltinOperatorForItems context state rest
 
-/-- The builtin uses of one node: a binary or unary trait-method operator that took its builtin,
-its node owning no requirement but its coercions', as an unchecked operator's builtin is told
-apart (`validateUncheckedOperand`); a compound assignment; an in-place `~`, which upstream reads
+/-- The builtin uses of one node: a binary or unary trait-method operator that took its builtin, its
+node owning no requirement but its coercions', as an unchecked operator's builtin is told apart
+(`validateUncheckedOperand`); a compound assignment; an in-place `~`, which the Rust compiler reads
 as `x = ~x`; and a `for` header's items. -/
 def validateBuiltinOperatorNode (context : Context) (state : State) : Node → Except Error Unit
   | .expression node =>
@@ -1047,10 +1048,10 @@ def validateBuiltinOperatorNode (context : Context) (state : State) : Node → E
           validateBuiltinOperatorForItems context state post
       | _ => .ok ()
 
-/-- Refuse every use where an operator's builtin at `word` or a fixed-width type meets a
-program's implementation of its trait there,
-checked after the element places. Generic code, which runs the implementation as upstream does,
-and a trait of the operator's name without its method refuse nothing. -/
+/-- Refuse every use where an operator's builtin at `word` or a fixed-width type meets a program's
+implementation of its trait there, checked after the element places. Generic code, which runs the
+implementation as the Rust compiler does, and a trait of the operator's name without its method
+refuse nothing. -/
 def validateBuiltinOperatorUses (context : Context) (state : State) :
     List Node → Except Error Unit
   | [] => .ok ()
@@ -1102,12 +1103,12 @@ finalization mutates inference substitutions. -/
 def validateIntegerLiteralLedger (state : State) : Except Error Unit :=
   validateIntegerLiteralNodes state state.nodes
 
-/-- The arguments that an implementation rule's head gives a goal whose subject the head
-matches one way, as upstream's `match_pred` matches a main type and unifies the other
-arguments: the rule is freshened, its subject unified with the goal's without binding a goal
-variable, and its arguments taken under that unifier. A head of another trait or arity, one
-whose subject does not match, and one whose arguments keep a variable of the rule give none;
-the coverage condition (`SC0212`) leaves none of the last kind among a program's own. -/
+/-- The arguments that an implementation rule's head gives a goal whose subject the head matches one
+way, as the Rust compiler's `match_pred` matches the main type and unifies the other arguments: the
+rule is freshened, its subject unified with the goal's without binding a goal variable, and its
+arguments taken under that unifier. A head of another trait or arity, one whose subject does not
+match, and one whose arguments keep a variable of the rule give none; the coverage condition
+(`SC0212`) leaves none of the last kind among a program's own. -/
 def weakRuleArguments? (goal : ProgramPredicate) (rule : ProgramImplRule) :
     Option (List Ty) := do
   if rule.head.trait != goal.trait then none else pure ()
@@ -1198,12 +1199,11 @@ def unifyWeakArguments : State → List (Ty × Ty) → Except Error State
 def variablesBelowNext (next : Nat) (type : Ty) : Bool :=
   type.freeVariables.all fun metavariable => decide (metavariable.index < next)
 
-/-- Fix one requirement's open arguments from its one source, as upstream fixes a weak trait
-argument: only a requirement whose trait is not the conventional `Coerce`, that is not a local
-scheme's assumption (finalization keeps those as assumptions), whose subject has no
-metavariable, and whose arguments hold one, all below the allocator. A requirement with no one
-source, or whose arguments do not unify with it, is left as it is, so resolution refuses it as
-before. -/
+/-- Fix one requirement's open arguments from its one source, as the Rust compiler fixes a weak
+trait argument: only a requirement whose trait is not the conventional `Coerce`, that is not a local
+scheme's assumption (finalization keeps those as assumptions), whose subject has no metavariable,
+and whose arguments hold one, all below the allocator. A requirement with no one source, or whose
+arguments do not unify with it, is left as it is, so resolution refuses it as before. -/
 def fixWeakArgument (context : Context) (state : State) (requirement : Requirement) :
     Option State :=
   let goal := applyPredicate state requirement.predicate
@@ -1242,16 +1242,16 @@ def weakArgumentPasses (context : Context) : Nat → State → State
       | (next, true) => weakArgumentPasses context fuel next
       | (_, false) => state
 
-/-- Upstream's weak trait arguments (`match_pred`): each requirement's open arguments are fixed
-from the one given or implementation whose head subject matches its closed subject, for every
-trait but Lean's own `Coerce`. Finalization runs this before a literal defaults and after, as
-upstream fixes them on both sides. -/
+/-- Weak trait arguments, as in the Rust compiler's `match_pred`: each requirement's open arguments
+are fixed from the one given or implementation whose head subject matches its closed subject, for
+every trait but Lean's own `Coerce`. As in the Rust compiler, finalization does this before and
+after literal defaulting. -/
 def fixWeakArguments (context : Context) (state : State) : State :=
   weakArgumentPasses context (state.requirements.length + 1) state
 
-/-- Finalization's defaulting: the weak trait arguments, the numeric patterns' and literals'
-targets, and the weak arguments again, as upstream fixes a weak argument before a literal
-defaults (`wa24`) and after (`wa26`). -/
+/-- Finalization fixes weak trait arguments, defaults numeric patterns and literals, then fixes weak
+arguments again. The Rust compiler also resolves weak arguments both before (`wa24`) and after
+(`wa26`) literal defaulting. -/
 def defaultTargets (context : Context) (state : State) : Except Error State := do
   let state := fixWeakArguments context state
   let state ← defaultIntegerPatternTargets state.integerPatterns state
@@ -1297,9 +1297,9 @@ end Detail
 The expression is its own root, and its type can stay open, unlike a named
 function's, whose parameters and results are declared. An open literal that only
 that root type constrains, such as a lone `7`, is rejected as ambiguous
-(`Error.ambiguousIntegerLiteral`): upstream's `default_root_integer_literals`
-would give it `uint256`. This is the one place the two differ, and nothing in
-the repository calls this function. -/
+(`Error.ambiguousIntegerLiteral`): the Rust compiler's
+`default_root_integer_literals` would give it `uint256`. This is the one place
+the two differ, and nothing in the repository calls this function. -/
 def inferExpression (context : Context) (expression : Syntax.Expr)
     (locals : TypeSystem.Environment := []) (fuel : Nat := 1024) :
     Except Error Result := do
@@ -1327,11 +1327,10 @@ private def functionDeclaration?
   environment.declaration? signature.id
 
 mutual
-/-- Upstream's `SC0222` (`infer_stmt_sequence`): the first `return` statement that another
-statement of its sequence follows. Every sequence is read, a body's and those of its blocks,
-branches, loops, match arms and lambdas, whether or not anything runs it. A block that ends in a
-`return` is not itself one, so statements after it stay. Fuel bounds the walk as it bounds
-inference. -/
+/-- `SC0222` (`infer_stmt_sequence`): the first `return` statement that another statement of its
+sequence follows. Every sequence is read, a body's and those of its blocks, branches, loops, match
+arms and lambdas, whether or not anything runs it. A block that ends in a `return` is not itself
+one, so statements after it stay. Fuel bounds the walk as it bounds inference. -/
 def nonFinalReturnInStatements : Nat → List Syntax.Statement → Option Syntax.SourceSpan
   | 0, _ => none
   | fuel + 1, statements =>
@@ -1457,7 +1456,7 @@ private def checkFunctionBodyResult [profile : Detail.StatementInferenceProfile]
   let declaration ← match functionDeclaration? environment signature with
     | some declaration => pure declaration
     | none => throw (.malformedFunctionType signature.id)
-  -- Upstream's `SC0222`: a `return` that another statement of its sequence follows.
+  -- `SC0222`: a `return` that another statement of its sequence follows.
   if let some span := nonFinalReturnInStatements fuel signature.source.value.body.value then
     throw (.nonFinalReturn span)
   let context : Context := {
@@ -1515,8 +1514,8 @@ def prepareFullSourceSignature (environment : ProgramEnvironment)
   return {signature with source}
 
 /-- A body's context without its written premises that write a mapping as a whole
-(`SourceChecks.WholeMapping.writesWholeMapping`): outside std's module such a premise cannot
-supply the writer a mapping lacks, as in upstream's solver, so the write is refused. -/
+(`SourceChecks.WholeMapping.writesWholeMapping`): outside std's module such a premise cannot supply
+the writer a mapping lacks, as in the Rust compiler's solver, so the write is refused. -/
 def withoutWholeMappingWriters (context : Context) : Context :=
   let writes := SourceChecks.WholeMapping.writesWholeMapping context.environment
     context.scope.currentModule

@@ -484,13 +484,13 @@ end
 section
 /-! A struct's field reads and writes compile and run. The reads: of a local the qualified, the
 contextual and the bare constructor build, of a parameter, through a generic struct nested in
-another, of a field named `length`, and of a call's result. Upstream's probes give upstream's
+another, of a field named `length`, and of a call's result. These cases match the Rust compiler's
 results: a struct parameter, result and pattern (`s05`, 4), a whole struct assigned to a local
-(`s08`, 5), and a struct of no fields made bare and by a call (`e01`, 1; `e07`, 7). A local's
-field writes give their rebuilt twins' results: a write and a read of both fields, a copy taken
-before, a parameter's write, a nested write, compound and in-place writes, writes in a loop and a
-branch, and a generic struct's field. An element after a field (`h.xs[1] = 7`) is written in the
-array the field holds. -/
+(`s08`, 5), and a struct of no fields made bare and by a call (`e01`, 1; `e07`, 7). A local's field
+writes give their rebuilt twins' results: a write and a read of both fields, a copy taken before, a
+parameter's write, a nested write, compound and in-place writes, writes in a loop and a branch, and
+a generic struct's field. An element after a field (`h.xs[1] = 7`) is written in the array the field
+holds. -/
 set_option autoImplicit false
 namespace Tests.SourceCompilerStructFields
 open Solcore Solcore.Frontend Tests.SourceCompilerFeatureSupport
@@ -559,8 +559,7 @@ def run : IO Unit := do
       "struct E {}",
       "function main() returns (word) { let e: E = E(); match (e) { case E { return 7; } } }"
     ])) == scalar 7) "probe e07's result changed"
-  -- A local's field writes, at the results upstream gives their rebuilt twins (`p = Point(5, p.y)`
-  -- for `p.x = 5`), which upstream accepts where it refuses the writes (`SC0201`).
+  -- With std, the Rust compiler gives 54 in w01 for both `p.x = 5` and `p = Point(5, p.y)`.
   let point := "struct Point { x: word; y: word; }\n"
   let writes : List (String × String × Nat) := [
     ("w01", point ++ "function main() returns (word) { let p: Point = Point(3, 4); p.x = 5; " ++

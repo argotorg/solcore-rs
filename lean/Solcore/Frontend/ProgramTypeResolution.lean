@@ -97,9 +97,10 @@ def validateProgramTypeScope
   | none => .ok ()
   | some error => .error error
 
-/-- Upstream's builtin type names (`builtin_type_or_class`): `bool`, `word` and the twelve
-fixed-width integer types. `()` is the empty tuple type; `Bool`, `Word`, `Unit` and `unit` name
-nothing builtin, as upstream's `SC0103` refuses them, and a program may declare them. -/
+/-- Lean treats `bool` and `word` as builtins in both profiles. Its compiler profile also treats
+the twelve fixed-width integer types as builtins. The Rust compiler finds their declarations
+in std. `()` is the empty tuple type. Without a declaration or import, `Bool`, `Word`, `Unit` and
+`unit` are undefined (`SC0103`). -/
 private def builtinTypeName? (profile : SourceProfile) : String → Option TypeSystem.BuiltinType
   | "bool" => some .bool
   | "word" => some .word
@@ -178,8 +179,8 @@ private def resolveNamedProgramType
           else
             .error (.typeParameterApplied name index arguments.length)
       | none =>
-          -- A module's own types, then its imports', then the builtins, as upstream's
-          -- `lookup_type` takes them: a program's own `word` or `Word` is its own.
+          -- The Rust compiler's `lookup_type` checks local types, imports, then builtins. A program
+          -- can declare its own `word` or `Word`.
           match environment.localTypesNamed scope.currentModule name with
           | [] =>
               match buildProgramImports environment scope.currentModule with

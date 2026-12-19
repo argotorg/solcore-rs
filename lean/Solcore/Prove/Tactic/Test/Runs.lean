@@ -13,7 +13,7 @@ only imports it.
   `Ty.nominal id [Ty.unit]`. The run spells types in constructor form, and takes the laws in
   that spelling, so `callReadTag` and `callReadHolder` run with them.
 
-To regenerate, run the pinned compiler in `fixtures/`:
+To regenerate, run the Rust compiler in `fixtures/`:
 `solcore --std-root base --lib runs=runs --emit-sail -o OUT runs.sol`; copy `OUT/runs.sail.json`
 to `runs.sail.json` and update the hash below. -/
 

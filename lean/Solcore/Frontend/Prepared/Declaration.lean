@@ -14,12 +14,12 @@ structure Anchor where
   member : Option Nat := none
   deriving Repr, DecidableEq
 
-/-- The ABI implementations the compiler derives beside a `Generic` one. -/
+/-- The ABI implementations the Rust compiler derives beside a `Generic` one. -/
 inductive AbiFamily where
   | attribs | encode | decode | methodFields
   deriving Repr, DecidableEq
 
-/-- The family's name in the compiler's published origins and paths (`impl#AbiAttribs`). -/
+/-- The family's name in the Rust compiler's published origins and paths (`impl#AbiAttribs`). -/
 def AbiFamily.name : AbiFamily → String
   | .attribs => "AbiAttribs"
   | .encode => "AbiEncode"
@@ -91,8 +91,8 @@ structure RuntimePlan where
   fallback : Option (Anchor × FallbackDecl)
   deriving Repr
 
-/-- How an adapter converts one position between its type in the method (native) and its type
-in the adapter (wire), as the compiler's `ValueConversion`. -/
+/-- How an adapter converts one position between its type in the method (native) and its type in the
+adapter (wire), as in the Rust compiler's `ValueConversion`. -/
 inductive UnitConversion where
   | identity
   /-- The native `t` travels as `TupleValue<t'>`, `t'` converted from `t` by `inner`. -/
@@ -140,7 +140,7 @@ structure AbiPlan where
   family : AbiFamily
   generic : Generic.Plan
   codec : AbiCodec
-  /-- The non-variant bodies reach the representation framed as std's `ABITuple`, which the
+  /-- The non-variant bodies reach the representation framed as std's `ABITuple`, which the Rust
   compiler does wherever `ABITuple` is loaded, a bare codec included. -/
   framed : Bool
   shape : Option TypeExpr := none
@@ -301,8 +301,8 @@ def Module.additionalType? (m : Module) (caller : Key) (d : Declaration) :
   | _ => none
 
 /-- `env` as the members of `caller`'s contract see its types: the contract's local types and
-aliases (and the dispatch name types) in place of their top-level forms. A local type shadows a
-type of the module of its name, the contract itself included, as the compiler looks in the
+aliases (and the dispatch name types) in place of their top-level forms. A local type shadows a type
+of the module of its name, the contract itself included, as the Rust compiler looks in the
 contract's scope first; the shadowed declaration stays, unnamed, for the lookups by identity. -/
 def Module.localTypeScope (m : Module) (env : ProgramEnvironment) (caller : Key) : ProgramEnvironment :=
   let data := m.declarations.filterMap (m.additionalType? caller)

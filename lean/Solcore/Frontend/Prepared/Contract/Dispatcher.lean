@@ -7,8 +7,8 @@ import Solcore.Frontend.SourcePrelude.Callable.Evidence
 /-!
 # A contract's generated dispatcher, checked in the contract's scope
 
-The compiler checks the body it generates for a contract's runtime like a written one. That body
-passes every public method, as a descriptor, to std's `RunContract.exec`. So a contract is
+The Rust compiler checks the body it generates for a contract's runtime like a written one. That
+body passes every public method, as a descriptor, to std's `RunContract.exec`. So a contract is
 refused when one of its public signatures cannot cross the external ABI, or when the descriptors
 have no `RunContract` implementation: a parameter type without `ABIDecode`, say.
 
@@ -19,11 +19,11 @@ have no `RunContract` implementation: a parameter type without `ABIDecode`, say.
 - the generated body (`Dispatch.runtimeBody`), whose `RunContract.exec` goal is selected in that
   catalog (`Dispatch.selectRuntime`).
 
-A data type in a public position is spelled through its derived ABI evidence: the `Generic`
-plans of the program's own modules (`Module.withGenerics`), where the derivation is visible
+A data type in a public position is spelled through its derived ABI evidence: the `Generic` plans of
+the program's own modules (`Module.withGenerics`), where the derivation is visible
 (`Dispatch.visibleABIPlans`). The `RunContract` goal is selected with the ABI implementations those
-modules derive (`Module.withDerivedAbi`) in the catalog, as the compiler's clauses are, when the
-environment does not hold them already. They are appended to the catalog after it, as the
+modules derive (`Module.withDerivedAbi`) in the catalog, as in the Rust compiler, when the
+environment does not hold them already. They are appended to the catalog after it, as the Rust
 compiler leaves its derived clauses out of the implementation checks: only their heads take part.
 -/
 

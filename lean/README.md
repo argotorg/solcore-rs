@@ -1,7 +1,7 @@
 # solcore-lean
 
 An executable specification of Solcore in Lean 4. See [Proving a contract](../docs/proving.md)
-for the [compiler](../README.md) workflow.
+for the [Rust compiler](../README.md) workflow.
 
 The project has three main parts.
 

@@ -3,12 +3,12 @@ import Solcore.Frontend.StandardWorkspace
 import Lean.Elab.Command
 
 /-!
-# Written-source rules on the compiler's fixtures
+# Written-source rules on the Rust compiler's fixtures
 
-Each test checks one of solcore-rs's `crates/uitest` fixtures through
-`FullSourceChecking.checkProgram` and compares each coded diagnostic, as `code file:line:column`,
-with the fixture's snapshot. The fixture's modules are as written; a fixture that imports std
-gets a small std with the declarations it uses.
+Each test checks a fixture from `crates/uitest` through `FullSourceChecking.checkProgram` and
+compares each coded diagnostic, as `code file:line:column`, with the fixture's snapshot. The
+fixture's modules are as written; a fixture that imports std gets a small std with the declarations
+it uses.
 -/
 
 open Solcore Solcore.Frontend
@@ -302,8 +302,8 @@ function staticResult() returns (comptime<word>) {
 
 /-- Bindings of a type known only while compiling: an `integer` parameter, `let` and lambda
 parameter. `accepted` writes a runtime copy of a `comptime` value, a runtime pattern's name, a
-lambda parameter that shadows a `comptime` local, and a copy of a runtime local. The positions
-are the pinned compiler's on this program. -/
+lambda parameter that shadows a `comptime` local, and a copy of a runtime local. The positions match
+those reported by the Rust compiler. -/
 private def comptimeOnly := "pragma solcore;
 
 enum Pair {
@@ -665,8 +665,8 @@ enum E { E(Pair) }"⟩]).mapError reprStr
 
 run_cmd if let .error e := aliasFields then throwError "{e}"
 
-/-- A contract's own data types with fields of `comptime` type; the positions are the pinned
-compiler's. -/
+/-- A contract's own data types with fields of `comptime` type. Positions match those reported by
+the Rust compiler. -/
 private def contractComptimeField := "pragma solcore;
 
 // A contract's own data types and aliases are checked as the module's are: a
@@ -728,8 +728,9 @@ contract C {
 }
 "
 
-/-- A collision with each kind of declaration, and two names no contract generates; the positions
-are the pinned compiler's, which also gives SC0105 at the trait and SC0207 at `C`. -/
+/-- A collision with each kind of declaration and two names no contract generates. The Rust
+compiler reports all six collisions (`SC0229`) at the positions in `dispatchNameRules`. It also
+reports `SC0105` at the trait and `SC0101` and `SC0103` at `C`. -/
 private def dispatchNameKinds := "pragma solcore;
 import * from std;
 // std.dispatch is left out: the check reads the module as written.
@@ -1077,10 +1078,10 @@ contract C {
 }
 "
 
-/-- Contract members the generated code finds instead of std's definitions: a function or a field
-of the name a value spells, a function or a field of the name a callee spells, and a constructor
-that has its data type's name. The positions are the pinned compiler's, each with the definition
-it relates. -/
+/-- Contract members the generated code finds instead of std's definitions: a function or a field of
+the name a value spells, a function or a field of the name a callee spells, and a constructor that
+has its data type's name. Each position and related definition match the Rust compiler's
+diagnostic. -/
 private def generatedMembers := "pragma solcore;
 import * from std;
 import * from std.dispatch;
@@ -1110,7 +1111,8 @@ contract F {
 "
 
 /-- Public functions whose selector signatures have an array through an alias, a contract's alias
-and a data type's field, with `MethodElement` replaced; the positions are the pinned compiler's. -/
+and a data type's field, with `MethodElement` replaced. Positions match those reported by the Rust
+compiler. -/
 private def generatedElements := "pragma solcore;
 import * from std;
 import * from std.dispatch hiding { MethodElement };
@@ -1139,7 +1141,8 @@ contract C {
 "
 
 /-- A contract's alias of the type the generated code names: of std's definition, directly or
-through a module's alias, and of another type; the position is the pinned compiler's. -/
+through a module's alias, and of another type. The position matches the Rust compiler's
+diagnostic. -/
 private def generatedAliases := "pragma solcore;
 import * from std;
 import * from std.dispatch;
@@ -1245,7 +1248,7 @@ contract C {
 
 /-- Variants without std: a payable and a plain public function beside one that is not public; a
 constructor with a parameter and a fallback; tuples and a payable fallback; a runtime `main`; a
-fallback alone. Each list is the pinned compiler's. -/
+fallback alone. Each list matches the Rust compiler's diagnostics. -/
 private def generatedPayabilities := "pragma solcore;
 
 contract C {
@@ -1338,11 +1341,10 @@ private def expectUndefined (name : String) (sources : List (String × String))
   let found := (SourceChecks.declarations environment).map (located sources)
   unless found.mergeSort (· ≤ ·) == expected.mergeSort (· ≤ ·) do throw s!"{name}: found {found}"
 
-/-- Rule: a name the generated code of a contract spells that names nothing in the module, at the
-place upstream's resolution of that code reports it: `SC0101` for a value, `SC0103` for a type,
-`SC0105` for a trait, with the declaration checks. The diagnostics are the snapshot's and the
-pinned compiler's, the written types' (`uint256` in the fixture) and the ABI's (`SC0231`) left
-out. -/
+/-- Rule: a name the generated code of a contract spells that names nothing in the module, where the
+Rust compiler reports it during name resolution: `SC0101` for a value, `SC0103` for a type, `SC0105`
+for a trait, with the declaration checks. The diagnostics match the snapshot and the Rust compiler's
+output, excluding written types (`uint256` in the fixture) and the ABI (`SC0231`). -/
 private def undefinedGeneratedNames : Except String Unit := do
   expectUndefined "generated_dispatch_requires_explicit_imports" [("main.sol", generatedNoImports)]
     ["SC0101 main.sol:3:10", "SC0101 main.sol:3:10", "SC0101 main.sol:3:10",
@@ -1606,9 +1608,9 @@ function accepted(input: word) returns (word) {
 }
 "
 
-/-- A `let` initialized by a generic function that returns its argument. Upstream instantiates
-the type parameter at `comptime<word>`, so `q` is of `comptime` type and `q = 2` is refused
-(`SC0257` at 15:5). -/
+/-- A `let` initialized by a generic function that returns its argument. The Rust compiler
+instantiates the type parameter at `comptime<word>`, so `q` is of `comptime` type and `q = 2` is
+refused (`SC0257` at 15:5). -/
 private def genericComptimeResult := "pragma solcore;
 
 // A `let` initialized by a generic function that returns its argument: the
@@ -1687,9 +1689,8 @@ impl Shl<word, word> {
 }
 "
 
-/-- Bindings without annotation of `comptime` type by the type inference unifies them with first,
-in every form that gives a value's type; the positions are the pinned compiler's on this
-program. -/
+/-- Bindings without annotation of `comptime` type by the type inference unifies them with first, in
+every form that gives a value's type. Positions match those reported by the Rust compiler. -/
 private def inferredComptimeStages := "pragma solcore;
 
 // A binding without annotation takes the type it is first unified with, a
@@ -1944,8 +1945,8 @@ private def expectNoDynArray (name : String) (sources : List (String × String))
 
 /-- Rule: bracket syntax names std's `memory` and `DynArray` only when the program loads std's root
 module, that is when its entry reaches it through imports; otherwise `DynArray` is an unknown type
-name, as the pinned compiler's `SC0103` "undefined type constructor: DynArray" at 2:14 and 2:15.
-One selected name imported from std is enough. -/
+name, as the Rust compiler reports at 2:14 and 2:15 (`SC0103`, "undefined type constructor:
+DynArray"). One selected name imported from std is enough. -/
 private def arraysNeedStd : Except String Unit := do
   expectNoDynArray "array_without_std" [("main.sol", "pragma solcore;\nfunction f(a:word[]) {}\n")]
   expectNoDynArray "array_field_without_std" [("main.sol", "pragma solcore;\nenum E { Wrap(E[]) }\n")]
@@ -2741,8 +2742,8 @@ import { X } from owner;
 impl X<word> {}
 ")]
 
-/-- Rule: an orphan's diagnostic (`signatureDiagnostic`) is `SC0246` at the implementation's
-head, `X<word>`, as the pinned compiler reports it. -/
+/-- Rule: an orphan's diagnostic (`signatureDiagnostic`) is `SC0246` at the implementation's head,
+`X<word>`, as the Rust compiler reports it. -/
 private def orphanDiagnosticRule : Except String Unit := do
   let lib ← (StandardWorkspace.prepareStandard [⟨"std.sol", noStd⟩]).mapError reprStr
   let loaded ← (StandardWorkspace.load
@@ -2801,7 +2802,7 @@ private def recursionNotesOf (sources : List (String × String)) : Except String
   return ((SourceChecks.declarations loaded.environment).filter (·.code == "SC0261")).flatMap
     fun d => ((d.message.splitOn "\n").drop 1).map fun note => s!"{d.span.source.path} {note}"
 
-/-- `typeck/recursive_data_self`, at solcore-rs's rule. -/
+/-- `typeck/recursive_data_self` tests the Rust compiler's recursive data rule. -/
 private def recursiveDataSelf : List (String × String) :=
   [("main.sol", "pragma solcore;
 
@@ -2831,7 +2832,7 @@ contract Chains {
 }
 ")]
 
-/-- `typeck/mutual_recursive_data`, at solcore-rs's rule. -/
+/-- `typeck/mutual_recursive_data` tests the Rust compiler's recursive data rule. -/
 private def mutualRecursiveData : List (String × String) :=
   [("main.sol", "pragma solcore;
 
@@ -2867,7 +2868,7 @@ function f(x: A) returns (word) {
 }
 ")]
 
-/-- `typeck/recursive_data_across_modules`, at solcore-rs's rule. -/
+/-- `typeck/recursive_data_across_modules` tests the Rust compiler's recursive data rule. -/
 private def recursiveDataAcrossModules : List (String × String) :=
   [("main.sol", "pragma solcore;
 
@@ -2890,7 +2891,7 @@ enum Forest {
 }
 ")]
 
-/-- `typeck/recursive_data_stored_positions`, at solcore-rs's rule. -/
+/-- `typeck/recursive_data_stored_positions` tests the Rust compiler's recursive data rule. -/
 private def recursiveDataStoredPositions : List (String × String) :=
   [("main.sol", "pragma solcore;
 

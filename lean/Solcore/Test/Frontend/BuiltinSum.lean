@@ -1,20 +1,20 @@
 import Solcore.Frontend.SourceCompiler
 
 /-!
-# Upstream's builtin `sum`
+# The Rust compiler's builtin `sum`
 
-`sum<a, b>` with its constructors `inl` and `inr`, unqualified in types, calls and patterns, as
-upstream builds them in (`testAccepted`): constructed and matched, nested, at a tuple payload,
+`sum<a, b>` with its constructors `inl` and `inr`, unqualified in types, calls and patterns, as the
+Rust compiler provides them (`testAccepted`): constructed and matched, nested, at a tuple payload,
 through a generic function, a type alias, an enum's payload, a lambda, a tuple and a generic enum,
 with wildcard payloads, recursion and a leading dot, with whitespace before the brackets, and used
-only in an imported module. A program's own or an imported `sum`, `inl` or `inr` comes first, as
-upstream looks its builtins up last (`testPrecedence`). A missing arm, one type argument, `sum.inl`
-in a call or a pattern, `inl` as a value, `==` on sums, a payload of the wrong type, the builtin
-`inl` at another type and an unannotated `let` whose other side nothing fixes are refused
-(`testRefused`). Each case is a source upstream's pinned checker was probed with: an accepted one
-runs at 9 and 2^256 − 1 and gives the results upstream's checked Hull gives, and a refused one is
-refused there too, `inl` as a value by upstream's Hull backend. The load adds the builtin's module
-only where a file names it, so a program that names none of the three loads without it (`testLoad`).
+only in an imported module. A program's own or an imported `sum`, `inl` or `inr` comes first, as the
+Rust compiler looks up builtins last (`testPrecedence`). Lean refuses a missing arm, one type
+argument, `sum.inl` in a call or a pattern, `inl` as a value, `==` on sums, a payload of the wrong
+type, the builtin `inl` at another type and an unannotated `let` whose other side nothing fixes
+(`testRefused`). The Rust compiler accepts `inl` as a value. At 9 and 2^256 − 1, the results in
+`testAccepted` and `testPrecedence` agree with the Rust compiler's Hull. The load adds the builtin's
+module only where a file names it, so a program that names none of the three loads without it
+(`testLoad`).
 -/
 
 set_option autoImplicit false
@@ -109,7 +109,7 @@ private def sumLibrary : Workspace.RawSourceFile :=
   { path := "sumlib.solc",
     content := "pragma solcore;\nexport { sum(*) };\nenum sum<a, b> { L(a), R(b) }" }
 
-/-- The forms upstream accepts, with its results at 9 and 2^256 − 1. -/
+/-- The forms the Rust compiler accepts, with its results at 9 and 2^256 − 1. -/
 private def testAccepted : IO Unit := do
   expectResults "inl, matched" [] ("{ let s: sum<word, word> = inl(a0); " ++ matchBoth "x" "0" ++ " }")
     same
@@ -214,7 +214,7 @@ private def testPrecedence : IO Unit := do
     ("{ let s: E = E.inl(a0); match (s) { case E.inl(x) { return x; } " ++
       "case E.inr(y) { return y; } } }") same
 
-/-- The forms upstream refuses. -/
+/-- The forms Lean refuses, including `inl` as a value. -/
 private def testRefused : IO Unit := do
   expectRefused "a missing arm" []
     "{ let s: sum<word, word> = inl(a0); match (s) { case inl(x) { return x; } } }" "check"
@@ -259,6 +259,6 @@ def run : IO Unit := do
   testAccepted
   testPrecedence
   testRefused
-  IO.println "upstream's builtin sum: the load, upstream's forms, precedence and refusals with its results GREEN"
+  IO.println "builtin sum: loading, forms, precedence, results and refusals GREEN"
 
 end Tests.BuiltinSum

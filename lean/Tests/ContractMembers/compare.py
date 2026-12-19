@@ -123,13 +123,13 @@ def known_body_difference(case, contract, name, diff, native, sail, ai, bi):
         private = ("programSize", "argSize", "payloadOffset")
         assert ours == [{"yul": {"name": n}} for n in private]
         assert source == captured and theirs == [source] * 3
-        def with_pin_bindings(v):
+        def with_sail_bindings(v):
             if isinstance(v, dict):
                 if v.get("yul", {}).get("name") in private:
                     return captured
-                return {k: with_pin_bindings(x) for k, x in v.items()}
-            return list(map(with_pin_bindings, v)) if isinstance(v, list) else v
-        assert with_pin_bindings(canonical(native, ai, "native", normalize=True)) == canonical(sail, bi, "sail", normalize=True)
+                return {k: with_sail_bindings(x) for k, x in v.items()}
+            return list(map(with_sail_bindings, v)) if isinstance(v, list) else v
+        assert with_sail_bindings(canonical(native, ai, "native", normalize=True)) == canonical(sail, bi, "sail", normalize=True)
         return "SAIL copier captures private Yul names"
     if diff["class"] == "node form" and diff["path"][-1] == "binary":
         left = diff["native"]["expression"]["node"]["form"]["binary"]
@@ -171,17 +171,17 @@ def known_body_difference(case, contract, name, diff, native, sail, ai, bi):
     return None
 
 
-def initialized_state(case, contract, pin):
+def initialized_state(case, contract, row):
     """The writer's constructor run, which must write the fields' initial values."""
     expected = {"3": {"before": 0, "after": 41}} if case == "scoped" else {}
-    assert pin["status"] == "executed" and pin["outcome"] == {"returned": "unit"}, (case, contract, pin)
+    assert row["status"] == "executed" and row["outcome"] == {"returned": "unit"}, (case, contract, row)
     writes = {"Wide": [(2, 0, 17)], "Scoped": [(0, 0, 49), (1, 49, 17), (2, 0, 9)],
               "DefaultInit": [(0, 0, 17)], "Shadow": [(0, 0, 9)], "Typed": [(0, 0, 17)],
               "Wrapped": [(0, 0, 17)]}
     for key, before, after in writes[contract]:
         expected[str(key)] = {"before": before, "after": after}
-    assert pin["state"]["storage"] == expected, (case, contract, pin["state"]["storage"])
-    return pin
+    assert row["state"]["storage"] == expected, (case, contract, row["state"]["storage"])
+    return row
 
 
 def check_word_storage(tmp, binary, requests):
@@ -202,8 +202,8 @@ def check_word_storage(tmp, binary, requests):
         assert not any(r["kind"] in ("error", "refused", "dependency") for r in rows)
         got = [r for r in rows if r["kind"] == "run"]
         expected = json.loads((tmp / (case + ".runs")).read_bytes())
-        for r, pin in zip(got, expected, strict=True):
-            wanted = initialized_state(case, contract, pin) if r["entry"].endswith(".constructor") else pin
+        for r, row in zip(got, expected, strict=True):
+            wanted = initialized_state(case, contract, row) if r["entry"].endswith(".constructor") else row
             assert verdict(r["result"], wanted)["kind"] == "agree", (r["entry"], r["result"], wanted)
             count += 1
     assert count == 4
@@ -234,7 +234,7 @@ def results(tmp, native, strict=False):
                 expected = {"missing": ("noMatchingOverload", "missing"),
                             "constructor-capture": ("unknownVariable", "argument"),
                             "mapping-alias": ("mappingInitializer", "entries"),
-                            # The compiler's SC0207 at the written target, as for a member of a local.
+                            # SC0207 at the written target, as for a member of a local.
                             "whole-mapping": ("SC0207", "entries")}[name]
                 if e["span"] is not None:
                     s, t = e["span"]
@@ -242,8 +242,8 @@ def results(tmp, native, strict=False):
                     # A diagnostic carries its own span.
                     s, t = map(int, re.search(r"startByte := (\d+),\s*endByte := (\d+)", e["error"]).groups())
                 assert expected[0] in e["error"] and path.read_bytes()[s:t].decode() == expected[1], e
-            pin = " (the writer refuses it with SC0238)" if name in ("private-main", "public-main") else ""
-            print(f"{name}: refused at source{pin}")
+            note = " (the writer refuses it with SC0238)" if name in ("private-main", "public-main") else ""
+            print(f"{name}: refused at source{note}")
             continue
         other = json.loads((tmp / (name + ".sail")).read_bytes())
         bi, bb = index(other, {}, "sail")
@@ -296,8 +296,8 @@ def results(tmp, native, strict=False):
             classes[why or "unexpected"] += 1
         print(f"{name} {contract} bodies: {dict(classes)}")
         got = [r for r in rows if r["kind"] == "run"]
-        pinned_runs = json.loads((tmp / (name + ".runs")).read_bytes())
-        paired = [(i, v) for i, v in zip(inputs, pinned_runs, strict=True) if i["entry"].startswith(prefix)]
+        sail_runs = json.loads((tmp / (name + ".runs")).read_bytes())
+        paired = [(i, v) for i, v in zip(inputs, sail_runs, strict=True) if i["entry"].startswith(prefix)]
         assert len(got) == len(paired)
         for r, (i, b) in zip(got, paired, strict=True):
             entry = i["entry"]
@@ -367,7 +367,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--native", type=Path)
     p.add_argument("--sail", type=Path)
-    p.add_argument("--require-agreement", action="store_true", help="also fail on the reported upstream differences and execution refusals")
+    p.add_argument("--require-agreement", action="store_true", help="also fail on differences with the Rust compiler or refused runs")
     opts = p.parse_args()
     native = opts.native or HERE / ".lake/build/bin/memberCheck"
     sail = opts.sail or (HERE / ".lake/build/bin/memberSail")

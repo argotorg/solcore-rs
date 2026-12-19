@@ -15,12 +15,12 @@ The profiles `stateful-malformed-calldata`, `stateful-malformed-bytes` and
 
 section
 -- leanmerge: from Solcore.Synthesis.Core.MalformedBytes
-/-! The long-bytes protocol behind the pinned std's dispatcher and `bytes`
-decoder for `run(uint256 flags, bytes payload)`. The payload is decoded into
-memory by `decodeBytesLike`: after the dispatch and head checks, the call
-reverts with `ABIInputTruncated` when the payload length exceeds the bytes
-after its length Word, and std's later bound `length <= ~0 - 63` can then no
-longer fail. The padding after the payload is neither required nor read, so a
+/-! The long-bytes protocol behind std's dispatcher and `bytes` decoder for
+`run(uint256 flags, bytes payload)`. The payload is decoded into memory by
+`decodeBytesLike`: after the dispatch and head checks, the call reverts with
+`ABIInputTruncated` when the payload length exceeds the bytes after its length
+Word. Otherwise std's later check of `length <= ~0 - 63` always passes.
+The padding after the payload is neither required nor read, so a
 cut inside it is accepted and nonzero padding is ignored. The protocol then
 runs on the decoded payload: chunk `k` is the aligned calldata Word masked to
 the payload, or, when the cut padding leaves that Word incomplete, the Word
@@ -171,18 +171,17 @@ end
 
 section
 -- leanmerge: from Solcore.Synthesis.Core.MalformedCalldata
-/-! The dynamic-array protocol behind the pinned std's dispatcher and decoder
-for `run(uint256 flags, uint256[] values)`. Before the protocol runs, the
-contract evaluates std's checks on the actual calldata in std's order, through
-the exact input host functions: calldata shorter than four bytes or with
-another selector reaches the default fallback (`0x4924aef0`); a head shorter
+/-! The dynamic-array protocol behind std's dispatcher and decoder for
+`run(uint256 flags, uint256[] values)`. Before the protocol runs, the contract
+evaluates std's checks on the actual calldata in std's order, through the
+exact input host functions: calldata shorter than four bytes or with another
+selector reaches the default fallback (`0x4924aef0`); a head shorter
 than 64 bytes, a head offset, length word or element region outside the
 calldata, or a length whose 32-fold product would wrap reverts with
 `ABIInputTruncated` (`0x08638556`). Overlapping offsets and trailing bytes are
 not checked. A rejection reverts with the error selector as its Word payload.
-The protocol is
-the dynamic-array one: at most three decoded elements fold through a closed
-aggregate step, element `i` writing slot `1 + i`; slot zero holds the
+The dynamic-array protocol folds at most three decoded elements through a
+closed aggregate step, element `i` writing slot `1 + i`. Slot zero holds the
 accumulator and slot four the running length, and odd flags revert. -/
 set_option autoImplicit false
 
@@ -340,12 +339,12 @@ end
 
 section
 -- leanmerge: from Solcore.Synthesis.Core.MalformedNestedArray
-/-! The nested-array protocol behind the pinned std's dispatcher and lazy
-decoder for `run(uint256 flags, uint256[][] values)`. The contract first
-evaluates std's dispatch and outer array checks on the actual calldata: the
-outer length must not exceed `~0 / 32` and its whole offset table, which starts
-at `T = 36 + o`, must fit. Then it runs the nested-array protocol, and each row
-the protocol reads is decoded by std's checks at that point: row `i`'s table
+/-! The nested-array protocol behind std's dispatcher and lazy decoder for
+`run(uint256 flags, uint256[][] values)`. The contract first evaluates std's
+dispatch and outer array checks on the actual calldata: the outer length must
+not exceed `~0 / 32` and its whole offset table, which starts at `T = 36 + o`,
+must fit. Then it runs the nested-array protocol. Each row is decoded by std's
+checks when the protocol reads it. For row `i`, the table
 Word `r` must satisfy `r <= size - T`, 32 bytes must remain at `T + r`, and the
 row length must not exceed `~0 / 32` and its elements must fit. Rows the
 protocol never reads are never checked, and overlaps and trailing bytes are not
@@ -530,10 +529,10 @@ section
 account world. A transaction is a canonical `(flags, payload)` call of
 `run(uint256,bytes)`, with a payload of at most 256 bytes, together with one
 malformation of its calldata; the contract receives the malformed bytes.
-`stdDecode` is a second model of the pinned std's dispatcher and `bytes`
-decoder, written over the bytes instead of in Core, which prescribes each
-transaction's outcome and the payload the body reads. Observations report
-slots zero to ten and the contract's whole committed storage. -/
+`stdDecode` is a second model of std's dispatcher and `bytes` decoder, written
+over the bytes instead of in Core, which prescribes each transaction's outcome
+and the payload the body reads. Observations report slots zero to ten and the
+contract's whole committed storage. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Stateful.MalformedBytesExecution
@@ -611,11 +610,11 @@ def Malformation.valid (malformation : Malformation) (payload : List UInt8) (can
     | _ => true) &&
   (malformation.change payload).valid canonicalSize
 
-/-- The pinned std's decision for `run(uint256,bytes)` over raw calldata, with
-the flags and the payload it copies into memory: after the dispatch and head
-checks, the payload length must not exceed the bytes after its length Word,
-and then std's bound `length <= ~0 - 63` holds. The padding is neither
-required nor read. Otherwise the rejecting error selector. -/
+/-- std's decision for `run(uint256,bytes)` over raw calldata, with the flags
+and the payload it copies into memory: after the dispatch and head checks, the
+payload length must not exceed the bytes after its length Word, and then std's
+bound `length <= ~0 - 63` holds. The padding is neither required nor read.
+Otherwise the rejecting error selector. -/
 def stdDecode (input : ByteArray) : Except Nat (Nat × List UInt8) := do
   let (flags, offset) ← StdCalldata.dynamicHead? input Solcore.Synthesis.Core.MalformedBytes.selector
   let length := StdCalldata.wordAt input (4 + offset)
@@ -1260,9 +1259,9 @@ section
 account world. A transaction is a canonical `(flags, values)` call of
 `run(uint256,uint256[])` together with one malformation of its calldata; the
 contract receives the malformed bytes. `stdRejection?` is a second model of
-the pinned std's dispatcher and decoder, written over the bytes instead of in
-Core, which prescribes each transaction's outcome. Observations report slots
-zero to four and the contract's whole committed storage. -/
+std's dispatcher and decoder, written over the bytes instead of in Core, which
+prescribes each transaction's outcome. Observations report slots zero to four
+and the contract's whole committed storage. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Stateful.MalformedCalldataExecution
@@ -1345,8 +1344,8 @@ def Malformation.valid (malformation : Malformation) (canonicalSize : Nat) : Boo
 
 private def wordAt (bytes : ByteArray) (offset : Nat) : Nat := bigEndian bytes offset 32
 
-/-- The pinned std's decision for `run(uint256,uint256[])` over raw calldata:
-the rejecting error selector, or none when the method body runs. Natural
+/-- std's decision for `run(uint256,uint256[])` over raw calldata: the
+rejecting error selector, or none when the method body runs. Natural
 arithmetic cannot wrap, as std's checked word arithmetic does not. -/
 def stdRejection? (input : ByteArray) : Option Nat :=
   let size := input.size
@@ -1975,9 +1974,9 @@ section
 /-! Execute the original checked malformed-nested-array contract over a
 persistent account world. A transaction is a canonical `(flags, values)` call
 of `run(uint256,uint256[][])` together with one malformation of its calldata;
-the contract receives the malformed bytes. `stdDecode` is a second model of the
-pinned std's dispatcher and lazy decoder, written over the bytes instead of in
-Core, which prescribes each transaction's outcome and the Words the body reads.
+the contract receives the malformed bytes. `stdDecode` is a second model of
+std's dispatcher and lazy decoder, written over the bytes instead of in Core,
+which prescribes each transaction's outcome and the Words the body reads.
 Observations report slots zero to eight and the contract's whole committed
 storage. -/
 set_option autoImplicit false
@@ -2051,10 +2050,10 @@ def Malformation.valid (malformation : Malformation) (values : List (List Word))
     | _ => true) &&
   (malformation.change values).valid canonicalSize
 
-/-- The pinned std's decision for `run(uint256,uint256[][])` over raw calldata,
-with the Words the body then reads: the flags, the outer length and the
-elements of every row it decodes, rows `i < min(n, 3)` in order. Rows past the
-third are never decoded. Otherwise the rejecting error selector. -/
+/-- std's decision for `run(uint256,uint256[][])` over raw calldata, with the
+Words the body then reads: the flags, the outer length and the elements of
+every row it decodes, rows `i < min(n, 3)` in order. Rows past the third are
+never decoded. Otherwise the rejecting error selector. -/
 def stdDecode (input : ByteArray) : Except Nat (Nat × Nat × List (List Nat)) := do
   let (flags, offset) ← StdCalldata.dynamicHead? input Solcore.Synthesis.Core.MalformedNestedArray.selector
   let rows ← StdCalldata.arrayAt? input (4 + offset)

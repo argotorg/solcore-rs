@@ -5,10 +5,9 @@ import Solcore.Frontend.SourceCompiler
 
 Each method of an implementation is a specialization of its own: its key names the method by its
 index in its implementation (`SpecializationKey.method`, set by `functionSignatureOfMethod`), so a
-program may reach several methods of one implementation, called by name, through a function or
-under an operator's method, as upstream runs them (M02 to M05); one method alone compiles
-(M01, M06). Each case is a program upstream's pinned checker was probed with, at its results at 9 and
-2^256 − 1.
+program may reach several methods of one implementation, called by name, through a function or under
+an operator's method, as in the Rust compiler (M02 to M05); one method alone compiles (M01, M06).
+Each case matches the Rust compiler's results at 9 and 2^256 − 1.
 -/
 
 set_option autoImplicit false
@@ -122,6 +121,6 @@ def run : IO Unit := do
   testOneMethod
   testTwoMethods
   IO.println
-    "the methods of one implementation: each its own specialization, at upstream's results GREEN"
+    "each method has its own specialization and matches the Rust compiler's results GREEN"
 
 end Tests.MethodKeys

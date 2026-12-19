@@ -11,7 +11,7 @@ set_option autoImplicit false
 
 namespace Solcore.Syntax.Lexer
 
-/-- Exact whitespace repertoire skipped by the pinned Rust lexer. -/
+/-- The exact set of whitespace characters the Rust compiler's lexer skips. -/
 def isWhitespace (character : Char) : Bool :=
   character == ' ' || character == '\t' || character == '\n' ||
     character == '\r' || character.toNat == 12

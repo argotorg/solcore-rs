@@ -36,8 +36,8 @@ def labelFaultText : SemanticFault → String
       s!"reverts with 0x{String.ofList hex}"
   | reason => s!"faults: {reprStr reason}"
 
-/-- What a refusal of the evaluator says: why the compiler does not evaluate the statement a
-compile-time run reached, when `comptimeProgram` replaced it, or the refusal. -/
+/-- When a compile-time run reaches a statement replaced by `comptimeProgram`, report why the
+Rust compiler does not evaluate it. Otherwise report the evaluator's refusal. -/
 def comptimeRefusalText (why : Refusal) : String :=
   let text := match why with
     | .failed text | .notCovered text => text

@@ -1,6 +1,6 @@
 import Solcore.Prove.Tactic.Test.Fixture
 
-/-! The fixture as a whole: it loads without the pinned std fixture or an application, and its laws
+/-! The fixture as a whole: it loads without the `Sol.Std` fixture or an application, and its laws
 cover a loop, integer arguments, the builtin `fromInteger` path and callbacks. -/
 namespace Solcore.Prove.Tactic.Test.Library
 open Fixture Frontend SourceInference SourceSemantics Dynamic Eval Lean Elab Command

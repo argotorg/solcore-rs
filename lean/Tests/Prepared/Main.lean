@@ -442,7 +442,7 @@ def main : IO Unit := do
   PreparedTest.testRuntimeMain
   PreparedTest.testGeneric (repo / "std")
   for (name, path) in [("ownable", repo / "tests/e2e/ownable/main.sol"),
-      -- Copies of examples that solcore-rs keeps (`Tests/Fixtures/MiniERC20/README.md`).
+      -- Copies of the ERC20 examples (`Tests/Fixtures/MiniERC20/README.md`).
       ("erc20", pkg / "Tests/Fixtures/MiniERC20/erc20/main.sol"),
       ("public", pkg / "Tests/Fixtures/MiniERC20/erc20-public/main.sol"),
       ("returning", pkg / "Solcore/Prove/Load/Test/fixtures/returning/main.sol")] do

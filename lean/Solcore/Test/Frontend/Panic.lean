@@ -3,16 +3,16 @@ import Solcore.Frontend.SourceCompiler
 /-!
 # The builtin `panic`
 
-`panic(code)`, which an import of upstream's `std` names, selected, wildcard, plain
-(`std.panic`) or namespace, or a user module's relay of it, is Solidity's `Panic(code)` for a
-constant code below 256: the Source's panic fault, which the compiled code raises with the reason
-the checked operations raise (`SourceCorePanics.reason`), so a run fails with upstream's revert
-data (`testRuns`). Two arguments, a use without the import or past a hiding import, a program's
-own `panic` beside std's, and a `panic` that a comptime local's run reaches, with the run's panic,
-are refused, as upstream refuses them all (`testRefused`). A code that is no such constant is
-refused while checking (`panicCodeNotConstant`), and so is a `panic` named as a value
-(`panicNotCalled`), where upstream reverts with the word it gets (`testDifferences`). Each case is
-a source upstream's pinned checker was probed with.
+`panic(code)`, which an import of `std` names, selected, wildcard, plain (`std.panic`) or namespace,
+or a user module's relay of it, is Solidity's `Panic(code)` for a constant code below 256: the
+Source's panic fault, which the compiled code raises with the reason the checked operations raise
+(`SourceCorePanics.reason`), so a run fails with the Rust compiler's revert data (`testRuns`). Two
+arguments, a use without the import or past a hiding import, a program's own `panic` beside std's,
+and a `panic` that a comptime local's run reaches, with the run's panic, are refused by both Lean
+and the Rust compiler (`testRefused`). A code that is no such constant is refused while checking
+(`panicCodeNotConstant`), and so is a `panic` named as a value (`panicNotCalled`), where the Rust
+compiler reverts with the word it gets (`testDifferences`). Each case was checked with the Rust
+compiler.
 -/
 
 set_option autoImplicit false
@@ -140,8 +140,8 @@ private def notCalled : ProgramCheckError → Bool
 private def relay : Workspace.RawSourceFile :=
   { path := "relaypanic.solc", content := "pragma solcore;\nexport std.{ panic };" }
 
-/-- Upstream accepts P04, P11, Q01, Q02, Q09, Q10, Q11 and Q13, whose reverts its Hull runner
-cannot replay; the revert data is `Panic(code)` (`SourceCorePanics.revertData`). -/
+/-- The Rust compiler accepts P04, P11, Q01, Q02, Q09, Q10, Q11 and Q13. When a call to `panic`
+runs, the revert data encodes `Panic(code)` (`SourceCorePanics.revertData`). -/
 private def testRuns : IO Unit := do
   expectResults "P04 panic at 9, called directly"
     (workspace std [] "{ if (a0 == 9) { panic(0x11); } return a0; }") [.panic 0x11, .value maximum]
@@ -164,7 +164,7 @@ private def testRuns : IO Unit := do
     (workspaceWith ["import { panic } from relaypanic;"] [] "{ panic(0x11); return a0; }" [relay])
     [.panic 0x11, .panic 0x11]
 
-/-- Upstream refuses Q06 (`SC0203`), Q07 and Q12 (`SC0101`), Q08 (`SC0409`) and Q16
+/-- The Rust compiler refuses Q06 (`SC0203`), Q07 and Q12 (`SC0101`), Q08 (`SC0409`) and Q16
 (`SC0108`). -/
 private def testRefused : IO Unit := do
   expectRefused "Q12 a hiding import"
@@ -183,7 +183,7 @@ private def testRefused : IO Unit := do
       "{ let c: comptime<word> = boom(); return c; }")
     fun | .compilation (.comptimeLocal _ _ (.fault (.panic 0x11))) => true | _ => false
 
-/-- Upstream accepts P12, Q03, Q04, Q05, Q14 and Q15, and reverts with the code it gets. -/
+/-- The Rust compiler accepts P12, Q03, Q04, Q05, Q14 and Q15, and reverts with the code it gets. -/
 private def testDifferences : IO Unit := do
   expectRefused "Q14 panic as a local's value"
     (workspace std [] "{ let f = panic; if (a0 == 9) { f(0x11); } return a0; }") notCalled
@@ -203,6 +203,6 @@ def run : IO Unit := do
   testRuns
   testRefused
   testDifferences
-  IO.println "the builtin panic: upstream's reverts and refusals, and the codes Lean refuses GREEN"
+  IO.println "the builtin panic: the Rust compiler's reverts and refusals, and the codes Lean refuses GREEN"
 
 end Tests.Panic

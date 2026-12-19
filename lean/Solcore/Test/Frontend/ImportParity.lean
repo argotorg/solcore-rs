@@ -1,24 +1,24 @@
 import Solcore.Frontend.ProgramChecking
 import Solcore.Frontend.ProgramImports
 
-/-! Upstream's import rules at the whole-program load: a selected or wildcard import beside a
-declaration of the importing module (`SC0108`), an unknown selected or hidden item (`SC0110`) and
-an unknown module are refused where they are; an import of one of upstream's std modules is not,
-and the rules count the names it exports with their namespaces (`standardModuleExports`);
-of two import declarations that bind one name from one module, the first is kept; a name listed
-twice in one import (`SC0117`), a name brought from two modules (`SC0120`) and a qualifier beside a
-function, data type or trait (`SC0121`) are refused, and so are two imports under one qualifier (`SC0116`); the export
-checks refuse a local export that names nothing the module declares or imports (`SC0113`), a
-constructor its type does not show (`SC0114`), a re-export that its module does not export
-(`SC0115`), std's modules by their export tables, std types by the constructors they show, one
-public name for items of two origins (`SC0111`), std's names by the modules that declare them,
+/-! The Rust compiler's import rules at the whole-program load: a selected or wildcard import beside
+a declaration of the importing module (`SC0108`), an unknown selected or hidden item (`SC0110`) and
+an unknown module are refused where they are; an import of a std module is accepted, and the rules
+count the names it exports with their namespaces (`standardModuleExports`); of two import
+declarations that bind one name from one module, the first is kept; a name listed twice in one
+import (`SC0117`), a name brought from two modules (`SC0120`) and a qualifier beside a function,
+data type or trait (`SC0121`) are refused, and so are two imports under one qualifier (`SC0116`);
+the export checks refuse a local export that names nothing the module declares or imports
+(`SC0113`), a constructor its type does not show (`SC0114`), a re-export that its module does not
+export (`SC0115`), std's modules by their export tables, std types by the constructors they show,
+one public name for items of two origins (`SC0111`), std's names by the modules that declare them,
 and one public name for two modules (`SC0112`); a std name that a user module re-exports binds on
 through its importers, `std.opcodes`' functions to their builtins; two functions of one name in one
 module are refused (`SC0108`), used or not, and a function and a type of one name are not; and a
-module that no import or re-export reaches from the entry is not checked, as upstream validates only
-the reachable ones; and a struct's field reads only where its constructor is visible (`SC0205`).
-The cases include examples checked with the Rust compiler and examples derived from std's
-export tables. -/
+module that no import or re-export reaches from the entry is not checked, as the Rust compiler
+validates only the reachable ones; and a struct's field reads only where its constructor is visible
+(`SC0205`). The cases include examples checked with the Rust compiler and examples derived from
+std's export tables. -/
 
 set_option autoImplicit false
 
@@ -138,8 +138,8 @@ private def testImportedNameConflicts : IO Unit := do
   expectLoaded "the same item twice" ["import { f } from lib;", "import { f } from lib;"] []
   expectLoaded "selected and hidden" ["import { f } from lib hiding { f };"] []
 
-/-- `SC0110` and unknown modules, where the import is, even with no name resolved through it; and
-upstream's std modules, which Lean lacks, accepted where they are. -/
+/-- Unknown items (`SC0110`) and modules are reported at the import even when unused. Imports of std
+modules are accepted. -/
 private def testUnknownImports : IO Unit := do
   expectRefused "unknown selected item" ["import { nosuch } from lib;"] [] ["item nosuch"]
   expectRefused "unknown hidden item" ["import * from lib hiding { nosuch };"] [] ["item nosuch"]
@@ -174,8 +174,8 @@ private def checks (imports : List String) (body : String)
   | .ok _ => true
   | .error _ => false
 
-/-- Of two import declarations that bind one name from one module, the first is kept, as
-upstream's `or_insert` keeps it; from two modules the name is refused (`testAmbiguousImports`). -/
+/-- The Rust compiler uses `or_insert` to keep the first binding of a name imported twice from one
+module. The same name from two modules is refused (`testAmbiguousImports`). -/
 private def testFirstBindingKept : IO Unit := do
   let twoAliases ← mainImports ["import { f as h } from lib;", "import { k as h } from lib;"]
   assertTrue (valueSources twoAliases "h" == ["lib.f"])
@@ -286,7 +286,7 @@ private def testQualifierConflicts : IO Unit := do
   expectLoaded "a namespace import, a local of the module's name" ["import * as L from lib;"]
     [declared "lib"]
 
-/-- A module that no import or re-export reaches from the entry is not checked, as upstream
+/-- A module that no import or re-export reaches from the entry is not checked, as the Rust compiler
 validates only the reachable ones; once main imports it, it is. -/
 private def testUnreachableModules : IO Unit := do
   let loose : List Workspace.RawSourceFile := [
@@ -494,9 +494,9 @@ private def testReexports : IO Unit := do
   expectLoaded "a cycle of re-exports with the name" ["import { f } from da;"] []
     (loose := exportNeighbours)
 
-/-- The export checks with upstream's std modules, by their export tables: a local export names a
-function, a type or a trait that a selected or wildcard import of one binds, and a re-export one
-that the module exports; a constructor selection is checked as no type's. -/
+/-- The export checks with std modules, by their export tables: a local export names a function, a
+type or a trait that a selected or wildcard import of one binds, and a re-export one that the module
+exports; a constructor selection is checked as no type's. -/
 private def testStandardExports : IO Unit := do
   expectLoaded "a selected std.opcodes function" ["import { div } from std.opcodes;"]
     ["export { div };"]
@@ -692,9 +692,9 @@ private def testStandardOrigins : IO Unit := do
 /-- The std names a user module re-exports bind on through its importers: `std.opcodes`' functions
 to their builtins, through a re-export, a selection, a wildcard and a relay of a relay, selected,
 aliased, through a wildcard import and named qualified. Std's other names bind nothing, so they are
-refused where they are used, as an import of their module's are; so is an effectful function.
-Beside a local of its name, a second module's import of it, or a direct import, the name is
-refused, as upstream refuses it (`SC0108`, `SC0120`). -/
+refused where they are used, as an import of their module's are; so is an effectful function. Beside
+a local of its name, a second module's import of it, or a direct import, both Lean and the Rust
+compiler refuse the name (`SC0108`, `SC0120`). -/
 private def testRelayedStandardNames : IO Unit := do
   let relayed (imports : List String) (body : String) : Bool := checks imports body relayNeighbours
   assertTrue (relayed ["import { div } from relaystd;"] "div(x, 4)") "a relay's re-export, used"
@@ -725,9 +725,9 @@ private def testRelayedStandardNames : IO Unit := do
   expectRefused "an unknown name from a relay" ["import { nosuch } from relaystd;"] []
     ["item nosuch"] (loose := relayNeighbours)
 
-/-- A struct's field reads where its constructor is visible, as upstream's `infer_struct_field`:
-imported with its constructor the read checks, and imported opaque it is refused (`SC0205`
-upstream, `unsupportedExpression "field"` here). -/
+/-- A field read requires the struct's constructor to be visible, as in the Rust compiler's
+`infer_struct_field`. An opaque import gives `SC0205` in the Rust compiler and
+`unsupportedExpression "field"` in Lean. -/
 private def testStructFieldVisibility : IO Unit := do
   let structs : List Workspace.RawSourceFile := [
     { path := "opaquepoint.solc", content :=

@@ -3,14 +3,13 @@ import Solcore.Core.Syntax
 /-!
 # Panics
 
-Solidity's `Panic(code)` as a Core language failure. Each panic code fails with its own reason
-in the top 256 words, the same in every function. The word just below them is the reason of
-`DirtyHigherBitsForInteger()`, upstream's ABI decoders' error, which a conversion of a word that
-is not canonical for its fixed-width type raises. The fault-site tables allocate their reasons
-below both (`tableBound`), and diagnostics decode a reason in that reserved range as the error it
-names. Main declarations: `SourceCorePanics.reason`, `SourceCorePanics.code?`,
-`SourceCorePanics.revertData`, `SourceCorePanics.dirtyReason` and
-`SourceCorePanics.dirtyRevertData`.
+Solidity's `Panic(code)` as a Core language failure. Each panic code fails with its own reason in
+the top 256 words, the same in every function. The word just below them is the reason of
+`DirtyHigherBitsForInteger()`, the error std's ABI decoders raise when a word is not canonical for
+its fixed-width type. The fault-site tables allocate their reasons below both (`tableBound`), and
+diagnostics decode a reason in that reserved range as the error it names. Main declarations:
+`SourceCorePanics.reason`, `SourceCorePanics.code?`, `SourceCorePanics.revertData`,
+`SourceCorePanics.dirtyReason` and `SourceCorePanics.dirtyRevertData`.
 
 The codes that Lean's source language raises are `divisionByZero` (`0x12`, unchecked `/` and `%`
 by zero), with the integer types `arithmetic` (`0x11`), and with memory arrays `allocation`
@@ -64,7 +63,7 @@ theorem reason_injective {first second : UInt8} (same : reason first = reason se
 theorem code?_eq_none {reason : Core.Word} (below : reason.val < base) : code? reason = none := by
   simp [code?, Nat.not_le.mpr below]
 
-/-- Upstream's revert data for `Panic(code)`: the selector `0x4e487b71`, then the code as a
+/-- The revert data std produces for `Panic(code)`: the selector `0x4e487b71`, then the code as a
 32-byte big-endian word. -/
 def revertData (code : UInt8) : ByteArray :=
   ⟨#[0x4e, 0x48, 0x7b, 0x71] ++ Array.replicate 31 0 ++ #[code]⟩
@@ -115,8 +114,8 @@ theorem reason_ne_dirtyReason (code : UInt8) : reason code ≠ dirtyReason := by
   change (reason code).val = tableBound at value
   omega
 
-/-- Upstream's revert data for `DirtyHigherBitsForInteger()`: its selector `0x6cc54a63`, with no
-arguments. -/
+/-- The revert data std produces for `DirtyHigherBitsForInteger()`: its selector `0x6cc54a63`, with
+no arguments. -/
 def dirtyRevertData : ByteArray := ⟨#[0x6c, 0xc5, 0x4a, 0x63]⟩
 
 theorem dirtyRevertData_size : dirtyRevertData.size = 4 := by

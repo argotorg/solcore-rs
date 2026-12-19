@@ -3,20 +3,20 @@ import Solcore.Frontend.SourceCompiler
 /-!
 # Operators beside a program's implementation of their trait
 
-An operator that Lean takes as its builtin at
-`word` or a fixed-width type is refused where a program's implementation of its trait there gives
-it a second meaning (`builtinOperatorMeetsImplementation`), whether the use runs or not. The trait
-must declare the operator's method and be one that upstream's lookup reaches under the
-operator's trait name: in the module's scope, or through its imports, plain ones included, under
-the name a scope sees it by, an alias among them (`testRefusedUses`). An implementation of
-`Shl` or `Shr` at one of those types is refused where it is declared, as Lean's shifts never take
-it (`testRefusedShifts`). Generic code, which runs the implementation as upstream does, a trait of
-the operator's name without its method, a program's own type and `bool`, where Lean has no
-builtin, refuse nothing (`testAccepted`). An operator's trait is the one declared with its name,
-whatever a scope calls it: the declared `Add` imported as `Plus` runs `+` in generic code, and a
-`Plus` imported as `Add` is no `Add`, refused at inference where upstream runs it by name
-(`testDeclaredName`). Each case is a probe of upstream's pinned checker; an accepted one runs at 9 and 2^256 − 1 and gives upstream's results, but
-for the traits without the method, which upstream refuses (`SC0207`).
+An operator that Lean takes as its builtin at `word` or a fixed-width type is refused where a
+program's implementation of its trait there gives it a second meaning
+(`builtinOperatorMeetsImplementation`), whether the use runs or not. The trait must declare the
+operator's method and be one that the Rust compiler's lookup reaches under the operator's trait
+name: in the module's scope, or through its imports, plain ones included, under the name a scope
+sees it by, an alias among them (`testRefusedUses`). An implementation of `Shl` or `Shr` at one of
+those types is refused where it is declared, as Lean's shifts never take it (`testRefusedShifts`).
+Generic code, which runs the implementation as the Rust compiler does, a trait of the operator's
+name without its method, a program's own type and `bool`, where Lean has no builtin, refuse nothing
+(`testAccepted`). An operator's trait is the one declared with its name, whatever a scope calls it:
+the declared `Add` imported as `Plus` runs `+` in generic code, and a `Plus` imported as `Add` is no
+`Add`, refused at inference where the Rust compiler runs it by name (`testDeclaredName`). Accepted
+cases match the Rust compiler's results at 9 and 2^256 − 1, except for traits without the method,
+which it refuses (`SC0207`).
 -/
 
 set_option autoImplicit false
@@ -136,7 +136,7 @@ private def testRefusedUses : IO Unit := do
   expectRefused "+ inside the implementation's own add" [addTrait,
     "impl Add<word> { function add(x: word, y: word) returns (word) { return x + y; } }"]
     "return a0;" ["method meets Add"]
-  expectRefused "Add at word through primAddWord, upstream's own form" [addTrait,
+  expectRefused "Add at word through primAddWord, as in the Rust compiler's Hull" [addTrait,
     "impl Add<word> { function add(x: word, y: word) returns (word) { return primAddWord(x, y); } }"]
     "return a0 + 1;" ["meets Add"]
   expectRefused "a + in a function nothing calls" [addTrait, addFirst,

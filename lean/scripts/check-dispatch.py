@@ -89,7 +89,7 @@ def scenarios(path, refused):
 
 def source(label):
     if label == "erc20":
-        # Copies of examples that solcore-rs keeps (Tests/Fixtures/MiniERC20/README.md).
+        # Copies of the ERC20 examples (Tests/Fixtures/MiniERC20/README.md).
         return ROOT / "Tests/Fixtures/MiniERC20/erc20/main.sol"
     if label == "erc20-public":
         return ROOT / "Tests/Fixtures/MiniERC20/erc20-public/main.sol"

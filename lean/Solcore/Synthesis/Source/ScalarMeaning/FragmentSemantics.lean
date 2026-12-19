@@ -19,7 +19,7 @@ its body may return early from `if (c) { return e; }`, an `if` without `else`
 whose condition is a Boolean local.
 A method-body statement may also be `let x: T = a op b;` or `x = a op b;` with
 one infix operation without parentheses, also in the cases of a `match`. As in
-the pinned frontend (`crates/parser/src/parse/items.rs`, `stmt.rs` and
+the Rust compiler's parser (`crates/parser/src/parse/items.rs`, `stmt.rs` and
 `expr_pat.rs`), type parameters follow the function name in angle brackets, an
 `if` needs no `else`, `return` is a statement and an infix operation needs no
 parentheses. The meaning is dynamic: a type parameter admits every value, and
@@ -459,10 +459,10 @@ result about them are unchanged. A file imports `sload` and `sstore` from
 `std.opcodes`, optionally followed by `opcode as alias` pairs. Its method body
 may also contain `sstore(slot, value);` and `let x: T = f(a op b);`, and returns
 `uint256(e)` or `uint256(a op b)`, where `a op b` is one infix operation without
-parentheses. As in the pinned frontend (`crates/parser/src/parse/stmt.rs` and
-`expr_pat.rs`), a call is a statement and an infix operation needs no
-parentheses. The pinned `std.opcodes` wrappers pass their `word` arguments to
-the EVM instructions `SLOAD` and `SSTORE`.
+parentheses. As in the Rust compiler's parser
+(`crates/parser/src/parse/stmt.rs` and `expr_pat.rs`), a call is a statement
+and an infix operation needs no parentheses. The `std.opcodes` wrappers pass
+their `word` arguments to the EVM instructions `SLOAD` and `SSTORE`.
 
 Storage maps each slot to a word. A method runs from a storage and returns its
 result with the final storage. Its calls to `sload` read the current storage;
@@ -653,7 +653,7 @@ infix operation without parentheses, and the terminal revert block
         revert_(offset, 32);
     }
 
-whose `if` has no `else` (`crates/parser/src/parse/stmt.rs`). The pinned
+whose `if` has no `else` (`crates/parser/src/parse/stmt.rs`). The
 `std.opcodes` wrappers pass their `word` arguments to the EVM instructions
 `MSTORE` and `REVERT`: the block writes the 32-byte big-endian encoding of
 `value` at `offset` and reverts with the 32 bytes at `offset`, which are exactly
@@ -828,9 +828,9 @@ three expressions, as a separate grammar and meaning, so the rollback fragment
 and every result about it are unchanged. Keyed slots need no new form: `sload`
 and `sstore` already take any word as their slot, so `sload(sc_key)`,
 `sload(sc_key + 1)` and `sstore(sc_key + 1, value)` are storage statements. The
-new statement is `let x: T = a + b + c;`. As in the pinned frontend, the
-additive operators fold to the left (`crates/parser/src/parse/expr_pat.rs`),
-so it means `let x: T = ((a + b) + c);`. Nothing here refers to Core. -/
+new statement is `let x: T = a + b + c;`. The Rust compiler's parser folds
+additive operators to the left (`crates/parser/src/parse/expr_pat.rs`), so it
+means `let x: T = ((a + b) + c);`. Nothing here refers to Core. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Source.ScalarMeaning
@@ -945,11 +945,11 @@ section
 -- leanmerge: from Solcore.Synthesis.Source.ScalarMeaning.LoopSemantics
 /-! Loop programs: the source fragment with `while (left op right) { .. }`
 statements at the top level of the method body, as printed by the bounded-loop
-wrappers. As in the pinned frontend (`crates/parser/src/parse/stmt.rs`), the
-parentheses belong to the loop and enclose its condition, here one infix
-operation. A loop body is a block of loop-free statements. Every evaluation of
-the condition must give a `bool`; while it is `true`, the body runs in a fresh
-scope that is discarded afterwards, as for an `if` branch. A loop need not
+wrappers. The Rust compiler's parser (`crates/parser/src/parse/stmt.rs`) treats
+the parentheses around the condition as part of the loop. Here the condition
+is one infix operation and the body is a block of loop-free statements. The
+condition must give a `bool` each time. While it is `true`, the body runs in a
+fresh scope that is discarded afterwards, as for an `if` branch. A loop need not
 terminate, so this meaning is indexed by fuel: each loop may evaluate its
 condition at most `fuel` times, and a loop that runs out of fuel has no meaning.
 More fuel never changes a meaning, so all completed calls agree. A loop-free

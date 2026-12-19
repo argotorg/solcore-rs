@@ -1,4 +1,4 @@
-"""Select leading directives, resolve them with the upstream parser, compile the chosen deployer."""
+"""Resolve leading directives with the test-directives parser and compile the chosen deployer."""
 import re
 import shutil
 import tempfile

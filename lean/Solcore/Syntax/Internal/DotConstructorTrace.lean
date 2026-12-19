@@ -1044,8 +1044,8 @@ inductive OptionalBoundTraceParses
       (boundParsed : nestedTrace source endByte input bound output trace) :
       OptionalBoundTraceParses nestedTrace source endByte input (some bound) output trace
 
-/-- What a `[` holds, read after it, with its events. `a[]` gets upstream's
-error over the brackets from the `[` at `openingSpan`. -/
+/-- What follows a `[`, with its events. For `a[]` the Rust compiler's parser
+reports an error over the brackets starting at `openingSpan`. -/
 inductive BracketContentsTraceParses
     (nestedTrace : SourceId → Nat → Remainder → Syntax.Expr → Remainder → List ParseDiagnostic → Prop)
     (openingSpan : SourceSpan) (source : SourceId) (endByte : Nat) :

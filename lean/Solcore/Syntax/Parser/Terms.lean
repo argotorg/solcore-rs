@@ -57,9 +57,9 @@ def arrayTypeGuard (type : TypeExpr) : Parser Unit := fun state =>
   if type.isArray then .ok () state
   else rejectAt state { head := .symbol .leftBracket, tail := [] } .expression
 
-/-- The head of `new T[](n)`: the contextual `new`, an array type and the `(`.
-The name atom falls back to the identifier `new` where it rejects, as upstream's
-`.or(new_array_expr).or(ident_parser())` does
+/-- The head of `new T[](n)` is the contextual `new`, an array type and the `(`.
+If the head fails, the name atom falls back to the identifier `new`, as in the
+Rust compiler's `.or(new_array_expr).or(ident_parser())`
 (`crates/parser/src/parse/expr_pat.rs:246-268, 304-305`). -/
 def newArrayHead : Parser (Token × TypeExpr) := do
   let keyword ← contextual .new .expression
@@ -309,10 +309,10 @@ def optionalBound (nested : Parser Expr) : Parser (Option Expr) := fun state =>
     | .reject failure failed => .reject failure failed
     | .invariant error => .invariant error
 
-/-- What a `[` after an expression holds, read after the `[` at
-`openingSpan`, as upstream's `crates/parser/src/parse/expr_pat.rs:316-341`
-reads it: a start, then a slice if a `:` follows. A start alone is an index,
-and nothing at all, `a[]`, gets upstream's error over the brackets. -/
+/-- The contents of brackets after an expression, read after the `[` at
+`openingSpan` (`crates/parser/src/parse/expr_pat.rs:316-341`). A start alone is
+an index, and a `:` makes a slice. For `a[]` the Rust compiler's parser reports
+an error over the brackets. -/
 def bracketContents (nested : Parser Expr) (openingSpan : SourceSpan) :
     Parser BracketContents := fun state =>
   match optionalBound nested state with

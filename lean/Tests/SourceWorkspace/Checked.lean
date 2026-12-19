@@ -26,8 +26,8 @@ elab "checkedProjectNames%" : term => do
 
 def namesReadByProof : List String := checkedProjectNames%
 
--- With the shipped std (the edit stages import a one-function std instead), the checked std holds
--- the four `Generic` implementations the compiler derives in `std.dispatch`, under its names.
+-- With std (the edit stages import a one-function std instead), the checked program holds
+-- the four `Generic` implementations the Rust compiler derives in `std.dispatch`, under its names.
 elab "checkedStdDerived%" : term => do
   let some std := checkedStandard? (← getEnv) | throwError "no checked std"
   unless std.environment.modules.any (·.id.path.render == "dispatch") do

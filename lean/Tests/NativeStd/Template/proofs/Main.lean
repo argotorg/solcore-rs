@@ -1,7 +1,7 @@
 import Tests.NativeStd.Template.proofs.Sol.Main
 
-/-! The source template's proof over the natively published project: below the import, the text of
-solcore-rs `examples/template/proofs/Main.lean`, which proves it over the SAIL load.
+/-! The source template's proof over the natively published project. The theorem below matches
+`examples/template/proofs/Main.lean`, which proves it over the SAIL load.
 
 Not in the default build. After `Sol/Main.lean`, run from `lean/`:
 

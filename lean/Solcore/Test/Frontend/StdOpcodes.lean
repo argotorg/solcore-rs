@@ -3,17 +3,17 @@ import Solcore.Frontend.SourceCompiler
 /-!
 # `std.opcodes` imports
 
-Upstream's `std.opcodes` as a module of the load: its 81 functions bound by selected, aliased,
-wildcard and hiding imports, the 26 pure ones as builtins, the other 55 refused where they are
-used. Each case is a source upstream's pinned checker was probed with, and gives upstream's
-verdict; an accepted one runs at 9 and 2^256 − 1 and gives the results upstream's checked Hull
-gives. std's other modules bind no name, so a name resolves past their imports, and a name they
-export is refused where it is used (`testBesideStandardModules`). A plain import's last component
-and full path, and a namespace import's alias, qualify the module's functions (`testQualified`).
-Operators beside a bound name follow upstream's three kinds (`testOperators`). Its functions that a
-user module re-exports run at the importer as they do imported directly (`testRelayed`).
-Upstream's primitive `primAddWord` is the builtin `add` wherever no local, declaration or import
-takes its name (`testPrimAddWord`).
+Lean loads `std.opcodes` and binds its 81 functions through selected, aliased, wildcard and hiding
+imports. It treats the 26 pure functions as builtins and refuses the other 55 where they are used.
+Lean runs the accepted cases at 9 and 2^256 − 1. The Rust compiler accepts the calls to `mload` and
+`tobool` that Lean refuses. With just the opcode imports, Lean accepts `>>` and `%` and the Rust
+compiler rejects both (`SC0207`). Lean accepts `primAddWord` as a function argument, which the Rust
+compiler refuses (`SC0422`). In Lean the other std imports in `testBesideStandardModules` leave the
+opcode names in scope. A plain import's last component or full path and a namespace import's alias
+qualify the module's functions (`testQualified`). `testOperators` covers operators beside imported
+names. A user module can re-export functions from `std.opcodes` for another module to call
+(`testRelayed`). The Rust compiler's primitive `primAddWord` is the builtin `add` wherever no local,
+declaration or import takes its name (`testPrimAddWord`).
 -/
 
 set_option autoImplicit false
@@ -94,7 +94,7 @@ private def localDiv : String := "function div(x: word, y: word) returns (word) 
 private def apply : String :=
   "function apply(g: function (word, word) returns (word), x: word) returns (word) { return g(x, 4); }"
 
-/-- Forms upstream accepts, with its results at 9 and 2^256 − 1. -/
+/-- Forms the Rust compiler accepts, with its results at 9 and 2^256 − 1. -/
 private def testAccepted : IO Unit := do
   let quarter := [2, maximum / 4]
   expectResults "selected" ["import { div } from std.opcodes;"] [] "div(a0, 4)" quarter
@@ -124,7 +124,7 @@ private def testAccepted : IO Unit := do
   expectResults "a wildcard opcode as a function value" ["import * from std.opcodes;"] [apply]
     "apply(shr, a0)" [0, 0]
 
-/-- Forms upstream refuses, refused at the load or where the name is used. -/
+/-- Forms Lean refuses at load time or where the name is used. -/
 private def testRefused : IO Unit := do
   expectRefused "an alias, the original used" ["import { div as sc_div } from std.opcodes;"] []
     "div(a0, 4)" "check"
@@ -160,11 +160,11 @@ private def testRefused : IO Unit := do
   expectRefused "std and std.opcodes wildcards, nothing used"
     ["import * from std;", "import * from std.opcodes;"] [] "a0" "load"
 
-/-- Operators beside the names an import of `std.opcodes` binds, as upstream gives them. `<` and
-`!` call the `lt` and `not` in scope, `<` with a bool expected, so a bound `lt` refuses `<` in a
-condition, and `!` is the bound `not`: refused on a bool, upstream's results on a word. Trait
-methods (`>>`, `%`) and the builtins `&&` and `||` see no bound name and keep Lean's builtins,
-where upstream needs std's traits. -/
+/-- As in the Rust compiler, `<` and `!` call the `lt` and `not` in scope. With `lt` from
+`std.opcodes`, `<` fails in a condition that expects a bool. The imported `not` rejects a bool and
+gives the Rust compiler's results on a word. Lean uses its builtins for `>>` and `%`. The Rust
+compiler needs the `Shr` and `Mod` implementations from std here. Both compilers treat `&&` and
+`||` as builtins. -/
 private def testOperators : IO Unit := do
   expectRefused "< beside a selected lt" ["import { lt } from std.opcodes;"] []
     "(a0 < 10) ? 1 : 0" "check"
@@ -183,8 +183,8 @@ private def testOperators : IO Unit := do
     "((true && true) || false) ? 1 : 0" [1, 1]
 
 /-- Names past an import of std's other modules, which bind none: a function of `std.opcodes`,
-Lean's operators and the twelve types' conversions, at upstream's results. A function std exports
-is refused where it is used, as Lean has none of std's declarations. -/
+Lean's operators and the twelve types' conversions, with the Rust compiler's results. A function std
+exports is refused where it is used, as Lean has none of std's declarations. -/
 private def testBesideStandardModules : IO Unit := do
   let quarter := [2, maximum / 4]
   expectResults "a std wildcard, a std.opcodes function used"
@@ -207,10 +207,10 @@ private def testBesideStandardModules : IO Unit := do
   expectRefused "a function std exports, used" ["import * from std;"] [] "tobool(a0) ? 1 : 0"
     "check"
 
-/-- Qualified access, as upstream gives it: `opcodes` and `std.opcodes` after a plain import, and a
-namespace import's alias, qualify the 26 pure functions in calls and as values. An effectful
-function under them is refused where it is used, as after the other imports, and so are an unknown
-name, a wrong arity, and a qualifier no import of `std.opcodes` gives. -/
+/-- As in the Rust compiler, `opcodes` and `std.opcodes` after a plain import and a namespace
+import's alias qualify the 26 pure functions in calls and as values. Lean refuses an effectful
+function where it is used, an unknown name, a wrong arity and a qualifier no import of
+`std.opcodes` gives. -/
 private def testQualified : IO Unit := do
   let quarter := [2, maximum / 4]
   expectResults "a plain import, a qualified call" ["import std.opcodes;"] [] "opcodes.div(a0, 4)"
@@ -244,11 +244,12 @@ private def testQualified : IO Unit := do
     "std.opcodes.div(a0, 4)" "check"
   expectRefused "no import, a qualified call" [] [] "opcodes.div(a0, 4)" "check"
 
-/-- `primAddWord`, upstream's builtin term for word addition: in scope with no import and beside
-std and `std.opcodes`, below a program's own function of its name, whatever its type, and an import
-that binds the name, and refused at a wrong arity or type. As a value it is the builtin, which
-upstream's checker types and its Hull lowering refuses (`SC0422`). Upstream's own `Add<word>`
-through it runs in generic code; a concrete `+` beside it is refused (`OperatorImplementations`). -/
+/-- `primAddWord`, the Rust compiler's builtin term for word addition: in scope with no import and
+beside std and `std.opcodes`, below a program's own function of its name, whatever its type, and an
+import that binds the name, and refused at a wrong arity or type. As a value it is the builtin,
+which the Rust compiler's checker types and its Hull lowering refuses (`SC0422`). An `Add<word>`
+implementation using `primAddWord` runs in generic code, as in the Rust compiler's Hull. Lean
+refuses a concrete `+` beside it (`OperatorImplementations`). -/
 private def testPrimAddWord : IO Unit := do
   expectResults "no import" [] [] "primAddWord(a0, 1)" [10, 0]
   expectResults "literal operands" [] [] "primAddWord(1, 2)" [3, 3]
@@ -262,7 +263,7 @@ private def testPrimAddWord : IO Unit := do
     ["function primAddWord(x: bool) returns (word) { return 5; }"] "primAddWord(true)" [5, 5]
   expectResults "an import binding the name" ["import { sub as primAddWord } from std.opcodes;"] []
     "primAddWord(a0, 1)" [8, maximum - 1]
-  expectResults "upstream's Add at word through primAddWord, in generic code" []
+  expectResults "Add at word through primAddWord in generic code, as in the Rust compiler's Hull" []
     ["trait Add<t> { function add(l: t, r: t) returns (t); }",
       "impl Add<word> { function add(l: word, r: word) returns (word) " ++
         "{ return primAddWord(l, r); } }",
@@ -280,8 +281,8 @@ private def relays : List Workspace.RawSourceFile := [
   { path := "relaytwice.solc", content := "pragma solcore;\nexport relaystd.{ div };" }]
 
 /-- `std.opcodes`' functions that a user module re-exports run as the builtins at the importer,
-selected, through a relay of the relay, through a wildcard and named qualified, as upstream runs
-them. -/
+selected, through a relay of the relay, through a wildcard and named qualified, as the Rust compiler
+runs them. -/
 private def testRelayed : IO Unit := do
   let quarter := [2, maximum / 4]
   expectResults "a relay's re-export" ["import { div } from relaystd;"] [] "div(a0, 4)" quarter
@@ -301,6 +302,6 @@ def run : IO Unit := do
   testOperators
   testPrimAddWord
   testRelayed
-  IO.println "std.opcodes and std imports, operators: upstream's forms and results GREEN"
+  IO.println "std.opcodes and std imports, operators: forms and results GREEN"
 
 end Tests.StdOpcodes

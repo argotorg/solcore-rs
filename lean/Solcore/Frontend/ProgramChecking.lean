@@ -45,8 +45,7 @@ structure CheckedProgram where
   methods : List CheckedImplementationMethod := []
   deriving Repr
 
-/-- Why an implementation's superclass is not provided where it is declared,
-as upstream's `SC0248` gives the reason. -/
+/-- Why an implementation lacks a superclass at its declaration (`SC0248`). -/
 inductive SuperclassFailure where
   /-- No implementation or condition provides it. -/
   | noImplementation
@@ -85,20 +84,18 @@ inductive ProgramCheckError where
       (method : ProgramImplMethodId)
       (reason : TraitResolution.InconclusiveReason
         ProgramTraitId TypeSystem.Ty ProgramImplId)
-  /-- Upstream's `SC0248`: a direct superclass of the
-  implementation's head that its conditions do not state, and that is not
-  provided where it is declared. -/
+  /-- `SC0248`: a direct superclass of the implementation's head that its
+  conditions do not state, and that is not provided where it is declared. -/
   | missingSuperclassInstance
       (implementation : Resolved.DeclarationId)
       (superclass : ProgramPredicate)
       (reason : SuperclassFailure)
-  /-- Upstream's `SC0208` for a goal that two of the function's declared
-  givens reach (`reachedByTwoGivens`). -/
+  /-- Two distinct givens declared by the function reach the same goal
+  (`reachedByTwoGivens`). -/
   | ambiguousGiven
       (declaration : Resolved.DeclarationId)
       (predicate : ProgramPredicate)
-  /-- Upstream's `SC0208` for a goal that two of the method's declared givens
-  reach. -/
+  /-- Two distinct declared givens reach the same goal in the method body. -/
   | methodAmbiguousGiven
       (method : ProgramImplMethodId)
       (predicate : ProgramPredicate)
@@ -564,11 +561,12 @@ def impliedMethodRequirements (signatures : ProgramSignatures)
       if methodRequirements.length == closed then methodRequirements.drop declared else []
   | none => []
 
-/-- The requirements that a callee's closure under superclasses adds where it
-is used, after the callee's own `where` predicates: at a call of a function or
-a reference to it, and at a call of a trait method through an operator or a
-coercion. Upstream projects them from those predicates' dictionaries and never
-solves them where the call is, so they meet no ambiguity check. -/
+/-- The requirements that a callee's closure under superclasses adds where it is
+used, after the callee's own `where` predicates: at a call of a function or a
+reference to it, and at a call of a trait method through an operator or a
+coercion. The Rust compiler projects them from those predicates' dictionaries
+without solving them at the call site, so it never checks them for ambiguity
+there. -/
 def impliedCallRequirements (signatures : ProgramSignatures)
     (solved : List SourceInference.SolvedRequirement)
     (body : SourceInference.TypedSource) : List SourceInference.RequirementId :=
@@ -603,9 +601,9 @@ def impliedCallRequirements (signatures : ProgramSignatures)
 mutual
 
 /-- The first given leaf of retained evidence whose goal two declared givens
-reach, below each implementation through its own conditions only: the
-conditions its closure under superclasses adds are projected upstream, never
-solved where it is used. -/
+reach, below each implementation through its own conditions only: the Rust
+compiler projects the conditions added by superclass closure without solving
+them at the use site. -/
 def ambiguousGivenIn (signatures : ProgramSignatures)
     (declared : List ProgramPredicate) :
     TypedTraitResolution.Evidence → Option ProgramPredicate
@@ -646,9 +644,9 @@ def ambiguousGivenUse? (signatures : ProgramSignatures)
           if reachedByTwoGivens signatures.traits declared goal then some goal else none
       | .implementation evidence => ambiguousGivenIn signatures declared evidence
 
-/-- Upstream's projection ambiguity (`SC0208`) in every checked body, functions
-first, then methods, whose declared givens are the implementation's conditions
-and the method's predicates as written. -/
+/-- Report the first goal in each checked body that two distinct declared
+givens reach. Check functions first, then methods. A method's givens are the
+implementation's conditions and the method's own predicates as written. -/
 def ambiguousGivenErrors (signatures : ProgramSignatures)
     (functions : List SourceInference.CheckedFunction)
     (methods : List CheckedImplementationMethod) : List ProgramCheckError :=
@@ -695,11 +693,11 @@ def superclassFailure? (signatures : ProgramSignatures)
     | .inconclusive (.ambiguous _ _ _) => some .ambiguous
     | .inconclusive _ => some .gaveUp
 
-/-- Upstream's `SC0248` over the catalog: each implementation, defaults
-included, must provide every direct superclass of its head that its conditions
-do not state, since an implementation can be used as each of them. Lean adds
-those superclasses to its conditions (`impliedConditions`), so its use sites
-prove them; this check is upstream's, at the declaration. -/
+/-- `SC0248` over the catalog: each implementation, defaults included, must
+provide every direct superclass of its head that its conditions do not state,
+since an implementation can be used as each of them. Lean adds those
+superclasses to its conditions (`impliedConditions`), so its use sites prove
+them. This check runs at the declaration, as in the Rust compiler. -/
 def missingSuperclassErrors (signatures : ProgramSignatures) :
     List ProgramCheckError :=
   signatures.implementations.flatMap fun implementation =>

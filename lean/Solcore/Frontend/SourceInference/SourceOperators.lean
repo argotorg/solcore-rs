@@ -23,9 +23,9 @@ private def dispatch (span token : SourceSpan) (target : OperatorDispatch) (args
   | .traitMethod t m => method span token t m args
   | .function f => call span (ident token f) args
 
-/-- An operand of `&&` or `||` is at `bool`, where upstream reads `.true` and `.false` (with no
-arguments, or with `()`) as the booleans. The rewrite to a conditional puts the right operand
-where no type may be expected, so such an operand becomes the boolean it reads as. -/
+/-- An operand of `&&` or `||` is at `bool`, where the Rust compiler reads `.true` and `.false`
+(with no arguments, or with `()`) as the booleans. The rewrite to a conditional puts the right
+operand where no type may be expected, so such an operand becomes the boolean it reads as. -/
 private def booleanOperand (e : Expr) : Expr :=
   match e.value with
   | .dotConstructor _ name arguments =>
@@ -55,9 +55,10 @@ private def stdCall (span token : SourceSpan) (name : String) (args : List Expr)
 private def decimal (span : SourceSpan) (n : Nat) : Expr :=
   ⟨span, .literal ⟨span, .decimal (toString n)⟩⟩
 
-/-- An array literal is std's memory array, as upstream lowers it: `arrayLitNew(n)`, then each
-element stored at its index by `arrayLitInit`, which returns the array, in order. The allocation
-comes first and the elements are evaluated left to right, each before it is stored. -/
+/-- An array literal is std's memory array, as the Rust compiler's specializer lowers it:
+`arrayLitNew(n)`, then each element stored at its index by `arrayLitInit`, which returns the array,
+in order. The allocation comes first and the elements are evaluated left to right, each before it is
+stored. -/
 private def arrayLiteral (span brackets : SourceSpan) (elements : List Expr) : Expr :=
   elements.zipIdx.foldl (fun array (element, index) =>
       stdCall span brackets "arrayLitInit" [array, decimal brackets index, element])

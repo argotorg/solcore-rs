@@ -231,7 +231,7 @@ set_option autoImplicit false
 
 namespace Solcore.Syntax.Parser
 
-/-- Synchronization starts shared with the pinned Rust top-level grammar. -/
+/-- Top-level recovery tokens shared with the Rust compiler's parser. -/
 def isTopItemStartKind : TokenKind → Bool
   | .keyword .importKw | .keyword .exportKw | .keyword .pragmaKw |
       .keyword .typeKw | .keyword .contractKw | .keyword .functionKw |

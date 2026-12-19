@@ -5,7 +5,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 LOAD = ROOT / "Solcore/Prove/Load/Test/fixtures"
-# Copies of examples that solcore-rs keeps (Tests/Fixtures/MiniERC20/README.md).
+# Copies of the ERC20 examples (Tests/Fixtures/MiniERC20/README.md).
 ERC20 = ROOT / "Tests/Fixtures/MiniERC20"
 RETURNING = ROOT / "Solcore/Prove/Load/Test/fixtures/returning"
 

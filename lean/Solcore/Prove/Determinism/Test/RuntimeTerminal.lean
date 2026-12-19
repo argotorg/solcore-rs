@@ -10,7 +10,7 @@ STOP, with the state unchanged. `Store`'s `main` writes storage slot 1 and retur
 the frame stops with the write kept and the word dropped. `Emit`'s `main` ends the frame with
 RETURN of the word 5, and `Halt`'s with STOP after writing storage slot 2.
 
-To regenerate, run the pinned compiler in `fixtures/`:
+To regenerate, run the Rust compiler in `fixtures/`:
 `solcore --std-root ../../../Tactic/Test/fixtures/base --lib runtime=runtime --emit-sail -o OUT
 runtime.sol`; copy `OUT/runtime.sail.json` to `runtime.sail.json` and update the hash below. -/
 

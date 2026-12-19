@@ -1,14 +1,13 @@
 import Solcore.Frontend.SourceChecks.Assembly
 import Solcore.Frontend.SourceChecks.ComptimeStages
 
-/-! `SC0257`: an assignment whose place is rooted, through field projections, at a binding of
-`comptime` type, in source or in assembly, as upstream's `check_staged_assignment` refuses it,
-as upstream's `check_assembly_assignments` refuses an assembly assignment: at its statement, once
-for each such name it assigns.
+/-! The Rust compiler rejects assignments to bindings of `comptime` type, including through field
+projections (`SC0257`). It checks source assignments in `check_staged_assignment` and assembly
+assignments in `check_assembly_assignments`, reporting each assigned name once per statement.
 
-After inference, as upstream reads it: a binding declared `comptime` or at `comptime<T>` (also
-through an alias), one whose type is known only while compiling (`integer`, `string`), written or
-inferred, and one that upstream's inference gives a type `comptime<T>` (`ComptimeStages`).
+After inference, the Rust compiler treats a binding as comptime if declared `comptime`, if its
+written or inferred type is `comptime<T>` (including through an alias), or if its type is known only
+while compiling (`integer`, `string`) (`ComptimeStages`).
 
 Before inference, for the bodies Lean's inference refuses: the written declarations, and an
 unannotated `let` or a match's names whose initializer or single scrutinee is a name bound at a
@@ -39,9 +38,9 @@ def written (ctx : Context) (source : FunctionDecl) : Staged := fun name type ma
     (type.bind fun t => (resolveProgramTypeExpr ctx.environment ctx.scope t).toOption).any
       (stagedType ctx.environment)
 
-/-- What inference says, by the binder declared at the name: a `comptime` input or local, a
-type known only while compiling, or one of `stages`, the binders upstream's inference gives a
-type `comptime<T>`. The written declaration also counts. -/
+/-- What inference says, by the binder declared at the name: a `comptime` input or local, a type
+known only while compiling, or one of `stages`, the binders for which the Rust compiler infers
+`comptime<T>`. The written declaration also counts. -/
 def inferred (ctx : Context) (source : FunctionDecl) (typed : TypedSource)
     (stages : List Resolved.LocalId) : Staged :=
   let binders := SourceSemantics.CaptureBinders.declaredBinders typed

@@ -3,11 +3,11 @@ import Solcore.Prove.Tactic.Test.Library
 /-! Integer literals at a program's type, on the tactic tests' std.
 
 `fixtures/literals/literal.sol` is the source, module `literal` of the library `literals`;
-`fixtures/literals.sol` only imports it, so that the compiler writes the library's document. Its
+`fixtures/literals.sol` imports it so the Rust compiler writes the library's document. Its
 literals are at `int8`, a type with an `Int` impl: the loader runs `int8`'s `fromInteger` on each
 one's integer once, at compile time, and reads the literal as the constant it gives. `seven`'s `7`
 is in range: its body returns the constant `int8(7)` by one `solcore_run`. `200` and the other
-literals out of `int8`'s range make that `fromInteger` reach `fail`'s assembly, which the compiler
+out-of-range literals make `fromInteger` reach `fail`'s assembly, which the Rust compiler
 does not evaluate at compile time: `tooBig`, `tenTooBig`, `hexTooBig` and `negativeTooBig` are left
 out, naming the literal (pinned below by `#solcore_left_out`). `isOne` matches against the literal
 `1` at `int8`, a label: the loader reads it as the pattern of `int8`'s `fromInteger(1)`. The rest
@@ -16,9 +16,9 @@ fact has a numeral on its right side, whatever the digit count. The negative one
 `integer` and `-100` at `int8`, load with their spelling and run as the positive ones do.
 `constantWord` has no parameter and no callee, so its run allocates no cell: `solcore_run` closes
 the empty suffix (`self_eq_append_cells`). `isOneWord` matches a `word` against `1`: a miss is
-decided on the two numerals (`wordNumeralEq`). The compiler writes a hexadecimal literal in decimal,
+decided on the two numerals (`wordNumeralEq`). The Rust compiler prints hex literals in decimal,
 so that spelling, and a negative one of 78 digits, are checked at the end on hand-built literals. To
-regenerate, run the pinned compiler in `fixtures/`: `solcore --std-root base --lib literals=literals
+regenerate, run the Rust compiler in `fixtures/`: `solcore --std-root base --lib literals=literals
 --emit-sail -o OUT literals.sol`; copy `OUT/literals.sail.json` to `literals.sail.json` and update
 the hash below. -/
 

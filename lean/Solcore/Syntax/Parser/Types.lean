@@ -187,16 +187,16 @@ def suffixAt? (state : State) : Option (Token × Nat × Token) :=
       else none
   | none => none
 
-/-- The state after one suffix: past its `]`, with upstream's fixed-size array
-error if it has a size. -/
+/-- The state past a suffix's `]`, with the Rust compiler's fixed-size array
+error if the suffix has a size. -/
 def afterSuffix (state : State) (opening : Token) (closing : Nat)
     (closingToken : Token) : State :=
   if closing = state.cursor + 1 then { state with cursor := closing + 1 }
   else { state with cursor := closing + 1 }.emit
     (fixedSizeArrayDiagnostic (SourceSpan.cover opening.span closingToken.span))
 
-/-- After a run of `count` suffixes on `result`: upstream's nesting error if the
-run is longer than its room. -/
+/-- After `count` suffixes on `result`, report the Rust compiler's nesting error
+if the run exceeds the remaining depth. -/
 def finishArraySuffixes (count : Nat) (result : TypeExpr) : Parser TypeExpr :=
   fun state =>
     if arraySuffixRoom < count then
@@ -206,11 +206,11 @@ def finishArraySuffixes (count : Nat) (result : TypeExpr) : Parser TypeExpr :=
 end TypeArrayInternals
 
 open TypeArrayInternals in
-/-- The array suffixes after `element`, `count` of them so far, folded left to
-right as upstream's `crates/parser/src/parse/types.rs:186-224` reads them. A
-suffix runs from a `[` to the first `]` after it. Tokens between are a size,
-which gets upstream's fixed-size array error. A `[` with no `]` after it in the
-window ends the run, as upstream's `repeated()` rewinds a suffix that fails. -/
+/-- Array suffixes after `element`, `count` so far, fold left to right
+(`crates/parser/src/parse/types.rs:186-224`). A suffix runs from a `[` to the
+first following `]`. Tokens between them specify a size and trigger the Rust
+compiler's fixed-size array error. A `[` with no following `]` in the window
+ends the run because `repeated()` rewinds a failed suffix. -/
 def arraySuffixes : Nat → Nat → TypeExpr → Parser TypeExpr
   | 0, _, _ => fun state =>
       .invariant (.fuelExhausted .typeExpr state.currentSpan)

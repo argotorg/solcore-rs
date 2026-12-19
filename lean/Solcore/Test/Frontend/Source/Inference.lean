@@ -1757,9 +1757,9 @@ private def testSlices : IO Unit := do
     "function bad(m: uint256[], b: uint8) returns (uint256) { let s = m[:b]; return 0; }"
     fun _ => true
 
-/-- Reads and lengths through a slice have its base's element type and `uint256`,
-a slice of a slice included; a write through a slice is rejected, as upstream's
-slices have no assignable index. -/
+/-- Reads and lengths through a slice have its base's element type and
+`uint256`, a slice of a slice included; a write through a slice is rejected,
+as the Rust compiler's slices have no assignable index. -/
 private def testSliceReads : IO Unit := do
   let functions ← check "slice reads" (String.intercalate "\n" [
     "function reads(m: uint256[], i: uint256) returns (uint256) {",
@@ -1835,9 +1835,9 @@ private def testSliceCopies : IO Unit := do
 /-- `lidx(a, i)` is a memref to an element of a memory array, at the memref of
 the array's element type, with an index of `uint256`, of another of the twelve
 types or of `word`, an index literal that nothing else fixes taking `uint256`
-as upstream's does in `lidx`'s generic bound; it is rejected on a slice or a
-word, with a `bool` index, on an array whose type is still open there, and as a
-value. -/
+as in the Rust compiler's handling of `lidx`'s generic bound; it is rejected
+on a slice or a word, with a `bool` index, on an array whose type is still
+open there, and as a value. -/
 private def testElementRefs : IO Unit := do
   let functions ← check "element references" (String.intercalate "\n" [
     "function refs(m: uint256[], rows: uint256[][], i: uint256) returns (uint256) {",
@@ -1914,9 +1914,7 @@ private def testMemrefLoads : IO Unit := do
   let uint256 : TypeSystem.Ty := .fixed ⟨false, .w256⟩
   assertTrue (decide (loads = [uint256, .array uint256]))
     s!"CanStore.load did not type its loads at their memrefs' elements: {reprStr loads}"
-  -- A literal index's memref is typed where the call is, so a load through it
-  -- is accepted; upstream refuses it (`SC0299`) while the memref waits for the
-  -- index.
+  -- The Rust compiler also accepts a load through `lidx(m, 1)` with std.
   let _ ← check "a load through a literal index"
     "function ok(m: uint256[]) returns (uint256) { return CanStore.load(lidx(m, 1)); }"
   expectInferenceError "a load of an array"
@@ -1960,7 +1958,7 @@ private def testMemrefStores : IO Unit := do
   let uint256 : TypeSystem.Ty := .fixed ⟨false, .w256⟩
   assertTrue (decide (stores = [(.unit, some uint8), (.unit, some uint8)]))
     s!"CanStore.store did not type its stores and their values: {reprStr stores}"
-  -- As a load's, upstream refuses this (`SC0299`).
+  -- The Rust compiler also accepts a store through `lidx(m, 1)` with std.
   let _ ← check "a store through a literal index"
     "function ok(m: uint256[]) returns (uint256) { CanStore.store(lidx(m, 1), uint256(7)); return 0; }"
   expectInferenceError "a store into an array"
@@ -2050,9 +2048,9 @@ private def testStructFieldReads : IO Unit := do
     "enum Box { Wrap(word) }\nfunction bad(b: Box) returns (word) { return b.x; }"
     fun error => error == .unsupportedExpression "field"
 
-/-- A struct is made by its constructor's call and taken apart by its constructor's pattern, as
-upstream takes them (probe `s05`: a struct parameter and result, `Point(p.y, p.x)` and
-`case Point(a, b)`), and a whole struct assigned to a local writes the local (probe `s08`). -/
+/-- A struct is made by its constructor's call and taken apart by its constructor's pattern, as in
+the Rust compiler (`s05`: a struct parameter and result, `Point(p.y, p.x)` and `case Point(a, b)`),
+and a whole struct assigned to a local writes the local (`s08`). -/
 private def testStructValues : IO Unit := do
   let (environment, functions) ← checkedProgram "struct values" (String.intercalate "\n" [
     "struct Point { x: word; y: word; }",
@@ -2083,10 +2081,10 @@ private def testStructValues : IO Unit := do
   assertTrue (decide (writes = [0] ∧ (constructions reassign).length = 2))
     s!"a whole struct's write to a local changed: {reprStr writes}"
 
-/-- A local's struct field is a place, as Lean takes it where upstream takes only a storage
-variable's (`SC0201`): `p.x = v`, `op=` and `~=` write it at the field's type, a nested field and a
-mapping value's field and an element after a field too; a name the struct lacks and an enum's
-field are refused as a read of them is, and a field of a call's result is no place. -/
+/-- Lean and the Rust compiler accept a local struct field as an assignment target. Lean checks
+`p.x = v`, `op=` and `~=` at the field's type and accepts writes to a nested field, a mapping
+value's field and an array element reached through a field. It refuses a missing field, a field
+on an enum and a field of a call's result. -/
 private def testStructFieldWrites : IO Unit := do
   let functions ← check "struct field writes" (String.intercalate "\n" [
     "struct Point { x: word; y: bool; }",

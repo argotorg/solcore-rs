@@ -279,21 +279,22 @@ end
 section
 -- leanmerge: from Solcore.Synthesis.Core.EnumArgument
 /-! A checked protocol that takes a value of a user enum of two to four
-constructors as an argument and decodes it from the calldata itself, as the
-pinned std's dispatcher and derived ABI decoder do, without std's decoder code.
-The ABI supplies `run(uint256 flags, E value)`. Calldata shorter than four
+constructors as an argument and decodes it from the calldata itself, as std's
+dispatcher and derived ABI decoder do, without std's decoder code. The ABI
+supplies `run(uint256 flags, E value)`. Calldata shorter than four
 bytes or with another selector reaches the default fallback; calldata shorter
 than the arguments' head is truncated. The value's body starts at 36 for a
 static enum, and for a dynamic one at `4 + o`, where `o` is the head offset
-Word, with `o <= size - 4`. The tag Word must exist there and equal one
-constructor's `keccak256("Name(fields)")`; otherwise the call reverts with empty
-data, which the contract writes as the Word zero. The constructor's fields
-follow the tag: one or two Words, the struct's two Words, or a `bytes` value
-behind a tail offset relative to the body, each read only when its bytes exist.
+Word, with `o <= size - 4`. If the tag Word is missing or incomplete, the call
+reverts with `ABIInputTruncated()`. If the tag matches no constructor's
+`keccak256("Name(fields)")`, the call reverts with empty data, which the Core
+contract represents as the Word zero. The tag may be followed by one or two
+Words, the struct's two Words, or a `bytes` value behind a tail offset
+relative to the body. The decoder reads each field only when its bytes exist.
 The protocol then writes the step result `r = step(prior + index + w0 + w1 +
 w2)` to slot 0, the constructor's one-based index to slot 1 and the decoded
-Words to slots 2 to 4, and odd flags revert with `r`. A std rejection reverts
-with its error selector as the Word payload. -/
+Words to slots 2 to 4, and odd flags revert with `r`. The Core contract uses
+std's error selectors as Word payloads. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Core.EnumArgument
@@ -579,9 +580,9 @@ end
 
 section
 -- leanmerge: from Solcore.Synthesis.Core.EnumArray
-/-! A checked protocol that takes a calldata array of values of a user enum and
-two indices, and decodes the array's head and the two indexed elements from the
-calldata itself, as the pinned std's dispatcher, lazy calldata-array decoder,
+/-! A checked protocol that takes a calldata array of values of a user enum
+and two indices, and decodes the array's head and the two indexed elements
+from the calldata itself, as std's dispatcher, lazy calldata-array decoder,
 `abiArrayGet` and derived ABI decoder do, without std's decoder code. The ABI
 supplies `run(uint256 flags, E[] items, uint256 first, uint256 second)`.
 Calldata shorter than four bytes or with another selector reaches the default
@@ -995,12 +996,12 @@ section
 account world. A transaction is a canonical call of
 `run(uint256 flags, SynthesizedEnum value)`, a constructor with its field Words
 or `bytes` payload, together with one malformation of its calldata; the
-contract receives the malformed bytes. `stdDecode` is a second model of the
-pinned std's dispatcher and derived enum decoder, written over the bytes
-instead of in Core, which prescribes each transaction's outcome and the Words
-the body decodes. `model` runs the protocol on its decisions with the step
-evaluated alone in Core. Observations report slots zero to four and the
-contract's whole committed storage. -/
+contract receives the malformed bytes. `stdDecode` is a second model of std's
+dispatcher and derived enum decoder, written over the bytes instead of in
+Core, which prescribes each transaction's outcome and the Words the body
+decodes. `model` runs the protocol on its decisions with the step evaluated
+alone in Core. Observations report slots zero to four and the contract's whole
+committed storage. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Stateful.EnumArgumentExecution
@@ -1188,9 +1189,9 @@ private def chunkAt (input : ByteArray) (start length offset : Nat) : Word :=
   Word.ofNatModulo ((bytes.data.toList ++ List.replicate (32 - bytes.size) (0 : UInt8)).foldl
     (fun total byte => total * 256 + byte.toNat) 0)
 
-/-- The pinned std's decision for `run(uint256 flags, E value)` over raw
-calldata, written from `do_exec`, the bounded calldata reader, `abiSumReader`
-and the derived decoder. The fallback reverts with `0x4924aef0`, a missing or
+/-- std's decision for `run(uint256 flags, E value)` over raw calldata,
+written from `do_exec`, the bounded calldata reader, `abiSumReader` and the
+derived decoder. The fallback reverts with `0x4924aef0`, a missing or
 out-of-range read with `0x08638556`, and an unknown tag with empty data; the
 tag is compared before any field is read. Natural arithmetic cannot wrap, as
 std's checks do not. -/
@@ -2232,12 +2233,12 @@ world. A transaction is a canonical call of
 `run(uint256 flags, SynthesizedEnum[] items, uint256 first, uint256 second)`:
 up to three elements, each a constructor with its field Words or `bytes`
 payload, and two indices, together with one malformation of its calldata; the
-contract receives the malformed bytes. `stdDecode` is a second model of the
-pinned std's dispatcher, lazy calldata-array decoder, `abiArrayGet` and derived
-enum decoder, written over the bytes instead of in Core, which prescribes each
-transaction's outcome and the Words the body decodes. `model` runs the protocol
-on its decisions with the step evaluated alone in Core. Observations report
-slots zero to nine and the contract's whole committed storage. -/
+contract receives the malformed bytes. `stdDecode` is a second model of std's
+dispatcher, lazy calldata-array decoder, `abiArrayGet` and derived enum
+decoder, written over the bytes instead of in Core, which prescribes each
+transaction's outcome and the Words the body decodes. `model` runs the
+protocol on its decisions with the step evaluated alone in Core. Observations
+report slots zero to nine and the contract's whole committed storage. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Stateful.EnumArrayExecution
@@ -2539,14 +2540,14 @@ def decodeElement (shape : Shape) (input : ByteArray) (region length index : Nat
                       if count > 0 then chunkAt input data count 0 else Word.zero,
                       if count > 32 then chunkAt input data count 32 else Word.zero)
 
-/-- The pinned std's decision for `run(uint256 flags, E[] items, uint256 first,
-uint256 second)` over raw calldata, written from `do_exec`, the bounded calldata
+/-- std's decision for `run(uint256 flags, E[] items, uint256 first, uint256
+second)` over raw calldata, written from `do_exec`, the bounded calldata
 reader, the lazy calldata-array decoder, `checkArrayHead`, `abiArrayGet` and
 the derived decoder. The fallback reverts with `0x4924aef0`, a missing or
 out-of-range read with `0x08638556`, an index past the length with
-`Panic(0x32)` and an unknown tag with empty data. The array's head is checked at
-dispatch, then `first` and `second` are decoded in turn; unread elements are
-never checked. -/
+`Panic(0x32)` and an unknown tag with empty data. The array's head is checked
+at dispatch, then `first` and `second` are decoded in turn; unread elements
+are never checked. -/
 def stdDecode (shape : Shape) (input : ByteArray) : Decision := do
   let size := input.size
   let fail := fun (error : Nat) => (Except.error (selectorBytes error) : Decision)

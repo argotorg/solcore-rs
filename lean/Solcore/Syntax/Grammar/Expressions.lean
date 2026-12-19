@@ -1425,9 +1425,10 @@ inductive NewArrayExpressionParses
         value := .newArray keywordSpan type length
       } output
 
-/-- A name atom: `new T[](n)`, or the identifier or Boolean name where no head
-`new T[](` starts, as upstream's `.or(new_array_expr).or(ident_parser())` falls
-back (`crates/parser/src/parse/expr_pat.rs:304-305`). -/
+/-- A name atom is `new T[](n)`, or an identifier or Boolean name when no
+`new T[](` head starts. The Rust compiler's parser falls back to
+`ident_parser()` after `new_array_expr`
+(`crates/parser/src/parse/expr_pat.rs:304-305`). -/
 inductive NameAtomParses
     (nestedParses : Remainder → Syntax.Expr → Remainder → Prop)
     (typeParses : Remainder → Syntax.TypeExpr → Remainder → Prop) :

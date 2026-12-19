@@ -40,8 +40,8 @@ def withOwnModules (fragment : Fragment) (inherited : List Workspace.ModuleId) :
   let stride := ids.foldl (fun n (id : Resolved.DeclarationId) => max n (id.declarationIndex + 1)) 1
   { fragment with scope := .modules modules stride }
 
-/-- The impls the checked program's modules derive, under the names the compiler's writer gives
-them (`NativeNames.generatedImpls`): each module is prepared again as the check prepared it
+/-- The impls the checked program's modules derive, named as in the Rust compiler's SAIL output
+(`NativeNames.generatedImpls`). Each module is prepared again as the check prepared it
 (`FullSource.Derived.derived`), which allocates the same identities. -/
 def derivedNames (checked : CheckedProgram) (own : Resolved.DeclarationId → Bool) :
     List NativeNames.Generated :=
@@ -136,7 +136,7 @@ def resolveLabels (checked : CheckedProgram) (own : Resolved.DeclarationId → B
   return results
 
 /-- Publish a checked source library under `id`, on `base`. The library is every declaration of
-`checked` that `base` and the libraries under it do not hold. Names are the compiler's
+`checked` that `base` and the libraries under it do not hold. Names match the Rust compiler's
 (`NativeNames.publicNames`, with `generated` for impls the checked program does not name by a
 head). The library is named `library`; its hash is the SHA-256 of each of `files`' paths and
 digests and of `base`'s identity, so two publications share an identity only when they checked

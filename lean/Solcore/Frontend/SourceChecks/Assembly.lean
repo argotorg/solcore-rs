@@ -73,7 +73,7 @@ private def verbatimCount (cs : List Char) : Bool :=
   cs == ['0'] ||
     ((cs.length == 1 || cs.length == 2) && cs.head? != some '0' && cs.all Char.isDigit)
 
-/-- Whether `name` is `verbatim_<n>i_<m>o`, as upstream reads a `verbatim` builtin's name. -/
+/-- Whether `name` has the Rust compiler's `verbatim_<n>i_<m>o` builtin form. -/
 private def verbatimName (name : String) : Bool :=
   let rest := name.toList.drop 9
   "verbatim_".toList.isPrefixOf name.toList && rest.getLast? == some 'o' &&
@@ -81,9 +81,9 @@ private def verbatimName (name : String) : Bool :=
     | some (inputs, outputs) => verbatimCount inputs && verbatimCount outputs
     | none => false
 
-/-- The operand of a builtin that names an object, an immutable, a library or verbatim bytecode.
-A string literal there is a name, not a word, so the word checks leave it alone and it may exceed
-32 bytes, as upstream's `unbounded_string_operand`. -/
+/-- The operand of a builtin that names an object, an immutable, a library or verbatim bytecode. A
+string literal there is a name, not a word, so the word checks leave it alone and it may exceed 32
+bytes, as in the Rust compiler's `unbounded_string_operand`. -/
 private def nameOperand (name : String) (index : Nat) : Bool :=
   match name with
   | "dataoffset" | "datasize" | "loadimmutable" | "linkersymbol" => index == 0

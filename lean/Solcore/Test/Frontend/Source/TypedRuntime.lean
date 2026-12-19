@@ -2563,10 +2563,10 @@ polymorphism, trait evidence, coercions, closures, mutable cells, mappings,
 and proxies.
 
 Each case enters through the raw-workspace checker, builds the finite
-specialization plan, and caches its Core artifact before execution. The fixtures
-use only source forms supported by the upstream Solcore frontend; in particular,
-proxy values are used as mapping keys rather than treating enum payloads as
-named fields.
+specialization plan, and caches its Core artifact before execution. The
+fixtures use only source forms supported by the Rust compiler's frontend; in
+particular, proxy values are used as mapping keys rather than treating enum
+payloads as named fields.
 -/
 
 set_option autoImplicit false

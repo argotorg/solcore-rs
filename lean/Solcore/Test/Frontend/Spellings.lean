@@ -3,13 +3,12 @@ import Solcore.Frontend.SourceCompiler
 /-!
 # The builtin types' spellings
 
-Upstream's builtin types are `word`, `bool` and `()`, looked up after a module's own types and
-its imports' (`lookup_type`). `Word`, `Bool`, `Unit` and `unit` name nothing builtin, as
-upstream's `SC0103` refuses them. So a capitalized spelling as a parameter, a result, a `let`, a
-type argument or in a function type is an unknown type name (C101, C103, C105, C106, C108 to
-C110), the lowercase ones run (C102, C104, C107), and a program's own or an imported `Word` or
-`Bool` is its own (C111 to C113). Each case is a probe of upstream's pinned checker; an accepted
-one runs at 9 and 2^256 − 1 and gives upstream's results.
+The Rust compiler's builtin types are `word`, `bool` and `()`, looked up after a module's own types
+and its imports' (`lookup_type`). `Word`, `Bool`, `Unit` and `unit` name nothing builtin, as the
+Rust compiler reports (`SC0103`). So a capitalized spelling as a parameter, a result, a `let`, a
+type argument or in a function type is an unknown type name (C101, C103, C105, C106, C108 to C110),
+the lowercase ones run (C102, C104, C107), and a program's own or an imported `Word` or `Bool` is
+its own (C111 to C113). Accepted cases run at 9 and 2^256 − 1 and match the Rust compiler's results.
 -/
 
 set_option autoImplicit false
@@ -121,8 +120,8 @@ private def testSpellings : IO Unit := do
       "function yes(x: word) returns (bool) { return true; }"]
     "return apply(yes, a0);" ["unknown type Bool"]
 
-/-- C111 to C113: a program's own or an imported type named `Word` or `Bool` is its own, as
-upstream looks a builtin's name up after the module's own types and its imports'. -/
+/-- C111 to C113: a program's own or an imported type named `Word` or `Bool` is its own, as the Rust
+compiler looks a builtin's name up after the module's own types and its imports'. -/
 private def testOwnNames : IO Unit := do
   expectResults "C111 a program's own type named Word"
     ["enum Word { W }", "function g(x: Word) returns (word) { return 5; }"] "return g(Word.W);"
@@ -137,6 +136,6 @@ private def testOwnNames : IO Unit := do
 def run : IO Unit := do
   testSpellings
   testOwnNames
-  IO.println "the builtin types' spellings: upstream's verdicts and results GREEN"
+  IO.println "the builtin types' spellings: the Rust compiler's verdicts and results GREEN"
 
 end Tests.Spellings

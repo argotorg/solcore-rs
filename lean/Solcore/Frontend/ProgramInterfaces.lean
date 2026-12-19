@@ -47,8 +47,8 @@ inductive ProgramDeclarationNamespace where
   | value
   deriving Repr, BEq, DecidableEq
 
-/-- The namespace in which an import meets a declaration or an earlier import, as
-upstream's: values apart, and types, enums, contracts and traits together. -/
+/-- The Rust compiler groups imports and declarations by namespace. Values are separate from types,
+enums, contracts and traits, which share a namespace. -/
 def ProgramDeclarationNamespace.importGroup :
     ProgramDeclarationNamespace → ProgramDeclarationNamespace
   | .value => .value
@@ -634,8 +634,8 @@ set_option autoImplicit false
 
 namespace Solcore.Frontend
 
-/-- The 26 pure word functions of upstream's `std.opcodes`, each one EVM opcode
-on words, in the opcodes' order. -/
+/-- The 26 pure word functions of `std.opcodes` in opcode order, each a single
+EVM opcode on words. -/
 inductive WordOpcode where
   | add | mul | sub | div | sdiv | mod | smod | addmod | mulmod | exp | signextend
   | lt | gt | slt | sgt | eq | iszero | and | or | xor | not | byte | shl | shr | sar | clz
@@ -698,12 +698,11 @@ inductive BuiltinFunctionId where
   /-- `Typedef.rep(x)` at one of the twelve fixed-width integer types: the
   value's word. A conversion, so not in `all`. -/
   | fixedToWord (type : TypeSystem.FixedInteger)
-  /-- `Typedef.abs(w)` and `Typedef.rep(w)` at `word`: the word itself, as
-  upstream's `default impl<t> Typedef<t, t>` gives it. A conversion, so not in
-  `all`. -/
+  /-- `Typedef.abs(w)` and `Typedef.rep(w)` at `word`: the word itself, as in
+  std's `default impl<t> Typedef<t, t>`. A conversion, so not in `all`. -/
   | wordIdentity
-  /-- One of upstream's `std.opcodes` pure word functions: a closure over its
-  Core primitive. It has no bare spelling; only `std.opcodes` would name it. -/
+  /-- A pure word function of `std.opcodes`: a closure over its Core primitive.
+  It has no bare spelling; only `std.opcodes` would name it. -/
   | wordOpcode (op : WordOpcode)
   /-- `panic(code)`, std's: Solidity's `Panic(code)` for a constant code below
   256, the Source's panic fault. It is lowered where it is called, so it is not
@@ -876,8 +875,8 @@ private def externalLibraryNamed?
         if external.render == name then some module.id.library else none
     | _ => none)
 
-/-- The path of the module that holds upstream's builtin `sum<a, b>` (`builtinSumSource`), in the
-standard library, which a user workspace never holds (`noStandardFile`). -/
+/-- The path of the module that holds the Rust compiler's builtin `sum<a, b>` (`builtinSumSource`),
+in the standard library, which a user workspace never holds (`noStandardFile`). -/
 def builtinSumPath : String := "builtinsum"
 
 /-- Whether a module is the builtin `sum`'s, which no import resolves to. -/
@@ -885,7 +884,7 @@ def isBuiltinSumModule (moduleId : Workspace.ModuleId) : Bool :=
   moduleId.library == .standard && moduleId.path.render == builtinSumPath
 
 /-- The builtin types of a name: the builtin `sum`'s declaration where the load added its module,
-looked up after a module's own types and its imports', as upstream's builtins are. -/
+looked up after a module's own types and its imports', as in the Rust compiler. -/
 def ProgramEnvironment.builtinTypesNamed (environment : ProgramEnvironment) (name : String) :
     List ProgramDeclaration :=
   environment.declarations.filter fun declaration =>
@@ -972,7 +971,7 @@ inductive ProgramConstructorVisibility where
 
 namespace ProgramConstructorVisibility
 
-/-- Normalize the empty visible set to opaque data, matching the upstream
+/-- Treat an empty visible set as opaque data, matching the Rust compiler's
 nonempty-set invariant. -/
 def ofVisible : List String → ProgramConstructorVisibility
   | [] => .opaqueData
@@ -993,10 +992,10 @@ structure ProgramPublicModule where
   target : Workspace.ModuleId
   deriving Repr, DecidableEq
 
-/-- One name a module exports that is an item of one of upstream's std modules, which Lean has no
-declaration for: its public name, the std module that declares the item, by path components, and
-its name there, its namespace, and, for a type, the constructors it shows. A module that
-re-exports it carries it on, and an import of the module binds it (`buildProgramImports`). -/
+/-- A std item a module exports but Lean has no declaration for: its public name, the std module
+that declares the item, by path components, and its name there, its namespace, and, for a type, the
+constructors it shows. A module that re-exports it carries it on, and an import of the module binds
+it (`buildProgramImports`). -/
 structure ProgramPublicStandard where
   publicName : String
   originModule : List String
@@ -1026,32 +1025,31 @@ inductive ProgramInterfaceError where
   | unknownImportName
       (owner target : Workspace.ModuleId)
       (name : String)
-  /-- A local export that names neither a declaration of the module nor a name a selected or
-  wildcard import brings, as upstream's `SC0113` refuses it, or a re-export of a name its module
-  does not export, as `SC0115` does. -/
+  /-- A local export that names neither a declaration of the module nor a name brought in by a
+  selected or wildcard import (`SC0113`), or a re-export of a name its module does not export
+  (`SC0115`). -/
   | unknownExportName
       (owner : Workspace.ModuleId)
       (name : String)
-  /-- An exported constructor that its type does not show, as upstream's `SC0114` refuses it, or
-  `SC0115` for a re-export. -/
+  /-- An exported constructor that its type does not expose (`SC0114` for a local export, `SC0115`
+  for a re-export). -/
   | unknownExportConstructor
       (owner : Workspace.ModuleId)
       (typeName constructorName : String)
   | fixedPointExhausted
-  /-- A selected or wildcard import that brings a name a declaration of the importing module
-  has in the same import group (`ProgramDeclarationNamespace.importGroup`), as upstream's
-  `SC0108` refuses it. -/
+  /-- A selected or wildcard import that brings a name a declaration of the importing module has in
+  the same import group (`ProgramDeclarationNamespace.importGroup`, `SC0108`). -/
   | importedNameConflict
       (owner : Workspace.ModuleId)
       (nameSpace : ProgramDeclarationNamespace)
       (name : String)
-  /-- A selective import that lists one source name twice or binds one local name twice, or a
-  hiding clause that hides one name twice, as upstream's `SC0117` refuses it. -/
+  /-- A selective import that lists one source name twice or binds one local name twice, or a hiding
+  clause that hides one name twice (`SC0117`). -/
   | duplicateImportName
       (owner : Workspace.ModuleId)
       (name : String)
-  /-- A local name that selected or wildcard imports bring from two or more modules, in any
-  import group and used or not, as upstream's `SC0120` refuses it. -/
+  /-- A local name that selected or wildcard imports bring from two or more modules, in any import
+  group and used or not (`SC0120`). -/
   | ambiguousImport
       (owner : Workspace.ModuleId)
       (name : String)
@@ -1063,22 +1061,22 @@ inductive ProgramInterfaceError where
   | itemNamedLikeChild (owner : Workspace.ModuleId) (name : String)
       (child : Workspace.ModuleId) (site : Syntax.SourceSpan) (loadSite : Option Syntax.SourceSpan)
   /-- Two plain or namespace imports under one qualifier, a namespace import's alias or a plain
-  import's last path component, as upstream's `SC0116` refuses them. -/
+  import's last path component (`SC0116`). -/
   | duplicateImportQualifier
       (owner : Workspace.ModuleId)
       (name : String)
   /-- One public name that a module's exports give to items of two origins, each the module that
-  declares it and its name there, in any namespace, as upstream's `SC0111` refuses it. -/
+  declares it and its name there, in any namespace (`SC0111`). -/
   | duplicateExportName
       (owner : Workspace.ModuleId)
       (name : String)
   /-- One public name that a module's module exports give to two modules, a std module counting by
-  its path, as upstream's `SC0112` refuses it. -/
+  its path (`SC0112`). -/
   | duplicateExportModule
       (owner : Workspace.ModuleId)
       (name : String)
-  /-- Two top-level functions of one name in one module, which upstream refuses (`SC0108`): one
-  function per name, so no call or value chooses among functions. -/
+  /-- The Rust compiler rejects two top-level functions of the same name in one module (`SC0108`),
+  so no call or value has to choose between them. -/
   | duplicateFunction
       (owner : Workspace.ModuleId)
       (name : String)
@@ -1301,19 +1299,19 @@ private def hiddenNames (clause : Option Syntax.HidingClause) : List String :=
   | none => []
   | some clause => clause.value.names.toList.map selectorSpelling
 
-/-- The identity that stands for upstream's `std.opcodes`, a standard module Lean has no source
-for: an import of it binds its functions (`standardOpcodeNames`), the 26 pure ones to builtins. -/
+/-- The module identity Lean uses for `std.opcodes` without loading its source. An import binds its
+functions (`standardOpcodeNames`), the 26 pure ones to builtins. -/
 def standardOpcodesModule : Workspace.ModuleId :=
   ⟨.standard, ⟨[⟨"opcodes", by decide⟩], by simp⟩⟩
 
-/-- Whether an import's path names upstream's `std.opcodes`. It stands for that module where no
-module of the program resolves at the path. -/
+/-- Whether an import's path names `std.opcodes`. It stands for that module where no module of the
+program resolves at the path. -/
 def isStandardOpcodesPath (path : Syntax.ModulePath) : Bool :=
   path.value.externalMarker.isNone && programModulePathComponents path == ["std", "opcodes"]
 
 /-- Whether an import's path names a std module (`standardModulePaths`).
 It stands for that module where no module of the program resolves at the path. -/
-def isUpstreamStandardPath (path : Syntax.ModulePath) : Bool :=
+def isStandardPath (path : Syntax.ModulePath) : Bool :=
   path.value.externalMarker.isNone &&
     standardModulePaths.contains (programModulePathComponents path)
 
@@ -1374,10 +1372,10 @@ private def processImport
     | .plain path | .namespace path _ | .wildcard path _ | .selected _ path _ => path
   match resolveProgramModulePath? environment owner path with
   | none =>
-      -- An import of one of upstream's std modules binds no declarations: the load checks it
-      -- (`standardOpcodeImportErrors`, `standardModuleImportErrors`), and the import tables bind
-      -- `std.opcodes`' builtins and nothing for the others (`buildProgramImports`).
-      if environment.profile == .compiler && isUpstreamStandardPath path then {}
+      -- In the compiler profile, the loader checks std imports (`standardOpcodeImportErrors`,
+      -- `standardModuleImportErrors`). `buildProgramImports` binds the imported builtins from
+      -- `std.opcodes` and std's `panic`.
+      if environment.profile == .compiler && isStandardPath path then {}
       else { errors := [.unknownModule owner (programModulePathComponents path)] }
   | some target =>
       let interface := interfaceOf interfaces target
@@ -1413,15 +1411,15 @@ private def importPath (declaration : Syntax.ImportDecl) : Syntax.ModulePath :=
   match declaration.value with
   | .plain path | .namespace path _ | .wildcard path _ | .selected _ path _ => path
 
-/-- Whether an import names upstream's `std.opcodes` where no module of the program resolves. -/
+/-- Whether an import names `std.opcodes` where no module of the program resolves. -/
 def isStandardOpcodesImport (environment : ProgramEnvironment) (owner : Workspace.ModuleId)
     (declaration : Syntax.ImportDecl) : Bool :=
   environment.profile == .compiler && isStandardOpcodesPath (importPath declaration) &&
     (resolveProgramModulePath? environment owner (importPath declaration)).isNone
 
-/-- The names a selected or wildcard import of upstream's `std.opcodes` binds, each with the
-function it denotes: its selected functions under their aliases, or all of them, less the hidden
-ones. A name it does not export binds nothing (`standardOpcodeImportErrors`). -/
+/-- The names a selected or wildcard import of `std.opcodes` binds, each with the function it
+denotes: its selected functions under their aliases, or all of them, less the hidden ones. A name it
+does not export binds nothing (`standardOpcodeImportErrors`). -/
 def standardOpcodeBindings (declaration : Syntax.ImportDecl) : List (String × String) :=
   match declaration.value with
   | .selected selection _ hidingClause =>
@@ -1439,9 +1437,9 @@ def standardOpcodeBindings (declaration : Syntax.ImportDecl) : List (String × S
         if hidden.contains name then none else some (name, name)
   | _ => []
 
-/-- The names that one of upstream's std modules other than `std.opcodes` exports, with their
-namespaces (`standardModuleExports`), where an import names it and no module of the program
-resolves at its path. Lean has none of its declarations. -/
+/-- The names that a std module other than `std.opcodes` exports, with their namespaces
+(`standardModuleExports`), where an import names it and no module of the program resolves at its
+path. Lean has none of its declarations. -/
 def standardModuleImportExports? (environment : ProgramEnvironment) (owner : Workspace.ModuleId)
     (declaration : Syntax.ImportDecl) : Option (List (String × StandardExportNamespace)) :=
   let path := importPath declaration
@@ -1450,9 +1448,8 @@ def standardModuleImportExports? (environment : ProgramEnvironment) (owner : Wor
     (standardModuleExports.find? (·.1 == programModulePathComponents path)).map (·.2)
   else none
 
-/-- The identity that stands for one of upstream's std modules: the standard library's module at
-the path `std.X` and `std` resolve to (`X`, and `std`), as `standardOpcodesModule` stands for
-`std.opcodes`. -/
+/-- The module identity in the standard library. The path `std.X` resolves to `X` and `std` to
+`std`, as `standardOpcodesModule` represents `std.opcodes`. -/
 def standardModuleId? (components : List String) : Option Workspace.ModuleId := do
   let logical := match components with
     | ["std"] => ["std"]
@@ -1469,11 +1466,11 @@ def StandardExportNamespace.declarationNamespace :
   | .type => .type
   | .trait => .trait
 
-/-- The names a selected or wildcard import of one of upstream's std modules other than
-`std.opcodes` binds, each with its namespace: its selected names under their aliases, or all of
-them, less the hidden ones. A name it does not export, a constructor among them, binds nothing
-(`standardModuleImportErrors`). The names take no part in name lookups: Lean has none of their
-declarations, so a name is refused where it is used. -/
+/-- The names a selected or wildcard import of a std module other than `std.opcodes` binds, each
+with its namespace. Selected names use their aliases, and a wildcard takes all names except those
+hidden. Unexported names, including constructors, bind nothing
+(`standardModuleImportErrors`). The import checks use these bindings to detect name conflicts.
+Lookup of std's builtin `panic` uses separate bindings. -/
 def standardModuleBindings (exports : List (String × StandardExportNamespace))
     (declaration : Syntax.ImportDecl) : List (String × StandardExportNamespace) :=
   match declaration.value with
@@ -1520,8 +1517,8 @@ private def standardPublicAll (components : List String)
   (exports.map (·.1)).eraseDups.flatMap fun name =>
     standardPublicNamed components exports name name true
 
-/-- The names a selected or wildcard import of one of upstream's std modules other than
-`std.opcodes` binds, each local name with the name the module exports, less the hidden ones. -/
+/-- The names a selected or wildcard import of a std module other than `std.opcodes` binds, each
+local name with the name the module exports, less the hidden ones. -/
 private def standardModuleSourceBindings (exports : List (String × StandardExportNamespace))
     (declaration : Syntax.ImportDecl) : List (String × String) :=
   match declaration.value with
@@ -1539,8 +1536,8 @@ private def standardModuleSourceBindings (exports : List (String × StandardExpo
         if hidden.contains name then none else some (name, name)
   | _ => []
 
-/-- The names a selected or wildcard import of upstream's `std` binds to its `panic`, which Lean
-has as a builtin (`BuiltinFunctionId.panic`): `panic` under its alias, less a hidden name. -/
+/-- The names a selected or wildcard import of `std` binds to its `panic`, which Lean has as a
+builtin (`BuiltinFunctionId.panic`): `panic` under its alias, less a hidden name. -/
 def standardPanicBindings (environment : ProgramEnvironment) (owner : Workspace.ModuleId)
     (declaration : Syntax.ImportDecl) : List (String × String) :=
   match standardModuleImportExports? environment owner declaration with
@@ -1550,9 +1547,10 @@ def standardPanicBindings (environment : ProgramEnvironment) (owner : Workspace.
       else []
   | none => []
 
-/-- The qualified names a plain or namespace import of upstream's `std` gives its `panic`, as one of
-`std.opcodes`' gives its functions: `std.panic` for a plain import, and the alias's for a namespace
-import, each as a namespace path, public name and function (`ProgramImports.builtinQualified`). -/
+/-- The qualified names a plain or namespace import of `std` gives `panic`, just as an import of
+`std.opcodes` qualifies its functions. A plain import gives `std.panic` and a namespace import uses
+its alias. Each entry records a namespace path, public name and function
+(`ProgramImports.builtinQualified`). -/
 def standardPanicQualified (environment : ProgramEnvironment) (owner : Workspace.ModuleId)
     (declaration : Syntax.ImportDecl) : List (List String × String × String) :=
   match standardModuleImportExports? environment owner declaration with
@@ -1566,11 +1564,11 @@ def standardPanicQualified (environment : ProgramEnvironment) (owner : Workspace
       else []
   | none => []
 
-/-- The std names a module's selected and wildcard imports of upstream's std modules bind:
-`std.opcodes`' functions (`standardOpcodeBindings`) and the other modules' exports, each with its
-origin and, for a type, the constructors its module's export shows. Lean has none of their
-declarations, but a local export may name them, as upstream's `SC0113` counts them, and then
-gives them on (`ProgramPublicStandard`). -/
+/-- The std names a module's selected and wildcard imports bind, including `std.opcodes` functions
+(`standardOpcodeBindings`) and other std exports. Each carries its origin and, for a type, its
+exported constructors. Lean has none of their declarations. The Rust compiler counts these names
+when checking local exports (`SC0113`), so a local export may pass them on
+(`ProgramPublicStandard`). -/
 private def standardNamesBound (environment : ProgramEnvironment) (module : ProgramModule) :
     List ProgramPublicStandard :=
   (importsIn module).flatMap fun declaration =>
@@ -1585,10 +1583,9 @@ private def standardNamesBound (environment : ProgramEnvironment) (module : Prog
             standardPublicNamed components exports source localName true
       | none => []
 
-/-- Whether a module's selected or wildcard imports of upstream's std bind `name` as one of its
-functions, which Lean has no declaration of. A bare call of such a name is std's function, which
-upstream's lookup takes before the module's own trait methods (`lookup_qualified_term` before
-`lookup_unqualified_class_method`). -/
+/-- Whether selected or wildcard imports from std bind `name` to a function that Lean has no
+declaration for. In a bare call, the Rust compiler looks up that function before the module's own
+trait methods (`lookup_qualified_term` before `lookup_unqualified_class_method`). -/
 def standardFunctionBound (environment : ProgramEnvironment) (moduleId : Workspace.ModuleId)
     (name : String) : Bool :=
   match environment.modules.find? fun module => decide (module.id = moduleId) with
@@ -1596,8 +1593,8 @@ def standardFunctionBound (environment : ProgramEnvironment) (moduleId : Workspa
       entry.publicName == name && entry.nameSpace == .function
   | none => false
 
-/-- The names one of upstream's std modules exports, with their namespaces, where an export names
-its path: `std.opcodes`' functions, or the module's exports (`standardModuleExports`). -/
+/-- The names a std module exports, with their namespaces, where an export names its path:
+`std.opcodes`' functions, or the module's exports (`standardModuleExports`). -/
 private def standardExportsAt? (profile : SourceProfile) (components : List String) :
     Option (List (String × StandardExportNamespace)) :=
   if profile == .fullSource then none
@@ -1615,9 +1612,9 @@ private def VisibleEntity.importGroup? (entity : VisibleEntity) :
     Option ProgramDeclarationNamespace :=
   entity.declaration.nameSpace.map ProgramDeclarationNamespace.importGroup
 
-/-- Whether an earlier import declaration bound this entity's local name in its group from the
-same module. Upstream keeps that first binding and ignores the later one; the same name from
-another module is upstream's `SC0120`, which stays an ambiguity here. -/
+/-- Whether an earlier import declaration bound this entity's local name in its group from the same
+module. The Rust compiler keeps the first binding. A binding from another module makes the name
+ambiguous here as well (`SC0120`). -/
 private def boundEarlier (earlier : List EarlierImport) (target : Workspace.ModuleId)
     (entity : VisibleEntity) : Bool :=
   match entity.importGroup? with
@@ -1657,11 +1654,11 @@ def standardTraitMethods (module : List String) (name : String) : List String :=
       entry.2.find? (·.1 == name)).map (·.2)).getD []
 
 /-- The std traits a module's imports show, each by the std module that declares it and its name
-there: those its selected and wildcard imports of upstream's std bind (`standardNamesBound`), each
-trait a plain or namespace import of a std module shows under its qualifier, and those a selected or
-wildcard import of a user module brings among its std exports. Lean has none of their
-declarations, but upstream gives their methods, under a qualifier or not, as candidates for a
-receiver's method call (`lookup_unique_visible_class_method`). -/
+there: those its selected and wildcard imports from std bind (`standardNamesBound`), each trait a
+plain or namespace import of a std module shows under its qualifier, and those a selected or
+wildcard import of a user module brings among its std exports. Lean has none of their declarations,
+but the Rust compiler considers their methods, qualified or not, for calls on a receiver
+(`lookup_unique_visible_class_method`). -/
 def standardTraitsImported (environment : ProgramEnvironment) (interfaces : ProgramInterfaces)
     (moduleId : Workspace.ModuleId) : List (List String × String) :=
   match environment.modules.find? fun module => decide (module.id = moduleId) with
@@ -1692,9 +1689,9 @@ private def localEntities
       }
     | _, _ => none
 
-/-- Upstream's `SC0108` for imports: each name that a selected or wildcard import brings, and
-that a declaration of the module has in the same import group, once per group and name, in
-import order. Hidden names and constructors are not brought, so they meet nothing. -/
+/-- `SC0108` for imports: each name that a selected or wildcard import brings, and that a
+declaration of the module has in the same import group, once per group and name, in import order.
+Hidden names and constructors are not brought, so they meet nothing. -/
 private def importConflicts
     (environment : ProgramEnvironment) (interfaces : ProgramInterfaces)
     (module : ProgramModule) (locals : List VisibleEntity) :
@@ -1774,8 +1771,8 @@ private def addError
   { contribution with errors := contribution.errors ++ [error] }
 
 /-- A std type exported with a constructor selection: the constructors it shows that the selection
-names, all of them for `(*)`. One it does not show is `unknownExportConstructor`, upstream's
-`SC0114`, or `SC0115` for a re-export. -/
+names, all of them for `(*)`. One it does not show is `unknownExportConstructor` (`SC0114`, or
+`SC0115` for a re-export). -/
 private def addStandardSelected (owner : Workspace.ModuleId) (typeName : String)
     (selection : Syntax.ConstructorSelection) (entries : List ProgramPublicStandard)
     (contribution : Contribution) : Contribution :=
@@ -1846,11 +1843,11 @@ private def visibleOfPublic (entity : ProgramPublicEntity) : VisibleEntity := {
   constructors := entity.constructors
 }
 
-/-- One name of a local export: a declaration of the module or a name a selected or wildcard
-import brings, else upstream's `SC0113` (`unknownExportName`); with a constructor selection, a data
-type that shows them (`SC0114`, `unknownExportConstructor`). A std name that an import binds,
-directly or through a user module, enters the interface as one (`ProgramPublicStandard`); with a
-selection it must be a std type, which shows the constructors its std module's export shows. -/
+/-- One name of a local export: a declaration of the module or a name a selected or wildcard import
+brings, else `SC0113` (`unknownExportName`); with a constructor selection, a data type that shows
+them (`SC0114`, `unknownExportConstructor`). A std name that an import binds, directly or through a
+user module, enters the interface as one (`ProgramPublicStandard`); with a selection it must be a
+std type, which shows the constructors its std module's export shows. -/
 private def processExportName
     (owner : Workspace.ModuleId) (locals imported : List VisibleEntity)
     (standard : List ProgramPublicStandard)
@@ -1931,10 +1928,10 @@ private def processRemoteName
         addStandard (addPublicEntities contribution (candidates.map stripPublicConstructors))
           (standardNamed spelling.value)
 
-/-- One name of a re-export from one of upstream's std modules, by its path components and export
-table: a name the module does not export is upstream's `SC0115` (`unknownExportName`), and so is a
-constructor selection on a name that is no type; a constructor the type does not show is
-`unknownExportConstructor`. The names enter the interface as std names, with their origins. -/
+/-- One name of a re-export from a std module, by its path components and export table: a name the
+module does not export is `SC0115` (`unknownExportName`), and so is a constructor selection on a
+name that is no type; a constructor the type does not show is `unknownExportConstructor`. The names
+enter the interface as std names, with their origins. -/
 private def processStandardRemoteName (owner : Workspace.ModuleId) (components : List String)
     (exports : List (String × StandardExportNamespace))
     (contribution : Contribution) (name : Syntax.ExportName) : Contribution :=
@@ -1955,15 +1952,15 @@ private def processStandardRemoteName (owner : Workspace.ModuleId) (components :
       | [] => addError contribution (.unknownExportName owner spelling.value)
       | entries => addStandard contribution entries
 
-/-- The error of an export path that no module of the program resolves: none for one of
-upstream's std modules, which Lean has no interface for, and an unknown module otherwise. -/
+/-- The error of an export path that no module of the program resolves: none for a std module, for
+which Lean has no interface, and an unknown module otherwise. -/
 private def unresolvedExport (profile : SourceProfile) (owner : Workspace.ModuleId) (path : Syntax.QualifiedName)
     (contribution : Contribution) : Contribution :=
   if (standardExportsAt? profile (programExportPathComponents path)).isSome then contribution
   else addError contribution (.unknownModule owner (programExportPathComponents path))
 
-/-- A module export whose path no module of the program resolves: one of upstream's std modules is
-kept under its public name for `SC0112`, and any other path is an unknown module. -/
+/-- A module export whose path no module of the program resolves: a std module is kept under its
+public name for `SC0112`, and any other path is an unknown module. -/
 private def unresolvedModuleExport (profile : SourceProfile) (owner : Workspace.ModuleId) (path : Syntax.QualifiedName)
     (publicName : String) (contribution : Contribution) : Contribution :=
   let components := programExportPathComponents path
@@ -2035,10 +2032,10 @@ private def exportsIn (module : ProgramModule) : List Syntax.ExportDecl :=
     | .exportDecl declaration => some declaration
     | _ => none
 
-/-- Upstream's `SC0111` for one module's exports: each public name its exports give to items of
-two origins, each origin the module that declares the item and the item's name there, in any
-namespace, a std name's the std module's (`ProgramPublicStandard`). One item exported twice,
-through its module and a relay among them, is one origin. -/
+/-- `SC0111` for one module's exports: each public name its exports give to items of two origins,
+each origin the module that declares the item and the item's name there, in any namespace, a std
+name's the std module's (`ProgramPublicStandard`). One item exported twice, through its module and a
+relay among them, is one origin. -/
 private def duplicateExportNames (owner : Workspace.ModuleId) (interface : ProgramInterface) :
     List ProgramInterfaceError :=
   let names := ((interface.entities.map (·.publicName)) ++
@@ -2051,9 +2048,9 @@ private def duplicateExportNames (owner : Workspace.ModuleId) (interface : Progr
         .inr (entry.originModule, entry.originName))
     if origins.eraseDups.length > 1 then some (.duplicateExportName owner name) else none
 
-/-- Upstream's `SC0112` for one module's exports: each public name its module exports give to two
-modules, a std module counting by its path. One module exported under two names, or twice under
-one, is none. -/
+/-- `SC0112` for one module's exports: each public name its module exports give to two modules, a
+std module counting by its path. One module exported under two names, or twice under one, is
+none. -/
 private def duplicateExportModules (owner : Workspace.ModuleId) (modules : List ProgramPublicModule)
     (standard : List (String × List String)) : List ProgramInterfaceError :=
   let names := ((modules.map (·.publicName)) ++ (standard.map (·.1))).eraseDups
@@ -2170,8 +2167,8 @@ def LoadedProgram.withSourceProfile (program : LoadedProgram) (profile : SourceP
 /-- The pragma that marks a Solcore source file. -/
 def solcorePragmaName : String := "solcore"
 
-/-- One violation of the leading `pragma solcore;` that every source file declares, once and
-with no arguments, before every other declaration, as upstream's `SC0002` requires. -/
+/-- A violation of `SC0002`. Each source file must start with exactly one `pragma solcore;` without
+arguments. -/
 inductive PragmaSolcoreProblem where
   /-- No `pragma solcore;`: an empty span at the first declaration, or at the file's start when
   it declares nothing. -/
@@ -2200,9 +2197,9 @@ def pragmaArgumentsSpan? (item : Syntax.TopItem) : Option Syntax.SourceSpan :=
   | _ => none
 
 /-- The violations of the leading `pragma solcore;` in a file that parsed with no diagnostic, as
-upstream's `pragma_solcore_problems` finds them: the first declaration must be `pragma solcore`
-with no arguments, and no other may follow it. With another declaration first, the first later
-`pragma solcore;` is misplaced and the rest are duplicates. -/
+reported by the Rust compiler's `pragma_solcore_problems`: the first declaration must be
+`pragma solcore` with no arguments, and no other `pragma solcore` may follow it. With another
+declaration first, the first later `pragma solcore;` is misplaced and the rest are duplicates. -/
 def pragmaSolcoreProblems (file : Syntax.ParsedFile) : List PragmaSolcoreProblem :=
   let declarations := file.items.filter isSolcorePragma
   match file.items with
@@ -2236,10 +2233,10 @@ inductive ProgramLoadError where
       (source : Workspace.SourceId)
       (error : Syntax.Unchecked.Error)
   | environment (error : ProgramEnvironmentError)
-  /-- Imports that upstream refuses where they are, in the modules reachable from the entry: an
-  unknown module, an unknown selected or hidden item (`SC0110`), a name an import brings beside
-  a declaration of the module (`SC0108`), a name listed twice in one import (`SC0117`), a name
-  from two modules (`SC0120`), and a qualifier beside a function, data type or trait (`SC0121`)
+  /-- Imports the Rust compiler rejects at the import site in modules reachable from the entry: an
+  unknown module, an unknown selected or hidden item (`SC0110`), a name an import brings beside a
+  declaration of the module (`SC0108`), a name listed twice in one import (`SC0117`), a name from
+  two modules (`SC0120`), and a qualifier beside a function, data type or trait (`SC0121`)
   (`programImportErrors`). -/
   | imports (errors : List ProgramInterfaceError)
   deriving Repr
@@ -2296,12 +2293,12 @@ private def parseWorkspaceFiles :
       | .ok source => (restErrors, source :: restSources)
       | .error error => (error :: restErrors, restSources)
 
-/-- Whether a load reports an interface error where the import or export is, as upstream reports
-it: an unknown module other than one of upstream's std modules, an unknown selected or hidden item,
-the import rules (`importRuleErrors`), two imports under one qualifier (`SC0116`), and the export
-checks: an unknown export or re-export (`SC0113`, `SC0115`), a constructor its type does not show
-(`SC0114`, or `SC0115` for a re-export), one public name for items of two origins (`SC0111`), and
-one public name for two modules (`SC0112`). -/
+/-- Whether a load reports an interface error at the import or export site, as the Rust compiler
+does: an unknown module outside std, an unknown selected or hidden item, the import rules
+(`importRuleErrors`), two imports under one qualifier (`SC0116`), and the export checks: an unknown
+export or re-export (`SC0113`, `SC0115`), a constructor its type does not show (`SC0114`, or
+`SC0115` for a re-export), one public name for items of two origins (`SC0111`), and one public name
+for two modules (`SC0112`). -/
 def ProgramInterfaceError.reportedAtLoad : ProgramInterfaceError → Bool
   | .unknownModule _ components => !standardModulePaths.contains components
   | .unknownImportName _ _ _ | .importedNameConflict _ _ _ | .duplicateImportName _ _
@@ -2434,16 +2431,15 @@ private def reachableFrom (environment : ProgramEnvironment) :
       let added := ((seen.flatMap edges).filter fun id => !seen.contains id).eraseDups
       if added.isEmpty then seen else reachableFrom environment fuel (seen ++ added)
 
-/-- The modules reachable from `entry` through written and implicit module references, as
-upstream's `reachable_modules` walks them. Upstream validates only these. -/
+/-- The Rust compiler validates only the modules reachable from `entry` through written and implicit
+module references (`reachable_modules`). -/
 def reachableProgramModules (environment : ProgramEnvironment) (entry : Workspace.ModuleId) :
     List Workspace.ModuleId :=
   reachableFrom environment (environment.modules.length + 1) [entry]
 
-/-- The converged public interfaces that a module's names resolve through, refused for the
-interface errors of the modules it reaches alone, as upstream validates only the modules reachable
-from the entry: an error of a module that nothing it imports or re-exports reaches does not refuse
-it. -/
+/-- The converged public interfaces used to resolve a module's names. Like the Rust compiler, the
+load checks only modules reachable from the entry. Interface errors in modules outside its import
+and re-export graph do not prevent loading. -/
 def buildProgramInterfacesFrom (environment : ProgramEnvironment) (root : Workspace.ModuleId) :
     Except (List ProgramInterfaceError) ProgramInterfaces :=
   match programInterfacesWithErrors environment with
@@ -2462,7 +2458,7 @@ private def standardModuleImports (environment : ProgramEnvironment) (module : P
     let target ← standardModuleId? (programModulePathComponents (importPath declaration))
     pure (declaration, exports, target)
 
-/-- The names a module's imports of upstream's `std.opcodes` bind. -/
+/-- The names a module's imports of `std.opcodes` bind. -/
 private def standardOpcodeNamesBound (environment : ProgramEnvironment) (module : ProgramModule) :
     List String :=
   (importsIn module).flatMap fun declaration =>
@@ -2470,8 +2466,8 @@ private def standardOpcodeNamesBound (environment : ProgramEnvironment) (module 
       (standardOpcodeBindings declaration).map (·.1)
     else []
 
-/-- Upstream's `SC0110` and `SC0108` for an import of `std.opcodes`: a selected or hidden name
-it does not export, and a name it binds beside a value the module declares. -/
+/-- `SC0110` and `SC0108` for an import of `std.opcodes`: a selected or hidden name it does not
+export, and a name it binds beside a value the module declares. -/
 private def standardOpcodeImportErrors (environment : ProgramEnvironment) (module : ProgramModule) :
     List ProgramInterfaceError :=
   let unknown (name : String) : Option ProgramInterfaceError :=
@@ -2491,10 +2487,10 @@ private def standardOpcodeImportErrors (environment : ProgramEnvironment) (modul
   unknownNames ++ ((standardOpcodeNamesBound environment module).eraseDups.filter
     declared.contains).map (.importedNameConflict module.id .value ·)
 
-/-- Upstream's `SC0110` and `SC0108` for an import of one of upstream's std modules other than
-`std.opcodes`: a selected or hidden name it does not export, a constructor among them, and a
-name it binds beside a declaration of the module in the same import group, once per group and
-name, as `importConflicts` compares a user module's. -/
+/-- `SC0110` and `SC0108` for an import of a std module other than `std.opcodes`: a selected or
+hidden name it does not export, a constructor among them, and a name it binds beside a declaration
+of the module in the same import group, once per group and name, as `importConflicts` compares a
+user module's. -/
 private def standardModuleImportErrors (environment : ProgramEnvironment) (module : ProgramModule)
     (locals : List VisibleEntity) : List ProgramInterfaceError :=
   let rows := standardModuleImports environment module
@@ -2518,9 +2514,9 @@ private def standardModuleImportErrors (environment : ProgramEnvironment) (modul
     if seen.contains clash then seen else seen ++ [clash]) []
   unknownNames ++ unique.map fun (group, name) => .importedNameConflict module.id group name
 
-/-- Upstream's `SC0117`: a selective import that lists one source name twice or binds one local
-name twice, and a hiding clause that hides one name twice, once per name. It reads only the
-import, so it holds for a module the load does not resolve too. -/
+/-- `SC0117`: a selective import that lists one source name twice or binds one local name twice, and
+a hiding clause that hides one name twice, once per name. It reads only the import, so it holds for
+a module the load does not resolve too. -/
 private def duplicateImportNames (module : ProgramModule) : List ProgramInterfaceError :=
   let repeated (names : List String) : List String :=
     (names.zipIdx.filter fun (name, index) => (names.take index).contains name).map (·.1)
@@ -2536,9 +2532,9 @@ private def duplicateImportNames (module : ProgramModule) : List ProgramInterfac
     | _ => []
   names.eraseDups.map (.duplicateImportName module.id ·)
 
-/-- Upstream's `SC0120`: a local name that selected or wildcard imports bring from two or more
-modules, in any import group and used or not. Two imports of one module are no ambiguity; a
-module counts by the import that names it, so a re-export beside its origin counts as two. -/
+/-- `SC0120`: a local name that selected or wildcard imports bring from two or more modules, in any
+import group and used or not. Two imports of one module are no ambiguity; a module counts by the
+import that names it, so a re-export beside its origin counts as two. -/
 private def ambiguousImports (environment : ProgramEnvironment) (interfaces : ProgramInterfaces)
     (module : ProgramModule) : List ProgramInterfaceError :=
   let brought := (importsIn module).flatMap fun declaration =>
@@ -2649,9 +2645,9 @@ private def importQualifierConflicts (environment : ProgramEnvironment)
     let binding ← (localFn.orElse fun _ => selected.lookup name).orElse fun _ => localType
     return .importQualifierConflict module.id name site binding
 
-/-- Upstream's `SC0116`: two plain or namespace imports under one qualifier, a namespace import's
-alias or a plain import's last path component, once per qualifier. It reads only the imports, so
-it holds for std's modules and for a module the load does not resolve too. -/
+/-- `SC0116`: two plain or namespace imports under one qualifier, a namespace import's alias or a
+plain import's last path component, once per qualifier. It reads only the imports, so it holds for
+std's modules and for a module the load does not resolve too. -/
 private def duplicateImportQualifiers (module : ProgramModule) : List ProgramInterfaceError :=
   let qualifiers := (importsIn module).filterMap fun declaration =>
     match declaration.value with
@@ -2663,8 +2659,7 @@ private def duplicateImportQualifiers (module : ProgramModule) : List ProgramInt
   repeated.eraseDups.map (.duplicateImportQualifier module.id ·)
 
 /-- The names that two or more of a module's top-level functions share, each with its functions in
-declaration order, as upstream's `SC0108` refuses them: a function and a type of one name live in
-two namespaces. -/
+declaration order (`SC0108`). A function and a type of the same name occupy separate namespaces. -/
 def duplicateFunctionErrors (environment : ProgramEnvironment) (module : Workspace.ModuleId) :
     List ProgramInterfaceError :=
   let functions := environment.declarations.filter fun declaration =>
@@ -2675,9 +2670,9 @@ def duplicateFunctionErrors (environment : ProgramEnvironment) (module : Workspa
     | declarations@(_ :: _ :: _) => some (.duplicateFunction module name (declarations.map (·.id)))
     | _ => none
 
-/-- The import rules a load checks in each module, as upstream's validation does: a name brought
-beside a declaration (`SC0108`), a name listed twice (`SC0117`), a name from two modules
-(`SC0120`), a qualifier beside a function, data type or trait (`SC0121`) and two imports under one qualifier
+/-- The import rules a load checks in each module, as in the Rust compiler: a name brought beside a
+declaration (`SC0108`), a name listed twice (`SC0117`), a name from two modules (`SC0120`), a
+qualifier beside a function, data type or trait (`SC0121`) and two imports under one qualifier
 (`SC0116`); and two functions of one name (`SC0108`, `duplicateFunctionErrors`). -/
 private def importRuleErrors (environment : ProgramEnvironment) (interfaces : ProgramInterfaces)
     (module : ProgramModule) : List ProgramInterfaceError :=
@@ -2690,10 +2685,10 @@ private def importRuleErrors (environment : ProgramEnvironment) (interfaces : Pr
     duplicateImportQualifiers module ++
     duplicateFunctionErrors environment module.id
 
-/-- The import and export errors of a program that its load reports, for the modules reachable
-from its entry, as upstream validates only those: the interface errors reported where the import or
-export is (`reportedAtLoad`), in `buildProgramInterfaces`' order, then each module's import
-rules and its functions of one name (`duplicateFunctionErrors`). -/
+/-- Import and export errors reported when loading a program. Like the Rust compiler, the load
+checks only modules reachable from the entry. It reports them in order: the interface errors
+reported where the import or export is (`reportedAtLoad`), in `buildProgramInterfaces`' order, then
+each module's import rules and its functions of one name (`duplicateFunctionErrors`). -/
 def programImportErrors (environment : ProgramEnvironment) (entry : Workspace.ModuleId) :
     List ProgramInterfaceError :=
   let reachable := reachableProgramModules environment entry
@@ -2706,8 +2701,9 @@ def programImportErrors (environment : ProgramEnvironment) (entry : Workspace.Mo
         (environment.modules.filter fun module => reachable.contains module.id).flatMap
           (fun m => importRuleErrors environment interfaces m ++ childModuleConflicts environment reachable m)
 
-/-- Upstream's builtin `sum<a, b>` with its constructors `inl` and `inr`, as one data declaration
-of its own module (`builtinSumPath`): Lean's nominal rules read it as they read any data type. -/
+/-- The Rust compiler's builtin `sum<a, b>` with its constructors `inl` and `inr`, as one data
+declaration of its own module (`builtinSumPath`): Lean's nominal rules read it as they read any data
+type. -/
 def builtinSumSource : String := "pragma solcore;\nenum sum<a, b> { inl(a), inr(b) }\n"
 
 /-- Whether the characters from here on start `word` before `next`, with whitespace between. -/
@@ -2729,7 +2725,7 @@ def namesBuiltinSum (content : String) : Bool :=
   namesBuiltinSumAux content.toList true
 
 /-- A load's parsed sources, with the builtin `sum`'s module added where a workspace file names it,
-as upstream's builtins are there for every program. -/
+since the Rust compiler makes its builtins available to every program. -/
 private def withBuiltinSum (workspace : Workspace.ValidatedUserWorkspace)
     (sources : List Syntax.ParsedFile) : List Syntax.ParsedFile :=
   if workspace.files.any (fun file => namesBuiltinSum file.content) then
@@ -2743,8 +2739,8 @@ private def withBuiltinSum (workspace : Workspace.ValidatedUserWorkspace)
     | none => sources
   else sources
 
-/-- Parse and catalog an already validated workspace, and refuse the imports and exports upstream
-refuses where they are. -/
+/-- Parse and catalog a validated workspace. Like the Rust compiler, reject invalid imports and
+exports at their declaration sites. -/
 def loadValidatedProgram
     (workspace : Workspace.ValidatedUserWorkspace) :
     Except (List ProgramLoadError) LoadedProgram :=

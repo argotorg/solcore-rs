@@ -17,7 +17,7 @@ function. An unfamiliar native representation fails the check. A refusal has an
 
 From `lean/`, use `../target/debug/solcore` or set `SOLCORE` to another build. Run
 `python3 scripts/evaluator/record.py --output .lake/evaluator-record.json.gz`
-to resolve the upstream directives, compile optimized Osaka Yul and record loopback
+to resolve the e2e test directives, compile optimized Osaka Yul and record loopback
 Anvil executions. `bash scripts/check-evaluator.sh` re-emits SAIL and compares the
 evaluator with the checked-in record. Pass `--record PATH` to replay another capture or `--fixture NAME` to check one input.
 The check rejects changed coverage, observations, refusals and resolved differences.

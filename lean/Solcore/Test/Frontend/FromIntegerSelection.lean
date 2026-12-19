@@ -4,10 +4,10 @@ import Solcore.Frontend.SourceCompiler
 # The selection of a literal's `fromInteger`
 
 A literal at a program's type (`ExpressionForm.fromIntegerLiteral`) is a call of its type's
-`fromInteger` on its value, as upstream calls `Int.fromInteger` there. The compiler selects it
-(`SourceCompilationPlan.checkedFromIntegerMethod`, over
-`ExecutableImplMethods.checkBuiltinIntMethod` and `builtinIntTraitMethod`) and the plan's pass
-holds it (`extendFromIntegerPlan`):
+`fromInteger` on its value, as the Rust compiler calls `Int.fromInteger` there. The compiler selects
+it (`SourceCompilationPlan.checkedFromIntegerMethod`, over
+`ExecutableImplMethods.checkBuiltinIntMethod` and `builtinIntTraitMethod`) and the plan's pass holds
+it (`extendFromIntegerPlan`):
 - S01, S02: it selects the implementation's `fromInteger` from the literal's requirement, checks
   it under its own signature and specializes it at the literal's type, at an enum and at a
   generic implementation's head under `where a: Int`.

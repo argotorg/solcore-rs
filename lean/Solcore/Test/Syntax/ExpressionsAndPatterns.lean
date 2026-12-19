@@ -1193,10 +1193,10 @@ end
 section
 -- leanmerge: from Solcore.Test.SyntaxPostfixTailProgressProperties
 /-! Brackets read an index only where one starts, so `[]` holds nothing
-whatever the child would do, and gets upstream's error over the brackets. Call
-lists instead reject stationary success as noProgress. A child that preserves
-file/window but rewinds and replaces tokens gives a finite independent index
-trace exceeding the production remaining-count fuel. -/
+whatever the child would do, and gets the Rust compiler's error over the
+brackets. Call lists instead reject stationary success as noProgress. A child
+that preserves file/window but rewinds and replaces tokens gives a finite
+independent index trace exceeding the production remaining-count fuel. -/
 
 set_option autoImplicit false
 

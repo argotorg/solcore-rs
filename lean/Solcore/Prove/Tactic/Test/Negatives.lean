@@ -13,9 +13,9 @@ Each label has a hit and a miss. The arguments are words: an `int8` argument wri
 `Word.ofIntModulo (-1)` is the same value, but `solcore_run` does not decide its equality with the
 label's word numeral, so such a law does not close.
 
-To regenerate, run the pinned compiler, which reads `case -N`, in
-`fixtures/`: `solcore --std-root base --lib negatives=negatives --emit-sail -o OUT negatives.sol`;
-copy `OUT/negatives.sail.json` to `negatives.sail.json` and update the hash below. -/
+To regenerate, run the Rust compiler, which parses `case -N`, in `fixtures/`:
+`solcore --std-root base --lib negatives=negatives --emit-sail -o OUT negatives.sol`. Copy
+`OUT/negatives.sail.json` to `negatives.sail.json` and update the hash below. -/
 
 solcore_load_project Sol.TestNegative from "fixtures/negatives.sail.json"
   hash "e4a73fefbc415fc5316ec2a6fdf03ac76a4e17d49cb8a79466ad924a0855b847"

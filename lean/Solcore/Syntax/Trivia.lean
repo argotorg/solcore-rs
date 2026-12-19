@@ -39,7 +39,8 @@ def lineBreakCountChars : List Char → Nat
 
 end Internals
 
-/-- Count CRLF as one break and lone CR/LF as one, exactly as upstream. -/
+/-- Count CRLF, lone CR and lone LF as one break each, as in the Rust
+compiler. -/
 def lineBreakCount (text : String) : Nat :=
   Internals.lineBreakCountChars text.toList
 

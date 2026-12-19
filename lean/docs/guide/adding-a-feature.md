@@ -12,9 +12,9 @@ areas, and each area's page has the recipe for its part: [Syntax](syntax.md),
 
 ## Before code
 
-Probe the [compiler](../../../README.md) with small programs. Record which ones it accepts,
-the results they produce, and the diagnostics for rejected programs. Check the expected
-values against the language rules and document any deliberate difference in Lean.
+Probe the [Rust compiler](../../../README.md) with small programs. Record which ones it accepts,
+the results they produce, and the diagnostics for rejected programs. Check the expected values
+against the language rules and document any deliberate difference in Lean.
 
 ## The layers, with shifts
 
@@ -41,7 +41,7 @@ A new constructor reaches every match on its type, including the paths that must
 - **The public API** changes when callers see new values, errors or behaviour: `unchecked` blocks
   added the load error `ProgramLoadError.uncheckedBlock`, panics the diagnostic
   `RuntimeError.panic`, the conversions the diagnostic `RuntimeError.dirtyHigherBitsForInteger`
-  with upstream's revert data `0x6cc54a63`, and the twelve integer types the error
+  with std's revert data `0x6cc54a63`, and the twelve integer types the error
   `nonCanonicalSourceValue`, which every public encoder raises for an argument that is not
   canonical for its type.
 - **Tests.** `Tests.SourceCoreShiftExecution`, in `Foundations/Execution` and registered in
@@ -86,7 +86,7 @@ semantics](source-semantics.md#closures-capture-by-value) states the rule, and
 
 ## Checklist
 
-- [ ] Record the compiler's semantics and any deliberate difference in Lean.
+- [ ] Record the Rust compiler's semantics and any deliberate difference in Lean.
 - [ ] Syntax: operators or AST, parser and grammar, with soundness, totality and outcome proofs.
 - [ ] Typing: inference and dispatch, their invariants, and soundness against the declarative rule.
 - [ ] Source semantics: typing, evaluation and fault rules, and the preservation cases.

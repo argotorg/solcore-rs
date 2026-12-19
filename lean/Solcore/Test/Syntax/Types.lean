@@ -1614,7 +1614,7 @@ private def diagnosticRanges (output : ParseOutput) :
     (byteRange diagnostic.span, diagnostic.kind)
 
 /-- `T[]` on every base form, folded left to right; a `[` with no `]` after it
-ends the type, as upstream's `repeated()` rewinds. -/
+ends the type, as `repeated()` rewinds in the Rust compiler's parser. -/
 private def testArrayTypes : IO Unit := do
   let output ← checkedParse "array types" (String.intercalate "\n" [
     "type Words = word[];",
@@ -1656,7 +1656,7 @@ private def testArrayTypes : IO Unit := do
   ])
   assertEqual formatting.parseDiagnostics [] "array types in fields, parameters and results"
 
-/-- `T[k]` keeps `T[]` with upstream's error over its brackets, as in
+/-- `T[k]` keeps `T[]` with the Rust compiler's error over its brackets, as in
 `crates/uitest/tests/fixtures/parse/fixed_size_array_rejected`. -/
 private def testFixedSizeArrays : IO Unit := do
   let fixture ← checkedParse "fixed_size_array_rejected" (String.intercalate "\n" [
@@ -1671,7 +1671,7 @@ private def testFixedSizeArrays : IO Unit := do
   ])
   assertEqual (diagnosticRanges fixture)
     [((114, 117), .constraintViolation .fixedSizeArray)]
-    "upstream's fixed-size array fixture"
+    "fixed-size array fixture"
   let output ← checkedParse "fixed-size arrays" (String.intercalate "\n" [
     "type Fixed = word[3];",
     "type Mixed = word[][k + 1][];"
@@ -1686,8 +1686,8 @@ private def testFixedSizeArrays : IO Unit := do
       .array (.array (.array (named "word")))
     ] "fixed-size arrays keep their suffix"
 
-/-- More than 127 suffixes on a type get upstream's nesting error over the
-whole type. -/
+/-- More than 127 suffixes on a type get the Rust compiler's nesting error
+over the whole type. -/
 private def testArraySuffixNesting : IO Unit := do
   let suffixes (count : Nat) : String := String.join (List.replicate count "[]")
   let within ← checkedParse "127 array suffixes" s!"type Deep = word{suffixes 127};"

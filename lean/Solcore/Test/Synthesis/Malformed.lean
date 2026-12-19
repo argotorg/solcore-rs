@@ -122,14 +122,13 @@ end
 section
 -- leanmerge: from Solcore.Test.SourceMalformedBytesGolden
 /-! Golden cases for the std model behind the malformed-bytes profile. The
-expected outcome of every case is written out from the pinned std's
-`dispatch.sol` and `std.sol` (`decodeBytesLike`), not computed by either model:
-a rejection reverts with its error selector as a Word and keeps the empty
-storage; an accepted malformation behaves exactly like the canonical
-long-bytes contract on the payload std decodes, except that its result counts
-the actual calldata size. Both the Core wrapper and the byte-level
-`stdDecode` must give that outcome. Cases with two defects check std's decode
-order. -/
+expected outcome of every case is written out from `std/dispatch.sol` and
+`std/std.sol` (`decodeBytesLike`), not computed by either model: a rejection
+reverts with its error selector as a Word and keeps the empty storage; an
+accepted malformation behaves exactly like the canonical long-bytes contract
+on the payload std decodes, except that its result counts the actual calldata
+size. Both the Core wrapper and the byte-level `stdDecode` must give that
+outcome. Cases with two defects check std's decode order. -/
 set_option autoImplicit false
 
 namespace Tests.SourceMalformedBytesGolden
@@ -438,13 +437,12 @@ end
 section
 -- leanmerge: from Solcore.Test.SourceMalformedCalldataGolden
 /-! Golden cases for the std model behind the malformed-calldata profile. The
-expected outcome of every case is written out from the pinned std's
-`dispatch.sol` and `std.sol`, not computed by either model: a rejection
-reverts with its error selector as a Word and keeps the empty storage; an
-accepted malformation behaves exactly like the canonical dynamic-array
-contract on the words std decodes. Both the Core wrapper and the byte-level
-`stdRejection?` must give that outcome. Cases with two defects check std's
-decode order. -/
+expected outcome of every case is written out from `std/dispatch.sol` and
+`std/std.sol`, not computed by either model: a rejection reverts with its
+error selector as a Word and keeps the empty storage; an accepted malformation
+behaves exactly like the canonical dynamic-array contract on the words std
+decodes. Both the Core wrapper and the byte-level `stdRejection?` must give
+that outcome. Cases with two defects check std's decode order. -/
 set_option autoImplicit false
 
 namespace Tests.SourceMalformedCalldataGolden
@@ -734,13 +732,13 @@ end
 section
 -- leanmerge: from Solcore.Test.SourceMalformedNestedArrayGolden
 /-! Golden cases for the std model behind the malformed-nested-array profile.
-The expected outcome of every case is written out from the pinned std's
-`dispatch.sol` and `std.sol`, not computed by either model: a rejection
-reverts with its error selector as a Word and keeps the empty storage; an
-accepted malformation behaves exactly like the canonical nested-array contract
-on the Words std decodes. Both the Core wrapper and the byte-level `stdDecode`
-must give that outcome. Cases on four rows check std's lazy row checks, and
-cases with two defects check its decode order. -/
+The expected outcome of every case is written out from `std/dispatch.sol` and
+`std/std.sol`, not computed by either model: a rejection reverts with its
+error selector as a Word and keeps the empty storage; an accepted malformation
+behaves exactly like the canonical nested-array contract on the Words std
+decodes. Both the Core wrapper and the byte-level `stdDecode` must give that
+outcome. Cases on four rows check std's lazy row checks, and cases with two
+defects check its decode order. -/
 set_option autoImplicit false
 
 namespace Tests.SourceMalformedNestedArrayGolden

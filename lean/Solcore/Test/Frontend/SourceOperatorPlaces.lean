@@ -171,7 +171,7 @@ private def check : Except String Unit := do
   if (checked "missing").isOk then throw "missing Typedef selected a builtin"
   if (checked "badComparison").isOk then throw "a comparison selected a method returning word"
   -- A memory array's compound place loads through `CanStore` at the reference `lidx` saved and
-  -- stores through `assignRef`, as upstream lowers `a[i] op= v`.
+  -- stores through `assignRef`, as the Rust compiler lowers `a[i] op= v`.
   let compound ← checked "compound"
   let canStore ← need "missing CanStore" (sigs.traits.find? (·.name == "CanStore"))
   let lidx ← f "lidx"
@@ -218,8 +218,8 @@ private def check : Except String Unit := do
       throw s!"unexpected delayed write goal {reprStr g}"
   | .error e => throw (reprStr e)
   | .ok _ => throw "an explicit call received a place's element type"
-  -- An array literal is std's memory array, built by `arrayLitNew` and `arrayLitInit` as upstream
-  -- lowers it, so its compound place is a memory array's.
+  -- An array literal is std's memory array, built by `arrayLitNew` and `arrayLitInit` as the Rust
+  -- compiler lowers it, so its compound place is a memory array's.
   let viewed ← checked "viewed"
   for (name, what) in [("arrayLitNew", "allocation"), ("arrayLitInit", "element store"),
       ("lidx", "lidx"), ("assignRef", "assignRef")] do
@@ -227,13 +227,13 @@ private def check : Except String Unit := do
     unless viewed.typedBody.nodes.any (fun
       | .expression {form := .call _ _ (.declaration i), ..} => i.declaration == callee.id
       | _ => false) do throw s!"an array literal's compound place lost its {what}"
-  -- Each operand of `&&` and `||` is inferred at `bool`, whatever the context and grouping, as
-  -- upstream types it: a grouped leading-dot boolean, or a conditional of them, in an
+  -- Each operand of `&&` and `||` is inferred at `bool`, whatever the context and grouping, as the
+  -- Rust compiler types it: a grouped leading-dot boolean, or a conditional of them, in an
   -- unannotated initializer.
   for function in ["andGroup", "orCall", "andConditional"] do
     if let .error e := checked function then throw s!"{function}: {e}"
-  -- `new T[](n)` is std's allocation, as upstream lowers it: `newNestedArray` when the element is
-  -- itself in memory, an alias's included, else `newArray`.
+  -- `new T[](n)` is std's allocation, as the Rust compiler lowers it: `newNestedArray` when the
+  -- element is itself in memory, an alias's included, else `newArray`.
   for (function, helper) in [("fresh", "newArray"), ("nested", "newNestedArray")] do
     let body ← checked function
     let callee ← f helper

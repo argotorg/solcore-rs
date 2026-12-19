@@ -4,14 +4,14 @@ import Solcore.Frontend.SourceCompiler
 # Qualified names of user modules
 
 A function of an imported module named qualified as a value is the reference its unqualified name
-gives, as upstream resolves a qualified name in a value as in a callee: through a plain or
+gives, as the Rust compiler resolves a qualified name in a value as in a callee: through a plain or
 namespace import, a module alias, a wildcard or selected re-export and a nested import's last
 component, at a typed or untyped local, generic at a typed local, and passed to a generic function
 (`testValues`). A plain import of a nested path names its module by its last component and by the
 full path it is seen by, a leading `lib` dropped, in calls, values, types, constructors and
-patterns, and under the full path a module alias of the module (`testFullPaths`). Each case is a
-source upstream's pinned checker was probed with, and gives upstream's verdict; an accepted one
-runs at 9 and 2^256 − 1 and gives the results upstream's checked Hull gives.
+patterns, and under the full path a module alias of the module (`testFullPaths`). Both compilers
+agree on each verdict. Accepted cases run at 9 and 2^256 − 1 and match the results of the Rust
+compiler's checked Hull.
 -/
 
 set_option autoImplicit false
@@ -130,9 +130,9 @@ private def apply1 : String :=
 private def twice : String :=
   "function twice<t>(g: function (t) returns (t), x: t) returns (t) { return g(g(x)); }"
 
-/-- A function named qualified as a value, accepted with upstream's results, and the forms
-upstream refuses: a value at the wrong type, a name the module does not export, a local named like
-the qualifier, a module not imported or only selected from, and a type. -/
+/-- The Rust compiler's results for a qualified function used as a value, and the forms it refuses:
+a value at the wrong type, a name the module does not export, a local named like the qualifier, a
+module not imported or only selected from, and a type. -/
 private def testValues : IO Unit := do
   let same := [9, maximum]
   expectResults "a plain import" ["import lib;"] [apply] "apply(lib.add, a0)" [4, 4]
@@ -178,10 +178,10 @@ private def testValues : IO Unit := do
     "check"
   expectRefused "a type" ["import lib;"] [apply1] "apply1(lib.Color, a0)" "check"
 
-/-- A nested plain import's full path, accepted with upstream's results beside its last component,
-and the paths upstream refuses: the first component alone or as a value, the last two of three,
-the path of a namespace import, `lib` before an absolute path, and a local of the first
-component's name, which upstream's `SC0121` refuses beside a function too. -/
+/-- The Rust compiler accepts a nested plain import's full path and last component. It refuses the
+following paths: the first component alone or as a value, the last two of three, the path of a
+namespace import, `lib` before an absolute path, and a local of the first component's name, which
+the Rust compiler also refuses beside a function (`SC0121`). -/
 private def testFullPaths : IO Unit := do
   let same := [9, maximum]
   expectResults "a call" ["import pkg.mod;"] [] "pkg.mod.g(a0)" same
@@ -226,6 +226,6 @@ private def testFullPaths : IO Unit := do
 def run : IO Unit := do
   testValues
   testFullPaths
-  IO.println "qualified names of user modules: upstream's forms and results GREEN"
+  IO.println "qualified names of user modules: forms and results match the Rust compiler GREEN"
 
 end Tests.QualifiedNames

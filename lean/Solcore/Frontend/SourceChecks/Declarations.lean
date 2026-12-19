@@ -24,8 +24,8 @@ def checkTypeDeclarationLists : TopItemValue → List Diagnostic
   | .enum e => checkTypeParameterList (genericNames e.value.parameters)
   | _ => []
 
-/-- A repeated member points back to its first declaration (`SC0108`), as upstream's scope builder
-and `check_member_names` report it; `scope` is the compiler's name for the namespace. -/
+/-- The Rust compiler's scope builder and `check_member_names` point a repeated member back to its
+first declaration (`SC0108`). They call the namespace a `scope`. -/
 def checkMemberNames (scope : String) (names : List (String × SourceSpan)) :
     List Diagnostic := Id.run do
   let mut seen : List (String × SourceSpan) := []
@@ -83,10 +83,10 @@ def typeVariableNames : Nat → TypeExprValue → Option (List String)
     return (← elements.mapM (typeVariableNames fuel ·.value)).flatten
   | _ + 1, .error => return []
 
-/-- `SC0126`: an impl's type parameter that neither its head nor its `where` clause spells, as
-upstream counts the written occurrences before aliases are expanded (`check_impl_parameters`).
-A repeated parameter is reported once, at its first spelling. A type nested too deep to read
-reports nothing. -/
+/-- `SC0126`: an impl's type parameter that neither its head nor its `where` clause spells, as the
+Rust compiler counts written occurrences before aliases are expanded (`check_impl_parameters`). A
+repeated parameter is reported once, at its first spelling. A type nested too deep to read reports
+nothing. -/
 def checkImplParameters (i : ImplDecl) : List Diagnostic :=
   let types := i.value.headArguments.elements.toList ++
     ((i.value.whereClause.map fun w => w.predicates.toList.flatMap fun p =>
@@ -100,11 +100,10 @@ def checkImplParameters (i : ImplDecl) : List Diagnostic :=
       if spelled.contains p.value || (parameters.take index).any (·.value == p.value) then none
       else some ⟨"SC0126", p.span, s!"unused impl type parameter '{p.value}'", none, []⟩
 
-/-- Every list of names a declaration binds: each parameter list and type parameter list of it
-and of its methods and members, as upstream checks a list (`check_list_names`, `SC0124`), and
-its members, as upstream's scope builder checks them (`SC0108`); and an impl's type parameters
-its head and `where` clause leave unused (`SC0126`). This entry covers bodyless trait headers as
-well as executable declarations. -/
+/-- Check the names a declaration binds, including bodyless trait headers and executable
+declarations. Follow the Rust compiler's `check_list_names` for parameter and type parameter lists
+of declarations, methods and members (`SC0124`), and its scope builder for members (`SC0108`). Also
+check impl type parameters unused in the head and `where` clause (`SC0126`). -/
 def checkDeclarationParameters (item : TopItem) : List Diagnostic :=
   match item.value with
   | .function f => checkSignatureLists f.value.signature
@@ -143,9 +142,9 @@ private def localExportItem (item : LocalExportItem) : Identifier × List Identi
       (·.value))
     ({ span := item.span, value := s!"{text}.*" }, [])
 
-/-- `SC0124`: a name or a wildcard written twice in one export list, and a constructor written
-twice in one exported type's constructor list, at the later one, as upstream's
-`validate_export_lists` refuses them. A wildcard counts as written: `*` twice, or `m.*` twice. -/
+/-- `SC0124`: a name or a wildcard written twice in one export list, and a constructor written twice
+in one exported type's constructor list, at the later one, as in the Rust compiler's
+`validate_export_lists`. A wildcard counts as written: `*` twice, or `m.*` twice. -/
 def checkExportList (declaration : ExportDecl) : List Diagnostic :=
   let entries := match declaration.value with
     | .local items => items.elements.map localExportItem
@@ -155,7 +154,7 @@ def checkExportList (declaration : ExportDecl) : List Diagnostic :=
     entries.flatMap fun (_, constructors) => checkNameList "constructor list" constructors
 
 /-- `SC0258`: a field or constructor argument of an enum or struct whose type is `comptime<T>` at
-its top, also through an alias, at the type, as upstream's `comptime_fields` refuses it; the
+its top, also through an alias, at the type, as in the Rust compiler's `comptime_fields` check. The
 types resolve in `environment`. `comptime<T>` inside a type argument is not a field's stage. -/
 def checkComptimeFields (environment : ProgramEnvironment) (declaration : ProgramDeclaration) :
     List Diagnostic :=
@@ -197,8 +196,8 @@ def dispatchNameTypes (items : List TopItem) : List (String × SourceSpan) :=
 
 /-- `SC0229`: a type, alias, trait or contract of a module, or a type or alias of one of its
 contracts, named as a dispatch name type the module's contracts generate, at its name and related
-to the method that generates the name, as upstream's `dispatch_name_collision_diagnostics`
-refuses it. -/
+to the method that generates the name, as in the Rust compiler's
+`dispatch_name_collision_diagnostics`. -/
 def checkDispatchNameCollisions (items : List TopItem) : List Diagnostic :=
   let reserved := dispatchNameTypes items
   let collide (name : Identifier) : List Diagnostic :=
@@ -246,10 +245,10 @@ def manualGenericHeads (environment : ProgramEnvironment) :
         subject).toOption
       return (module.id, trait.id, ← headDataType? type)
 
-/-- `SC0227`: a data type of a module that sees std’s trait `Generic`, implemented by hand for it in
-the module or in one the module imports or re-exports, directly or through others, without the
-module's `pragma no-generic-instance-for` naming it, at its name, as upstream's
-`generic_derivation_diagnostics` refuses it: the compiler would derive another implementation. -/
+/-- The Rust compiler reports `SC0227` at a data type's name when its module sees std's `Generic`
+and would derive a duplicate implementation (`generic_derivation_diagnostics`). A handwritten
+implementation in that module or one it imports or re-exports, directly or indirectly, requires the
+module to name the type in `pragma no-generic-instance-for`. -/
 def checkManualGeneric (environment : ProgramEnvironment)
     (modules : List ProgramModule := environment.modules) : List Diagnostic :=
   let manual := manualGenericHeads environment
@@ -304,14 +303,14 @@ def signatureDiagnostic (environment : ProgramEnvironment) :
   | _ => none
 
 /-- The checks of the program's declarations and export lists as written, before signatures are
-formed: `checkDeclarationParameters` on each declaration, each module's export lists and the
-names its contracts' dispatch name types take, the fields of `comptime` type, which need the
-environment to read an alias, the module's and each contract's own, each contract's in its
-scope, the data types that contain themselves (`DataRecursion.check`), the data types with a
-`Generic` implementation by hand that the compiler would derive again (`checkManualGeneric`),
-and the names each contract's generated code spells that name nothing
-(`GeneratedNames.undefinedNames`). They come before the signatures, whose implementation checks
-(the orphan rule among them) upstream runs only on a module whose names resolve. -/
+formed: `checkDeclarationParameters` on each declaration, each module's export lists and the names
+its contracts' dispatch name types take, the fields of `comptime` type, which need the environment
+to read an alias, the module's and each contract's own, each contract's in its scope, the data types
+that contain themselves (`DataRecursion.check`), the data types with a handwritten `Generic`
+implementation that would also be derived (`checkManualGeneric`), and the names each contract's
+generated code spells that name nothing (`GeneratedNames.undefinedNames`). They come before the
+signatures, whose implementation checks (the orphan rule among them) the Rust compiler runs only on
+modules whose names resolve. -/
 def declarations (environment : ProgramEnvironment) : List Diagnostic :=
   environment.declarations.flatMap (fun d => checkDeclarationParameters d.source) ++
     environment.modules.flatMap (fun m => m.source.items.flatMap fun item =>

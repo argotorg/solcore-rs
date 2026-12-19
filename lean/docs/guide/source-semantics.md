@@ -10,14 +10,13 @@ on [its own page](core-lowering.md).
   (`Frontend.SourceInference.TypedSource`) and its signatures; `Program.ofChecked` turns a checked
   program into a `Program`. Values use Core's words.
 - **SAIL documents.** [Prove/Load](../../Solcore/Prove/Load/DESIGN.md) also reads a `Program` from
-  a document solcore-rs writes (`--emit-sail`). It refuses a document solcore-rs does not write: a
-  name that resolves to nothing, a row with both a body and a refusal, a compiler primitive with
-  either, a method call whose evidence is not at its argument and result types, an impl that does
-  not give its trait's methods and superclass evidence, a wrong or repeated ABI selector, and a
-  digest that differs from the header's. The digest is recomputed from the document, so it catches
-  a stale or edited one; it is an integrity check and no authentication, as whoever edits a
-  document can state its new digest. The loader does not type the bodies it reads: on this route a
-  body's typing is solcore-rs's.
+  a document the Rust compiler writes (`--emit-sail`). The loader rejects forms the writer never
+  emits, including a name that resolves to nothing, a row with both a body and a refusal, a compiler
+  primitive with either, a method call whose evidence is not at its argument and result types, an
+  impl that does not give its trait's methods and superclass evidence, a wrong or repeated ABI
+  selector, and a digest that differs from the header's. Recomputing the digest detects stale or
+  edited documents. It cannot authenticate them because anyone who edits a document can supply a
+  new digest. The loader relies on the Rust compiler to type the bodies it reads.
 - **Builds on.** [Syntax](syntax.md), the type system and resolved syntax
   ([Foundations](foundations.md)), the frontend's typed IR, checker and inference
   ([Frontend](frontend.md)), and Core's primitives ([Core](core.md)).
@@ -45,7 +44,7 @@ reached only through the [CoreLowering umbrella](../../Solcore/SourceSemantics/C
 | [Traits](../../Solcore/SourceSemantics/Traits.lean), [Typing](../../Solcore/SourceSemantics/Typing.lean), [Requirements](../../Solcore/SourceSemantics/Requirements.lean) | Trait evidence (`EvidenceValid`), reference typing (`ReferenceHasRawType`), requirements and coercions (`RequirementValid`, `CoercionPathValid`) |
 | [Expressions](../../Solcore/SourceSemantics/Expressions.lean) | The construct rules: literals (`IntegerLiteralValid`, and `FromIntegerLiteralValid` for one that its type's `fromInteger` makes), operators (`BinaryOperatorHasType`, its operator classes, `BinaryTraitDispatch`), a trait method called by its name, at one instantiation of all of its trait's parameters and of the method's own at the type arguments the call records (`MethodProfileInstantiates`, the operator's profile for a trait of any number of parameters; an operator's own profile takes only a method with no type parameters of its own, as a coercion's does), calls, patterns, places and assignments (`WordCompoundAssignmentOperator`, `FixedCompoundAssignmentOperator`). A binder's spelling in a pattern may name a boolean or a same-name constructor, and `.true` or `.false` names a boolean too (`MatchPatternSourceRepresents.boolLiteral`, `sameNameConstructor`, `leadingDotBool`). A new operator's typing goes here |
 | [Control](../../Solcore/SourceSemantics/Control.lean) | `ControlContext`, `ControlSummary`, `BodyFacts` |
-| [Static](../../Solcore/SourceSemantics/Static.lean) | `ExpressionHasType`, `ExpressionFormHasRawType`, `StatementHasType`, `StatementsHaveType`, `BodyHasType`, `MatchExhaustive`, whose `covered` case is upstream's coverage of the arms' pattern programs (`RowsCover`). A trait method called by its name is typed by `ExpressionFormHasRawType.methodCall`, at none of the method's own type arguments. A literal that its type's `fromInteger` makes is typed by `ExpressionFormHasRawType.fromIntegerLiteral`: it has its resolution's target type, and its one requirement proves the builtin `Int` there. An assembly statement is typed by `StatementHasType.assembly`: every local it lists is in scope at `word`, and nothing is asked of its Yul block. A new expression or statement form gets its typing rule here |
+| [Static](../../Solcore/SourceSemantics/Static.lean) | `ExpressionHasType`, `ExpressionFormHasRawType`, `StatementHasType`, `StatementsHaveType`, `BodyHasType`, `MatchExhaustive`, whose `covered` case uses the Rust compiler's coverage rule for the arms' pattern programs (`RowsCover`). A trait method called by its name is typed by `ExpressionFormHasRawType.methodCall`, at none of the method's own type arguments. A literal that its type's `fromInteger` makes is typed by `ExpressionFormHasRawType.fromIntegerLiteral`: it has its resolution's target type, and its one requirement proves the builtin `Int` there. An assembly statement is typed by `StatementHasType.assembly`: every local it lists is in scope at `word`, and nothing is asked of its Yul block. A new expression or statement form gets its typing rule here |
 | [StaticValidation](../../Solcore/SourceSemantics/StaticValidation.lean) | An executable scope validator and its correctness, `validateTypesWellScopedWith` |
 | [Program](../../Solcore/SourceSemantics/Program.lean) | `Program`, `ProgramWellFormed`, which admits an implementation of the builtin `Int` at a program's type: its head is `Int<T>`, and its one method is `fromInteger(x: integer) returns (T)`, whose `where` predicates are among the implementation's (`BuiltinIntImplMethod`, `MethodDefinition.Valid.builtinInt`) |
 
@@ -125,9 +124,9 @@ declarations with `example := @…`, so renaming one breaks it on purpose.
 
 ## Closures capture by value
 
-solcore-rs issue #120 compared Rust and Lean on two closure programs, and its maintainers decided
-that captured variables are passed by value. Lean follows that decision. A closure captures the
-values its captured variables have when it is created:
+solcore-rs issue #120 compares the Rust compiler and Lean on two closure programs. Lean follows
+the decision to pass captured variables by value. A closure captures the values its captured
+variables have when it is created:
 
 1. a later assignment in the enclosing scope does not reach the closure;
 2. an assignment inside the body does not reach the enclosing scope;
@@ -136,21 +135,21 @@ values its captured variables have when it is created:
 4. a closure that captures another closure captures that closure value, which keeps its own
    creation-time values.
 
-Rust passes captured values as ordinary runtime arguments of the lifted lambda (the module comment
-of `crates/specialize/src/evaluate/closures.rs`), which gives rule 3. `Tests.SourceCoreExecution`
-runs #120's two programs and a repeated call: they give 42, 83 and 11, where shared cells gave 101,
-84 and 212.
+The Rust compiler's specializer passes captured values as ordinary runtime arguments of the
+lifted lambda (`crates/specialize/src/evaluate/closures.rs`), which gives rule 3.
+`Tests.SourceCoreExecution` runs #120's two programs and a repeated call: they give 42, 83 and 11,
+where shared cells gave 101, 84 and 212.
 
-**Uninitialized locals.** Rust reads an uninitialized local as zero, also through a capture. Lean
-faults on such a read, by decision rather than by defining a zero value for every type
-(`Dynamic.ExpressionFormFaults.localUninitialized`; compiled code reports
-`SourceTypedRuntime.RuntimeError.uninitializedLocal`). A local of mapping type reads as the empty
-mapping, whose absent cell takes its value type's default (`Dynamic.DefaultValue`). At a value type
-without a default, a data type among them, a read of an absent cell and a write to it both fault
-(`Dynamic.ProjectionsFaults.indexDefaultUnavailable`; compiled code reports
-`SourceTypedRuntime.RuntimeError.typeMismatch`). A copy of an uninitialized cell is uninitialized,
-so the capture never faults, but a read in the body does. Lean and Rust disagree on any program
-that reads a local before assigning it.
+**Uninitialized locals.** The Rust compiler and Lean's full-source checker report `SC0250` if a
+`word` local may be read before assignment, directly or through a closure. In Lean's dynamic
+semantics, copying an uninitialized cell into a closure succeeds and leaves the copy uninitialized.
+For a non-mapping local, reading either cell before assignment faults
+(`Dynamic.ExpressionFormFaults.localUninitialized`). Compiled code reports
+`SourceTypedRuntime.RuntimeError.uninitializedLocal` for this fault. An uninitialized mapping
+local reads as an empty mapping. An absent entry takes the value type's default
+(`Dynamic.DefaultValue`). If the value type has no default, as with a user-defined data type,
+reading or writing an absent entry faults (`Dynamic.ProjectionsFaults.indexDefaultUnavailable`).
+Compiled code reports `SourceTypedRuntime.RuntimeError.typeMismatch` for a missing default.
 
 **How the semantics does it.** A closure still holds an environment of locations; the copies are
 fresh cells.

@@ -1,6 +1,6 @@
 import Solcore.Prove.Tactic.Test.Fixture
 
-/-! Strings over the fixture: the compiler's string intrinsics, a literal allocated in memory, an
+/-! Strings over the fixture: the Rust compiler's string intrinsics, a literal in memory, an
 indirect call of an intrinsic, and the every-run forms. The literal in `fixtures/main.sol`
 contains an embedded NUL. -/
 namespace Solcore.Prove.Tactic.Test.Strings

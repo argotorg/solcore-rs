@@ -18,10 +18,9 @@ import Solcore.Syntax.Parser.Tokens
 /-!
 From tokens to a parsed source file.
 
-Main declarations: `sourceFile`, `topItem`, `parseItems`, the nesting preflight
-`checkNesting`, the carrier check `validateLexed`, the Rust-compatible diagnostic filter
-`filterParseDiagnostics`, and comment attachment. `parse` and `parseLexed` build on these
-in `Parser.lean`.
+Main declarations: `sourceFile`, `topItem`, `parseItems`, the nesting preflight `checkNesting`, the
+carrier check `validateLexed`, `filterParseDiagnostics` for compatibility with the Rust compiler's
+diagnostics, and comment attachment. `parse` and `parseLexed` build on these in `Parser.lean`.
 -/
 
 section
@@ -111,9 +110,9 @@ private def whitespaceAdjacent (source : String)
     | none => false
 
 /--
-The pinned Rust parser treats a parser error on the affected source line as a
-cascade of an invalid lexical token. The overlap and horizontal-whitespace
-cases are retained explicitly to keep the byte-span policy evident.
+The Rust compiler suppresses parser errors on the line containing an invalid
+token. The overlap and horizontal-whitespace cases are retained explicitly to
+keep the byte-span policy evident.
 -/
 private def lexicalSpanSuppresses (source : String)
     (lexical parsed : SourceSpan) : Bool :=
@@ -786,7 +785,7 @@ def parseItems :
               cursor := state.cursor
             }
             if atTopItemStart state then
-              -- Rust recovery also refuses to consume a recognized item start.
+              -- The Rust compiler's parser also stops recovery at a recognized item start.
               .ok itemsRev.reverse (rewound.emit failure.toDiagnostic)
             else
               -- The enclosing recovery diagnostic replaces its inner failure.

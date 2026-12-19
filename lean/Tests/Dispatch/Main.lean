@@ -32,7 +32,7 @@ def declarations (src : Source) (doc : Json) : Result Unit := do
       return (← row.getObjValAs? String "name", (row.getObjVal? "origin").toOption.getD .null)
     check (generated == written) s!"{category}: declaration names, origins or order differ"
   let [file] ← doc.getObjValAs? (List Json) "sources" | throw "expected one source file"
-  check ((← file.getObjValAs? String "hash") == src.digest) "source bytes differ from the pin"
+  check ((← file.getObjValAs? String "hash") == src.digest) "SAIL source hash mismatch"
 
 private def assertBody (src : Source) (lib : Library) (sigs : ProgramSignatures)
     (d : Declaration) (native : CheckedFunction) (ref : BodyDefinition) : Result BodyDefinition := do
@@ -41,7 +41,7 @@ private def assertBody (src : Source) (lib : Library) (sigs : ProgramSignatures)
   check (canonical.source == ref.source) s!"{name}: typed graph differs"
   check (equalBody canonical ref) s!"{name}: type or ordered evidence differs"
   let ours ← need (Dispatch.bodyOrigin src.mod d src.digest native) "missing native body origin"
-  let theirs ← need (lib.origins[name]?) "missing reference body origin"
+  let theirs ← need (lib.origins[name]?) "missing body origin in SAIL document"
   check ((ours.path, ours.hash, ours.item, ours.generated, ours.statementEnds) ==
     (theirs.path, theirs.hash, theirs.item, theirs.generated, theirs.statementEnds)) s!"{name}: body provenance differs"
   return canonical
@@ -60,7 +60,7 @@ def project (std : Dispatch.Standard) (src : Source) (dep refProgram : Program)
   let nameOf := fun id => allNames.lookup (Comparison.idKey id)
   let b := link src native lib nameOf
   let s ← get (Dispatch.surface src.mod b owner)
-  let [expected] := lib.contracts.toList | throw "expected one reference contract"
+  let [expected] := lib.contracts.toList | throw "expected one contract in SAIL document"
   check (toJson s.info == toJson expected) s!"{test.label}: contract metadata differs\n{(toJson s.info).compress}\n{(toJson expected).compress}"
   let names ← get (Dispatch.publicNames src.mod b [owner])
   let inContract := fun (n : String) => n == expected.name || n.startsWith (expected.name ++ ".") ||
@@ -116,7 +116,7 @@ def project (std : Dispatch.Standard) (src : Source) (dep refProgram : Program)
   let gen : Dispatch.Surface → Result CheckedFunction := fun sf => get (Dispatch.runtimeBody std sf runtimeSig
     (fun id => scope.signatures.functions.find? (·.id == id)) choose)
   let d ← need (src.mod.find? entry) "missing runtime"
-  let fn ← need (own.functions.find? (·.body.owner == runtime)) "missing runtime in pinned document"
+  let fn ← need (own.functions.find? (·.body.owner == runtime)) "missing SAIL runtime"
   let body ← assertBody src lib scope.signatures d (← gen s) fn.body
   let install := fun body => { scope with
     functions := scope.functions ++ [⟨body⟩],
@@ -188,7 +188,7 @@ def negatives (std : StandardWorkspace.Standard) (path : String) : IO Unit := do
       "main:main.bytes4 (its defining module must import `Generic` from std.Generic and `ABIDeriving` from std.ABIGeneric)")] do
     throw (IO.userError s!"wrong external ABI refusals: {repr unsupported}")
 
-/-- Each contract's external ABI is the compiler's (`abis` maps a contract to its `.abi` file). -/
+/-- Each external ABI matches the Rust compiler's (`abis` maps a contract to its `.abi` file). -/
 def abiRows (std : StandardWorkspace.Standard) (path : String) (abis : Json) : IO Unit := do
   let src ← readSource std path
   let mut seen := 0
@@ -200,10 +200,10 @@ def abiRows (std : StandardWorkspace.Standard) (path : String) (abis : Json) : I
       | .ok surf => pure surf
       | .error e => throw (IO.userError s!"{name}: {repr e}")
     let expected ← IO.ofExcept (abis.getObjVal? name)
-    unless surf.abi == expected do throw (IO.userError s!"{name}: external ABI differs from the compiler's")
+    unless surf.abi == expected do throw (IO.userError s!"{name}: external ABI differs from the Rust compiler's")
     seen := seen + 1
   unless seen == (← IO.ofExcept abis.getObj?).size do throw (IO.userError "an ABI without its contract")
-  IO.println s!"tuple-abi: {seen} external ABIs equal the compiler's"
+  IO.println s!"tuple-abi: {seen} external ABIs match the Rust compiler's"
 
 end DispatchTest
 
@@ -226,7 +226,7 @@ def main (args : List String) : IO Unit := do
     let prefixProgram := if parent.name == pre.name then program pre else dep
     let lib ← IO.ofExcept (Fixture.readDoc parent prefixProgram doc)
     if test.label == "variant" || test.label == "alias" then
-      let some abi := test.abi | throw (IO.userError "missing compiler ABI")
+      let some abi := test.abi | throw (IO.userError "missing ABI from the Rust compiler")
       IO.ofExcept (DispatchTest.metadata src doc lib (test.label == "variant") abi)
       IO.println s!"{test.label}: canonical ABI checked"
       -- The native derived `Generic` impls differ from the writer's in name, origin or order,

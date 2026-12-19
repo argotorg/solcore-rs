@@ -106,7 +106,7 @@ inductive ExportDeclValue where
 
 abbrev ExportDecl := Located ExportDeclValue
 
-/-- Provisional pragma syntax implemented by the pinned Rust parser. -/
+/-- Provisional pragma syntax in the Rust compiler's parser. -/
 structure PragmaDeclValue where
   name : SpannedText
   items : List Identifier

@@ -1,8 +1,8 @@
 import Lean.Data.Json
 
-/-! A SAIL document's digest, as the compiler's writer computes it: the SHA-256 of the document
-without its `hash` member, written compactly with every object's members in the order of their
-names and each string as the writer escapes it (printable ASCII as is; `"`, `\`, newline, return,
+/-! The Rust compiler's SAIL writer takes the SHA-256 digest of the document without its `hash`
+member. It uses a compact encoding with object members in name order and the same string
+escapes as in the document (printable ASCII as is; `"`, `\`, newline, return,
 tab, backspace and form feed escaped; every other character as `\uXXXX` UTF-16 units, lowercase).
 The digest tells a document from one edited or written over after its hash was taken; it is an
 integrity check, not authentication: whoever edits a document can state its new digest. -/

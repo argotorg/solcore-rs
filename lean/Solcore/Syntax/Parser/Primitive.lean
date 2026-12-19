@@ -88,7 +88,7 @@ def rawIdentifier (context : ParseContext) : Parser Identifier := fun state =>
       .ok { span, value := text } { state with cursor := state.cursor + 1 }
   | _ => rejectAt state { head := .identifier, tail := [] } context
 
-/-- Canonical identifier parser, retaining the Rust parser's hyphen error. -/
+/-- Canonical identifier parser with the Rust compiler's hyphen error. -/
 def identifier (context : ParseContext) : Parser Identifier := fun state =>
   match rawIdentifier context state with
   | .ok name next =>

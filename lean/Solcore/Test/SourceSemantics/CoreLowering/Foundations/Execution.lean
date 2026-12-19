@@ -1419,10 +1419,10 @@ section
 -- leanmerge: from Solcore.Test.SourceCoreShiftExecution
 /-! Shift operators through the public source API (solcore-rs #129): `<<` and
 `>>` on Words, their precedence between `+ -` and `&`, the compound `<<=` and
-`>>=` on a local and on a mapping element, amounts at and past 256, and the two
-adjacent tokens that spell them, so that nested type arguments still close with
-two `>` tokens. Every expected value follows what the pinned Rust paths give
-for Word shifts (a probe of them and the `shift-operators` fixture). -/
+`>>=` on a local and on a mapping element, amounts at and past 256, and the
+two adjacent tokens that spell them, so that nested type arguments still close
+with two `>` tokens. Expected values match the Rust compiler's Word shifts and
+the `shift-operators` fixture. -/
 set_option autoImplicit false
 namespace Tests.SourceCoreShiftExecution
 open Solcore Solcore.Frontend SourceCoreExecution
@@ -3867,7 +3867,7 @@ Words, which wrap in a block as outside it, `unchecked` as an ordinary name,
 blocks in loops, lambdas written in a block, helpers called from one, and the
 rejected programs. Unchecked `/` and `%` and their compound forms panic with
 `Panic(0x12)` on a zero divisor, also at a mapping element, while checked `/`
-and `%` still give 0. Every expected value is what the pinned Rust paths give. -/
+and `%` still give 0. Expected values match the Rust compiler's results. -/
 set_option autoImplicit false
 namespace Tests.SourceCoreUncheckedExecution
 open Solcore Solcore.Frontend SourceCoreExecution
@@ -3924,7 +3924,7 @@ private def execute {artifact : Artifact} (session : Session artifact) (key : Ke
   | .ok (.outOfFuel _) => throw (IO.userError "unchecked execution exhausted")
   | .error error => throw (IO.userError s!"unchecked invocation: {reprStr error}")
 /-- A run that fails with `Panic(0x12)`: the reason is the panic's, the
-diagnostic decodes it, and the revert data is upstream's. -/
+diagnostic decodes it, and the revert data matches the Rust compiler's. -/
 private def panics {artifact : Artifact} (session : Session artifact) (key : Key) (arguments : List Value)
     (label : String) : IO (Session artifact) := do
   let executed ← session.runWithReceipt key arguments {executionFuel := 300000}
@@ -4018,13 +4018,13 @@ end
 
 section
 /-! The twelve fixed-width integer types through the public source API:
-`uint8` … `uint256` and `int8` … `int256` are builtins, and a value
-of one of them is the word that is canonical for the type: below `2^N` for
-`uintN`, sign-extended from bit `N - 1` for `intN`. Parameters, results, locals
-and mapping elements hold such values, and a missing mapping element is zero.
-An argument that is not canonical for its parameter's type is rejected before
-the body runs, as upstream's ABI decoder rejects it. The types are distinct
-from each other and from `Word`. -/
+`uint8` … `uint256` and `int8` … `int256` are builtins, and a value of one of
+them is the word that is canonical for the type: below `2^N` for `uintN`,
+sign-extended from bit `N - 1` for `intN`. Parameters, results, locals and
+mapping elements hold such values, and a missing mapping element is zero. An
+argument that is not canonical for its parameter's type is rejected before the
+body runs, as the Rust compiler's ABI decoder rejects it. The types are
+distinct from each other and from `Word`. -/
 set_option autoImplicit false
 namespace Tests.SourceCoreFixedIntegerTypes
 open Solcore Solcore.Frontend SourceCoreExecution
@@ -4306,8 +4306,8 @@ private def execute {artifact : Artifact} (session : Session artifact) (key : Ke
   | .ok (.failed reason _) => throw (IO.userError s!"fixed-width operator failure: {reprStr reason}")
   | .ok (.outOfFuel _) => throw (IO.userError "fixed-width operator execution exhausted")
   | .error error => throw (IO.userError s!"fixed-width operator invocation: {reprStr error}")
-/-- A run that fails with `Panic(code)`: the reason is the panic's, the
-diagnostic decodes it, and the revert data is upstream's. -/
+/-- A run that fails with `Panic(code)`: the reason is the panic's, the diagnostic decodes it, and
+the revert data matches the Rust compiler's. -/
 private def panics {artifact : Artifact} (session : Session artifact) (key : Key) (arguments : List Value)
     (code : UInt8) (label : String) : IO (Session artifact) := do
   let executed ← session.runWithReceipt key arguments {executionFuel := 300000}
@@ -4473,10 +4473,10 @@ def runDefaulting : IO Unit := do
     (8, [], boolean true), (9, [], boolean true),
     -- A literal in a pending `Mark` requirement is `uint256`, and `impl Mark<uint256>` solves it.
     (12, [], word 4),
-    -- A `word` operand types the open target `word`, here and upstream.
+    -- In Lean and the Rust compiler, a `word` operand fixes the open target's type at `word`.
     (15, [word 9], word 9),
-    -- A compound assignment on an open target takes its operand's type and counts as an
-    -- operator use, as upstream's rewrite to `x = x op e` types it, so the target is `uint256`.
+    -- A compound assignment on an open target takes its operand's type and counts as an operator
+    -- use, as the Rust compiler's rewrite to `x = x op e` types it, so the target is `uint256`.
     (16, [], boolean true), (21, [], boolean true),
     -- A later use gives the open target its type: `uint8` and `int8` at their range edges.
     (22, [], word 255), (24, [], word (modulus - 128)),
@@ -4509,7 +4509,8 @@ def runDefaulting : IO Unit := do
     ["function sc_id<A>(x: A) returns (A) { return x; }", "function bad() returns (word) { sc_id(7); return 0; }"]
   rejectedAmbiguous "a lambda returning 7, never called"
     ["function bad() returns (word) { let f = lam () { return 7; }; return 0; }"]
-  -- An open negative literal defaults to `uint256` and is out of its range, as upstream's SC0411.
+  -- For the unused `let k = -1`, Lean defaults the literal to `uint256` and rejects it as out of
+  -- range. The Rust compiler reports an ambiguous type (`SC0299`).
   rejectedOutOfRange "an open let k = -1" "uint256" (-1) ["function bad() returns (word) { let k = -1; return 0; }"]
   rejectedOutOfRange "2^256 defaulted" "uint256" 115792089237316195423570985008687907853269984665640564039457584007913129639936
     ["function bad() returns (bool) { return 115792089237316195423570985008687907853269984665640564039457584007913129639936 == 0; }"]
@@ -4526,14 +4527,15 @@ def runDefaulting : IO Unit := do
   for name in ["uint8", "uint16", "uint32", "uint64", "uint128", "int8", "int16", "int32", "int64", "int128", "int256"] do
     rejectedByInference s!"a numeric pattern on {name}"
       [s!"function bad(x: {name}) returns (word) \{ match (x) \{ case 1 \{ return 1; } default \{ return 0; } } }"]
-  -- A numeric pattern is range-checked at `uint256`, declared or defaulted, as upstream's
+  -- A numeric pattern is range-checked at `uint256`, declared or defaulted, as the Rust compiler's
   -- `check_integer_literal_pattern_range` does.
   rejectedPatternOutOfRange "a numeric pattern of 2^256 at uint256" "115792089237316195423570985008687907853269984665640564039457584007913129639936"
     ["function bad(x: uint256) returns (word) { match (x) { case 115792089237316195423570985008687907853269984665640564039457584007913129639936 { return 1; } default { return 0; } } }"]
   rejectedPatternOutOfRange "a defaulted numeric pattern of 2^256" "115792089237316195423570985008687907853269984665640564039457584007913129639936"
     ["function bad() returns (word) { match (7) { case 115792089237316195423570985008687907853269984665640564039457584007913129639936 { return 1; } default { return 0; } } }"]
   -- A negative pattern at `uint256`, declared or defaulted, `-0` and `-0x0` too, is out of range
-  -- with its spelling (solcore-rs's uitest `typeck/negative_literal_pattern_uint256`, SC0201).
+  -- with its spelling (`crates/uitest/tests/fixtures/typeck/negative_literal_pattern_uint256`,
+  -- `SC0201`).
   rejectedPatternOutOfRange "a numeric pattern of -1 at uint256" "-1"
     ["function bad(x: uint256) returns (word) { match (x) { case -1 { return 1; } default { return 0; } } }"]
   rejectedPatternOutOfRange "a defaulted numeric pattern of -1" "-1"
@@ -4544,14 +4546,14 @@ def runDefaulting : IO Unit := do
     ["function bad() returns (word) { match (7) { case -0 { return 1; } default { return 0; } } }"]
   rejectedPatternOutOfRange "a numeric pattern of -0x0 at uint256" "-0x0"
     ["function bad(x: uint256) returns (word) { match (x) { case -0x0 { return 1; } default { return 0; } } }"]
-  -- Upstream's `crates/uitest/tests/fixtures/solver/poly_int_defaulting`, verbatim, its leading
+  -- `crates/uitest/tests/fixtures/solver/poly_int_defaulting`, verbatim, its leading
   -- `pragma solcore;` added by `workspaceOf`. Its `where` clause names the builtin `Int`, and Lean
-  -- rejects it in inference as ambiguous, as upstream does (SC0299).
+  -- rejects it in inference as ambiguous, as the Rust compiler does (SC0299).
   rejectedAmbiguous "poly_int_defaulting" ["",
       "function poly<a>(x: a) returns (a) where a: Int {", "    return x;", "}", "",
       "function f() returns (word) {", "    let y = poly(7);", "    return 0;", "}"]
-  -- Without the bound upstream's rules give SC0299 too: no non-`Int` obligation constrains the
-  -- literal, and `f`'s root type holds no variable.
+  -- Without the bound the Rust compiler also reports `SC0299`: no non-`Int` obligation constrains
+  -- the literal, and `f`'s root type holds no variable.
   rejectedAmbiguous "an unbounded poly(7) with an unused result"
     ["function poly<a>(x: a) returns (a) { return x; }", "function f() returns (word) { let y = poly(7); return 0; }"]
   -- Finalization checks the open compound target's type: one that becomes `integer`
@@ -4563,9 +4565,9 @@ def runDefaulting : IO Unit := do
         s!"an integer compound target named {reprStr operator} and {reprStr type}"
   | .ok _ => throw (IO.userError "an integer compound target was accepted")
   | .error errors => throw (IO.userError s!"an integer compound target gave {reprStr errors}")
-  -- A compound on a lambda parameter that nothing else types: local generalization quantifies
-  -- the parameter, so its type is still open at finalization, as `acc + step` was rejected
-  -- before. Upstream keeps closures monomorphic.
+  -- A compound on a lambda parameter that nothing else types: local generalization quantifies the
+  -- parameter, so its type is still open at finalization, as `acc + step` was rejected before. The
+  -- Rust compiler keeps closures monomorphic.
   match checkProgram (workspaceOf
       ["function bad() returns (word) { let f = lam(acc, step) { acc += step; return acc; }; return 0; }"]) with
   | .error [.inference ⟨_, .compoundTargetNotSupported _ operator (.variable _)⟩] =>
@@ -4585,7 +4587,7 @@ def runDefaulting : IO Unit := do
       require (operator == .shiftLeft) s!"a generalized lambda's compound shift named {reprStr operator}"
   | .ok _ => throw (IO.userError "a compound shift on a generalized lambda parameter was accepted")
   | .error errors => throw (IO.userError s!"a compound shift on a generalized lambda parameter gave {reprStr errors}")
-  IO.println "SOURCE_CORE_UINT256_DEFAULT_PASS: open literals in comparisons, operators, requirements and matches default to uint256 with checked arithmetic, a generic call's literal takes the return's type, a shift's open literals defaulted to uint256, numeric patterns at uint256 up to 2^256 - 1, unconstrained literals rejected as ambiguous, an open -1 and a defaulted 2^256 out of uint256's range, an unsolved Mark<uint256> rejected, compound assignments on an open target typed with their operand and defaulted to uint256 with checked += -= *= /= %= and Word's &= |= ^=, a later use's uint8 and int8, uint256 and Word for loop counters, compound shifts still Word and an open unchecked compound uint256, an integer compound target rejected, lambda parameters as compound targets typed by a captured Word, a declaration or a literal operand, and one that nothing types rejected, as are an in-place ~ and a compound shift on one, numeric patterns on the other eleven types rejected, a 2^256 pattern at uint256 rejected by inference, declared or defaulted, upstream's poly_int_defaulting rejected at its Int bound and its unbounded form as ambiguous"
+  IO.println "SOURCE_CORE_UINT256_DEFAULT_PASS: open literals in comparisons, operators, requirements and matches default to uint256 with checked arithmetic, a generic call's literal takes the return's type, a shift's open literals defaulted to uint256, numeric patterns at uint256 up to 2^256 - 1, unconstrained literals rejected as ambiguous, an open -1 and a defaulted 2^256 out of uint256's range, an unsolved Mark<uint256> rejected, compound assignments on an open target typed with their operand and defaulted to uint256 with checked += -= *= /= %= and Word's &= |= ^=, a later use's uint8 and int8, uint256 and Word for loop counters, compound shifts still Word and an open unchecked compound uint256, an integer compound target rejected, lambda parameters as compound targets typed by a captured Word, a declaration or a literal operand, and one that nothing types rejected, as are an in-place ~ and a compound shift on one, numeric patterns on the other eleven types rejected, a 2^256 pattern at uint256 rejected by inference, declared or defaulted, the poly_int_defaulting fixture rejected at its Int bound and its unbounded form as ambiguous"
 
 /-- Unchecked `+ - * / %` on the twelve types, in a block. -/
 private def uncheckedWorkspace : Workspace.RawWorkspace := workspaceOf [
@@ -4640,9 +4642,9 @@ private def uncheckedNames : List String := [
   "udivAssign256s", "utableAdd16s", "uopenAssign8u", "uabsentAdd8u", "uopenLits8u", "uopenReturn256",
   "uopenUnused", "uopenDefaultCompare", "uopenWord"]
 
-/-- Unchecked `+ - * / %` on the twelve types, through the public API:
-the exact result wrapped to the type's width, `MIN / -1` giving `MIN`, and
-`Panic(0x12)` on a zero divisor, as upstream's `UncheckedAdd` … `UncheckedMod`
+/-- Unchecked `+ - * / %` on the twelve types, through the public API: the
+exact result wrapped to the type's width, `MIN / -1` giving `MIN`, and
+`Panic(0x12)` on a zero divisor, as std's `UncheckedAdd` … `UncheckedMod`
 instances give. -/
 def runUnchecked : IO Unit := do
   let program ← get "unchecked fixed-width check" (checkProgram uncheckedWorkspace)
@@ -4784,12 +4786,12 @@ private def rejectedShift (label name : String) (expected : TypeSystem.Ty) (line
   | .ok _ => throw (IO.userError s!"{label} was accepted")
   | .error errors => throw (IO.userError s!"{label} gave {reprStr errors}")
 
-/-- `<<` and `>>` on the twelve types, through the public API, as
-upstream's `Shl` and `Shr` instances give them: `uintN <<` is Word's shift
-masked to the low `N` bits, `intN <<` is Word's shift sign-extended from bit
-`N - 1`, `uintN >>` is Word's shift and `intN >>` the arithmetic one, so an
-amount of at least the width gives 0, or -1 for a negative value's `>>`, and
-no shift panics. The amount takes its own type: `Word` or an unsigned type. -/
+/-- `<<` and `>>` on the twelve types, through the public API, as std's `Shl`
+and `Shr` instances give them: `uintN <<` is Word's shift masked to the low
+`N` bits, `intN <<` is Word's shift sign-extended from bit `N - 1`, `uintN >>`
+is Word's shift and `intN >>` the arithmetic one, so an amount of at least the
+width gives 0, or -1 for a negative value's `>>`, and no shift panics. The
+amount takes its own type: `Word` or an unsigned type. -/
 def runShifts : IO Unit := do
   let program ← get "fixed-width shift check" (checkProgram shiftWorkspace)
   let seeds ← shiftNames.mapM (seed program)
@@ -4849,9 +4851,9 @@ def runShifts : IO Unit := do
     require (completed.value == expected)
       s!"{shiftNames[index]?} on {reprStr arguments} gave {reprStr completed.value}"
     session := completed.session
-  -- The amount is `Word` or an unsigned type, as upstream's `ShiftAmount` instances are: a signed
-  -- amount is rejected, as upstream's `shift_by_signed_amount` fixture has it, and so are an
-  -- `integer` or `Bool` amount and an `integer` value.
+  -- The amount is `Word` or an unsigned type, as std's `ShiftAmount` instances require: a signed
+  -- amount is rejected, as the `shift_by_signed_amount` fixture has it, and so are an `integer` or
+  -- `Bool` amount and an `integer` value.
   rejectedShift "a signed amount" "shl" (.fixed ⟨true, .w8⟩)
     ["function bad(x: uint8, s: int8) returns (uint8) { return x << s; }"]
   rejectedShift "an int256 amount on Word" "shr" (.fixed ⟨true, .w256⟩)
@@ -4862,7 +4864,8 @@ def runShifts : IO Unit := do
     ["function bad(x: uint8, b: bool) returns (uint8) { return x << b; }"]
   rejectedShift "an integer value" "shl" .integer
     ["function bad(n: integer) returns (integer) { return n << 1; }"]
-  -- A negative literal amount defaults to `uint256` and is out of its range, as upstream's.
+  -- A negative literal amount defaults to `uint256` and is out of its range, as in the Rust
+  -- compiler.
   rejectedOutOfRange "a negative literal amount" "uint256" (-1)
     ["function bad(x: uint8) returns (uint8) { return x << -1; }"]
   -- A lambda parameter that only a shift's value types: local generalization quantifies it, so its
@@ -4900,10 +4903,10 @@ private def compoundShiftNames : List String := [
   "cshl8u", "cshr8u", "cshl8s", "cshr8s", "cshlWord", "cshrWord", "clit8u", "clitPast8u", "cmapped8u",
   "copen8u", "copenPast8u", "copenDefault", "copenWord", "cunchecked8u", "cforPost8u", "cforBody"]
 
-/-- `<<=` and `>>=`, through the public API, as upstream's rewrite of
-`x <<= n` to `x = x << n` gives them: the target is the shift's value and keeps
-its type, the amount takes its own, `Word` or an unsigned type, and the meaning
-is `runShifts`' shift written back. -/
+/-- `<<=` and `>>=`, through the public API, as the Rust compiler's rewrite of
+`x <<= n` to `x = x << n` gives them: the target is the shift's value and
+keeps its type, the amount takes its own, `Word` or an unsigned type, and the
+meaning is `runShifts`' shift written back. -/
 def runCompoundShifts : IO Unit := do
   let program ← get "compound shift check" (checkProgram compoundShiftWorkspace)
   let seeds ← compoundShiftNames.mapM (seed program)
@@ -5013,11 +5016,11 @@ private def rejectedBitNot (label : String) (expected : TypeSystem.Ty) (lines : 
   | .ok _ => throw (IO.userError s!"{label} was accepted")
   | .error errors => throw (IO.userError s!"{label} gave {reprStr errors}")
 
-/-- In-place `~`, through the public API, as upstream's rewrite of `x ~=`
-to `x = ~x` gives it: the target keeps its type and takes that type's `~`, the
-low `N` bits of Word's on `uint8` … `uint128`, and Word's on `uint256`, the
-signed types and `Word`; an open target waits for its type and defaults to
-`uint256`. The place is evaluated once. -/
+/-- In-place `~`, through the public API, as the Rust compiler's rewrite of
+`x ~=` to `x = ~x` gives it: the target keeps its type and takes that type's
+`~`, the low `N` bits of Word's on `uint8` … `uint128`, and Word's on
+`uint256`, the signed types and `Word`; an open target waits for its type and
+defaults to `uint256`. The place is evaluated once. -/
 def runBitNotAssignments : IO Unit := do
   let program ← get "bit-not check" (checkProgram bitNotWorkspace)
   let seeds ← bitNotNames.mapM (seed program)
@@ -5062,8 +5065,8 @@ def runBitNotAssignments : IO Unit := do
     require (completed.value == expected)
       s!"{bitNotNames[index]?} on {reprStr arguments} gave {reprStr completed.value}"
     session := completed.session
-  -- Upstream defines no `BitNot` on `integer` or `Bool`: a closed target of those types fails to
-  -- unify with `Word`, and an open one that a later use makes `integer` is rejected at finalization.
+  -- std defines no `BitNot` on `integer` or `Bool`: a closed target of those types fails to unify
+  -- with `Word`, and an open one that a later use makes `integer` is rejected at finalization.
   rejectedByInference "~= on integer"
     ["function bad(n: integer) returns (integer) { let r: integer = n; r ~=; return r; }"]
   rejectedByInference "~= on Bool"
@@ -5100,7 +5103,8 @@ private def conversionNames : List String := [
   "toI256", "literalU8", "literalI8", "dirtyU8", "dirtyI8", "openTarget", "checkedAfter", "bothBranches"]
 
 /-- A run that reverts with `DirtyHigherBitsForInteger()`: the reason is the
-reserved one, the diagnostic decodes it, and the revert data is upstream's. -/
+reserved one, the diagnostic decodes it, and the revert data matches the Rust
+compiler's. -/
 private def dirty {artifact : Artifact} (session : Session artifact) (key : Key) (arguments : List Value)
     (label : String) : IO (Session artifact) := do
   let executed ← session.runWithReceipt key arguments {executionFuel := 300000}
@@ -5118,10 +5122,10 @@ private def dirty {artifact : Artifact} (session : Session artifact) (key : Key)
   | .ok _ => throw (IO.userError s!"{label} did not fail")
   | .error error => throw (IO.userError s!"{label}: {reprStr error}")
 
-/-- Conversions through the public API: a word canonical for its type
-is that type's value, `uint256(w)` and `int256(w)` never fail, and any other
-word reverts with `DirtyHigherBitsForInteger()`, as upstream's ABI decoders check
-it, where upstream's `uintN(w)` keeps the raw word. -/
+/-- Conversions through the public API: a word canonical for its type is that
+type's value, `uint256(w)` and `int256(w)` never fail, and any other word
+reverts with `DirtyHigherBitsForInteger()`, as in the Rust compiler's ABI
+decoders. The Rust compiler's `uintN(w)` conversion keeps the raw word. -/
 def runConversions : IO Unit := do
   let program ← get "conversion check" (checkProgram conversionWorkspace)
   let seeds ← conversionNames.mapM (seed program)
@@ -5179,7 +5183,7 @@ def runConversions : IO Unit := do
     ["function bad(x: uint16) returns (uint8) { return uint8(x); }"]
   rejectedByInference "uint8 to the wrong type"
     ["function bad(w: word) returns (uint16) { return uint8(w); }"]
-  IO.println "SOURCE_CORE_FIXED_CONVERSIONS_PASS: uint256(w), uintN(w) and intN(w) through the public API, canonical words at each of the twelve types kept, uint256 and int256 never failing, literal words as arguments, an open local and checked + after a conversion, every other word reverting with DirtyHigherBitsForInteger() and upstream's revert data 0x6cc54a63, a non-Word argument and a wrong result type rejected"
+  IO.println "SOURCE_CORE_FIXED_CONVERSIONS_PASS: uint256(w), uintN(w) and intN(w) through the public API, canonical words at each of the twelve types kept, uint256 and int256 never failing, literal words as arguments, an open local and checked + after a conversion, every other word reverting with DirtyHigherBitsForInteger() and the Rust compiler's revert data 0x6cc54a63, a non-Word argument and a wrong result type rejected"
 
 /-- `Typedef.abs` and `Typedef.rep`, chosen by the type
 known at the call: the expected type for `abs` and the argument's type for
@@ -5290,8 +5294,8 @@ def runTypedef : IO Unit := do
     ["function bad() returns (word) { let f = Typedef.abs; return 0; }"]
   IO.println "SOURCE_CORE_TYPEDEF_PASS: Typedef.abs and Typedef.rep through the public API, chosen by the type known at the call, a call's argument at its parameter's type among them, abs at the twelve types checking the word as uintN(w) and intN(w) do and at Word the word itself, rep giving a value's word, an abs or rep whose type is open at the call rejected naming Typedef, as are Bool and integer, a non-Word abs argument, two arguments, another name and Typedef.abs as a value"
 
-/-- `case uint256(p)`, which a `uint256` value's word is
-matched with, as upstream's `enum uint256 { uint256(word) }` gives it. -/
+/-- `case uint256(p)` matches the word in a `uint256` value, as defined by
+`enum uint256 { uint256(word) }` in std. -/
 private def uint256PatternWorkspace : Workspace.RawWorkspace := workspaceOf [
   "function unwrap(x: uint256) returns (word) { match (x) { case uint256(w) { return w; } } }",
   "function plusOne(x: uint256) returns (uint256) { match (x) { case uint256(w) { return uint256(w + 1); } } }",
@@ -5305,9 +5309,9 @@ private def uint256PatternNames : List String :=
   ["unwrap", "plusOne", "isZero", "ignored", "grouped", "pair", "opened"]
 
 /-- `case uint256(p)` through the public API: every `uint256` value matches
-`uint256(w)`, which binds its word; a literal inside matches that word; and the
-pattern at another type, or another type's spelling, is rejected as upstream
-rejects it. -/
+`uint256(w)`, which binds its word; a literal inside matches that word; and
+the pattern at another type, or another type's spelling, is rejected by both
+Lean and the Rust compiler. -/
 def runUint256Patterns : IO Unit := do
   let program ← get "uint256 pattern check" (checkProgram uint256PatternWorkspace)
   let seeds ← uint256PatternNames.mapM (seed program)
@@ -5331,7 +5335,8 @@ def runUint256Patterns : IO Unit := do
     require (completed.value == expected) s!"{name} on {reprStr arguments} gave {reprStr completed.value}"
     session := completed.session
   let _ := session
-  -- Upstream rejects a constructor pattern at the other eleven types and `uint256(w)` at another type.
+  -- The Rust compiler rejects a constructor pattern at the other eleven types and `uint256(w)` at
+  -- another type.
   rejectedByInference "uint8(w) at uint8"
     ["function bad(x: uint8) returns (word) { match (x) { case uint8(w) { return w; } } }"]
   rejectedByInference "int256(w) at int256"
@@ -5344,9 +5349,9 @@ def runUint256Patterns : IO Unit := do
     ["function bad(x: uint256) returns (word) { match (x) { case uint256(a, b) { return a; } } }"]
   IO.println "SOURCE_CORE_UINT256_PATTERNS_PASS: case uint256(p) through the public API, every uint256 value matching uint256(w) with w its word, a literal, a wildcard and a group inside, two inside a tuple, an open scrutinee taking uint256, and uint8(w) and int256(w), uint256(w) at Word and uint8, and two patterns inside rejected"
 
-/-- The boolean literal pattern: `true` and `false` in a pattern name the booleans, as they do
-in an expression, as upstream reads them. `flag` and `pair` are the match probes `m4` and `m8`
-with a catch-all after them, as `m4c` and `m8c` measure them on upstream's driver. -/
+/-- As in the Rust compiler, `true` and `false` name booleans in both patterns and expressions.
+`flag` and `pair` are the match probes `m4` and `m8` with a catch-all after them, as in `m4c` and
+`m8c` checked with the Rust compiler's driver. -/
 private def boolPatternWorkspace : Workspace.RawWorkspace := workspaceOf [
   "enum Pair<a> { Pair(bool, a) }",
   "function flag(a: bool) returns (word) { match (a) { case true { return 1; } case false { return 2; } case _ { return 3; } } }",
@@ -5361,9 +5366,9 @@ private def boolPatternNames : List String :=
   ["flag", "pairTrue", "pairFalse", "both", "grouped", "bound"]
 
 /-- The boolean literal pattern through the public API: each arm runs for its own boolean, a
-repeated `true` binds nothing, and a group and a `let`-bound scrutinee take `bool`. A match on `bool`
-with no catch-all, `m4`, and one that splits a payload's boolean, `m8`, run in the coverage
-test; `m9`, which upstream refuses, and upstream's `typeck/tuple_nested_nonexhaustive` are
+repeated `true` binds nothing, and a group and a `let`-bound scrutinee take `bool`. A match on
+`bool` with no catch-all, `m4`, and one that splits a payload's boolean, `m8`, run in the coverage
+test; `m9`, which the Rust compiler refuses, and the `typeck/tuple_nested_nonexhaustive` fixture are
 refused, and `true` at `Word` is a type error. -/
 def runBoolPatterns : IO Unit := do
   let program ← get "bool pattern check" (checkProgram boolPatternWorkspace)
@@ -5388,7 +5393,7 @@ def runBoolPatterns : IO Unit := do
     require (completed.value == expected) s!"{name} on {reprStr arguments} gave {reprStr completed.value}"
     session := completed.session
   let _ := session
-  -- Upstream refuses these two (`SC0302`).
+  -- The Rust compiler refuses these two (`SC0302`).
   rejectedByInference "m9, a payload's false missing"
     ["enum Pair<a> { Pair(bool, a) }",
       "function pair(p: Pair<word>) returns (word) { match (p) { case Pair.Pair(true, x) { return x; } } }"]
@@ -5396,11 +5401,11 @@ def runBoolPatterns : IO Unit := do
     ["function nested(p: ((), (bool, word))) returns (word) { match (p) { case ((), (true, x)) { return x; } } }"]
   rejectedByInference "true at Word"
     ["function bad(x: word) returns (word) { match (x) { case true { return 1; } case _ { return 0; } } }"]
-  IO.println "SOURCE_CORE_BOOL_PATTERNS_PASS: case true and case false through the public API, each arm for its own boolean in a bool match and in a payload as the m4c and m8c probes give upstream's 2, a repeated true in a tuple binding nothing, a group and a let-bound scrutinee taking bool; m9 and tuple_nested_nonexhaustive refused as upstream refuses them, and true at Word rejected"
+  IO.println "SOURCE_CORE_BOOL_PATTERNS_PASS: case true and case false through the public API, each arm for its own boolean in a bool match and in a payload with m4c and m8c each giving 2 as in the Rust compiler, a repeated true in a tuple binding nothing, a group and a let-bound scrutinee taking bool; m9 and tuple_nested_nonexhaustive refused by both compilers, and true at Word rejected"
 
-/-- Upstream's reading of a bare name in a pattern, after `true` and `false`: a constructor that
-shares its type's name is that constructor, as `same-name-ctor-pattern` measures it; any other
-visible constructor of that spelling is refused, as upstream's `SC0106` refuses it, whatever the
+/-- The Rust compiler's reading of a bare name in a pattern, after `true` and `false`: a constructor
+that shares its type's name is that constructor, as `same-name-ctor-pattern` measures it; any other
+visible constructor of that spelling is refused, as in the Rust compiler (`SC0106`), whatever the
 scrutinee's type; and any other name is a binder. -/
 private def bareNameWorkspace : Workspace.RawWorkspace := workspaceOf [
   "enum m { m, k }",
@@ -5439,9 +5444,9 @@ private def pickFlag (type : String) (qualified : String) : String :=
 
 /-- The bare-name rule through the public API: same-name constructors run as their constructors,
 `case m` beside `case m.k` covering `m`; a type's name with no constructor of that name, and a
-constructor an import keeps opaque, stay binders; and a visible constructor's spelling is refused
-as a binder, at its own scrutinee, at an unrelated one, nested, beside a parameter of that name,
-and through a selected, wildcard or plain import, as the pinned checker refuses each one. -/
+constructor an import keeps opaque, stay binders; and a visible constructor's spelling is refused as
+a binder, at its own scrutinee, at an unrelated one, nested, beside a parameter of that name, and
+through a selected, wildcard or plain import, as in the Rust compiler. -/
 def runBareNamePatterns : IO Unit := do
   let program ← get "bare name check" (checkProgram bareNameWorkspace)
   let seeds ← bareNameNames.mapM (seed program)
@@ -5466,7 +5471,7 @@ def runBareNamePatterns : IO Unit := do
       "export { flag, makeOn };\nenum flag { on, off }\nfunction makeOn() returns (flag) { return flag.on; }") with
   | .ok _ => pure ()
   | .error errors => throw (IO.userError s!"an opaque import's constructor spelling gave {reprStr errors}")
-  -- Upstream's `nameres/unqualified_ctor_pattern`, refused at `off`.
+  -- The `nameres/unqualified_ctor_pattern` fixture, refused at `off`.
   refusedWith "unqualified_ctor_pattern" (workspaceOf ["enum flag { off, on }",
     "function pick(f: flag) returns (word) { match (f) { case off { return 0; } case on { return 1; } } }",
     "function main() returns (word) { return pick(flag.on); }"]) (.unqualifiedConstructorPattern "off")
@@ -5488,7 +5493,7 @@ def runBareNamePatterns : IO Unit := do
   -- A same-name constructor with a payload, written bare, is that constructor, short of its argument.
   rejectedByInference "a bare same-name constructor with a payload"
     ["enum box { box(word) }", "function f(b: box) returns (word) { match (b) { case box { return 1; } } }"]
-  IO.println "SOURCE_CORE_BARE_NAME_PATTERNS_PASS: a bare name in a pattern as upstream reads it through the public API, same-name constructors m and thing running as their constructors with case m beside case m.k covering m, a type name with no constructor of that name and an opaque import's constructor binding, and a visible constructor's spelling refused as upstream's SC0106 refuses it, upstream's unqualified_ctor_pattern, at an unrelated scrutinee, nested, beside a parameter of that name and through a selected, wildcard and plain import, and a bare same-name constructor with a payload refused for its argument"
+  IO.println "SOURCE_CORE_BARE_NAME_PATTERNS_PASS: the Rust compiler's bare-name pattern rules through the public API, same-name constructors m and thing running as their constructors with case m beside case m.k covering m, a type name with no constructor of that name and an opaque import's constructor binding, and a visible constructor's spelling refused as in the Rust compiler (SC0106), in unqualified_ctor_pattern, at an unrelated scrutinee, nested, beside a parameter of that name and through a selected, wildcard and plain import, and a bare same-name constructor with a payload refused for its argument"
 
 private def constructorNamesWorkspace : Workspace.RawWorkspace := workspaceOf [
   "enum Option { None, Some(word) }",
@@ -5530,14 +5535,14 @@ private def thingLibrary : String := "export { thing(*) };\nenum thing { thing }
 private def pickThingIn (type : String) : String :=
   s!"function pick(t: {type}) returns (word) \{ match (t) \{ case _ \{ return 7; } } }\nfunction main() returns (word) \{ return pick(thing); }"
 
-/-- Constructor names as upstream reads them, through the public API. In a pattern, an unqualified
-head that shares its type's name is that type's constructor, a head spelled like one of upstream's
-builtin constructors (`inl`) is left to the scrutinee's type, and a leading dot is unchanged; any
-other unqualified head that spells a visible constructor is refused, as upstream's `SC0106` refuses
-it. In an expression, a bare name that no local, parameter or function takes and that names a
-constructor sharing its type's name is that constructor applied to no payload, in the module and
-through a selected or wildcard import; through a plain or opaque import, or for any other
-constructor, the name stays unknown. -/
+/-- Constructor names as the Rust compiler reads them, through the public API. In a pattern, an
+unqualified head that shares its type's name is that type's constructor, a head spelled like one of
+the Rust compiler's builtin constructors (`inl`) is left to the scrutinee's type, and a leading dot
+is unchanged; any other unqualified head that spells a visible constructor is refused, as in the
+Rust compiler (`SC0106`). In an expression, a bare name that no local, parameter or function takes
+and that names a constructor sharing its type's name is that constructor applied to no payload, in
+the module and through a selected or wildcard import; through a plain or opaque import, or for any
+other constructor, the name stays unknown. -/
 def runConstructorNames : IO Unit := do
   let program ← get "constructor names check" (checkProgram constructorNamesWorkspace)
   let seeds ← constructorNamesNames.mapM (seed program)
@@ -5564,7 +5569,7 @@ def runConstructorNames : IO Unit := do
     match checkProgram (libraryWorkspace (main ++ pickThingIn "thing") thingLibrary) with
     | .ok _ => pure ()
     | .error errors => throw (IO.userError s!"a bare constructor through {label} gave {reprStr errors}")
-  -- Unqualified heads upstream refuses with `SC0106`.
+  -- Unqualified heads the Rust compiler refuses with `SC0106`.
   refusedWith "an unqualified head" (workspaceOf ["enum Option { None, Some(word) }",
     "function get(o: Option) returns (word) { match (o) { case None { return 0; } case Option.Some(v) { return v; } } }"])
     (.unqualifiedConstructorPattern "None")
@@ -5581,7 +5586,7 @@ def runConstructorNames : IO Unit := do
   rejectedByInference "a same-name head at another type"
     ["enum Box { Box(word) }", "enum Wrapper { Box(word), Empty }",
       "function f(w: Wrapper) returns (word) { match (w) { case Box(v) { return v; } case Wrapper.Empty { return 0; } } }"]
-  -- Bare names upstream does not read as constructors stay unknown.
+  -- Bare names the Rust compiler does not read as constructors stay unknown.
   refusedWith "a bare constructor of another name" (workspaceOf ["enum flag { on, off }",
     "function main() returns (word) { let f: flag = on; return 1; }"]) (.unknownVariable "on")
   refusedWith "a bare capitalized constructor of another name" (workspaceOf ["enum Option { None, Some(word) }",
@@ -5596,13 +5601,13 @@ def runConstructorNames : IO Unit := do
   -- A same-name constructor with a payload, written bare, is that constructor, short of its payload.
   rejectedByInference "a bare same-name constructor with a payload"
     ["enum Box { Box(word) }", "function main() returns (word) { let make = Box; return 1; }"]
-  IO.println "SOURCE_CORE_CONSTRUCTOR_NAMES_PASS: constructor names as upstream reads them through the public API, an unqualified same-name head running as its type's constructor, a head spelled like upstream's builtin inl left to the scrutinee's type and leading dots unchanged, any other unqualified head refused as upstream's SC0106 refuses it, in the module and through a selected and a plain import, a same-name head refused at another type, and a bare same-name constructor running as that constructor with no payload, as a value, an argument, a payload and a generic, through a selected and a wildcard import, under a local, a parameter and a function of that name, and unknown through a plain or an opaque import, for another constructor's name or with a payload"
+  IO.println "SOURCE_CORE_CONSTRUCTOR_NAMES_PASS: the Rust compiler's constructor lookup rules through the public API, an unqualified same-name head running as its type's constructor, a head spelled like the builtin inl left to the scrutinee's type and leading dots unchanged, any other unqualified head refused as in the Rust compiler (SC0106), in the module and through a selected and a plain import, a same-name head refused at another type, and a bare same-name constructor running as that constructor with no payload, as a value, an argument, a payload and a generic, through a selected and a wildcard import, under a local, a parameter and a function of that name, and unknown through a plain or an opaque import, for another constructor's name or with a payload"
 
-/-- Upstream's coverage, as `MatchExhaustive.covered` states it: the arms cover the scrutinee's
-type with no catch-all. `flag` and `pair` are the probes `m4` and `m8`, `held` is `x19`'s nested
-same-name constructor, `both` the boolean matrix of `c3`, `firstOf` the parenthesized tuple of
-`c4`, `unwrap` the payload split of `c5`, `wordOrFlag` a `uint256(w)` beside a boolean, and `just`
-a generic payload at `Bool`. -/
+/-- The Rust compiler's coverage, as `MatchExhaustive.covered` states it: the arms cover the
+scrutinee's type with no catch-all. `flag` and `pair` are the probes `m4` and `m8`, `held` is
+`x19`'s nested same-name constructor, `both` the boolean matrix of `c3`, `firstOf` the parenthesized
+tuple of `c4`, `unwrap` the payload split of `c5`, `wordOrFlag` a `uint256(w)` beside a boolean, and
+`just` a generic payload at `Bool`. -/
 private def coverageWorkspace : Workspace.RawWorkspace := workspaceOf [
   "enum Pair<a> { Pair(bool, a) }",
   "enum thing { thing }",
@@ -5644,10 +5649,10 @@ private def refusedNonExhaustive (label : String) (workspace : Workspace.RawWork
 private def partialFlagLibrary : String :=
   "export { flag(on), makeOff };\nenum flag { on, off }\nfunction makeOff() returns (flag) { return flag.off; }"
 
-/-- Upstream's coverage through the public API: matches that only their arms together cover run each
-arm, and the ones upstream refuses as not covered (`SC0302`) or for a hidden constructor with no
-catch-all at its column (`SC0223`) are refused, a hidden column covered through another column
-accepted. -/
+/-- The Rust compiler's match coverage rules through the public API: matches that only their arms
+together cover run each arm, and the ones it refuses as not covered (`SC0302`) or for a hidden
+constructor with no catch-all at its column (`SC0223`) are refused, a hidden column covered through
+another column accepted. -/
 def runMatchCoverage : IO Unit := do
   let program ← get "coverage check" (checkProgram coverageWorkspace)
   let seeds ← coverageNames.mapM (seed program)
@@ -5678,7 +5683,7 @@ def runMatchCoverage : IO Unit := do
       partialFlagLibrary) with
   | .ok _ => pure ()
   | .error errors => throw (IO.userError s!"a hidden column covered through another gave {reprStr errors}")
-  -- Upstream refuses these (`SC0302`).
+  -- The Rust compiler refuses these (`SC0302`).
   refusedNonExhaustive "a boolean pair missing (false, true)" (workspaceOf [
     "function pick(a: bool, b: bool) returns (word) { match (a, b) { case (true, true) { return 1; } case (true, false) { return 2; } case (false, false) { return 3; } } }"])
   refusedNonExhaustive "a payload's Some missing" (workspaceOf ["enum Opt { None, Some(word) }",
@@ -5690,19 +5695,19 @@ def runMatchCoverage : IO Unit := do
     "function f(m: Maybe<bool>) returns (word) { match (m) { case Maybe.Just(true) { return 1; } case Maybe.Nothing { return 3; } } }"])
   refusedNonExhaustive "a uint256 beside a boolean missing (_, false)" (workspaceOf [
     "function f(x: uint256, b: bool) returns (word) { match (x, b) { case (uint256(w), true) { return w; } } }"])
-  -- Upstream refuses these for the hidden constructor (`SC0223`).
+  -- The Rust compiler refuses these for the hidden constructor (`SC0223`).
   refusedNonExhaustive "a hidden constructor's type, its visible one only" (libraryWorkspace
     "import { flag, makeOff } from lib;\nfunction pick(f: flag) returns (word) { match (f) { case flag.on { return 1; } } }"
     partialFlagLibrary)
   refusedNonExhaustive "a hidden column with no catch-all" (libraryWorkspace
     "import { flag, makeOff } from lib;\nfunction pick(f: flag, b: bool) returns (word) { match (f, b) { case (flag.on, _) { return 1; } } }"
     partialFlagLibrary)
-  IO.println "SOURCE_CORE_MATCH_COVERAGE_PASS: upstream's coverage through the public API, matches that only their arms together cover running each arm, a bool match and a payload's boolean split (m4, m8), a nested same-name constructor (x19), a boolean matrix, a parenthesized tuple, a payload split over its constructors, a uint256 word beside a boolean and a generic payload at Bool, a hidden column covered through another accepted, and refused as upstream refuses them: a missing boolean pair, a payload's missing constructor, word literals, a generic payload's missing false, a uint256 column's missing boolean, and a hidden constructor's type with no catch-all at its column"
+  IO.println "SOURCE_CORE_MATCH_COVERAGE_PASS: the Rust compiler's match coverage rules through the public API, matches that only their arms together cover running each arm, a bool match and a payload's boolean split (m4, m8), a nested same-name constructor (x19), a boolean matrix, a parenthesized tuple, a payload split over its constructors, a uint256 word beside a boolean and a generic payload at Bool, a hidden column covered through another accepted, and refused by both compilers: a missing boolean pair, a payload's missing constructor, word literals, a generic payload's missing false, a uint256 column's missing boolean, and a hidden constructor's type with no catch-all at its column"
 
 /-- A call of a name that a declared function or a builtin takes, beside a constructor that shares
-its type's name, as upstream reads it (`f1` to `f10`): the function or the builtin is called, and
-the qualified constructor stays the constructor, as does a same-name constructor with no function
-of its name. -/
+its type's name, as the Rust compiler reads it (`f1` to `f10`): the function or the builtin is
+called, and the qualified constructor stays the constructor, as does a same-name constructor with no
+function of its name. -/
 private def callLookupWorkspace : Workspace.RawWorkspace := workspaceOf [
   "enum thing { thing }",
   "enum Box { Box(word) }",
@@ -5752,10 +5757,10 @@ private def refusedAtArgument (label : String) (workspace : Workspace.RawWorkspa
 private def boxFunctionLibrary : String :=
   "export { Box };\nfunction Box(w: word) returns (word) { return 7; }"
 
-/-- The call rule through the public API: a declared function, local or imported, or a builtin
-takes an unqualified call before a constructor that shares its type's name, as a bare name in an
-expression reads it; a function that does not take the call's arguments refuses it, as upstream's
-`SC0203` and `SC0201` do, rather than leaving it to the constructor. -/
+/-- The call rule through the public API: a declared function, local or imported, or a builtin takes
+an unqualified call before a constructor that shares its type's name, as a bare name in an
+expression reads it; a function that does not take the call's arguments refuses it, as in the Rust
+compiler (`SC0203` and `SC0201`), rather than leaving it to the constructor. -/
 def runCallLookup : IO Unit := do
   let program ← get "call lookup check" (checkProgram callLookupWorkspace)
   let seeds ← callLookupNames.mapM (seed program)
@@ -5798,11 +5803,11 @@ def runCallLookup : IO Unit := do
   refusedAtArgument "a function of a Bool called with a Word" (workspaceOf ["enum Box { Box(word) }",
     "function Box(b: bool) returns (word) { return 7; }",
     "function main() returns (word) { let w: word = 5; return Box(w); }"])
-  IO.println "SOURCE_CORE_CALL_LOOKUP_PASS: a call of a name that a declared function or a builtin takes through the public API, the function called before a constructor that shares its type's name with no payload, with a payload and generic, the builtin primAddWord before a same-name constructor, the qualified constructor and a same-name constructor with no function of its name still constructors, an imported function before a local constructor, a local function before an imported one and both through a wildcard import, and a function that does not take the arguments refusing the call as upstream's SC0203 and SC0201 do"
+  IO.println "SOURCE_CORE_CALL_LOOKUP_PASS: a call of a name that a declared function or a builtin takes through the public API, the function called before a constructor that shares its type's name with no payload, with a payload and generic, the builtin primAddWord before a same-name constructor, the qualified constructor and a same-name constructor with no function of its name still constructors, an imported function before a local constructor, a local function before an imported one and both through a wildcard import, and a function that does not take the arguments refusing the call as in the Rust compiler (SC0203 and SC0201)"
 
-/-- `.true` and `.false` where an expected `bool` reaches them, as upstream reads a leading dot at
-a builtin type: a condition, a loop's condition, an annotated `let`, a result, an assignment, a
-conditional's condition and `()` after the name. -/
+/-- `.true` and `.false` where an expected `bool` reaches them, as the Rust compiler reads a leading
+dot at a builtin type: a condition, a loop's condition, an annotated `let`, a result, an assignment,
+a conditional's condition and `()` after the name. -/
 private def leadingDotBooleanWorkspace : Workspace.RawWorkspace := workspaceOf [
   "function pick(b: bool) returns (word) { if (b) { return 1; } return 2; }",
   "function yes() returns (bool) { return .true; }",
@@ -5832,7 +5837,7 @@ private def refusedLeadingDotBoolean (label : String) (lines : List String) : IO
 
 /-- Leading-dot booleans through the public API: where an expected `bool` reaches `.true` or
 `.false`, they are the booleans; with no expected type, at another type, at a generic parameter, as
-an operand of `==` or `!`, or with an argument, they are refused, as upstream refuses them
+an operand of `==` or `!`, or with an argument, both Lean and the Rust compiler refuse them
 (`SC0224`). -/
 def runLeadingDotBooleans : IO Unit := do
   let program ← get "leading-dot boolean check" (checkProgram leadingDotBooleanWorkspace)
@@ -5866,11 +5871,10 @@ def runLeadingDotBooleans : IO Unit := do
     ["function bad() returns (word) { if (!.false) { return 1; } return 2; }"]
   refusedLeadingDotBoolean "with an argument"
     ["function bad() returns (word) { let b: bool = .true(1); return 1; }"]
-  IO.println "SOURCE_CORE_LEADING_DOT_BOOLEANS_PASS: .true and .false through the public API, the booleans where an expected bool reaches them (a condition, a loop's condition, an annotated let, a result, an assignment, a conditional's condition and () after the name), and refused with no expected type, at Word, at a generic parameter, as an operand of == or ! and with an argument, as upstream refuses them (SC0224)"
+  IO.println "SOURCE_CORE_LEADING_DOT_BOOLEANS_PASS: .true and .false through the public API, the booleans where an expected bool reaches them (a condition, a loop's condition, an annotated let, a result, an assignment, a conditional's condition and () after the name), and refused with no expected type, at Word, at a generic parameter, as an operand of == or ! and with an argument, as in the Rust compiler (SC0224)"
 
 /-- `.true` and `.false` as an operand of `&&` or `||`, whose operands are inferred at `bool`, as
-upstream infers them (`ok_and_or_bool_operands`): upstream's probes `b01` to `b11`, `d01` and
-`d03`. -/
+the Rust compiler infers them (`ok_and_or_bool_operands`): cases `b01` to `b11`, `d01` and `d03`. -/
 private def leadingDotOperandWorkspace : Workspace.RawWorkspace := workspaceOf [
   "function pick(b: bool) returns (word) { if (b) { return 1; } return 2; }",
   "function both() returns (word) { let b: bool = .true && .false; return pick(b); }",
@@ -5890,9 +5894,9 @@ private def leadingDotOperandNames : List String :=
   ["both", "either", "unannotated", "localAnd", "nested", "condition", "loops", "argument",
     "resulted", "conditional", "grouped"]
 
-/-- A program's `Coerce` to `bool` reaches an operand of `&&` and `||`, as Lean's coercion reaches
-a condition and an annotated `let`; upstream refuses all of these (`SC0201`): probes `c02`, `c03`
-and `c05`. -/
+/-- A program's `Coerce` to `bool` reaches an operand of `&&` and `||`, as Lean's coercion reaches a
+condition and an annotated `let`; the Rust compiler refuses all of these (`SC0201`): probes `c02`,
+`c03` and `c05`. -/
 private def coercedOperandWorkspace : Workspace.RawWorkspace := workspaceOf [
   "enum Choice { Choice(word) }",
   "trait Coerce<a, b> { function coerce(x: a) returns (b); }",
@@ -5926,10 +5930,10 @@ private def runOperandRoots (label : String) (workspace : Workspace.RawWorkspace
     session := completed.session
   let _ := session
 
-/-- Leading-dot booleans as operands of `&&` and `||` through the public API: the booleans, at
-upstream's results; `.true && 5`, `w || .false` at a `word` and `.yes && true` refused, as upstream
-refuses them; and the one difference from upstream, a program's `Coerce` to `bool` at an operand,
-accepted. -/
+/-- Leading-dot booleans as operands of `&&` and `||` through the public API: the Rust compiler's
+results for booleans; `.true && 5`, `w || .false` at a `word` and `.yes && true` refused by both
+compilers; and the one difference from the Rust compiler, a program's `Coerce` to `bool` at an
+operand, accepted. -/
 def runLeadingDotBooleanOperands : IO Unit := do
   runOperandRoots "leading-dot operands" leadingDotOperandWorkspace
     (leadingDotOperandNames.zip [2, 1, 1, 1, 1, 1, 0, 1, 1, 2, 1])
@@ -5940,12 +5944,12 @@ def runLeadingDotBooleanOperands : IO Unit := do
   refusedOperand "an unknown leading dot"
     ["function bad() returns (word) { let b: bool = .yes && true; return 1; }"]
   runOperandRoots "coerced operands" coercedOperandWorkspace [("left", 1), ("right", 1), ("arm", 1)]
-  IO.println "SOURCE_CORE_LEADING_DOT_OPERANDS_PASS: .true and .false as operands of && and || through the public API, the booleans at upstream's results (b01 to b11, d01, d03), a word literal, a word and an unknown leading dot refused as upstream refuses them, and a program's Coerce to bool at an operand accepted, where upstream refuses it (SC0201)"
+  IO.println "SOURCE_CORE_LEADING_DOT_OPERANDS_PASS: .true and .false as operands of && and || through the public API, matching the Rust compiler's boolean results (b01 to b11, d01, d03), a word literal, a word and an unknown leading dot refused by both compilers, and a program's Coerce to bool at an operand accepted, where the Rust compiler refuses it (SC0201)"
 
 /-- The booleans' leading-dot patterns: `case .true` and `case .false` at a `bool` scrutinee are the
-booleans, as upstream reads a leading dot at `bool` (`builtin_ctor_for_expected`), beside a bare
-`false`, inside a tuple, a payload and an enum's leading-dot constructors, and at a call's result;
-upstream's probes `d01` to `d13`. -/
+booleans, as the Rust compiler reads a leading dot at `bool` (`builtin_ctor_for_expected`), beside a
+bare `false`, inside a tuple, a payload and an enum's leading-dot constructors, and at a call's
+result; cases `d01` to `d13`. -/
 private def leadingDotBoolPatternWorkspace : Workspace.RawWorkspace := workspaceOf [
   "enum Box { Box(bool) }",
   "enum Flag { On, Off }",
@@ -5967,10 +5971,10 @@ private def leadingDotBoolPatternNames : List String :=
   ["localBool", "parameterBool", "pairBool", "boxedTrue", "boxedFalse", "mixedBool", "calledBool",
     "bothBool", "flagOffTrue", "flagOnFalse"]
 
-/-- The booleans' leading-dot patterns through the public API, each arm for its own boolean, at
-upstream's values; at `word`, at a generic parameter and with an argument the name is left to the
-data types, which refuse it, and a match that leaves out `.false` is refused, as upstream refuses
-each (`SC0224`, `SC0206`, `SC0302`). -/
+/-- The booleans' leading-dot patterns through the public API, each arm for its own boolean,
+matching the Rust compiler's values; at `word`, at a generic parameter and with an argument the name
+is left to the data types, which refuse it, and a match that leaves out `.false` is refused, as in
+the Rust compiler (`SC0224`, `SC0206`, `SC0302`). -/
 def runLeadingDotBoolPatterns : IO Unit := do
   let program ← get "leading-dot bool pattern check" (checkProgram leadingDotBoolPatternWorkspace)
   let seeds ← leadingDotBoolPatternNames.mapM (seed program)
@@ -6005,7 +6009,7 @@ def runLeadingDotBoolPatterns : IO Unit := do
     ["function bad(b: bool) returns (word) { match (b) { case .true(x) { return 1; } default { return 2; } } }"]
   rejectedByInference "a match on bool that leaves out .false"
     ["function bad(b: bool) returns (word) { match (b) { case .true { return 1; } } return 2; }"]
-  IO.println "SOURCE_CORE_LEADING_DOT_BOOL_PATTERNS_PASS: case .true and case .false through the public API at a bool scrutinee, each arm for its own boolean, beside a bare false, inside a tuple, a payload and an enum's leading-dot constructors, and at a call's result, at upstream's values; at word, at a generic parameter and with an argument refused, and a match that leaves out .false refused, as upstream refuses them"
+  IO.println "SOURCE_CORE_LEADING_DOT_BOOL_PATTERNS_PASS: case .true and case .false through the public API at a bool scrutinee, each arm for its own boolean, beside a bare false, inside a tuple, a payload and an enum's leading-dot constructors, and at a call's result, matching the Rust compiler's values; at word, at a generic parameter and with an argument refused, and a match that leaves out .false refused, as in the Rust compiler"
 
 /-- The number of overlaps that checking reports for a program at the signatures (`SC0218`),
 whatever else it reports there; `none` when it reports something else, or accepts it. -/
@@ -6024,8 +6028,8 @@ private def expectOverlaps (label : String) (count : Nat) (workspace : Workspace
   | some actual => require (actual == count) s!"{label}: {actual} overlaps, not {count}"
   | none => throw (IO.userError s!"{label}: refused away from the signatures")
 
-/-- A call's arguments and a tuple's elements inferred against the types the call or the tuple
-gives them, as upstream infers each argument against its parameter's type and splits an expected
+/-- A call's arguments and a tuple's elements inferred against the types the call or the tuple gives
+them, as the Rust compiler infers each argument against its parameter's type and splits an expected
 product over a tuple's elements: a lambda's untyped parameter and leading-dot result, a leading-dot
 argument and pattern, a generic callee's instantiated parameters whichever argument comes first, a
 tuple argument, a tuple of lambdas, a lambda inside a lambda, and a call through a local of a
@@ -6080,10 +6084,10 @@ private def needsExpectedType (name : String) : Frontend.SourceInference.Error �
   | .constructorNeedsExpectedType given => given == name
   | _ => false
 
-/-- Hinted arguments through the public API, each at upstream's value; where the expected type is
-open or absent, or a lambda's annotated parameter is not the parameter's type, the program is
-refused, as upstream refuses it (`SC0224`, `SC0201`). A callee that is no name gives its arguments
-no hints, so an argument that needs one is refused where upstream accepts it. -/
+/-- Hinted arguments through the public API, matching the Rust compiler's results; where the
+expected type is open or absent, or a lambda's annotated parameter is not the parameter's type, both
+compilers refuse the program (`SC0224`, `SC0201`). A callee that is no name gives its arguments no
+hints, so an argument that needs one is refused where the Rust compiler accepts it. -/
 def runArgumentHints : IO Unit := do
   let program ← get "argument hints check" (checkProgram argumentHintsWorkspace)
   let seeds ← argumentHintsNames.mapM (seed program)
@@ -6122,18 +6126,18 @@ def runArgumentHints : IO Unit := do
     (fun | .unification _ => true | _ => false)
     [option, unwrap, apply,
       "function bad() returns (word) { return unwrap(apply(lam (x: bool) { return .Some(16); })); }"]
-  refusedArgument "a call's result as the callee, which upstream accepts" (needsExpectedType "Some")
+  refusedArgument "a call's result as the callee, which the Rust compiler accepts" (needsExpectedType "Some")
     [option, unwrap, "function make() returns (function (Option) returns (word)) { return unwrap; }",
       "function bad() returns (word) { return make()(.Some(17)); }"]
-  refusedArgument "a lambda as the callee, which upstream accepts" (needsExpectedType "Some")
+  refusedArgument "a lambda as the callee, which the Rust compiler accepts" (needsExpectedType "Some")
     [option, unwrap,
       "function bad() returns (word) { return (lam (o: Option) -> word { return unwrap(o); })(.Some(19)); }"]
-  IO.println "SOURCE_CORE_ARGUMENT_HINTS_PASS: a call's arguments inferred against its one function's parameter types and a tuple's elements against an expected product's components through the public API, a lambda's untyped parameter and leading-dot result, a leading-dot argument, Bool and pattern, a generic callee's instantiated parameters whichever argument comes first, a tuple argument, a tuple of lambdas, a lambda inside a lambda and a call through a local of a function type (annotated, a parameter, unannotated, grouped) at upstream's values, a lambda whose result is open, one at an unannotated let, a leading dot at a generic parameter and a lambda's mismatched parameter refused as upstream refuses them, and a call's result or a lambda as the callee refused where upstream accepts them"
+  IO.println "SOURCE_CORE_ARGUMENT_HINTS_PASS: a call's arguments inferred against its one function's parameter types and a tuple's elements against an expected product's components through the public API, a lambda's untyped parameter and leading-dot result, a leading-dot argument, Bool and pattern, a generic callee's instantiated parameters whichever argument comes first, a tuple argument, a tuple of lambdas, a lambda inside a lambda and a call through a local of a function type (annotated, a parameter, unannotated, grouped) matching the Rust compiler's values, a lambda whose result is open, one at an unannotated let, a leading dot at a generic parameter and a lambda's mismatched parameter refused by both compilers, and a call's result or a lambda as the callee refused where the Rust compiler accepts them"
 
-/-- Upstream's `SC0218` through the public API: two ordinary implementations of one trait whose
-subjects unify, aliases expanded and with the occurs check, the trait's other arguments and the
-conditions not compared, are refused at the later one, among those its module sees; defaults are
-left out; Lean's own `Coerce` is compared on both its arguments. -/
+/-- `SC0218` through the public API: two ordinary implementations of one trait whose subjects unify,
+aliases expanded and with the occurs check, the trait's other arguments and the conditions not
+compared, are refused at the later one, among those its module sees; defaults are left out; Lean's
+own `Coerce` is compared on both its arguments. -/
 def runOverlappingImplementations : IO Unit := do
   let trait := "trait C<A> {}"
   let list := "enum List<A> { Nil, Cons(A, List<A>) }"
@@ -6173,10 +6177,10 @@ def runOverlappingImplementations : IO Unit := do
   expectOverlaps "one source coerced to two targets" 0
     (workspaceOf ["trait Coerce<From, To> {}", "enum A { Only }", "enum B { Only }",
       "enum Dead { Only }", "impl Coerce<A, B> {}", "impl Coerce<A, Dead> {}"])
-  IO.println "SOURCE_CORE_OVERLAPPING_IMPLEMENTATIONS_PASS: upstream's SC0218 through the public API, ordinary implementations of one trait refused at the later one where their subjects unify (one head twice, a generic head, a list and a pair shape, a tuple, an alias, different conditions, three heads reported twice, one subject with two other arguments, and an imported head beside a local one), and accepted with distinct heads, through the occurs check and beside a default, with Lean's own Coerce compared on both arguments, refusing one coercion twice and accepting one source coerced to two targets"
+  IO.println "SOURCE_CORE_OVERLAPPING_IMPLEMENTATIONS_PASS: SC0218 through the public API, ordinary implementations of one trait refused at the later one where their subjects unify (one head twice, a generic head, a list and a pair shape, a tuple, an alias, different conditions, three heads reported twice, one subject with two other arguments, and an imported head beside a local one), and accepted with distinct heads, through the occurs check and beside a default, with Lean's own Coerce compared on both arguments, refusing one coercion twice and accepting one source coerced to two targets"
 
-/-- A block that ends in a `return`, with statements after it, and a `return` last in its branch:
-both accepted, as upstream accepts them, and the block returns early. -/
+/-- Both Lean and the Rust compiler accept a block ending in `return` with statements after the
+block, and a `return` last in its branch. The block returns early. -/
 private def nonFinalReturnWorkspace : Workspace.RawWorkspace := workspaceOf [
   "function blockEarly() returns (word) { let x: word = 0; { return 1; } x = 2; return x; }",
   "function lastInBranch() returns (word) { if (true) { return 1; } return 2; }"]
@@ -6194,10 +6198,10 @@ private def refusedNonFinalReturn (label : String) (lines : List String) : IO Un
   | .error [.methodInference _ (.nonFinalReturn _)] => pure ()
   | .error errors => throw (IO.userError s!"{label} gave {reprStr errors}")
 
-/-- Upstream's `SC0222` through the public API: a `return` that another statement of its sequence
-follows is refused in every sequence, a body's, a block's, a branch's, a loop's, a match arm's, a
-lambda's and an implementation method's, whether or not anything calls it; a block that ends in a
-`return` is accepted with statements after it, and returns early. -/
+/-- `SC0222` through the public API: a `return` that another statement of its sequence follows is
+refused in every sequence, a body's, a block's, a branch's, a loop's, a match arm's, a lambda's and
+an implementation method's, whether or not anything calls it; a block that ends in a `return` is
+accepted with statements after it, and returns early. -/
 def runNonFinalReturns : IO Unit := do
   let program ← get "non-final return check" (checkProgram nonFinalReturnWorkspace)
   let seeds ← nonFinalReturnNames.mapM (seed program)
@@ -6240,7 +6244,7 @@ def runNonFinalReturns : IO Unit := do
   refusedNonFinalReturn "an implementation method"
     ["trait Add<T> { function add(left: T, right: T) returns (T); }", "enum Box { Only }",
       "impl Add<Box> { function add(left: Box, right: Box) returns (Box) { return left; return right; } }"]
-  IO.println "SOURCE_CORE_NON_FINAL_RETURN_PASS: upstream's SC0222 through the public API, a return that another statement of its sequence follows refused in a body, a block, an if and an else body, a match arm, a while and a for body, a lambda, a unit function, a function nothing calls and an implementation method, and a block that ends in a return accepted with statements after it, returning early, as a return last in its branch is"
+  IO.println "SOURCE_CORE_NON_FINAL_RETURN_PASS: SC0222 through the public API, a return that another statement of its sequence follows refused in a body, a block, an if and an else body, a match arm, a while and a for body, a lambda, a unit function, a function nothing calls and an implementation method, and a block that ends in a return accepted with statements after it, returning early, as a return last in its branch is"
 
 /-- A program that checks and compiles, and whose `main` returns `expected`. -/
 private def mainRunsTo (label : String) (lines : List String) (expected : Value) : IO Unit := do
@@ -6261,8 +6265,8 @@ private def weakRefused (label : String) (lines : List String) : IO Unit :=
   | .error errors => throw (IO.userError s!"{label} gave {reprStr errors}")
   | .ok _ => throw (IO.userError s!"{label} was accepted")
 
-/-- Upstream's weak trait arguments through the public API: a requirement's open argument is
-fixed from the one given, ordinary implementation or default whose head subject matches its
+/-- The Rust compiler's weak trait arguments through the public API: a requirement's open argument
+is fixed from the one given, ordinary implementation or default whose head subject matches its
 closed subject, before a literal defaults and after, for every trait but Lean's own `Coerce`. -/
 def runWeakArguments : IO Unit := do
   let phantom := "trait Phantom<T, R> {}"
@@ -6328,12 +6332,12 @@ def runWeakArguments : IO Unit := do
     "function main() returns (word) { let value: AWord = AWord(0); if (false) { let y: bool = make(value); } return 5; }"]
   weakRefused "a literal subject at another type" [phantom, "impl Phantom<word, bool> {}", run,
     "function main() returns (word) { return run(1); }"]
-  IO.println "SOURCE_CORE_WEAK_ARGUMENTS_PASS: upstream's weak trait arguments through the public API, an open argument fixed from the one impl, a given, a generic impl, a default alone and a default beside an ordinary impl, through a requirement on it, a chain, a partly open argument, two arguments and a condition, before a literal defaults and after, and refused as before with no impl, at Lean's own Coerce, with the argument fixed otherwise, with two requirements or an annotation that disagree and at a literal subject of another type"
+  IO.println "SOURCE_CORE_WEAK_ARGUMENTS_PASS: the Rust compiler's weak trait arguments through the public API, an open argument fixed from the one impl, a given, a generic impl, a default alone and a default beside an ordinary impl, through a requirement on it, a chain, a partly open argument, two arguments and a condition, before a literal defaults and after, and refused as before with no impl, at Lean's own Coerce, with the argument fixed otherwise, with two requirements or an annotation that disagree and at a literal subject of another type"
 
-/-- Upstream's one result type through the public API: an implementation method of a program's
-own `Add` whose results are written as a tuple's elements for its trait method's one tuple runs
-through `+` as upstream folds it. Lean calls a trait method only through its operator, whose
-profile takes one result, so the converse, one tuple for two results, is the signatures' test
+/-- The Rust compiler's single result type through the public API: an implementation method of a
+program's own `Add` whose results are written as a tuple's elements for its trait method's one tuple
+runs through `+` as the Rust compiler folds it. Lean calls a trait method only through its operator,
+whose profile takes one result, so the converse, one tuple for two results, is the signatures' test
 (`testImplMethodResultTuples`). -/
 def runTupleResults : IO Unit := do
   let add := "trait Add<T> { function add(x: T, y: T) returns (T); }"
@@ -6349,20 +6353,20 @@ def runTupleResults : IO Unit := do
   mainRunsTo "a generic pair" ([add,
     "impl<A, B> Add<(A, B)> { function add(x: (A, B), y: (A, B)) returns (A, B) { return y; } }"]
     ++ pairs) (word 3)
-  IO.println "SOURCE_CORE_TUPLE_RESULTS_PASS: upstream's one result type through the public API, an implementation method of a program's own Add returning a tuple's elements for its trait method's one result, at a closed and a generic pair, and one tuple for that result, through +, as upstream folds them"
+  IO.println "SOURCE_CORE_TUPLE_RESULTS_PASS: the Rust compiler's single result type through the public API, an implementation method of a program's own Add returning a tuple's elements for its trait method's one result, at a closed and a generic pair, and one tuple for that result, through +, as the Rust compiler folds them"
 
-/-- The functions of upstream's `checked-arith`,
-`unchecked-scope`, `shift-operators`, `int-ops` and `issue92-checked-defaults`
-fixtures (`tests/e2e/*/main.sol`) that need no conversion and no
-contract storage, as top-level functions, and the ones that convert only to
-reach a type adapted where the meaning is kept: `uint256(0)` is `0` at
-`uint256`, a `Typedef.abs(Typedef.rep(s))` amount or value is a parameter of
-the converted type, and a result converted to `uint256` is returned at its own
-type, whose word the API returns; and `basic`'s `bnoteq`, its one `~=` that
-needs no contract storage. `afterBlock`, `ltSigned` and `runtimePatterns` are as
-upstream wrote them, with `uint256(w)`, and `narrowAmount`, `wordShift`,
-`mulNeg`, `divSigned`, `explicitWord` and `negI8` … `negI256` as upstream wrote
-them, with `Typedef.abs` and `Typedef.rep`, so none is adapted. -/
+/-- The functions of the `checked-arith`, `unchecked-scope`,
+`shift-operators`, `int-ops` and `issue92-checked-defaults` fixtures
+(`tests/e2e/*/main.sol`) that need no conversion and no contract storage, as
+top-level functions, and the ones that convert only to reach a type adapted
+where the meaning is kept: `uint256(0)` is `0` at `uint256`, a
+`Typedef.abs(Typedef.rep(s))` amount or value is a parameter of the converted
+type, and a result converted to `uint256` is returned at its own type, whose
+word the API returns; and `basic`'s `bnoteq`, its one `~=` that needs no
+contract storage. `afterBlock`, `ltSigned` and `runtimePatterns` follow the
+fixtures, with `uint256(w)`, and `narrowAmount`, `wordShift`, `mulNeg`,
+`divSigned`, `explicitWord` and `negI8` … `negI256` also follow the fixtures,
+with `Typedef.abs` and `Typedef.rep`, so none is adapted. -/
 private def fixtureWorkspace : Workspace.RawWorkspace := workspaceOf [
   "function addU256(a: uint256, b: uint256) returns (uint256) { return a + b; }",
   "function subU256(a: uint256, b: uint256) returns (uint256) { return a - b; }",
@@ -6437,18 +6441,18 @@ private def fixtureNames : List String := [
   "implicitMod", "implicitNeg", "implicitCompound", "explicitWord", "negUnsigned", "negI8", "negI16", "negI32",
   "negI64", "negI128", "negI256", "bnoteq"]
 
-/-- The upstream integer fixtures' cases through the public API: each value
-and each panic code is the fixture's. -/
-def runUpstreamFixtures : IO Unit := do
-  let program ← get "upstream fixture check" (checkProgram fixtureWorkspace)
+/-- The integer fixtures' cases through the public API: each value and each panic code is the
+fixture's. -/
+def runCompilerFixtures : IO Unit := do
+  let program ← get "integer fixture check" (checkProgram fixtureWorkspace)
   let seeds ← fixtureNames.mapM (seed program)
-  let compiled ← get "upstream fixture compilation"
+  let compiled ← get "integer fixture compilation"
     (compile fixtureWorkspace seeds {specializationBudget := 256, compilationFuel := 1000})
   let key (name : String) : IO Key := match fixtureNames.findIdx? (· == name) with
     | some index => match compiled.keys[index]? with
       | some key => pure key
-      | none => throw (IO.userError s!"upstream fixture root {name} missing")
-    | none => throw (IO.userError s!"upstream fixture {name} unknown")
+      | none => throw (IO.userError s!"integer fixture root {name} missing")
+    | none => throw (IO.userError s!"integer fixture {name} unknown")
   let max := modulus - 1
   let mut session ← boot (← compiled.open)
   let cases : List (String × List Value × Value) := [
@@ -6538,20 +6542,20 @@ def runUpstreamFixtures : IO Unit := do
     ("implicitCompound", [word 4]), ("implicitCompound", [word 5])]
   for (name, arguments) in zero do
     session ← panics session (← key name) arguments SourceCorePanics.divisionByZero s!"{name} on {reprStr arguments}"
-  IO.println "SOURCE_CORE_UPSTREAM_INTEGER_FIXTURES_PASS: the cases of upstream's checked-arith, unchecked-scope, shift-operators, int-ops and issue92-checked-defaults fixtures that need no contract storage, with afterBlock, ltSigned, runtimePatterns, narrowAmount, wordShift, mulNeg, divSigned, explicitWord and negI8 … negI256 as upstream wrote them with uint256(w), Typedef.abs and Typedef.rep, so none stays adapted, and basic's bnoteq, give the fixtures' values and panic codes"
+  IO.println "SOURCE_CORE_COMPILER_INTEGER_FIXTURES_PASS: the cases of the checked-arith, unchecked-scope, shift-operators, int-ops and issue92-checked-defaults fixtures that need no contract storage, with afterBlock, ltSigned, runtimePatterns, narrowAmount, wordShift, mulNeg, divSigned, explicitWord and negI8 … negI256 as written with uint256(w), Typedef.abs and Typedef.rep, and basic's bnoteq, give the fixtures' values and panic codes"
 
-/-- The 34 functions of upstream's `mem-array`, `array-syntax`, `array-slice` and
-`memory-array-abi` fixtures (`tests/e2e/*/main.sol`) that Lean's native pipeline can
-run, as upstream wrote them, with the contracts' methods as functions: mem-array's 11, `bump(r)`
-included; array-syntax's `sumAll`, `pair`, `local`, `returned`, `nested` and `callResultLength`;
-array-slice's `build()` and its 11 public functions that need no storage; and memory-array-abi's
-`ret`, `sum`, `echo`, `grid` and `slices`. Those five take or give arrays, so word wrappers call
-them: `retAt(n, i)` and `retLength(n)` read `ret(n)`, `sumFour(a, b, c, d)` and `sumNone()` pass
-`sum` a literal, `echoAt(x0, x1, i)` and `echoLength(x0, x1)` read `echo([x0, x1])`,
-`gridLength(n)`, `gridRowLength(n, i)` and `gridAt(n, i, j)` read `grid(n)`, and
-`slicesAt(x0, x1, x2, x3, i)` reads `slices([x0, x1, x2, x3])`. The wrappers change only how an
-array arrives, a literal of word arguments instead of the ABI's decoding, and how one leaves, read
-back by index or length instead of ABI-encoded. -/
+/-- The 34 functions of the `mem-array`, `array-syntax`, `array-slice` and `memory-array-abi`
+fixtures (`tests/e2e/*/main.sol`) that Lean's native pipeline can run, as written, with the
+contracts' methods as functions: mem-array's 11, `bump(r)` included; array-syntax's `sumAll`,
+`pair`, `local`, `returned`, `nested` and `callResultLength`; array-slice's `build()` and its 11
+public functions that need no storage; and memory-array-abi's `ret`, `sum`, `echo`, `grid` and
+`slices`. Those five take or give arrays, so word wrappers call them: `retAt(n, i)` and
+`retLength(n)` read `ret(n)`, `sumFour(a, b, c, d)` and `sumNone()` pass `sum` a literal,
+`echoAt(x0, x1, i)` and `echoLength(x0, x1)` read `echo([x0, x1])`, `gridLength(n)`,
+`gridRowLength(n, i)` and `gridAt(n, i, j)` read `grid(n)`, and `slicesAt(x0, x1, x2, x3, i)` reads
+`slices([x0, x1, x2, x3])`. The wrappers change only how an array arrives, a literal of word
+arguments instead of the ABI's decoding, and how one leaves, read back by index or length instead of
+ABI-encoded. -/
 private def arrayPortWorkspace : Workspace.RawWorkspace := workspaceOf [
   "function bump(r: memref<uint256>) {",
   "    let v: uint256 = CanStore.load(r);",
@@ -6747,17 +6751,18 @@ private def arrayPortWorkspace : Workspace.RawWorkspace := workspaceOf [
   "    return slices([x0, x1, x2, x3])[i];",
   "}"]
 
-/-- Lean's own array cases, not upstream's: `nestedLengths(n)`, a
-nested `new` with the other two spellings of a length, and `signedIndex(n)`, a read at a negative
-`int8` index; `placeFirst(i, v)` checks its place before a right side that
-divides by zero, `writeBack(i, j, v)` writes an element of one row of two and reads both rows
-back, and `throughLocal(v)` writes a call's result through a local, which writes the caller's array;
-`compoundTwice()` runs its place's `next(c)` once, where upstream runs it twice, and `plainOnce()` writes through it once; `snapshotFirst(v)` reads its element
-before a right side that writes it; `boundsFirst(i, v)` panics with `0x32` before a right side that
-divides by zero; `narrow` and `narrowUnchecked` add at a `uint8` element, checked and in an
-`unchecked` block; `divide` divides an element by zero; `shifted` shifts a `uint8` element;
-`invertedU8`, `invertedU256` and `invertedI8` take `~=` on an element; `bits` takes `|= &= ^=`;
-`nestedAdd(i, j, v)` adds to an element of one row of two; and `headerForms()` takes `+=` and `~=`
+/-- Lean's array cases. `nestedLengths(n)` uses both spellings of array length, and `signedIndex(n)`
+reads at a negative `int8` index. `placeFirst(i, v)` checks the index before a right side that
+divides by zero. `writeBack(i, j, v)` writes one row and reads both rows back. `throughLocal(v)`
+writes to the caller's array through a local bound to a call's result.
+In `compoundTwice()`, Lean and the Rust compiler's Hull evaluate `next(c)` once, giving
+`1 * 100 + 5 = 105`. `plainOnce()` uses the same index in a plain assignment. `snapshotFirst(v)`
+reads the element before the right side writes it. `boundsFirst(i, v)` panics with `0x32` before
+the right side divides by zero.
+`narrow` and `narrowUnchecked` add at a `uint8` element with and without overflow checks. `divide`
+divides an element by its argument, and `shifted` shifts a `uint8` element. `invertedU8`,
+`invertedU256` and `invertedI8` apply `~=` to an element. `bits` uses `|=`, `&=` and `^=`.
+`nestedAdd(i, j, v)` adds to an element of one row of two, and `headerForms()` uses `+=` and `~=`
 on an element in `for` headers. -/
 private def arrayCaseWorkspace : Workspace.RawWorkspace := workspaceOf [
   "function nestedLengths(n: uint256) returns (uint256) {",
@@ -6887,25 +6892,25 @@ private def arrayPortNames : List String := [
   "aliasing", "spec", "ternaryBound", "retAt", "retLength", "sumFour", "sumNone", "echoAt",
   "echoLength", "gridLength", "gridRowLength", "gridAt", "slicesAt"]
 
-/-- The upstream array fixtures' cases through the public API, as `runUpstreamFixtures` runs the
-integer fixtures': each value and each panic code is the fixture's. memory-array-abi's
-arrays are read back through the wrappers: `ret(3) -> [0,2,4]` as 0, 2 and 4 at indexes 0 to 2
-and length 3, `ret(0) -> []` as length 0, `sum([1,2,3,4]) -> 10` and `sum([]) -> 0` as those
-sums, `echo([7,8]) -> [8,9]` as 8 at 0, 9 at 1 and length 2, `grid(2) -> [[],[0]]` as length 2,
-rows of lengths 0 and 1 and 0 at `[1][0]`, and `slices([10,20,30,40]) -> [20,30]` as 20 at 0, 30
-at 1 and `0x32` at 2. Lean's own values on the same functions follow: lengths 0 and
-1, the last index below a length, `0x32` from the length on, a negative index's word included,
-and `0x41` from 2^251 − 1 on while 2^251 − 2 allocates. -/
-def runUpstreamArrayFixtures : IO Unit := do
-  let program ← get "upstream array fixture check" (checkProgram arrayPortWorkspace)
+/-- The array fixtures' cases through the public API, as `runCompilerFixtures` runs the integer
+fixtures': each value and each panic code is the fixture's. memory-array-abi's arrays are read back
+through the wrappers: `ret(3) -> [0,2,4]` as 0, 2 and 4 at indexes 0 to 2 and length 3,
+`ret(0) -> []` as length 0, `sum([1,2,3,4]) -> 10` and `sum([]) -> 0` as those sums,
+`echo([7,8]) -> [8,9]` as 8 at 0, 9 at 1 and length 2, `grid(2) -> [[],[0]]` as length 2, rows of
+lengths 0 and 1 and 0 at `[1][0]`, and `slices([10,20,30,40]) -> [20,30]` as 20 at 0, 30 at 1 and
+`0x32` at 2. Lean's own values on the same functions follow: lengths 0 and 1, the last index below a
+length, `0x32` from the length on, a negative index's word included, and `0x41` from 2^251 − 1 on
+while 2^251 − 2 allocates. -/
+def runCompilerArrayFixtures : IO Unit := do
+  let program ← get "array fixture check" (checkProgram arrayPortWorkspace)
   let seeds ← arrayPortNames.mapM (seed program)
-  let compiled ← get "upstream array fixture compilation"
+  let compiled ← get "array fixture compilation"
     (compile arrayPortWorkspace seeds {specializationBudget := 256, compilationFuel := 1000})
   let key (name : String) : IO Key := match arrayPortNames.findIdx? (· == name) with
     | some index => match compiled.keys[index]? with
       | some key => pure key
-      | none => throw (IO.userError s!"upstream array fixture root {name} missing")
-    | none => throw (IO.userError s!"upstream array fixture {name} unknown")
+      | none => throw (IO.userError s!"array fixture root {name} missing")
+    | none => throw (IO.userError s!"array fixture {name} unknown")
   let mut session ← boot (← compiled.open)
   let cases : List (String × List Value × Nat) := [
     -- mem-array.
@@ -6957,20 +6962,20 @@ def runUpstreamArrayFixtures : IO Unit := do
   for argument in [2 ^ 251, 2 ^ 251 - 1, modulus - 1] do
     session ← panics session (← key "oversized") [word argument] SourceCorePanics.allocation
       s!"oversized({argument})"
-  IO.println "SOURCE_CORE_UPSTREAM_ARRAY_FIXTURES_PASS: the 34 functions of upstream's mem-array, array-syntax, array-slice and memory-array-abi fixtures that need no contract storage and no ABI, as upstream wrote them, give the fixtures' values and panic codes in one test: lengths, zeroed and written elements, sums, aliasing, 0x32 from an index's or a bound's length on, 0x41 for the fixture's oversized length, slices, their copies and a view of a later write, a memref's load and store, and a compound element assignment, with ret, sum, echo, grid and slices read back through word wrappers"
+  IO.println "SOURCE_CORE_COMPILER_ARRAY_FIXTURES_PASS: the 34 functions of the mem-array, array-syntax, array-slice and memory-array-abi fixtures that need no contract storage and no ABI, as written, give the fixtures' values and panic codes in one test: lengths, zeroed and written elements, sums, aliasing, 0x32 from an index's or a bound's length on, 0x41 for the fixture's oversized length, slices, their copies and a view of a later write, a memref's load and store, and a compound element assignment, with ret, sum, echo, grid and slices read back through word wrappers"
 
 private def arrayCaseNames : List String := [
   "nestedLengths", "signedIndex", "placeFirst", "writeBack", "throughLocal", "compoundTwice",
   "plainOnce", "snapshotFirst", "boundsFirst", "narrow", "narrowUnchecked", "divide", "shifted",
   "invertedU8", "invertedU256", "invertedI8", "bits", "nestedAdd", "headerForms"]
 
-/-- Lean's own array cases through the public API: a nested `new`'s lengths; a negative `int8`
-index panics with `0x32`; an element place panics with `0x32` from its array's length on, before
-its right side runs, and a nested write or compound assignment changes only its row; a write
-through a local reaches the caller's array; and a compound assignment or an in-place `~` on an
-element evaluates its place once, so upstream's 205 is 105, reads the element
-before its right side, and takes its type's checks with `0x11` and `0x12`, wraps and shifts, as on
-a local. -/
+/-- Array cases through the public API. Lean checks the lengths of nested arrays and expects
+`0x32` for a negative `int8` index or an index at or past the end, before the right side runs.
+A nested write or compound assignment changes only its row. A write through a local reaches the
+caller's array. In `compoundTwice()` the index runs once, as in the Rust compiler's Hull, so the
+test expects 105. The tests also check that a compound assignment reads the element before its
+right side runs, along with arithmetic panics (`0x11` and `0x12`), wrapping, shifts and in-place
+bitwise operations. -/
 def runArrayElementCases : IO Unit := do
   let program ← get "array element case check" (checkProgram arrayCaseWorkspace)
   let seeds ← arrayCaseNames.mapM (seed program)
@@ -7005,7 +7010,7 @@ def runArrayElementCases : IO Unit := do
       s!"{name}({arguments})"
   let _ ← panics session (← key "narrow") [word 200, word 100] SourceCorePanics.arithmetic
     "narrow(200, 100)"
-  IO.println "SOURCE_CORE_ARRAY_ELEMENT_CASES_PASS: Lean's own array cases give a nested new's lengths, 0x32 at a negative int8 index and from an element place's length on before its right side, a nested write or compound assignment that changes only its row and a write through a local that reaches the caller's array, and a compound assignment or an in-place ~ on an element that evaluates its place once (105 where upstream gives 205), reads the element before its right side, and takes its type's checks with 0x11 and 0x12, wraps and shifts"
+  IO.println "SOURCE_CORE_ARRAY_ELEMENT_CASES_PASS: compoundTwice calls next(c) once and returns 105, as in the Rust compiler's Hull"
 
 def run : IO Unit := do
   let program ← get "fixed-width operator check" (checkProgram workspace)
@@ -7231,8 +7236,8 @@ def run : IO Unit := do
   runOverlappingImplementations
   runWeakArguments
   runTupleResults
-  runUpstreamFixtures
-  runUpstreamArrayFixtures
+  runCompilerFixtures
+  runCompilerArrayFixtures
   runArrayElementCases
 
 end Tests.SourceCoreFixedIntegerOperators
@@ -7326,9 +7331,9 @@ example {raw : Workspace.RawWorkspace} {options : Options} {compiled : StaticWor
     checkProgram raw options.checkingFuel = .ok compiled.compiled.program := compileStaticWord_checked_source accepted
 
 /-- solcore-rs #120's programs, a repeated call, a loop-carried capture and
-upstream's `control-flow-capture-identity` fixture without its pragma, std
-wrappers and inline Yul: a closure keeps the values captured at its creation,
-and each call starts again from them. -/
+the `control-flow-capture-identity` fixture without its pragma, std wrappers
+and inline Yul: a closure keeps the values captured at its creation, and each
+call starts again from them. -/
 private def captureWorkspace : Workspace.RawWorkspace := {
   entry := "main.solc", externalLibraries := [], mainSources := [{path := "main.solc", content := "pragma solcore;\n" ++ String.intercalate "\n" [
     "function issue120First() returns (word) { let x: word = 40; let f = lam(step: word) { return x + step; }; x = 99; return f(2); }",
@@ -7387,13 +7392,12 @@ private def panics {artifact : Artifact} (session : Session artifact) (key : Key
   | .ok _ => throw (IO.userError s!"{label} did not fail")
   | .error error => throw (IO.userError s!"{label}: {reprStr error}")
 
-/-- Upstream's `closure-parameters` fixture (`tests/e2e/closure-parameters/main.sol`):
-its top-level helpers and the 23 public functions that need no contract storage and no
-inline assembly, as upstream wrote them, with the contract's methods as functions. They include
-the storage-free factory cases, `runtimeFactory`, `computedFactory` and
-`unusedComputedFactory`. The fixture's other 12 calls read or write the contract's `count`,
-`incremented` or `locked`, or run `assemblyCapture`'s inline Yul, which the native pipeline does
-not have. -/
+/-- The `closure-parameters` fixture (`tests/e2e/closure-parameters/main.sol`): its top-level
+helpers and the 23 public functions that need no contract storage and no inline assembly, as
+written, with the contract's methods as functions. They include the storage-free factory cases,
+`runtimeFactory`, `computedFactory` and `unusedComputedFactory`. The fixture's other 12 calls read
+or write the contract's `count`, `incremented` or `locked`, or run `assemblyCapture`'s inline Yul,
+which the native pipeline does not have. -/
 private def closureParameterWorkspace : Workspace.RawWorkspace := {
   entry := "main.solc", externalLibraries := [], mainSources := [{path := "main.solc", content := "pragma solcore;\n" ++ String.intercalate "\n" [
     "function makeAdder(value: uint256) returns (function (uint256) returns (uint256)) {",
@@ -7716,11 +7720,11 @@ private def runClosureParameterFixtures : IO Unit := do
     require (completed.value == word expected)
       s!"{analogNames[index]!}({argument}) gave {reprStr completed.value}"
     analogSession := completed.session
-  IO.println "SOURCE_CORE_CLOSURE_PARAMETERS_PASS: upstream's closure-parameters cases that need no contract storage and no inline assembly, as upstream wrote them, give the fixture's values and Panic(0x11), a closure factory's checked addition panicking when the factory runs, and Lean's storage-free analogs of its storage cases give the expected values: a factory's writes happen when it runs, in order, whether its closure is used, discarded or replaced, and its closure reads the factory's own bindings, not a caller's or an expired local's"
+  IO.println "SOURCE_CORE_CLOSURE_PARAMETERS_PASS: the closure-parameters cases that need no contract storage and no inline assembly, as written, give the fixture's values and Panic(0x11), a closure factory's checked addition panicking when the factory runs, and Lean's storage-free analogs of its storage cases give the expected values: a factory's writes happen when it runs, in order, whether its closure is used, discarded or replaced, and its closure reads the factory's own bindings, not a caller's or an expired local's"
 
-/-- Twelve data types that each double their argument for the next, then a thirteenth that holds
-it: a finite program whose last instantiation, `E12<T>`, has 8192 nodes. Upstream's emitter lowers
-it; Lean's catalog refuses it past `SourceCoreDataCatalog.maxTypeNodes`. -/
+/-- Twelve data types that each double their argument for the next, then a thirteenth that holds it:
+a finite program whose last instantiation, `E12<T>`, has 8192 nodes. The Rust compiler lowers it to
+Hull. Lean's catalog refuses it past `SourceCoreDataCatalog.maxTypeNodes`. -/
 private def doublingWorkspace : Workspace.RawWorkspace := {
   entry := "main.solc", externalLibraries := []
   mainSources := [{ path := "main.solc", content := String.intercalate "\n" (["pragma solcore;", ""] ++
@@ -7728,8 +7732,8 @@ private def doublingWorkspace : Workspace.RawWorkspace := {
     ["enum E12<a> { E12(a) }", "function main(x: E0<word>) returns (word) {", "    return 0;", "}"]) }]
 }
 
-/-- The catalog refuses a nominal instantiation past `maxTypeNodes`, upstream's
-default `--pe-max-type-nodes`. -/
+/-- The catalog refuses a nominal instantiation past `maxTypeNodes`, the Rust compiler's default
+value for `--pe-max-type-nodes`. -/
 private def runLayoutBound : IO Unit := do
   let program ← get "doubling check" (checkProgram doublingWorkspace)
   match compile doublingWorkspace [← seed program "main"] with
@@ -7739,11 +7743,10 @@ private def runLayoutBound : IO Unit := do
         s!"the doubling program refused at {reprStr named} with {limit} nodes"
   | .error error => throw (IO.userError s!"the doubling program refused otherwise: {(reprStr error).take 400}")
   | .ok _ => throw (IO.userError "the doubling program compiled")
-  IO.println "SOURCE_CORE_LAYOUT_BOUND_PASS: a finite program whose twelve data types each double their argument is refused once an instantiation passes upstream's default --pe-max-type-nodes, at the thirteenth"
+  IO.println "SOURCE_CORE_LAYOUT_BOUND_PASS: a finite program whose twelve data types each double their argument is refused once an instantiation passes the Rust compiler's default limit for --pe-max-type-nodes, at the thirteenth"
 
-/-- Upstream's layout fixtures (`crates/hull/tests/fixtures/layouts`), generated by
-`gen_test.py`, as records: name, expectation, the type that a non-regular one names,
-whether `main` takes a word, and the source. -/
+/-- This test adapts 26 cases from `crates/hull/tests/fixtures/layouts`. Each record gives the
+name, expectation, type named for a non-regular layout, whether `main` takes a word, and source. -/
 private def layoutFixtures : List (String × String × String × Bool × String) := [
   ("finite_fixed_comptime", "unsupported-recursive", "Nest", false,
     String.intercalate "\n" [
@@ -8283,8 +8286,8 @@ private def layoutFixtures : List (String × String × String × Bool × String)
       "}"])
 ]
 
-/-- A program that declares a non-regular type and never uses it, beside a regular recursive one it
-runs: upstream lowers no layout for the unused type, and Lean's catalog never registers it. -/
+/-- Lean skips the unused non-regular `Nest` and runs the program with the recursive `Chain`.
+The Rust compiler rejects both declarations (`SC0261`). -/
 private def unusedNonRegularWorkspace : Workspace.RawWorkspace := {
   entry := "main.solc", externalLibraries := []
   mainSources := [{ path := "main.solc", content := String.intercalate "\n" [
@@ -8299,8 +8302,8 @@ private def unusedNonRegularWorkspace : Workspace.RawWorkspace := {
     "    return first(Chain.Link(input, Chain.End(0)));", "}"] }]
 }
 
-/-- Upstream's unit test of mutual representation cycles (`layout_finiteness.rs`) as a source: `A`
-holds a `B` of its parameter, and `B` an `A` of `argument`. -/
+/-- In each mutual cycle, `A<a>` holds a `B<a>` and `B<b>` holds an `A<argument>`. The Rust
+compiler rejects all three cycles (`SC0261`). -/
 private def mutualWorkspace (argument : String) : Workspace.RawWorkspace := {
   entry := "main.solc", externalLibraries := []
   mainSources := [{ path := "main.solc", content := String.intercalate "\n" [
@@ -8329,9 +8332,10 @@ private def layoutOutcome (label : String) (raw : Workspace.RawWorkspace) (refus
         let completed ← execute session key [word 5]
         require (completed.value == word 5) s!"{label} gave {reprStr completed.value}"
 
-/-- Upstream's layout finiteness, checked at each nominal registration. Every
-non-regular layout is refused at once, naming the type that upstream's `SC0420` names; the finite
-and regular recursive ones compile, and those whose `main` takes a word give 5. -/
+/-- Lean checks layout finiteness when registering a nominal type. Of the 26 cases, the test
+expects Lean to reject the 11 marked `non-regular` at the named type and compile the other 15.
+Each `main` that takes a word must return 5 on input 5. The Rust compiler rejects 20 cases during
+type checking (`SC0261`) and emits Hull for six. -/
 private def runLayoutFixtures : IO Unit := do
   for (name, expectation, root, runs, text) in layoutFixtures do
     let raw : Workspace.RawWorkspace :=
@@ -8341,10 +8345,10 @@ private def runLayoutFixtures : IO Unit := do
   layoutOutcome "a regular mutual cycle" (mutualWorkspace "b") none false
   layoutOutcome "a mutual cycle through Box" (mutualWorkspace "Box<b>") (some "A") false
   layoutOutcome "a mutual cycle through comptime" (mutualWorkspace "comptime<b>") (some "A") false
-  IO.println "SOURCE_CORE_LAYOUT_FIXTURES_PASS: upstream's 26 layout fixtures give upstream's outcomes, every non-regular one refused at once at the type SC0420 names and every finite or regular recursive one compiled, the word-taking ones giving 5; an unused non-regular declaration is accepted, and of upstream's mutual cycles the regular one compiles while those through Box and comptime are refused"
+  IO.println "SOURCE_CORE_LAYOUT_FIXTURES_PASS: Lean checks 26 layout cases, an unused non-regular declaration and three mutual cycles"
 
-/-- Implementation methods whose predicates are not their trait method's, as upstream's
-`SC0249` allows. `Add<Box>.add` omits the trait method's `Box: BitNot`; `Add<Pair<A>>.add`
+/-- Implementation methods whose predicates are not their trait method's, as allowed by the Rust
+compiler's `SC0249` check. `Add<Box>.add` omits the trait method's `Box: BitNot`; `Add<Pair<A>>.add`
 requires only its implementation's own `A: BitNot` and uses it; `Sub<Box>.sub` reorders the trait
 method's two predicates and uses one. Each method's dictionary is selected from the caller's
 evidence and its implementation's premises. -/
@@ -8402,7 +8406,7 @@ private def runImplMethodPredicates : IO Unit := do
     require (completed.value == word expected)
       s!"{names[index]!}{reprStr arguments} gave {reprStr completed.value}"
     session := completed.session
-  IO.println "SOURCE_CORE_IMPL_METHOD_PREDICATES_PASS: implementation methods that omit, restate or reorder their trait method's predicates, as upstream's SC0249 allows, compile and run, each dictionary selected from the caller's evidence and its implementation's premises"
+  IO.println "SOURCE_CORE_IMPL_METHOD_PREDICATES_PASS: implementation methods that omit, restate or reorder their trait method's predicates, as allowed by the Rust compiler's SC0249 check, compile and run, each dictionary selected from the caller's evidence and its implementation's premises"
 
 private def defaultForTypeParameterWorkspace : Workspace.RawWorkspace := {
   entry := "main.solc", externalLibraries := []
@@ -8429,7 +8433,7 @@ private def givenBelowAnImplementationWorkspace : Workspace.RawWorkspace := {
   entry := "main.solc", externalLibraries := []
   mainSources := [{ path := "main.solc", content := String.intercalate "\n" [
     "pragma solcore;",
-    -- Upstream needs it for `impl<T> Sub<T> where T: BitNot` (`SC0213`).
+    -- The Rust compiler needs it for `impl<T> Sub<T> where T: BitNot` (`SC0213`).
     "pragma no-patterson-condition;",
     "trait BitNot<T> { function bnot(value: T) returns (T); }",
     "trait Add<T> { function add(left: T, right: T) returns (T); }",
@@ -8465,13 +8469,13 @@ private def runGivenBelowAnImplementation : IO Unit := do
     require (completed.value == word expected)
       s!"{names[index]!} gave {reprStr completed.value}"
     session := completed.session
-  IO.println "SOURCE_CORE_GIVEN_BELOW_AN_IMPLEMENTATION_PASS: a condition of an implementation, and of an ordinary generic one beside a default, comes from the body's where predicate, as upstream's local givens do, so at a type with its own implementation the caller's runs, where compile refused before, and at a type that only the default covers the default runs"
+  IO.println "SOURCE_CORE_GIVEN_BELOW_AN_IMPLEMENTATION_PASS: a condition of an implementation, and of an ordinary generic one beside a default, comes from the body's where predicate, as in the Rust compiler, so at a type with its own implementation the caller's runs, and at a type that only the default covers the default runs"
 
 private def superclassesOfGivensWorkspace : Workspace.RawWorkspace := {
   entry := "main.solc", externalLibraries := []
   mainSources := [{ path := "main.solc", content := String.intercalate "\n" [
     "pragma solcore;",
-    -- Upstream needs it for the restated closed conditions (`SC0213`).
+    -- The Rust compiler needs it for the restated closed conditions (`SC0213`).
     "pragma no-patterson-condition;",
     "trait BitNot<T> { function bnot(value: T) returns (T); }",
     "trait Sub<T> where T: BitNot { function sub(left: T, right: T) returns (T); }",
@@ -8507,7 +8511,7 @@ private def runSuperclassesOfGivens : IO Unit := do
     require (completed.value == word expected)
       s!"{names[index]!} gave {reprStr completed.value}"
     session := completed.session
-  IO.println "SOURCE_CORE_SUPERCLASSES_OF_GIVENS_PASS: a superclass of a function's given, and of an implementation's condition, is a given its caller proves, as upstream projects it, so at a type with its own implementation that one runs, where check or compile refused before, and at a type only the default covers the default runs"
+  IO.println "SOURCE_CORE_SUPERCLASSES_OF_GIVENS_PASS: a superclass of a function's given, and of an implementation's condition, is a given its caller proves, as the Rust compiler projects it, so at a type with its own implementation that one runs, and at a type only the default covers the default runs"
 
 private def impliedSuperclassesWorkspace : Workspace.RawWorkspace := {
   entry := "main.solc", externalLibraries := []
@@ -8544,7 +8548,7 @@ private def runImpliedSuperclasses : IO Unit := do
     require (completed.value == word expected)
       s!"{names[index]!} gave {reprStr completed.value}"
     session := completed.session
-  IO.println "SOURCE_CORE_IMPLIED_SUPERCLASSES_PASS: an implementation that does not restate its trait's superclass is checked where it is declared, as upstream's SC0248, and its body and its callers use that superclass's implementation at the type, its own at a type that has one and the default at a type that only the default covers"
+  IO.println "SOURCE_CORE_IMPLIED_SUPERCLASSES_PASS: an implementation that does not restate its trait's superclass is checked where it is declared, as in the Rust compiler (SC0248), and its body and its callers use that superclass's implementation at the type, its own at a type that has one and the default at a type that only the default covers"
 
 private def literalElementRefsWorkspace : Workspace.RawWorkspace := {
   entry := "main.solc", externalLibraries := []
@@ -8573,7 +8577,7 @@ private def runLiteralElementRefs : IO Unit := do
       s!"{names[index]!} gave {reprStr completed.value}"
     session := completed.session
   let _ ← panics session (← key 4) [] SourceCorePanics.outOfBounds "pastTheEnd"
-  IO.println "SOURCE_CORE_LITERAL_ELEMENT_REFS_PASS: a literal lidx index takes uint256 as a read's does, as upstream's literal in lidx's generic bound does, in a let, as an argument and under CanStore.store and CanStore.load, and one past the array's end panics with 0x32"
+  IO.println "SOURCE_CORE_LITERAL_ELEMENT_REFS_PASS: a literal lidx index takes uint256 as a read's does, as in the Rust compiler's handling of lidx's generic bound, in a let, as an argument and under CanStore.store and CanStore.load, and one past the array's end panics with 0x32"
 
 private def methodPredicateSuperclassesWorkspace : Workspace.RawWorkspace := {
   entry := "main.solc", externalLibraries := []
@@ -8619,7 +8623,7 @@ private def runMethodPredicateSuperclasses : IO Unit := do
     require (completed.value == word expected)
       s!"{names[index]!} gave {reprStr completed.value}"
     session := completed.session
-  IO.println "SOURCE_CORE_METHOD_PREDICATE_SUPERCLASSES_PASS: a superclass of an implementation method's own predicate is a given its caller proves, as upstream projects it, so the body runs the impl at a type with its own, the default at a type only the default covers, through a caller whose two givens reach it and two levels up"
+  IO.println "SOURCE_CORE_METHOD_PREDICATE_SUPERCLASSES_PASS: a superclass of an implementation method's own predicate is a given its caller proves, as the Rust compiler projects it, so the body runs the impl at a type with its own, the default at a type only the default covers, through a caller whose two givens reach it and two levels up"
 
 private def runDefaultForTypeParameter : IO Unit := do
   let program ← get "default for a type parameter check" (checkProgram defaultForTypeParameterWorkspace)
@@ -8635,7 +8639,7 @@ private def runDefaultForTypeParameter : IO Unit := do
     require (completed.value == word expected)
       s!"{names[index]!} gave {reprStr completed.value}"
     session := completed.session
-  IO.println "SOURCE_CORE_DEFAULT_FOR_TYPE_PARAMETER_PASS: a generic that takes a type parameter's goal from a where predicate, as upstream's SC0207 requires, compiles and runs with the caller's implementation or, at a type that only the default covers, the default chosen at the call, and a default still decides a goal whose subject is a product with a word first or a nominal type of the parameter"
+  IO.println "SOURCE_CORE_DEFAULT_FOR_TYPE_PARAMETER_PASS: a generic that takes a type parameter's goal from a where predicate, as the Rust compiler requires (SC0207), compiles and runs with the caller's implementation or, at a type that only the default covers, the default chosen at the call, and a default still decides a goal whose subject is a product with a word first or a nominal type of the parameter"
 
 set_option maxRecDepth 2048 in
 def run : IO Unit := do

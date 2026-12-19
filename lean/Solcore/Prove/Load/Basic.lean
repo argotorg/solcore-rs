@@ -148,7 +148,7 @@ def moduleOf (library : String) : D Workspace.ModuleId :=
 /-! ## The prelude's names
 
 The prelude is the loader's own library, under every other (`PreludeDocument.lean`). It holds
-what solcore-rs has as builtins and the semantics has as ordinary definitions. -/
+the Rust compiler's builtins that the semantics treats as ordinary definitions. -/
 
 def preludeName : String := "prelude"
 

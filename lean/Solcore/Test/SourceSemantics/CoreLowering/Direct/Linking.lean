@@ -978,8 +978,8 @@ private def testNamedOperatorCase (program : CheckedProgram)
       some (.done (.bool case.expected) [])))
     s!"{case.entryName}: selected named function body was not authoritative"
 
-/-- `&&` and `||` are builtins beside a program's own `and` and `or`, as upstream's are: the entry
-keeps its binary node and calls nothing, its plan specializes neither decoy, and it gives the
+/-- `&&` and `||` are builtins beside a program's own `and` and `or`, as in the Rust compiler: the
+entry keeps its binary node and calls nothing, its plan specializes neither decoy, and it gives the
 builtin's result. -/
 private def testBuiltinLogicalEntry (program : CheckedProgram) (entryName : String)
     (operator : Syntax.BinaryOp) (inputs : List Core.Value)
@@ -1983,8 +1983,8 @@ private def testBuiltinLogicalNotFallback : IO Unit := do
     "logical ! builtin fallback changed primitive Bool negation"
 
 /-- An operator that calls the function in scope does not fall back to a builtin: `<` beside an
-inapplicable visible `lt` keeps its selection diagnostic. `&&` calls no function, as upstream's does
-not, so beside an inapplicable visible `and` it is the builtin. -/
+inapplicable visible `lt` keeps its selection diagnostic. `&&` calls no function, as in the Rust
+compiler, so beside an inapplicable visible `and` it is the builtin. -/
 private def testNamedOperatorMismatchDoesNotFallback : IO Unit := do
   let raw (lines : List String) : Workspace.RawWorkspace := {
     entry := "main.solc"

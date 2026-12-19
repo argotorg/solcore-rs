@@ -553,8 +553,8 @@ private def testDefensiveProfileRejections : IO Unit := do
       s!"non-closed evidence goal had the wrong rejection: {reprStr error}")
   | .ok _ => throw (IO.userError "non-closed evidence goal was accepted")
 
-/-- Two ordinary implementations of one head are refused where they are declared, as upstream's
-`SC0218` refuses them, at the later one. So no checked program holds two implementations that
+/-- The Rust compiler reports `SC0218` at the later of two ordinary implementations of one head.
+Lean also rejects the pair at declaration time, so no checked program holds two implementations that
 decide one goal. -/
 private def testAmbiguousEvidenceRejection : IO Unit := do
   match checkProgram (singleSourceWorkspace (String.intercalate "\n" [
@@ -886,9 +886,9 @@ private def testMethodPredicateEvidence : IO Unit := do
         else candidate
     }
   }
-  -- Reordered method predicates are still provided (upstream's `SC0249`): the
-  -- caller keeps proving the trait method's order, and the method's own
-  -- dictionary follows its declaration.
+  -- Reordered method predicates are still provided (`SC0249`): the caller
+  -- keeps proving the trait method's order, and the method's own dictionary
+  -- follows its declaration.
   match ExecutableImplMethods.checkMethodWithEvidenceAndArity reversedProgram
       primaryEvidence [eqEvidence, markEvidence] 1 "guard" with
   | .ok reversed =>
@@ -1402,7 +1402,7 @@ private def testInconclusive : IO Unit := do
   | .ok _ => throw (IO.userError "overlapping Add implementations were selected")
 
 /-- The default priority program. Its conditional `Bool` implementation needs
-`pragma no-patterson-condition` upstream (`SC0213`). -/
+`pragma no-patterson-condition` in the Rust compiler (`SC0213`). -/
 private def defaultImplementationLines : List String := [
   "pragma no-patterson-condition;",
   "trait Ready<T> {}",
@@ -1429,7 +1429,7 @@ private def defaultImplementationWorkspace (extra : List String := []) :
 /-- An ordinary implementation outranks a matching default, and a default
 decides a goal that no ordinary head can describe. An ordinary head that
 unifies with the goal blocks the defaults even when its condition fails, as
-upstream's `has_non_default_unifying_head` does. -/
+the Rust compiler's `has_non_default_unifying_head` does. -/
 private def testDefaultImplementationPriority : IO Unit := do
   let checked ← match checkProgram (defaultImplementationWorkspace) with
     | .ok checked => pure checked
@@ -1525,13 +1525,13 @@ private def acceptedDefaultEvidence (label name : String) (lines : List String) 
               s!"{label}: {name} has trait requirements {reprStr requirements}")
       | none => throw (IO.userError s!"{label}: {name} was not checked")
 
-/-- Upstream's `default_not_used_for_type_parameter` and
-`default_not_used_for_tuple_of_type_parameter` (`SC0207`) and the
-rule they check: a default implementation never decides a goal whose subject's
-coherence head, the subject itself or a product's first component, is a type
-parameter of the checked body, so such a goal must come from a `where`
-predicate.  Upstream's generic calls `Fee.fee`, which Lean's source syntax
-lacks, so here a generic helper that requires `T: Fee` stands for the call. -/
+/-- The fixtures `default_not_used_for_type_parameter` and
+`default_not_used_for_tuple_of_type_parameter` (`SC0207`) and the rule they
+check: a default implementation never decides a goal whose subject's coherence
+head, the subject itself or a product's first component, is a type parameter
+of the checked body, so such a goal must come from a `where` predicate.  The
+generic in the fixtures calls `Fee.fee`, which Lean's source syntax lacks, so
+here a generic helper that requires `T: Fee` stands for the call. -/
 private def testDefaultForTypeParameter : IO Unit := do
   let fee := [
     "trait Fee<T> { function fee(x: T) returns (word); }",
@@ -1592,14 +1592,14 @@ private def testDefaultForTypeParameter : IO Unit := do
     match ← acceptedDefaultEvidence label "flip" (defaultBitNot ++ [function]) with
     | .implementation (.byImpl _ (.declaration _) []) => pure ()
     | evidence => throw (IO.userError s!"{label} gave {reprStr evidence}")
-  -- A superclass of a given is a given, as upstream projects it.
+  -- A superclass of a given is a given, as the Rust compiler projects it.
   match ← acceptedDefaultEvidence "a superclass of a given" "flip" (defaultBitNot ++ [
       "trait Sub<T> where T: BitNot { function sub(left: T, right: T) returns (T); }",
       "function flip<T>(x: T) returns (T) where T: Sub { return ~x; }"]) with
   | .assumption _ => pure ()
   | evidence => throw (IO.userError s!"a superclass of a given gave {reprStr evidence}")
-  -- Goals that upstream decides from the body's givens or an ordinary
-  -- implementation, which this rule leaves alone: a given below an
+  -- Goals that the Rust compiler decides from the body's givens or an
+  -- ordinary implementation, which this rule leaves alone: a given below an
   -- implementation, which the given decides, and a goal that an ordinary
   -- implementation matches.
   for (label, lines) in [
@@ -1618,9 +1618,9 @@ private def testDefaultForTypeParameter : IO Unit := do
     | .implementation _ => pure ()
     | evidence => throw (IO.userError s!"{label} gave {reprStr evidence}")
 
-/-- A goal below an implementation's condition is
-decided by an equal `where` predicate of the body before any implementation,
-as upstream's local givens are, so the caller's evidence fills it. -/
+/-- A goal below an implementation's condition is decided by an equal `where`
+predicate of the body before any implementation, as in the Rust compiler, so
+the caller's evidence fills it. -/
 private def testGivenBelowAnImplementation : IO Unit := do
   let boxed := [
     "trait BitNot<T> { function bnot(value: T) returns (T); }",
@@ -1642,8 +1642,8 @@ private def testGivenBelowAnImplementation : IO Unit := do
     assertTrue (givenPremise evidence)
       s!"{label}: the condition did not come from the given: {reprStr evidence}"
   -- An ordinary generic implementation whose condition the given proves is
-  -- selected, not the default after it. Upstream needs the pragma for its
-  -- head (`SC0213`).
+  -- selected, not the default after it. The Rust compiler needs the pragma
+  -- for its head (`SC0213`).
   let evidence ← acceptedDefaultEvidence "an ordinary implementation's condition from a given" "flip" [
     "pragma no-patterson-condition;",
     "trait BitNot<T> { function bnot(value: T) returns (T); }",
@@ -1676,10 +1676,11 @@ private def evidenceTierList (checked : CheckedProgram) :
       evidenceTiers checked evidence ++ "," ++ evidenceTierList checked rest
 end
 
-/-- The default tier, as upstream's `has_non_default_unifying_head`: a goal
-that a non-default implementation's head can describe, the goal's own
-parameters bound too, takes no default, whether that implementation's
-conditions hold or not. Each goal is decided so, a premise as well. -/
+/-- The default tier, as in the Rust compiler's
+`has_non_default_unifying_head`: a goal that a non-default implementation's
+head can describe, the goal's own parameters bound too, takes no default,
+whether that implementation's conditions hold or not. Each goal is decided so,
+a premise as well. -/
 private def testDefaultTierBlocking : IO Unit := do
   let base := [
     "trait Fee<T> { function fee(x: T) returns (word); }",
@@ -1752,11 +1753,11 @@ private def testDefaultTierBlocking : IO Unit := do
       "function run(w: word, v: word) returns (word) { return needConv(Box.Wrap(w), v); }"]
     [("run", "D")]
 
-/-- A body's givens are closed under their superclasses,
-as upstream projects a superclass from a local given, and a goal that two
-different declared givens reach, directly or through superclasses, is refused
-where it is used (`SC0208`). Paths from one given, and equal givens, are one;
-the superclasses that a callee's or an implementation's closure adds are never
+/-- A body's givens are closed under their superclasses, as the Rust compiler
+projects a superclass from a local given, and a goal that two different
+declared givens reach, directly or through superclasses, is refused where it
+is used (`SC0208`). Paths from one given, and equal givens, are one; the
+superclasses that a callee's or an implementation's closure adds are never
 checked where it is used. -/
 private def testSuperclassesOfGivens : IO Unit := do
   let bitNot := "trait BitNot<T> { function bnot(value: T) returns (T); }"
@@ -1828,16 +1829,15 @@ private def testSuperclassesOfGivens : IO Unit := do
       s!"an implementation that restates a superclass had the wrong failure: {reprStr errors}")
   | .ok _ => throw (IO.userError "an implementation that restates a superclass was accepted")
 
-/-- A superclass of an implementation method's own predicate is a given in its
-body, as upstream projects it: a trait method's predicates are closed under
-their superclasses, which its caller proves, and an implementation method's
-take their superclasses from that closure and from its implementation's
-conditions, both kept as written (`declaredWherePredicates`). A goal that two
-of the method's predicates, or a method predicate and a condition, reach is
-refused where it is used (`SC0208`); the superclasses that a trait method's
-closure adds at a call are never checked there. The shapes are the probes
-measured at the pin, with upstream's `Up`, `Down`, `Side`, `Mid` and `Low` as
-`BitNot`, `Sub`, `Add`, `Add` and `Sub`, and its `Use` traits as `Mul`. -/
+/-- As in the Rust compiler, a superclass of an implementation method's own
+predicate is a given in its body. The caller proves the trait method's
+predicates and their superclasses. The implementation method draws its
+superclasses from that closure and the implementation's conditions, both kept
+as written (`declaredWherePredicates`). Lean reports `methodAmbiguousGiven`
+when the body uses a goal reached through two method predicates or through
+a method predicate and an implementation condition. The Rust compiler
+accepts all three examples. These cases use `BitNot`, `Sub`, `Add` and `Mul`
+to test superclass projection. -/
 private def testSuperclassesOfMethodPredicates : IO Unit := do
   let bitNot := "trait BitNot<T> { function bnot(value: T) returns (T); }"
   let coin := ["enum Coin { Head, Tail }",
@@ -1894,7 +1894,7 @@ private def testSuperclassesOfMethodPredicates : IO Unit := do
     | .error errors => throw (IO.userError s!"{label} had the wrong failure: {reprStr errors}")
     | .ok _ => throw (IO.userError s!"{label} was accepted")
   -- A method that omits its trait method's predicate has no given for the
-  -- superclass, as upstream's `SC0207` finds.
+  -- superclass, as the Rust compiler reports (`SC0207`).
   match checkProgram (singleSourceWorkspace (String.intercalate "\n" (siblings ++
       [mulWith "T: Sub", mulImpl "A" "" "" "return ~left;"]))) with
   | .error [.methodNoSolution _ _] => pure ()
@@ -1913,11 +1913,10 @@ private def testSuperclassesOfMethodPredicates : IO Unit := do
         s!"the method predicates were not closed as written: {reprStr (traitMethods.map (·.wherePredicates))}"
   | .error errors => throw (IO.userError s!"the method predicate shape was refused: {reprStr errors}")
 
-/-- An implementation need not restate its trait's where
-predicates, and each that it does not state must be provided where it is
-declared, its conditions as the givens, as upstream's `SC0248` checks. The
-head's superclasses count as its own conditions for its methods' predicates
-(`SC0249`). -/
+/-- An implementation need not restate its trait's where predicates, and each
+that it does not state must be provided where it is declared, its conditions
+as the givens, as the Rust compiler checks (`SC0248`). The head's superclasses
+count as its own conditions for its methods' predicates (`SC0249`). -/
 private def testSuperclassInstances : IO Unit := do
   let bitNot := "trait BitNot<T> { function bnot(value: T) returns (T); }"
   let sub := "trait Sub<T> where T: BitNot { function sub(left: T, right: T) returns (T); }"
@@ -1942,7 +1941,7 @@ private def testSuperclassInstances : IO Unit := do
   accepted "an implementation that does not restate a provided superclass"
     [bitNot, sub, coin, coinBitNot,
       "impl Sub<Coin> { function sub(left: Coin, right: Coin) returns (Coin) { return ~left; } }"]
-  -- Upstream's `missing_superclass_instance`, without its derived `Ord`.
+  -- The `missing_superclass_instance` fixture, without its derived `Ord`.
   refused "the uitest" [bitNot, sub, box, "enum T { T }", "enum Pair<A> { Two(A, A) }",
       "impl Sub<T> { function sub(left: T, right: T) returns (T) { return left; } }",
       "impl<A> BitNot<Box<A>> where A: BitNot { function bnot(value: Box<A>) returns (Box<A>) { return value; } }",
@@ -2024,9 +2023,9 @@ private def testPhantomImplementationParameterRejection : IO Unit := do
   | .ok _ => throw (IO.userError
       "a phantom implementation parameter reached body checking")
 
-/-- Upstream's `SC0248`: an implementation whose head's superclass no
-implementation provides is refused where it is declared, while one whose
-superclass is provided need not restate it. -/
+/-- `SC0248`: an implementation whose head's superclass no implementation
+provides is refused where it is declared, while one whose superclass is
+provided need not restate it. -/
 private def testMissingSuperclassInstanceRejection : IO Unit := do
   match checkProgram (singleSourceWorkspace (String.intercalate "\n" [
       "trait Marker<T> {}",
@@ -3458,12 +3457,12 @@ private def expectParseDiagnostics (label : String) (workspace : Workspace.RawWo
   | .error errors => throw (IO.userError s!"{label} gave {reprStr errors}")
   | .ok _ => throw (IO.userError s!"{label} was loaded")
 
-/-- Upstream's parse fixtures for the leading `pragma solcore;`, as upstream wrote them
-(`crates/uitest/tests/fixtures/parse`): a source that misses it, comments only included, declares
-it after another declaration, declares it twice or gives it arguments is rejected while loading,
-at the span upstream reports, while `pragma ;` and a pragma with no `;` are syntax errors with no
-pragma problem, the file starting with `pragma solcore`. Each source of a workspace needs it, and
-with another declaration first, a second later pragma is a duplicate. -/
+/-- The parse fixtures for the leading `pragma solcore;` (`crates/uitest/tests/fixtures/parse`): a
+source that misses it, comments only included, declares it after another declaration, declares it
+twice or gives it arguments is rejected while loading, at the span the Rust compiler reports, while
+`pragma ;` and a pragma with no `;` are syntax errors with no pragma problem, the file starting with
+`pragma solcore`. Each source of a workspace needs it, and with another declaration first, a second
+later pragma is a duplicate. -/
 private def testSolcorePragma : IO Unit := do
   let mainSource : String := "function main() returns (word) {"
   let (_, missing) ← pragmaProblems "pragma_solcore_missing" (verbatimWorkspace [("main.solc",
@@ -4281,7 +4280,7 @@ private def testFailures : IO Unit := do
     fun error => match error with
       | .duplicateDataConstructor _ "Same" 0 1 => true
       | _ => false
-  -- A repeated struct field, which parses; upstream refuses it at parse (`SC0001`).
+  -- Lean parses a repeated struct field. The Rust compiler's parser rejects it (`SC0001`).
   expectSingleError
     "struct Point { x: word; y: word; x: word; }"
     fun error => match error with
@@ -4419,10 +4418,10 @@ private def collectedImplMethod (label content : String) :
           throw (IO.userError s!"{label}: {implementations.length} implementations")
   | .error errors => throw (IO.userError s!"{label} was refused: {reprStr errors}")
 
-/-- Upstream's `SC0221` compares one result type, so `returns (a, b)` and `returns ((a, b))`
-are one tuple: an implementation method's results may be written either way against its trait
-method's, and the method records its trait method's instantiated results; results whose tuple
-differs are refused. -/
+/-- The Rust compiler checks method signatures (`SC0221`) by comparing one result type, so
+`returns (a, b)` and `returns ((a, b))` are one tuple: an implementation method's results may be
+written either way against its trait method's, and the method records its trait method's
+instantiated results; results whose tuple differs are refused. -/
 private def testImplMethodResultTuples : IO Unit := do
   let neg := "trait Neg<T> { function neg(x: T) returns (T); }"
   let recorded (label content : String) (accept : List TypeSystem.Ty → Bool) : IO Unit := do
@@ -4482,13 +4481,13 @@ private def acceptedImplMethodPredicates (label content : String) :
       implementation.methods.flatMap fun method => method.wherePredicates)
   | .error errors => throw (IO.userError s!"{label} was rejected: {reprStr errors}")
 
-/-- Upstream's `impl_method_extra_constraint` (`SC0249`) and the
-rule it checks: an implementation method may require only its trait method's
+/-- The fixture `impl_method_extra_constraint` (`SC0249`) and the rule it
+checks: an implementation method may require only its trait method's
 predicates, instantiated at the head, and its implementation's own, which
-contain the trait's instantiated where predicates.  Upstream's bodies call
+contain the trait's instantiated where predicates.  The fixture's bodies call
 `D.d`, which Lean's source syntax lacks, so these return constants.  Its `F`
-restates a predicate of a method-local generic, which Lean refuses, so here the
-trait method's predicate is on the trait parameter. -/
+restates a predicate of a method-local generic, which Lean refuses, so here
+the trait method's predicate is on the trait parameter. -/
 private def testImplMethodPredicateRule : IO Unit := do
   let base := [
     "pragma solcore;",
@@ -4559,7 +4558,7 @@ private def testImplMethodPredicateRule : IO Unit := do
   assertTrue (superclass.map List.length == [0, 1])
     "a restated trait where predicate was not kept"
   -- The body sees only the predicates its method declares: an omitted
-  -- predicate cannot be used, as upstream's `SC0207` refuses.
+  -- predicate cannot be used, as the Rust compiler reports (`SC0207`).
   match checkProgram (implMethodPredicateWorkspace (String.intercalate "\n" (base ++ [
       "trait F<T> { function f(x: T) returns (word) where T: D; }",
       "function useD<T>(x: T) returns (word) where T: D { return 0; }",
@@ -4576,10 +4575,10 @@ private def defaultOverlapSignatures (content : String) :
   let source ← parsed "defaults.solc" content
   pure (buildProgramSignatures (← catalog [source]))
 
-/-- Upstream's `overlapping_unconditional_default` (`SC0247`) and
-the rule it checks: a default implementation is refused when its subject, the
-trait's main argument, unifies with an earlier default's of the same trait and
-either of the two has no where predicates. -/
+/-- The fixture `overlapping_unconditional_default` (`SC0247`) and the rule it
+checks: a default implementation is refused when its subject, the trait's main
+argument, unifies with an earlier default's of the same trait and either of
+the two has no where predicates. -/
 private def testOverlappingDefaultRule : IO Unit := do
   let base := [
     "pragma solcore;",
@@ -4651,13 +4650,13 @@ private def orphanCount (files : List (String × List String)) : Option Nat :=
           | _ => false
       then some errors.length else none
 
-/-- Upstream's `orphan_impl_in_sibling_module` and
-`orphan_tuple_impl_follows_first_element` (`SC0246`) and
-the rule they check: an implementation sits in its trait's module or in the
-module of the type at its subject's coherence head, a product's first
-component, or in a module that sees that module through imports and
-re-exports and is seen by it.  Upstream's two `invokable` uitests implement a
-built-in trait for function types, which Lean has no trait for. -/
+/-- The fixtures `orphan_impl_in_sibling_module` and
+`orphan_tuple_impl_follows_first_element` (`SC0246`) and the rule they check:
+an implementation sits in its trait's module or in the module of the type at
+its subject's coherence head, a product's first component, or in a module that
+sees that module through imports and re-exports and is seen by it.  The two
+`invokable` uitests implement a built-in trait for function types, which Lean
+has no trait for. -/
 private def testOrphanImplementationRule : IO Unit := do
   let fee := ["export {Fee};", "trait Fee<T> { function fee(x: T) returns (word); }"]
   let feeImpl (type : String) (value : Nat) :=
@@ -4693,14 +4692,14 @@ private def testOrphanImplementationRule : IO Unit := do
     assertTrue (orphanCount files == some expected)
       s!"{label}: expected {expected} orphan implementations, got {reprStr (checkProgram (orphanWorkspace files))}"
 
-/-- Upstream's checks of an implementation's head and declared conditions
-(`SC0219`, `SC0212`, `SC0213`) with the two pragmas that lift the last two:
-its uitests `invalid_default_instance`, `coverage_condition`,
+/-- The Rust compiler's checks of an implementation's head and declared
+conditions (`SC0219`, `SC0212`, `SC0213`) with the two pragmas that lift the
+last two: the UI tests `invalid_default_instance`, `coverage_condition`,
 `coverage_condition_alias_expansion`, `patterson_condition` and
-`imported_pragma_does_not_suppress_local`, its fixtures
+`imported_pragma_does_not_suppress_local`, the fixtures
 `structured_default_instance_head_is_allowed_only_when_it_contains_a_type_variable`,
-`global_coverage_pragma` and `class_scoped_patterson_pragma`, and the shapes
-measured at the pin. -/
+`global_coverage_pragma` and `class_scoped_patterson_pragma`, and additional
+cases checked with the Rust compiler. -/
 private def testDeclarationConditions : IO Unit := do
   let base := [
     "pragma solcore;",
@@ -4779,8 +4778,8 @@ private def testDeclarationConditions : IO Unit := do
       some isPatterson),
     ("a function type's smaller tuple parameter",
       ["impl<A, B> Pick<function((A, B)) returns (word)> where Box<Box<Box<A>>>: Neg {}"], none),
-    -- The measure reads a function type's written parameters, as upstream's: two parameters
-    -- count apart, not as one tuple, and no parameter counts nothing.
+    -- As in the Rust compiler, the measure counts each written function parameter separately. An
+    -- empty parameter list counts as zero.
     ("a function type's two parameters",
       ["impl<A, B> Pick<function(A, B) returns (word)> where Box<Box<Box<A>>>: Neg {}"],
       some isPatterson),
@@ -4804,7 +4803,7 @@ private def testDeclarationConditions : IO Unit := do
   | [.coverageCondition _ [parameter]] =>
       assertTrue (parameter.index == 1) s!"the coverage error named {reprStr parameter}"
   | errors => throw (IO.userError s!"an undetermined parameter gave {reprStr errors}")
-  -- A closed default with an open argument fails both, as upstream reports.
+  -- The Rust compiler reports both violations for a closed default with an open argument.
   let both ← errorsOf ["default impl<A> Conv<word, A> {}"]
   assertTrue (both.length == 2 && both.any isDefault && both.any isCoverage)
     s!"a closed default with an open argument gave {reprStr both}"
@@ -4829,7 +4828,7 @@ private def testDeclarationConditions : IO Unit := do
         "trait C<A, B, D> {}", "impl<A, B> C<List<B>, A, List<A>> {}",
         "impl<X> C<X, word, word> where X: C<word, word> {}"])]) with
   | .error errors =>
-      -- And the two heads' overlap (`SC0218`), as upstream reports it.
+      -- The Rust compiler also reports the overlapping heads (`SC0218`).
       assertTrue (errors.length == 3 &&
           errors.any (fun | .signature (.coverageCondition _ _) => true | _ => false) &&
           errors.any (fun | .signature (.pattersonCondition _) => true | _ => false) &&

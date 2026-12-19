@@ -127,11 +127,11 @@ end
 
 section
 -- leanmerge: from Solcore.Synthesis.Stateful.StdCalldata
-/-! A second model of the pinned std's dispatcher and lazy calldata decoder,
-written over the calldata bytes instead of in Core and shared by the
-malformed-calldata profiles. Natural arithmetic cannot wrap, as std's checked
-word arithmetic does not. The changes every malformation shares are applied to
-a canonical encoding here; each profile names the positions of its own Words. -/
+/-! A second model of std's dispatcher and lazy calldata decoder, written over
+the calldata bytes instead of in Core and shared by the malformed-calldata
+profiles. Natural arithmetic cannot wrap, as std's checked word arithmetic
+does not. The changes every malformation shares are applied to a canonical
+encoding here; each profile names the positions of its own Words. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Stateful.StdCalldata

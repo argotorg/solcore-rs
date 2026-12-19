@@ -2,19 +2,19 @@
   "alias-initialized": {
     "bodies": ["f"],
     "errors": [],
-    "upstream": {"f": "unification"},
-    "pin": []
+    "refusals": {"f": "unification"},
+    "compiler": []
   },
   "assigned": {
     "bodies": ["sum", "both", "proxyValue", "proxy", "marker", "inferredMarker", "early", "loopInit", "unused", "nestedMatch", "nestedLoops", "assemblyPaths", "switchOrHalt", "shadow", "earlyExits", "leaves"],
     "errors": [],
-    "pin": []
+    "compiler": []
   },
   "checked-assembly": {
     "bodies": ["getUnit", "initialized", "checked"],
     "errors": [],
-    "upstream": {"initialized": "unification"},
-    "pin": []
+    "refusals": {"initialized": "unification"},
+    "compiler": []
   },
   "comptime": {
     "bodies": ["pair", "generic", "unused", "later", "singleton", "unreachable"],
@@ -27,7 +27,7 @@
       ["SC0409", 419, 443],
       ["SC0409", 526, 546]
     ],
-    "pin": [
+    "compiler": [
       ["SC0250", 142, 143],
       ["SC0250", 209, 210],
       ["SC0409", 254, 276],
@@ -47,7 +47,7 @@
       ["SC0409", 795, 816],
       ["SC0409", 880, 902]
     ],
-    "pin": [
+    "compiler": [
       ["SC0250", 90, 147],
       ["SC0251", 579, 584],
       ["SC0446", 626, 627],
@@ -59,18 +59,18 @@
   "exempt-assembly": {
     "bodies": ["unitRead", "markerRead"],
     "errors": [],
-    "upstream": {"unitRead": "SC0204", "markerRead": "SC0204"},
-    "pin": [["SC0204", 85, 86], ["SC0204", 146, 147]]
+    "refusals": {"unitRead": "SC0204", "markerRead": "SC0204"},
+    "compiler": [["SC0204", 85, 86], ["SC0204", 146, 147]]
   },
   "exempt-capture": {
     "bodies": ["captured"],
     "errors": [],
-    "pin": []
+    "compiler": []
   },
   "exempt-comptime": {
     "bodies": ["noInit", "noMarker"],
     "errors": [["SC0409", 49, 69], ["SC0409", 143, 167]],
-    "pin": [
+    "compiler": [
       ["SC0409", 49, 69],
       ["SC0409", 143, 167]
     ]
@@ -78,31 +78,31 @@
   "exempt-locals": {
     "bodies": ["seven", "corrected", "marker", "inferredUnit", "inferredMarker", "later", "branch", "loop", "loopInit", "loopPost", "aliasUnit", "aliasMarker", "token"],
     "errors": [],
-    "pin": []
+    "compiler": []
   },
   "local-field": {
     "bodies": ["set"],
     "errors": [],
-    "pin": []
+    "compiler": []
   },
   "foreign-mapping": {
     "bodies": ["lookup", "get"],
     "errors": [["SC0201", 290, 291]],
-    "pin": [["SC0201", 290, 291]]
+    "compiler": [["SC0201", 290, 291]]
   },
   "mapping": {
     "bodies": ["whole", "nested", "member"],
     "errors": [],
-    "upstream": {"nested": "noTraitImplementation", "member": "noTraitImplementation"},
-    "pin": [
+    "refusals": {"nested": "noTraitImplementation", "member": "noTraitImplementation"},
+    "compiler": [
       ["SC0201", 168, 169]
     ]
   },
   "mapping-fields": {
     "bodies": ["replace", "inner", "set", "ref", "shadow", "localHandle"],
     "errors": [],
-    "upstream": {"replace": "missingHeader", "inner": "missingHeader", "set": "missingHeader", "ref": "missingHeader", "shadow": "missingHeader", "localHandle": "missingHeader"},
-    "pin": [
+    "refusals": {"replace": "missingHeader", "inner": "missingHeader", "set": "missingHeader", "ref": "missingHeader", "shadow": "missingHeader", "localHandle": "missingHeader"},
+    "compiler": [
       ["SC0207", 254, 261],
       ["SC0207", 306, 318]
     ]
@@ -110,7 +110,7 @@
   "mapping-inferred": {
     "bodies": ["inferred", "onPost", "rebind"],
     "errors": [],
-    "pin": []
+    "compiler": []
   },
   "patterns": {
     "bodies": ["staticColumns", "nestedStaticPattern", "partialColumns", "runtimeColumns", "restoreOuter", "repeatedRuntimeBinder", "repeatedStaticBinder"],
@@ -123,7 +123,7 @@
       ["SC0123", 1593, 1598, 1586, 1591],
       ["SC0123", 1847, 1852, 1840, 1845]
     ],
-    "pin": [
+    "compiler": [
       ["SC0123", 275, 280],
       ["SC0123", 540, 545],
       ["SC0123", 790, 795],
@@ -141,7 +141,7 @@
       ["SC0123", 234, 238, 228, 232],
       ["SC0123", 340, 341, 337, 338]
     ],
-    "pin": [
+    "compiler": [
       ["SC0123", 128, 129],
       ["SC0123", 131, 132],
       ["SC0123", 234, 238],
@@ -151,7 +151,7 @@
   "patterns-ok": {
     "bodies": ["cases", "fresh"],
     "errors": [],
-    "pin": []
+    "compiler": []
   },
   "rule-cases": {
     "bodies": ["sum", "both", "proxyValue", "proxy", "early", "loopInit", "unused", "direct", "branch", "loopBody", "selfRead", "compound", "closure", "assemblyRead", "assemblyIf", "partialSwitch", "generic"],
@@ -167,7 +167,7 @@
       ["SC0250", 1707, 1708, 1609, 1610],
       ["SC0250", 1774, 1775, 1757, 1758]
     ],
-    "pin": [
+    "compiler": [
       ["SC0250", 876, 877],
       ["SC0250", 980, 981],
       ["SC0250", 1113, 1114],
@@ -211,7 +211,7 @@
       ["SC0250", 3196, 3197, 3133, 3134],
       ["SC0250", 3273, 3274, 3250, 3251]
     ],
-    "pin": [
+    "compiler": [
       ["SC0250", 99, 100],
       ["SC0250", 203, 204],
       ["SC0250", 336, 337],
@@ -254,7 +254,7 @@
       ["SC0255", 608, 675],
       ["SC0256", 724, 759]
     ],
-    "pin": [
+    "compiler": [
       ["SC0251", 50, 55],
       ["SC0251", 113, 121],
       ["SC0124", 271, 272],
@@ -269,7 +269,7 @@
   "unit-read": {
     "bodies": ["f"],
     "errors": [],
-    "pin": []
+    "compiler": []
   },
   "unnamed": {
     "bodies": ["constructor", "fallback"],
@@ -277,7 +277,7 @@
       ["SC0409", 96, 118],
       ["SC0409", 138, 158]
     ],
-    "pin": [
+    "compiler": [
       ["SC0409", 96, 118],
       ["SC0409", 138, 158]
     ]
@@ -295,7 +295,7 @@
       ["SC0251", 514, 519],
       ["SC0251", 554, 562]
     ],
-    "pin": [
+    "compiler": [
       ["SC0251", 61, 66],
       ["SC0251", 94, 102],
       ["SC0251", 207, 212],
@@ -312,7 +312,7 @@
     "errors": [
       ["SC0432", 90, 91]
     ],
-    "pin": [
+    "compiler": [
       ["SC0432", 90, 91]
     ]
   },
@@ -334,7 +334,7 @@
       ["SC0446", 423, 428],
       ["SC0446", 437, 446]
     ],
-    "pin": [
+    "compiler": [
       ["SC0445", 127, 133],
       ["SC0445", 147, 156],
       ["SC0203", 165, 189],
@@ -368,8 +368,8 @@
       ["SC0124", 640, 641, 637, 638],
       ["SC0124", 679, 680, 676, 677]
     ],
-    "upstream": {"main": "missingHeader"},
-    "pin": [
+    "refusals": {"main": "missingHeader"},
+    "compiler": [
       ["SC0124", 60, 61],
       ["SC0124", 137, 138],
       ["SC0124", 186, 187],
@@ -398,7 +398,7 @@
       ["SC0125", 630, 633, 626, 629],
       ["SC0125", 692, 693, 666, 667]
     ],
-    "pin": [
+    "compiler": [
       ["SC0125", 97, 98],
       ["SC0125", 140, 141],
       ["SC0125", 240, 241],
@@ -430,7 +430,7 @@
       ["SC0256", 1014, 1049],
       ["SC0256", 1086, 1121]
     ],
-    "pin": [
+    "compiler": [
       ["SC0252", 106, 110],
       ["SC0252", 127, 131],
       ["SC0252", 187, 189],
@@ -468,7 +468,7 @@
       ["SC0125", 1970, 1973, 1944, 1947],
       ["SC0125", 2065, 2068, 2024, 2027]
     ],
-    "pin": [
+    "compiler": [
       ["SC0251", 72, 77],
       ["SC0251", 143, 151],
       ["SC0251", 220, 225],

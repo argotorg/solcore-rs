@@ -1155,8 +1155,8 @@ end
 
 section
 -- leanmerge: from Solcore.Synthesis.Source.DynamicBytesEmitter
-/-! Emit the fixed bytes protocol. The pinned ABI decoder produces `bytes` only
-in memory: it follows the head offset, copies the length Word and the payload
+/-! Emit the fixed bytes protocol. std's ABI decoder produces `bytes` only in
+memory: it follows the head offset, copies the length Word and the payload
 into fresh memory and zeroes the padding to a whole Word. The source therefore
 reads chunk `k` as the zero-padded memory Word `mload(data + 32 + 32k)` and the
 last payload byte through the unaligned Word that ends at it, whose low byte is
@@ -1814,9 +1814,9 @@ end
 section
 -- leanmerge: from Solcore.Synthesis.Source.LongBytesEmitter
 /-! Emit the fixed long-bytes protocol, the bytes profile's source with eight
-chunk branches. The pinned ABI decoder produces `bytes` only in memory: it
-follows the head offset, copies the length Word and up to eight payload Words
-into fresh memory and zeroes the padding to a whole Word. The source therefore
+chunk branches. std's ABI decoder produces `bytes` only in memory: it follows
+the head offset, copies the length Word and up to eight payload Words into
+fresh memory and zeroes the padding to a whole Word. The source therefore
 reads chunk `k` as the zero-padded memory Word `mload(data + 32 + 32k)` and the
 last payload byte through the unaligned Word that ends at it, whose low byte is
 zero for an empty payload. The eight chunk branches, the slot writes and the

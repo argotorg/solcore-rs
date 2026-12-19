@@ -3,31 +3,28 @@ import Solcore.Frontend.SourceCompiler
 /-!
 # Comptime locals
 
-A `let` annotated `comptime<T>` at its top, as upstream writes a local that holds a value known
-while staged: Lean reads it at `T`, marks its binder a comptime local and requires it to be
-comptime-staged in Lean's own stage analysis (`Syntax.Unchecked.mark`,
-`TypedBinder.comptimeLocal`, `SourceCompilationPlan.comptimeLetStageMismatch`), and the compiler
-runs its initializer once (`SourceCoreCompiler.stageComptimeLocals`). It takes a constant
-function's value, a literal, another comptime local, an operator on literals and a value passed
-through a comptime parameter, at `word` and `bool`, also inside a constant function, and it reaches
-runtime arithmetic and a comptime parameter, and it takes an ordinary function's call on literals,
-which Lean's staging defers and the run computes, as upstream evaluates it while staged
-(`testAccepted`). The forms around it keep their
-answers (`testUnchanged`). A runtime initializer, a later assignment and a missing initializer are
-refused, as upstream refuses them (`SC0241`, `SC0411`, `SC0409`), and so are a constant function's
-call that never finishes, whose run runs out of fuel, as upstream's evaluation finds a cycle
-(`SC0410`), and one that reads outside its memory array, whose run faults, as upstream refuses a
-function with a comptime result that returns a runtime expression (`SC0242`) (`testRefused`). A
-match binder over a comptime local's part or a literal's is compile-time, which no run holds, so
-its local is left as Lean's staging has it (`testAccepted`). Each case is a source upstream's
-pinned checker was probed with, and an accepted one runs at 9 and 2^256 − 1 with the results
-upstream's checked Hull gives. One case is Lean's own: a constant function's conversion that
-reverts, whose run faults, as upstream's pinned checker has no `uint8`. Three differences stay
-(`testDifferences`): a comptime local in a tuple, which upstream's Hull lowering cannot represent
-(`SC0411`), is accepted, and so are a match binder over a comptime parameter's
-part, whose parameter upstream leaves in runtime code (`SC0411`), and a loop header's binder that
-is never assigned, which upstream reads as runtime (`SC0409`). Proposal 5's cases are
-`Tests.StagedCalls`.
+A `let` annotated `comptime<T>` at its top marks a local whose value the Rust compiler knows during
+staging: Lean reads it at `T`, marks its binder a comptime local and requires it to be
+comptime-staged in Lean's own stage analysis (`Syntax.Unchecked.mark`, `TypedBinder.comptimeLocal`,
+`SourceCompilationPlan.comptimeLetStageMismatch`), and the compiler runs its initializer once
+(`SourceCoreCompiler.stageComptimeLocals`). It takes a constant function's value, a literal, another
+comptime local, an operator on literals and a value passed through a comptime parameter, at `word`
+and `bool`, also inside a constant function, and it reaches runtime arithmetic and a comptime
+parameter, and it takes an ordinary function's call on literals, which Lean's staging defers and the
+run computes, as the Rust compiler evaluates it while staged (`testAccepted`). The forms around it
+keep their answers (`testUnchanged`).
+Both compilers refuse a runtime initializer, a later assignment and a missing initializer
+(`testRefused`). The Rust compiler reports `SC0241`, `SC0257` and `SC0409` respectively. Lean runs
+out of fuel on the recursive call and faults on the out-of-bounds array read. The Rust compiler
+reports a cycle (`SC0410`) and a runtime expression returned as a comptime result (`SC0242`). In
+`testAccepted`, a match binder can supply a comptime local's value when it binds a comptime local
+or a literal in a pair. Lean runs the accepted cases at 9 and 2^256 − 1. The Rust compiler accepts
+the `+` and `==` examples with std and refuses them without it (`SC0207`).
+Lean also tests a reverting conversion in a constant function. The Rust compiler cannot resolve
+`uint8` here (`SC0103`). In `testDifferences` both compilers accept a match binder for the comptime
+parameter in `(p, flag)`. Lean also accepts a comptime local in a tuple and a loop variable that
+is never reassigned. The Rust compiler refuses the tuple (`SC0411`) and the loop variable as a
+comptime initializer (`SC0409`). See `Tests.StagedCalls` for calls and lambdas.
 -/
 
 set_option autoImplicit false
@@ -110,7 +107,7 @@ private def throughStatic : String := "function k() returns (comptime<word>) { r
 private def withLocal : String :=
   "function k() returns (comptime<word>) { let v: word = 0; if (true) { v = 5; } return s(v); }"
 
-/-- The comptime locals upstream accepts, with its results. -/
+/-- Comptime locals that Lean accepts, with their results. -/
 private def testAccepted : IO Unit := do
   expectResults "a constant function's value" [constant]
     "{ let c: comptime<word> = k(); return c; }" [7, 7]
@@ -164,7 +161,7 @@ private def testUnchanged : IO Unit := do
     "{ if (a0 == 9) { return 1; } if (a0 == 0) { let c: word = k(); return c; } return 2; }"
     [1, 2]
 
-/-- The forms upstream refuses. -/
+/-- The forms the Rust compiler refuses. -/
 private def testRefused : IO Unit := do
   expectRefused "a runtime initializer" [] "{ let c: comptime<word> = a0; return c; }" "compile"
   expectRefused "a later runtime assignment" [constant]
@@ -173,34 +170,34 @@ private def testRefused : IO Unit := do
   expectRefused "a runtime argument to a comptime parameter" [static] "s(a0)" "compile"
   expectRefused "comptime<T> as a parameter type"
     ["function f(x: comptime<word>) returns (word) { return x; }"] "f(7)" "load"
-  -- Upstream's C01: `SC0410`, the recursive calls form a cycle. The run runs out of fuel.
+  -- C01 gives `SC0410` in the Rust compiler because the calls form a cycle. Lean runs out of fuel.
   expectRefused "a constant function's call that never finishes"
     ["function k() returns (comptime<word>) { return k(); }"]
     "{ let c: comptime<word> = k(); return c; }" "compile"
-  -- Lean's own: upstream's pinned checker has no `uint8` (`SC0103`). The run faults.
+  -- The Rust compiler cannot resolve `uint8` here (`SC0103`). Lean faults on the conversion.
   expectRefused "a constant function's conversion that reverts"
     ["function k() returns (comptime<word>) { let u: uint8 = uint8(300); return 1; }"]
     "{ let c: comptime<word> = k(); return c; }" "compile"
-  -- Upstream's F04: `SC0242`, a function with a comptime result returns a runtime expression.
-  -- The run faults.
+  -- In F04 a function with a comptime result returns a runtime expression. The Rust compiler
+  -- reports `SC0242`. Lean faults.
   expectRefused "a constant function's read outside its memory array"
     ["import * from std;",
       ("function k() returns (comptime<word>) { let a: word[] = new word[](1); let i: word = 5; " ++
         "return a[i]; }")]
     "{ let c: comptime<word> = k(); return c; }" "compile"
 
-/-- The three differences from upstream that stay. -/
+/-- A match binder, a loop header's binder and a comptime local in a tuple. -/
 private def testDifferences : IO Unit := do
-  -- Upstream's M01: `SC0411`, its comptime parameter `p` is left in runtime code, as K46's.
+  -- The Rust compiler specializes the comptime parameter in M01, as in K46.
   expectResults "from a match binder over a comptime parameter's part"
     [("function f(comptime p: word, flag: word) returns (word) { match (p, flag) { case (a, b) { " ++
       "let c: comptime<word> = a; return primAddWord(c, b); } } }")] "f(7, a0)" [16, 6]
-  -- Upstream's M04: `SC0409`, it reads a loop header's binder as runtime.
+  -- The Rust compiler treats the loop header's binder in M04 as runtime (`SC0409`).
   expectResults "from a loop header's binder never assigned" ["import * from std;"]
     ("{ let s: word = 0; for (let k: word = 5; s < 5; s = s + 1) { let c: comptime<word> = k; " ++
       "s = s + c; } return s; }") [6, 6]
-  -- Upstream's Hull lowering cannot represent `pair(comptime word, word)` (`SC0411`); Lean's
-  -- local holds a `word`.
+  -- The Rust compiler's Hull lowering cannot represent `pair(comptime word, word)` (`SC0411`);
+  -- Lean's local holds a `word`.
   expectResults "in a tuple" [constant]
     ("{ let c: comptime<word> = k(); let p: (word, word) = (c, a0); " ++
       "match (p) { case (x, y) { return x; } } }") [7, 7]
@@ -210,6 +207,6 @@ def run : IO Unit := do
   testUnchanged
   testRefused
   testDifferences
-  IO.println "comptime locals: upstream's forms, refusals and results, and the three differences GREEN"
+  IO.println "comptime locals: forms, refusals, results and differences GREEN"
 
 end Tests.ComptimeLocals

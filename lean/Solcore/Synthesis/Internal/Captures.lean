@@ -17,13 +17,14 @@ that bodies and factory methods write and read at call time. A factory returns a
 closure over its parameter and locals.
 
 Every local is assigned where it is declared, so no program reads a local before
-assigning it, directly or through a capture. Every closure is statically one
-lambda, as the pin lowers closures: none is chosen by a branch or rebound in a
-loop; none that captures a closure is passed as an argument, captured by a
-lambda or made by a rebinding in a body; no factory's result captures a closure;
-and a factory that returns one of its own closures has no effect of its own and
-is called with arguments that have none. The pin rejects each of these forms with
-`SC0422`.
+assigning it, directly or through a capture. In both profiles, each closure
+denotes a single lambda. Branches never choose between closures and loops never
+rebind them. A closure that captures another closure cannot be passed as an
+argument or captured by a lambda. A lambda body cannot rebind a variable to
+such a closure. A factory's result cannot capture a closure. If a factory
+returns one of its own closures, both the factory and its argument must be
+effect-free. In `tests/e2e/closure-reassignment`, the Rust compiler accepts a
+branch that selects a closure and a loop that rebinds one.
 
 The reference is original Core over Wire cells. A local is a cell. Creating a
 closure loads each captured cell into an immutable snapshot, and the lambda
@@ -264,8 +265,8 @@ def factoryAdmitted (static : Static) (stack : List Scope) (index : Nat) : Bool 
       (match static.within with | some current => index < current | none => true) &&
         (!method || fieldVisible stack)
 
-/-- The factory returns one of its own closures; a call of it passes an argument
-without effects, the form the pin lowers. -/
+/-- The factory returns one of its own closures. The Rust compiler lowers
+a call to it with an effect-free argument. -/
 def returnsLocal (static : Static) (index : Nat) : Bool := ((static.factories[index]?).map (·.2)).getD false
 
 def callAdmitted (static : Static) (stack : List Scope) (index : Nat) (argument : Term) : Bool :=
@@ -306,8 +307,8 @@ private def setHead (stack : List Scope) (scope : Scope) : List Scope :=
 private def setHolds (stack : List Scope) (ref : Ref) (holds : Bool) : List Scope :=
   stack.modify ref.up fun scope => {scope with closures := scope.closures.set ref.index holds}
 
-/-- The head scope is a lambda body. A closure rebound there never comes to
-capture a closure, a form the pin rejects with `SC0422`. -/
+/-- The head scope is a lambda body. Within it, the profiles forbid rebinding
+a variable to a closure that captures another closure. -/
 def inBody (stack : List Scope) : Bool := (stack.head?.map (·.kind == .lambda)).getD false
 
 /-- A loop body assigns and observes; it declares nothing and makes no closure. -/
@@ -373,8 +374,8 @@ def Stmt.listCheck? (static : Static) (stack : List Scope) : List Stmt → Optio
       Stmt.listCheck? static next rest
 
 /-- Check a lambda created in the head scope and say whether it captures a
-closure. Its body is a new scope; it neither observes nor loops. It captures no
-closure that captures a closure: the pin rejects such chains with `SC0422`. -/
+closure. Its body is a new scope with no observations or loops. The profiles
+forbid capturing a closure that itself captures a closure. -/
 def Stmt.lambdaCheck? (static : Static) (stack : List Scope) (body : List Stmt) (result : Term) :
     Option Bool := do
   let lambdas := stack.filter (·.kind == .lambda)
@@ -399,10 +400,12 @@ def Factory.returnsLocal (factory : Factory) : Bool :=
   | .closure _ => true
   | .lambda body result => lambdaHolds body result
 
-/-- Check factory `index` in its own scope, given the earlier factories, and
-give its method flag and whether it returns one of its own closures. Its result
-never captures a closure, and a factory that returns one of its closures has no
-effect of its own: the pin rejects both forms with `SC0422`. -/
+/-- Check factory `index` in its own scope, given the preceding factories, and
+give its method flag and whether it returns one of its own closures. The
+profiles forbid returning a closure that captures another closure. A factory
+that returns one of its own closures must be effect-free. The Rust compiler
+accepts the call to `addThen` in `withLocal`, where the returned closure
+captures the lambda argument. -/
 def Factory.info? (info : List (Bool × Bool)) (index : Nat) (factory : Factory) : Option (Bool × Bool) := do
   need (info.length == index && factory.body.length ≤ maximumFactorySteps)
   need (!(factory.returnsLocal && factory.effectful))

@@ -10,12 +10,12 @@ value its type's `fromInteger` gives at compile time: the loader runs that `from
 - `Pure`'s `fromInteger` runs `w := add(w, 1)` in assembly: `pureLiteral` returns `6` and
   `pureLabel` matches `Pure(6)`.
 - `Sload`'s reads storage, `Loop`'s runs a source loop and `YulLet`'s declares an assembly
-  variable. The compiler evaluates none of these at compile time, so each body with such a literal
-  or label is left out, naming the literal and what its `fromInteger` does.
+  variable. The Rust compiler evaluates none of these at compile time, so the loader leaves out
+  each body with such a literal or label, naming the literal and what its `fromInteger` does.
 - `orNine`'s `9` is at its type parameter: no constant, so it runs `fromInteger` at run time
   through the caller's dictionary, here `int8`'s.
 
-To regenerate, run the pinned compiler in `fixtures/`:
+To regenerate, run the Rust compiler in `fixtures/`:
 `solcore --std-root base --lib comptime=comptime --emit-sail -o OUT comptime.sol`; copy
 `OUT/comptime.sail.json` to `comptime.sail.json` and update the hash below. -/
 

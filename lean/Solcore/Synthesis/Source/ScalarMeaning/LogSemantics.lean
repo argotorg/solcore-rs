@@ -28,9 +28,9 @@ one call `let` in its own scope, writes memory and emits one log. As `sload`
 reads the current storage, the method body's calls to `mload` read the current
 memory; free functions see no memory.
 
-The pinned `std.opcodes` wrappers pass their `word` arguments to `MLOAD`,
-`MSTORE` and `LOG0` to `LOG4`. Memory is known word by word: a byte offset maps
-to the word whose 32-byte big-endian encoding starts there, when the fragment
+The `std.opcodes` wrappers pass their `word` arguments to `MLOAD`, `MSTORE`
+and `LOG0` to `LOG4`. Memory is known word by word: a byte offset maps to the
+word whose 32-byte big-endian encoding starts there, when the fragment
 knows it. `mstore` makes its word known and forgets every known word whose
 bytes overlap it. `mload` and a log read only known words; a log's data are the
 `size / 32` words from its offset. A size that is not a multiple of 32, bytes

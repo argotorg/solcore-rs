@@ -3,16 +3,16 @@ import Solcore.Prove.Load.Library
 /-!
 # Loading SAIL documents: the prelude
 
-The prelude is a library of the loader's own, which every loaded program extends. It holds
-what solcore-rs has as builtins and the semantics does not need as builtins:
+The prelude is a library of the loader's own, which every loaded program extends. It supplies
+the Rust compiler's builtins that the semantics can treat as ordinary definitions.
 
 * `sum<a, b>` with the constructors `inl(a)` and `inr(b)`, an ordinary data type;
 * `Str<self>` with the conversion method `fromString(string) -> self`;
 * `invokable<self; args, ret>` with the one method `invoke(self, args) -> ret`, and one impl
-  for each original prefix arity. Later libraries provide additional arities on demand. The impl at `n` has the head
-  `invokable<fn(a1, …, an) -> r; A, r>`, where `A` is the argument type as solcore-rs packs
-  it (unit, `a1`, or right-nested pairs), and its `invoke` takes `args` apart by one pattern
-  and calls `self` at its `n` arguments.
+  for each original prefix arity. Later libraries provide additional arities on demand. The
+  impl at `n` has the head `invokable<fn(a1, …, an) -> r; A, r>`, where the Rust compiler packs
+  the argument types into `A` (unit, `a1`, or right-nested pairs). Its `invoke` takes `args` apart
+  by one pattern and calls `self` at its `n` arguments.
 
 It is written here as a SAIL document and read by `readLibrary` as any other, so its signatures
 and bodies pass the same checks. The impls' heads overlap as types; evidence names its impl,

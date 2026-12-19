@@ -1,4 +1,4 @@
-"""Read the compiler's e2e sources and write generated files under lean/.lake/evaluator-parity/.
+"""Read sources from tests/e2e and write generated files under lean/.lake/evaluator-parity/.
 
 Set SOLCORE to override target/debug/solcore in the repository root.
 """

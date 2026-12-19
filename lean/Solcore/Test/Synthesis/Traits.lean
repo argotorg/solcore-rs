@@ -1050,18 +1050,18 @@ end
 
 section
 -- leanmerge: from Solcore.Test.SourceMethodsGolden
-/-! Golden dispatch cases for the several-methods profile. The expected outcome
-of every case is written out from the pinned std's `dispatch.sol` and the
-compiler's `prepare.rs`, not computed by either model: a method runs exactly
-when the calldata selector is its own; calldata shorter than four bytes or
-with another selector reverts with `0x4924aef0`; a method whose arguments are
-missing reverts with `0x08638556`. The steps add a known constant, so each
-method's slots and result follow by hand: with input `x` and constant `c` from
-empty storage, slot zero and the method's slot hold `x + c`, slot one holds 1
-and the result is `2(x + c) + 1`, which an odd input reverts. Contracts declare
-the same methods with ascending, descending and mixed selectors, and one
-sequence checks the shared slots across methods. Both the Core wrapper and the
-byte-level `stdDispatch` must give each outcome. -/
+/-! Golden dispatch cases for the several-methods profile. The expected
+outcome of every case is written out from `std/dispatch.sol` and
+`crates/hir-ty/src/prepare.rs`, not computed by either model: a method runs
+exactly when the calldata selector is its own; calldata shorter than four
+bytes or with another selector reverts with `0x4924aef0`; a method whose
+arguments are missing reverts with `0x08638556`. The steps add a known
+constant, so each method's slots and result follow by hand: with input `x` and
+constant `c` from empty storage, slot zero and the method's slot hold `x + c`,
+slot one holds 1 and the result is `2(x + c) + 1`, which an odd input reverts.
+Contracts declare the same methods with ascending, descending and mixed
+selectors, and one sequence checks the shared slots across methods. Both the
+Core wrapper and the byte-level `stdDispatch` must give each outcome. -/
 set_option autoImplicit false
 
 namespace Tests.SourceMethodsGolden

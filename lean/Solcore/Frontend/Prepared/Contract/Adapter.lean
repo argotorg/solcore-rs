@@ -52,9 +52,9 @@ private def convertAll (s : SourceSpan) : List (UnitConversion × String) → Li
   | (c, n) :: rest, acc, k =>
     convert s false n c (ident s n) fun e => convertAll s rest (e :: acc) k
 
-/-- The compiler's adapter: each argument `$abi{i}` is converted to the method's type, a wrapped
-one matched as `TupleValue($field{i})`, the first one outermost; the method is called; a sole
-converted result is returned converted, and several results are matched as `$result{i}` and
+/-- The Rust compiler's adapter: each argument `$abi{i}` is converted to the method's type, a
+wrapped one matched as `TupleValue($field{i})`, the first one outermost; the method is called; a
+sole converted result is returned converted, and several results are matched as `$result{i}` and
 returned each converted. -/
 def adapterBody (s : SourceSpan) (method : String) (plan : AdapterPlan) : Block :=
   let finish : Expr → Statement := fun value =>

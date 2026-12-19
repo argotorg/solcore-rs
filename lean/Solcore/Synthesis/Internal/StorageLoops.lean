@@ -17,12 +17,11 @@ section
 with one log per iteration. The ABI supplies `run(uint256 flags, uint256
 input)`; the contract runs `input & mask` iterations of a closed aggregate
 step. Iteration `i` uses the key `(input & ~7) | (i & keyMask)` and its entry
-slot `keccak256(1 ++ key)`, the pinned std's layout for a mapping at base slot
-one. It reads the entry and slot zero, writes `step(entry + slot 0 + input)` to
-the entry and then to slot zero, and emits one log whose data is the written
-value and whose topics are `i` and the key. Afterwards the result is slot zero
-plus the iteration count, and the original flags parity selects return or
-revert.
+slot `keccak256(1 ++ key)`, std's layout for a mapping at base slot one. It
+reads the entry and slot zero, writes `step(entry + slot 0 + input)` to the
+entry and then to slot zero, and emits one log whose data is the written value
+and whose topics are `i` and the key. Afterwards the result is slot zero plus
+the iteration count, and the original flags parity selects return or revert.
 
 The hash closure is the mapping profile's, bound once. Logs use the event-log
 profile's framing of Core's one word-log primitive: a header naming two topics
@@ -342,13 +341,13 @@ section
 /-! Emit the Keccak-loop protocol as an actual source while loop. The contract
 declares an `acc` field at slot zero and an `entries: mapping(word => word)`
 field at base slot one; the source never computes a slot itself, since
-indexing `entries[k]` goes through the pinned std, which hashes the base slot
-followed by the key. The counter, key and value locals are declared before the
-loop and assigned inside it. A 64-byte log buffer is reserved from the
-free-memory pointer before the loop, and every iteration stores its value
-there and calls the pinned `std.opcodes` wrapper `log2` with the counter and
-the key as topics. This implementation is separate from the finite ordinal
-guards of the checked Core reference. No emitter proof covers this wrapper. -/
+indexing `entries[k]` goes through std, which hashes the base slot followed by
+the key. The counter, key and value locals are declared before the loop and
+assigned inside it. A 64-byte log buffer is reserved from the free-memory
+pointer before the loop, and every iteration stores its value there and calls
+the `std.opcodes` wrapper `log2` with the counter and the key as topics. This
+implementation is separate from the finite ordinal guards of the checked Core
+reference. No emitter proof covers this wrapper. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Source.KeccakLoop
@@ -468,7 +467,7 @@ def key (keyMask : Nat) (input : Word) (ordinal : Nat) : Word :=
 def keys (mask keyMask : Nat) (input : Word) : List Word :=
   (List.range (iterations mask input)).map (key keyMask input)
 
-/-- The pinned std's slot of `entries[key]`, from the independent ABI Keccak. -/
+/-- std's slot of `entries[key]`, from the independent ABI Keccak. -/
 abbrev entrySlot := StorageMappingExecution.entrySlot
 
 private def insertSlot (slot : Word) : List Word → List Word

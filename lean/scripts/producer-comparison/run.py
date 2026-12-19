@@ -327,7 +327,7 @@ def verdict(a, b):
                 result["sourceChecks"] = "accepted"
             return result
         if b["status"] == "checkAccepted":
-            return {"kind": "newCompileErrorAgainstPin"}
+            return {"kind": "newCompileError"}
         return {"kind": b["status"], "nativeStatus": a["status"]}
     completed = {"executed", "uncertifiedState"}
     if a["status"] in completed and b["status"] in completed and a["outcome"] != b["outcome"]:

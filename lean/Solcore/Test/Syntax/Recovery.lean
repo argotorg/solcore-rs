@@ -1551,9 +1551,9 @@ end
 section
 -- leanmerge: from Solcore.Test.SyntaxParserTotality
 /-!
-Deterministic resource and totality regressions corresponding to the pinned
-`solcore-rs` parser property tests.  The corpus is generated locally so the
-test remains reproducible and does not require a property-testing runtime.
+Deterministic resource and totality regressions corresponding to the Rust
+compiler's parser property tests.  The corpus is generated locally so the test
+remains reproducible and does not require a property-testing runtime.
 -/
 
 set_option autoImplicit false
@@ -1715,8 +1715,8 @@ private def nestedType (depth : Nat) : String :=
     String.ofList (List.replicate depth ')') ++ ";"
 
 private def testResourceBoundaries : IO Unit := do
-  -- As upstream intends, syntax parsing of this chain completes before a later
-  -- HIR expression-depth policy is applied.
+  -- As in the Rust compiler, parsing this chain finishes before the HIR
+  -- expression-depth check.
   let ternary ← parseTotal "right-nested ternary depth 96"
     (rightNestedTernary 96)
   assertEqual ternary.lexicalDiagnostics [] "ternary lexical diagnostics"

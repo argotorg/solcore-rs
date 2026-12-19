@@ -1787,8 +1787,8 @@ def run : IO Unit := do
   testSyntaxParserTerms
   testSyntaxParserTotality
   testSyntaxParserTrivia
-  testSyntaxParserUpstreamDiagnosticPolicy
-  testSyntaxParserUpstreamFixtures
+  testSyntaxParserCompilerDiagnosticPolicy
+  testSyntaxParserCompilerFixtures
   testSyntaxPublicBoundary
   testAbiKeccak256
   testAbiStaticWordMetadata

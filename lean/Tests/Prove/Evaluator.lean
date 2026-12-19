@@ -90,8 +90,8 @@ private def runtime (lib : Load.Library) (p : Program) (contract : String) : Exc
     if info.methods.isEmpty then info.sourceFunction? "main" else none
   let some runtime := entry | throw s!"{contract} has no runtime entry"
   let some (name,sig) := lib.functions.find? (·.2.id == runtime) | throw "runtime signature missing"
-  -- A type parameter that the entry's type leaves open is one its compiled body does not need at
-  -- a concrete type: solcore-rs refuses a body that does (SC0401). Any type serves; `()` is taken.
+  -- A type parameter left open by the entry's type need not be concrete in its compiled body.
+  -- The Rust compiler rejects a body that needs it (`SC0401`). Any type serves, so use `()`.
   let found := (Load.matchType sig.scheme.body sig.scheme.body []).getD []
   let stated := sig.scheme.parameters.map fun p => (found.lookup? p).getD TypeSystem.Ty.unit
   let inst ← readD (Load.instantiateFunction sig sig.scheme.body (some stated))

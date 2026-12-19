@@ -3,17 +3,17 @@ import Solcore.Prove.Tactic.Test.Fixture
 /-! Lambdas and closures, on the tactic tests' std.
 
 `fixtures/lambdas/lambda.sol` is the source, module `lambda` of the library `lambdas` (a second
-library `main` would not load beside the fixture's); `fixtures/lambdas.sol` only imports it, so that
-the compiler writes the library's document. A call of a local closure carries evidence of the
-compiler's derived `Closure` impl, whose body the loader leaves out ("evidence of a derived impl"),
-so a closure is applied through a parameter of function type, which calls the prelude's `invoke` with the closure. The
-laws below carry a closure's own outcome through `invoke` and through `apply1`, `run0` and
-`call0`; then a body that makes a lambda and passes it runs by one `solcore_run` on its prepared
-facts: `addTo`'s closure has a parameter and captures an argument, `storeLater`'s returns unit,
-and `copyOnCall` calls one closure twice, each call on its own copy of the captured local.
+library `main` would not load beside the fixture's). `fixtures/lambdas.sol` imports it so the Rust
+compiler writes the library's document. A call of a local closure carries evidence of the Rust
+compiler's derived `Closure` impl, whose body the loader leaves out ("evidence of a derived impl").
+A closure is therefore applied through a parameter of function type, which calls the prelude's
+`invoke` with the closure. The laws below carry a closure's own outcome through `invoke`, `apply1`,
+`run0` and `call0`. One `solcore_run` then runs a body that creates and passes a lambda, using its
+prepared facts. `addTo`'s closure has a parameter and captures an argument. `storeLater`'s returns
+unit, and `copyOnCall` calls one closure twice, each call on its own copy of the captured local.
 `around` reads its own local after the closure it was passed returns, so `aroundAdd`'s run opens it
 inline: a law of `around` could not know that the closure kept `around`'s cells. To
-regenerate, run the pinned compiler in `fixtures/`:
+regenerate, run the Rust compiler in `fixtures/`:
 `solcore --std-root base --lib lambdas=lambdas --emit-sail -o OUT lambdas.sol`; copy
 `OUT/lambdas.sail.json` to `lambdas.sail.json` and update the hash below. -/
 

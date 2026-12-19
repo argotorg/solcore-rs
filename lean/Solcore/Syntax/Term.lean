@@ -174,7 +174,7 @@ inductive BracketContents where
   | index (index : Expr)
   /-- `a[start:stop]`, with the slice's `:`. -/
   | slice (start : Option Expr) (colon : SourceSpan) (stop : Option Expr)
-  /-- `a[]`, which gets upstream's error. -/
+  /-- `a[]`, which the Rust compiler rejects. -/
   | empty
   deriving Repr, BEq
 

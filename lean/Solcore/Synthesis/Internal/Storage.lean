@@ -201,7 +201,7 @@ section
 /-! A checked protocol over one Keccak-addressed storage mapping. The calldata
 of `run(uint256 flags, uint256 key, uint256 input)` holds three Words. The
 contract derives the entry slots `keccak256(1 ++ key)` and `keccak256(1 ++
-(key + 1))`, the pinned std's layout for a mapping at base slot one. It writes
+(key + 1))`, std's layout for a mapping at base slot one. It writes
 `step(input + old)` to the first, `old + 1` to the second and an incremented
 counter to slot zero, rereads all three, and lets the original flags parity
 select return or revert. The public contract runtime commits or rolls back the
@@ -1667,12 +1667,12 @@ section
 /-! Emit the fixed sender-keyed ledger protocol. The contract declares the
 mapping profile's `counter` field at slot zero and `entries: mapping(word =>
 word)` field at base slot one, reads the sender with `caller()` from
-`std.opcodes` and never computes a slot itself: indexing goes through the
-pinned std, which hashes the base slot followed by the key. The credit, the
+`std.opcodes` and never computes a slot itself: indexing goes through std,
+which hashes the base slot followed by the key. The credit, the
 insufficient-balance revert, the two entry writes, the counter update, the
 rereads and the odd-flags revert follow the original Core contract in order.
-Memory at zero is touched only before a terminal revert, after the std's own
-hashing scratch use. -/
+Memory at zero is touched only before a terminal revert, after std uses
+scratch memory for hashing. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Source.StorageLedger
@@ -1776,9 +1776,8 @@ def inputData (flags key input : Word) : HostStorageDriver.InputData := {
 
 def calldata (flags key input : Word) : String := encodeBytesText (inputData flags key input).bytes
 
-/-- The pinned std's slot of `entries[key]`: `keccak256(1 ++ key)` over two
-big-endian Words. The ABI digest always has 32 bytes, so the fallback is
-unreachable. -/
+/-- std's slot of `entries[key]`: `keccak256(1 ++ key)` over two big-endian
+Words. The ABI digest always has 32 bytes, so the fallback is unreachable. -/
 def entrySlot (key : Word) : Word :=
   (decodeWordBytesBE? (Solcore.Abi.V1.Keccak256.hash
     (encodeWordBytesBE (Word.ofNatModulo Solcore.Synthesis.Core.StorageMapping.mappingSlot) ++
@@ -2517,10 +2516,10 @@ section
 /-! Emit the fixed Keccak-mapping protocol. The contract declares a `counter`
 field at slot zero and an `entries: mapping(word => word)` field at base slot
 one; the source never computes a slot itself. Indexing `entries[k]` goes
-through the pinned std, which hashes the base slot followed by the key. The
-entry reads and writes, the counter update, the rereads and the odd-flags
-revert follow the original Core contract in order. Memory at zero is touched
-only before the terminal revert, after the std's own hashing scratch use. -/
+through std, which hashes the base slot followed by the key. The entry reads
+and writes, the counter update, the rereads and the odd-flags revert follow
+the original Core contract in order. Memory at zero is touched only before the
+terminal revert, after std uses scratch memory for hashing. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Source.StorageMapping

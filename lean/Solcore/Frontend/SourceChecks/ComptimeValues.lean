@@ -1,9 +1,9 @@
 import Solcore.Frontend.SourceChecks.ComptimeAssignment
 import Solcore.SourceSemantics.Staging.Classification
 
-/-! `SC0240`, `SC0241` and `SC0242`: a value known only when the program runs where the
-compiler must know it, as upstream's comptime checker classifies a body
-(`check_stmt`, `classify_expr`, `classify_call`).
+/-! `SC0240`, `SC0241` and `SC0242` flag a runtime value where a compile-time value is required.
+Classification follows the Rust compiler's comptime checker (`check_stmt`, `classify_expr`,
+`classify_call`).
 
 A value is known while compiling (a literal, a named function or constructor, a parameter
 or `let` of `comptime` type), known only at run time (a parameter that is not, an array), or
@@ -19,10 +19,10 @@ so is the result of a call of a function or a trait method. Found here, on the t
 - `SC0242`, a run-time value returned, by `return` or as the last expression of a statement
   list, from a function or lambda whose result is of `comptime` type.
 
-Not found: upstream also reads a call of a function that its evaluator cannot run (a loop,
-contract storage, assembly it does not interpret, or such a callee) as run-time, and refuses a
-run-time argument where a callee passes that parameter on to a generic `comptime` one. Both
-read other functions' bodies; this check reads one body. -/
+The Rust compiler also treats a call of a function that its evaluator cannot run (a loop, contract
+storage, assembly it does not interpret, or such a callee) as run-time, and refuses a run-time
+argument where a callee passes that parameter on to a generic `comptime` one. Both checks require
+other functions' bodies, so this single-body check omits them. -/
 namespace Solcore.Frontend.SourceChecks.ComptimeValues
 open Syntax SourceInference TypeSystem
 
@@ -83,7 +83,7 @@ private def methodCallee? (ctx : Context) (trait : Resolved.DeclarationId) (meth
   pure ⟨s!"{t.name}.{m.name}", m.parameters.map (parameter ctx.environment),
     resultComptime ctx.environment m.returnComptime m.returnTypes⟩
 
-/-- The builtins whose parameters or result upstream reads while compiling. -/
+/-- Builtins whose parameters or result the Rust compiler reads at compile time. -/
 private def builtinCallee? : BuiltinFunctionId → Option Callee
   | .wordToInteger => some ⟨"wordToInteger", [⟨"x", false, false⟩], true⟩
   | .wordFromInteger => some ⟨"wordFromInteger", [⟨"x", true, false⟩], true⟩

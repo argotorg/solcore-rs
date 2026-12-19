@@ -1,15 +1,14 @@
 import Solcore.Prove.Load
 import Solcore.Prove.Eval
 
-/-! Two givens of one callee that become one goal with two different evidences. In both fixtures
-(`fixtures/given-collision`, written by the pinned compiler from the `.sol` beside them) `Marker`
-has an implementation at two function types that solcore-rs keeps apart and the reader reads as
-one (`fn(word, word)` and `fn((word, word))`; `fn()` and `fn(())`), and `selected` calls
-`pick(z, x)`, whose body takes `Marker` at `x` as its second given (`{"given":1}`). solcore-rs's
-code returns 11 there. The relation's first-match lookup would take the first given's
-implementation (22); the evaluator gives no run instead, with its own reason, so no theorem
-states 22. Calls that
-name one implementation keep their values. -/
+/-! Two givens of one callee that become one goal with two different evidences. The Rust compiler
+writes the two SAIL fixtures in `fixtures/given-collision` from the adjacent `.sol` files. In each,
+`Marker` has implementations at two function types that the Rust compiler distinguishes and the
+reader treats as one (`fn(word, word)` and `fn((word, word))`, or `fn()` and `fn(())`). The function
+`selected` calls `pick(z, x)`, whose body takes `Marker` at `x` as its second given (`{"given":1}`).
+The Rust compiler's code returns 11 there. The relation's first-match lookup would take the first
+given's implementation (22). The evaluator gives no run instead, with its own reason, so no
+theorem states 22. Calls that name one implementation keep their values. -/
 
 namespace Solcore.Prove.Load.Test.GivenCollision
 

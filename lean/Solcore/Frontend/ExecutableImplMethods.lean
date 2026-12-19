@@ -322,10 +322,10 @@ private def validateMethodEvidence (program : CheckedProgram)
     throw (.methodEvidenceCountMismatch method predicates.length evidence.length)
   validateMethodEvidenceGoals program method 0 predicates evidence
 
-/-- Each required value is provided, returning the caller's error for the
-first one that is not.  It checks that each predicate of an implementation
-method is its trait method's, instantiated at the head, or its implementation's
-own, as the signature collector does (upstream's `SC0249`). -/
+/-- Each required value is provided, returning the caller's error for the first
+one that is not.  It checks that each predicate of an implementation method is
+its trait method's, instantiated at the head, or its implementation's own, as
+the signature collector does (`SC0249`). -/
 private def validateProvided {value : Type} [DecidableEq value]
     (missing : value → Error) (provided : List value) :
     List value → Except Error Unit

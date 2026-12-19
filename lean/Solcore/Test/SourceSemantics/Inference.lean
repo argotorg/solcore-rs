@@ -2631,8 +2631,8 @@ private def testDeferredIntegerLiteralOperatorRejections : IO Unit := do
         | .body { error := .unknownVariable actual, .. } => actual == name
         | _ => false
       -- `&&` and `||` infer their operands at `bool` (`logicalOperandExpected`), so the literal
-      -- local is refused where it meets `word`, as upstream refuses it (`SC0201`); `!` has no
-      -- builtin and stays unknown.
+      -- local is refused where it meets `word`, as the Rust compiler refuses it (`SC0201`); `!` has
+      -- no builtin and stays unknown.
       let mismatches := errors.filter fun error => match error with
         | .body { error := .unification _, .. } => true
         | _ => false
@@ -3046,8 +3046,9 @@ private def testOperatorMethodCatalogDiagnostics : IO Unit := do
     "  return left + right;",
     "}"
   ]
-  -- Outside Lean's operator profile, `+` calls `Add.add` on both operands, as upstream reads it,
-  -- and a method of one parameter refuses the call's two arguments, as upstream's `SC0203` does.
+  -- Outside Lean's operator profile, `+` calls `Add.add` on both operands, as the Rust compiler
+  -- reads it, and a method of one parameter refuses the call's two arguments, as in the Rust
+  -- compiler (`SC0203`).
   match SourceInference.loadAndCheckProgram (workspace malformedSource) with
   | .error errors =>
       assertTrue (errors.any fun error => match error with
@@ -3116,8 +3117,8 @@ private def testAmbiguousCoercionTrait : IO Unit := do
     ]
     externalLibraries := []
   }
-  -- Two wildcard imports that bring `Coerce` from two modules are refused where they are, as
-  -- upstream's `SC0120` refuses them, before any body reaches the trait.
+  -- Two wildcard imports that bring `Coerce` from two modules are refused where they are, as in the
+  -- Rust compiler (`SC0120`), before any body reaches the trait.
   match SourceInference.loadAndCheckProgram raw with
   | .error errors =>
       assertTrue (errors.any fun error => match error with

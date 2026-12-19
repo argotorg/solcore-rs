@@ -55,9 +55,9 @@ theorem bits_le (width : IntegerWidth) : width.bits ≤ 256 := by
 
 end IntegerWidth
 
-/-- One of upstream's twelve integer types: `uintN` when `signed` is false and
-`intN` when it is true. Its values are canonical words: an unsigned value as
-it is, a signed one in two's complement sign-extended from bit `N - 1`. -/
+/-- One of the Rust compiler's twelve fixed-width integer types, `uintN` when
+`signed` is false and `intN` otherwise. An unsigned value is its own canonical
+word. A signed value is in two's complement, sign-extended from bit `N - 1`. -/
 structure FixedInteger where
   signed : Bool
   width : IntegerWidth
@@ -275,7 +275,7 @@ theorem arraySliceBase?_eq_some {type base : Ty} (found : type.arraySliceBase? =
   · cases found
 
 /-- `memref<T>`, a checked reference to one element of type `element` of a
-memory array, as upstream's `memref(p + 32 + 32·i)`. -/
+memory array, as std's `memref(p + 32 + 32·i)`. -/
 def memref (element : Ty) : Ty := .application (.constructor (.builtin .memref)) element
 
 /-- The element type of a memref type. -/
@@ -292,16 +292,16 @@ theorem memrefElement?_eq_some {type element : Ty} (found : type.memrefElement? 
     rfl
   · cases found
 
-/-- Whether a slice may view `base`: a memory array or a slice, the bases with
-`Length` and `RValueIdxAccess` upstream that Lean has. -/
+/-- Whether a slice may view `base`. Lean supports two bases with `Length`
+and `RValueIdxAccess` in std, a memory array and a slice. -/
 def arraySliceBaseAllowed : Ty → Bool
   | .application (.constructor (.builtin .memoryArray)) _
   | .application (.constructor (.builtin .arraySlice)) _ => true
   | _ => false
 
-/-- Whether a memory array may hold `element`: `word`, one of the twelve types
-or a memory array, the element types with `Typedef<word>` upstream that Lean
-has. -/
+/-- Whether a memory array may hold `element`. Of the types with
+`Typedef<word>` in std, Lean allows `word`, the twelve integer types and
+memory arrays. -/
 def arrayElementAllowed : Ty → Bool
   | .constructor (.builtin .word)
   | .constructor (.builtin (.fixed _))
@@ -327,8 +327,8 @@ def containsArray : Ty → Bool
 
 /-- Every memory array in a type holds an element `arrayElementAllowed`
 admits, every slice views a memory array or a slice, every memref refers to an
-element `arrayElementAllowed` admits, and no mapping holds any of them, whose
-meaning upstream is storage. -/
+element `arrayElementAllowed` admits, and no mapping holds any of them.
+The Rust compiler treats mappings as storage. -/
 def arraysWellFormed : Ty → Bool
   | .application (.constructor (.builtin .memoryArray)) element =>
       element.arrayElementAllowed && element.arraysWellFormed

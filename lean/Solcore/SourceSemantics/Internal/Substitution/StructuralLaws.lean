@@ -13307,7 +13307,7 @@ theorem RowsCover.applySubstitution
           constructorMem))
 
 /-- Flexible substitution preserves every exhaustiveness witness: default, catch-all, complete
-constructor coverage and upstream's coverage. -/
+constructor coverage and the Rust compiler's coverage. -/
 theorem MatchExhaustive.applySubstitution
     {substitution : Substitution} {closedVariables : List TypeVarId}
     {source target : Context} {scrutineeType : Ty}

@@ -6,13 +6,12 @@ import Solcore.Frontend.SourceCompiler
 A trait method may declare type parameters of its own after its trait's, and an implementation
 method declares as many, which stand for them by position
 (`ProgramTraitMethodSignature.typeParameters`, `ProgramImplMethodSignature.typeParameters`). Each
-case is a probe that upstream's checker was run with.
-Declarations that upstream accepts are accepted, compiled and run, and a method's body resolves its
-own names (`testAccepted`). Refused declarations are refused by the error that names their
-difference (`testRefused`). A call of such a method is checked: the checker instantiates its own
-type parameters at fresh types and records their type arguments, and the compiler refuses the
-call until its selection takes them (`testCalls`). The differences from upstream are in
-`testDifferences`.
+case was checked with the Rust compiler. Lean compiles and runs the accepted declarations, and a
+method's body resolves its own names (`testAccepted`). Refused declarations are refused by the error
+that names their difference (`testRefused`). A call of such a method is checked: the checker
+instantiates its own type parameters at fresh types and records their type arguments, and the
+compiler refuses the call until its selection takes them (`testCalls`). The differences from the
+Rust compiler are in `testDifferences`.
 -/
 
 set_option autoImplicit false
@@ -150,7 +149,7 @@ private def add : List String := [
 
 private def box : String := "enum Box<t> { Box(t) }"
 
-/-- The declarations upstream accepts. -/
+/-- The declarations the Rust compiler accepts. -/
 private def testAccepted : IO Unit := do
   expectAccepted "g01 T28's method" [mix, mixAtWord]
   expectAccepted "g02a T30's, its body proving its own parameter's predicate"
@@ -170,7 +169,7 @@ private def testAccepted : IO Unit := do
     "impl Two<word> { function f<u>(x: word, y: u) returns (word) { return x; } " ++
       "function g<v, w>(x: word, y: v, z: w) returns (word) { let k: w = z; return x; } }"]
 
-/-- The declarations refused, as upstream refuses them. -/
+/-- Declarations both Lean and the Rust compiler refuse. -/
 private def testRefused : IO Unit := do
   expectRefused "g03a concrete where its trait method has its own" [mix,
     "impl Mix<word> { function mix(x: word, y: bool) returns (word) { return x; } }"]
@@ -186,8 +185,8 @@ private def testRefused : IO Unit := do
     "return a0;" (duplicateName "t")
 
 /-- The calls of such a method: checked, at fresh types for its own parameters, and refused by the
-compiler until its selection takes their type arguments. Its own parameter's predicate is proved
-at the call, so an unprovable one is refused by the checker (`g02b`, upstream's `SC0207`). -/
+compiler until its selection takes their type arguments. Its own parameter's predicate is proved at
+the call, so an unprovable one is refused by the checker (`g02b`, `SC0207` in the Rust compiler). -/
 private def testCalls : IO Unit := do
   expectCheckedNotCompiled "g01a bare" [mix, mixAtWord] "return mix(a0, true);"
   expectCheckedNotCompiled "g01b qualified" [mix, mixAtWord] "return Mix.mix(a0, true);"
@@ -207,10 +206,10 @@ private def testCalls : IO Unit := do
   expectCheckedNotCompiled "g06 an operator whose trait method has its own" (choice ++ add)
     "let c: Choice = Choice.Choice(9) + Choice.Choice(1); return un(c);"
 
-/-- The differences from upstream that stay: upstream accepts each of these. -/
+/-- Method type parameter counts, shadowing and duplicate names. -/
 private def testDifferences : IO Unit := do
-  -- Upstream accepts an implementation method with more own parameters than its trait method's;
-  -- Lean takes as many, which stand for them by position.
+  -- The Rust compiler accepts extra type parameters on an implementation method. Lean matches them
+  -- to the trait method's parameters by position and requires the same count.
   expectRefused "g03b one more than its trait method's" [mix,
     "impl Mix<word> { function mix<u, v>(x: word, y: u) returns (word) { return x; } }"]
     "return a0;" (countMismatch 1 2)
@@ -218,8 +217,8 @@ private def testDifferences : IO Unit := do
   expectRefused "g07 Int's fromInteger with its own" (choice ++
     ["impl Int<Choice> { function fromInteger<u>(comptime x: integer) returns (Choice) { return Choice.Choice(7); } }"])
     "return a0;" (countMismatch 0 1)
-  -- Upstream lets a method's own parameter shadow its trait's, and repeat a name; Lean refuses
-  -- both, as it refuses a declaration's repeated name.
+  -- The Rust compiler lets a method's type parameter shadow the trait's but rejects a repeated
+  -- name in the method's parameter list (`SC0124`). Lean refuses both.
   expectRefused "a trait method's own named like its trait's"
     ["trait Mix<a> { function mix<a>(x: a) returns (word); }"] "return a0;" (duplicateName "a")
   expectRefused "one name twice" ["trait Mix<a> { function mix<u, u>(x: a, y: u) returns (word); }"]

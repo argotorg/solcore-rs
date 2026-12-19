@@ -3,16 +3,13 @@ import Solcore.Frontend.SourceCompiler
 /-!
 # Arrays held in data values
 
-A memory array held in a struct's field or in an enum's payload is read, written and indexed once
-the value is taken apart, as upstream reads it, and an array's other operations keep compiling
-beside such a data type. The compatible
-compiler gives such a data type a placeholder helper and checks that a comparison reaches only data
-types with their own helpers, so a data type that holds an array does not refuse every comparison
-of the program (`testCompiled`), and comparisons at two other data types and at `word` beside it
-keep their results (`testComparisons`). A comparison that reaches one, a mapping keyed by such a
-struct, stays refused while compiling (`testRefused`); an element written through a field is
-`Tests.FieldElementWrites`'. The preparation itself is checked at `word` and at the struct
-(`testPrepare`).
+Both compilers accept reads from an array in a struct field or an enum payload. Lean also accepts
+the memref and local mapping examples (`testCompiled`). The compatible compiler gives a data type
+that holds an array a placeholder helper. It checks that comparisons reach only data types with
+their own helpers, so comparisons at two other data types and at `word` keep their results
+(`testComparisons`). Lean refuses a mapping keyed by a struct that holds an array (`testRefused`).
+`Tests.FieldElementWrites` covers writes through a field. `testPrepare` checks how Lean prepares
+comparisons at `word` and at the struct.
 -/
 
 set_option autoImplicit false
@@ -90,8 +87,8 @@ private def holder : String := "struct Holder { xs: word[]; n: word; }"
 private def held : String :=
   "let xs: word[] = new word[](3); xs[1] = 5; let h: Holder = Holder(xs, 2);"
 
-/-- The forms upstream accepts that read an array out of a data value, and the array operations
-beside a struct that holds one, each at upstream's result. -/
+/-- Both compilers accept D02 through D07. Lean also accepts D08 and D09. The Rust compiler
+refuses the memref store in D08 (`SC0207`) and the unassigned mapping in D09 (`SC0250`). -/
 private def testCompiled : IO Unit := do
   expectResults "D02 an element read through a struct's field" [holder]
     s!"\{ {held} return h.xs[1]; }" [5, 5]
@@ -124,8 +121,8 @@ private def testComparisons : IO Unit :=
 
 /-- A comparison that reaches an array stays refused while compiling. -/
 private def testRefused : IO Unit := do
-  -- Its key comparison would compare the struct's array, which no helper does; upstream checks it and
-  -- refuses it where it lowers the program (`SC0406`).
+  -- Lean cannot compare the array in the struct key. The Rust compiler rejects the unassigned
+  -- mapping `m` (`SC0250`).
   expectRefused "D10 a mapping keyed by a struct holding an array" [holder]
     s!"\{ {held} let m: mapping(Holder => word); m[h] = 4; return m[h]; }" "compile"
 

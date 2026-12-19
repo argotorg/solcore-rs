@@ -2,15 +2,13 @@ import Solcore.Frontend.SourceChecks.Body
 import Solcore.Frontend.SourceChecks.DataRecursion
 import Solcore.Frontend.ProgramTypeResolution
 
-/-! `SC0239`: the code the compiler generates for a contract (its dispatch, its deployment and the
-adapters of its public functions) spells names of std and `std.dispatch` unqualified, and
-resolves them in the contract's module as a reference written there would be resolved. A name
-that resolves to another definition is refused at the member whose generated code needs it, as
-upstream's `prepare/generated_names.rs` refuses it. A name that names nothing in the module is
-refused as upstream's resolution of the generated code refuses it (`SC0101`, `SC0103`, `SC0105`),
-where that code is (`undefinedNames`), with the declaration checks: upstream resolves the
-generated code with the module's, before its implementations' checks. A name that resolves to
-more than one definition is left to the checks of the generated code. -/
+/-! The Rust compiler generates a contract's dispatch, deployment and public function adapters using
+unqualified names from std and `std.dispatch`. It resolves them in the contract's module like
+references written there. If a name resolves to another definition, the error points to the member
+that needs it (`SC0239`, `crates/hir-ty/src/prepare/generated_names.rs`). The Rust compiler resolves
+generated code with the rest of the module before checking implementations. Lean reports missing
+names at their use sites during declaration checks (`undefinedNames`, `SC0101`, `SC0103`, `SC0105`).
+Ambiguous names are left to the checks of the generated code. -/
 namespace Solcore.Frontend.SourceChecks.GeneratedNames
 open Syntax
 
@@ -137,14 +135,13 @@ private def firstLevel : List (List Resolution) → Option Resolution
   | [hit] :: _ => some hit
   | _ :: _ => none
 
-/-- Resolve one spelling in the contract's module, as upstream resolves a reference written in the
-contract (`inContract`) or in the module. A type is the contract's type parameter or type member,
-then the module's type or trait, then an imported one, then a builtin type; the contract's alias
-is its declaration in `scope`, so that an alias of std's definition is std's (`isCanonical`). A
-value is a function, the contract's, the module's, then an imported one, then a constructor that
-has its data type's name, in the same order; the contract's field comes before the functions for
-a value alone and after them for a callee, as upstream's `resolve_ident` and `resolve_call_ident`
-order them. -/
+/-- Resolve one spelling in the contract's module, as the Rust compiler resolves a reference written
+in the contract (`inContract`) or in the module. A type is the contract's type parameter or type
+member, then the module's type or trait, then an imported one, then a builtin type; the contract's
+alias is its declaration in `scope`, so that an alias of std's definition is std's (`isCanonical`).
+A value is a function, the contract's, the module's, then an imported one, then a constructor that
+has its data type's name, in the same order; the contract's field comes before the functions for a
+value alone and after them for a callee, as in `resolve_ident` and `resolve_call_ident`. -/
 def resolve (environment : ProgramEnvironment) (module : Workspace.ModuleId)
     (contract : ContractDecl) (inContract : Bool) (value : Bool) (name : String)
     (callee : Bool := false) (scope : Option ContractScope := none) : Option Resolution :=
@@ -326,10 +323,9 @@ def mentionsArray : Nat → TypeExprValue → Bool
 
 /-- Whether a type has std's `array` or `DynArray` in it, or bracket syntax not yet lowered to them,
 which its selector signature spells `[]`: in a type argument, a component, or a field of a data
-type, each data type walked once.
-A data type is walked whether or not it has derived ABI evidence; upstream computes no selector
-signature for one without it and refuses it by `SC0231`. A type nested deeper than `fuel` gives
-`false`. -/
+type, each data type walked once. Lean walks a data type with or without derived ABI evidence.
+Without it the Rust compiler computes no selector signature and reports `SC0231`. A type nested
+deeper than `fuel` gives `false`. -/
 def hasArray (environment : ProgramEnvironment) :
     Nat → List Resolved.DeclarationId → TypeSystem.Ty → Bool
   | 0, _, _ => false
@@ -360,13 +356,13 @@ def needsElement (scope : Option ContractScope) (type : TypeExpr) : Bool :=
       | .error _ => false
     | none => false
 
-/-- The names each member's generated code needs, as upstream's check lists them: a constructor
-with parameters needs the decoder's names, and `ABITuple` when a parameter is written as a tuple;
-when the contract has no function `main`, each public function needs its selector's names, and
-`TupleValue` when a parameter or its result is written as a tuple, and `MethodElement` when one
-has an array, as written or through an alias or a data type's field in `scope` (`needsElement`);
-then each dispatch entry (the public functions and the fallback, or the contract's name when there
-is none) needs the dispatcher's names. -/
+/-- The names each member's generated code needs, as listed by the Rust compiler: a constructor with
+parameters needs the decoder's names, and `ABITuple` when a parameter is written as a tuple; when
+the contract has no function `main`, each public function needs its selector's names, and
+`TupleValue` when a parameter or its result is written as a tuple, and `MethodElement` when one has
+an array, as written or through an alias or a data type's field in `scope` (`needsElement`); then
+each dispatch entry (the public functions and the fallback, or the contract's name when there is
+none) needs the dispatcher's names. -/
 def uses (contract : ContractDecl) (scope : Option ContractScope := none) :
     List Use := Id.run do
   let members := contract.value.members
@@ -440,8 +436,7 @@ inductive Wanted where
   | value | type | trait
   deriving BEq
 
-/-- A spelling of the generated code at the place upstream's resolution of that code reports it
-when it names nothing. -/
+/-- A name in generated code and the location the Rust compiler reports if it is undefined. -/
 structure Spelling where
   span : SourceSpan
   text : String
@@ -449,8 +444,8 @@ structure Spelling where
   inContract : Bool := true
   deriving BEq
 
-/-- The spellings of a contract's generated code, each once at its place, as upstream's
-resolution of that code reports them when they name nothing:
+/-- Names in a contract's generated code, each once at the location the Rust compiler reports if the
+name is undefined:
 - a single constructor with parameters spells the decoder's names at the constructor;
 - when the contract has no function `main`, each public function, except one named `fallback`,
   spells its selector's names at the function: its payability's type, `Proxy`, `string`, the
@@ -459,7 +454,7 @@ resolution of that code reports them when they name nothing:
 - the dispatcher spells its names at the contract's name: `Contract`, `Fallback`, `Method` when
   there is such a public function, `Proxy` as a value and a type, `RunContract`, the fallback's
   payability, `NonPayable` and `fallback_default_implementation` when there is no fallback.
-`MethodFields` and `MethodElement` are not among them: upstream does not report them. -/
+The Rust compiler does not report `MethodFields` or `MethodElement` here. -/
 def spellings (contract : ContractDecl) : List Spelling := Id.run do
   let members := contract.value.members
   let functions := members.filterMap fun m => match m.value with
@@ -507,9 +502,9 @@ def spellings (contract : ContractDecl) : List Spelling := Id.run do
   return found
 
 /-- Whether a spelling names anything in the contract's module, at any place `resolve` looks:
-`resolve` gives none both for nothing and for more than one definition at a place. A value may be
-a trait, which the generated code qualifies a method with (`RunContract`). `string` is a builtin
-type in the compiler profile and std's in the full-source profile, as upstream's. -/
+`resolve` gives none both for nothing and for more than one definition at a place. A value may be a
+trait, which the generated code qualifies a method with (`RunContract`). `string` is a builtin type
+in the compiler profile. The full-source profile and the Rust compiler use std's `string`. -/
 def names (environment : ProgramEnvironment) (module : Workspace.ModuleId)
     (contract : ContractDecl) (spelling : Spelling) (scope : Option ContractScope) : Bool :=
   let name := spelling.text
@@ -536,8 +531,8 @@ def names (environment : ProgramEnvironment) (module : Workspace.ModuleId)
       imported.any (fun v => !(v.typesNamed name).isEmpty || !(v.traitsNamed name).isEmpty) ||
       name == "word" || (name == "string" && environment.profile == .compiler)
 
-/-- The spellings of a contract's generated code that name nothing in its module, with upstream's
-codes: `SC0101` for a value, `SC0103` for a type, `SC0105` for a trait. -/
+/-- Undefined names in generated contract code, with the Rust compiler's diagnostic codes (`SC0101`
+for a value, `SC0103` for a type, `SC0105` for a trait). -/
 def undefinedNames (environment : ProgramEnvironment) (module : Workspace.ModuleId)
     (contract : ContractDecl) : List Diagnostic :=
   let scope := contractScope environment module contract

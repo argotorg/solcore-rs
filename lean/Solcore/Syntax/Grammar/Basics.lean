@@ -724,10 +724,10 @@ structure ArraySuffixAt (input : Remainder) (closing : Nat)
     value := .symbol .rightBracket
   }
 
-/-- The array suffixes after a complete base type, folded left to right, as
-upstream's `crates/parser/src/parse/types.rs:186-224` reads them. The run is
-maximal: it ends where no suffix starts, so a `[` with no `]` after it in the
-window ends it, as upstream's `repeated()` rewinds a suffix that fails. -/
+/-- Array suffixes after a complete base type fold left to right
+(`crates/parser/src/parse/types.rs:186-224`). The run is maximal. A `[` with no
+following `]` in the window ends it because the Rust compiler's parser rewinds a
+failed suffix in `repeated()`. -/
 inductive TypeArraySuffixesParses :
     Syntax.TypeExpr → Remainder → Syntax.TypeExpr → Remainder → Prop where
   | done {element : Syntax.TypeExpr} {input : Remainder}

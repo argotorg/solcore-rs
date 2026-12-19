@@ -563,8 +563,8 @@ private def testDefaultImplementationCoercionPriority : IO Unit := do
       throw (IO.userError
         s!"unexpected ordinary/default coercion evidence: {implementations.length}/{evidence.length}")
 
-  -- An ordinary head that unifies blocks the default even when its condition
-  -- fails, as upstream's `has_non_default_unifying_head` does.
+  -- An ordinary head that unifies blocks the default even when its condition fails, as the Rust
+  -- compiler's `has_non_default_unifying_head` does.
   let fallbackSource := String.intercalate "\n" [
     "trait Ready<T> {}",
     "trait Coerce<From, To> {}",
@@ -1065,9 +1065,9 @@ private def testPatternDefaultAndLateConstraint : IO Unit := do
       specializedWildcard.requirements = []))
     "specialization did not substitute a rigid wildcard pattern type"
 
-/-- A literal scrutinee that only a wildcard matches is open, so it is rejected
-as ambiguous, as upstream rejects it. With a `Word` scrutinee the
-wildcard-only match still prepares and runs. -/
+/-- A literal scrutinee that only a wildcard matches is open, so it is rejected as ambiguous, as the
+Rust compiler rejects it. With a `Word` scrutinee the wildcard-only match still prepares and
+runs. -/
 private def testWildcardOnlyLiteralDefault : IO Unit := do
   match checkProgram (workspace "function wildcardOnly() { match (1) { case _ { return; } } }") with
   | .error errors =>

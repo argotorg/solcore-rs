@@ -5,12 +5,12 @@ import Solcore.Core.Machine
 /-!
 # Word opcode tests
 
-The 26 pure word functions of upstream's `std.opcodes` as builtins. The catalog appends them after
-the integer helpers and gives them no bare name. Each opcode's Source meaning (`WordOpcode.apply`
-and `SourceSemantics.Dynamic.wordOpcodeValue`) and its compiled closure, run on Core's machine, agree with EVM's
-rules, computed here on naturals and integers, at the corner cases: zero divisors and moduli,
-`sdiv`'s overflow and `smod`'s sign, shifts of 256 or more, `byte` past 31, `signextend` past 30,
-`clz(0)`, `exp` past 256 bits, and `addmod` and `mulmod` past 256 bits.
+The 26 pure word functions of `std.opcodes` as builtins. The catalog appends them after the integer
+helpers and gives them no bare name. Each opcode's Source meaning (`WordOpcode.apply` and
+`SourceSemantics.Dynamic.wordOpcodeValue`) and its compiled closure, run on Core's machine, agree
+with EVM's rules, computed here on naturals and integers, at the corner cases: zero divisors and
+moduli, `sdiv`'s overflow and `smod`'s sign, shifts of 256 or more, `byte` past 31, `signextend`
+past 30, `clz(0)`, `exp` past 256 bits, and `addmod` and `mulmod` past 256 bits.
 -/
 
 set_option autoImplicit false
@@ -142,8 +142,8 @@ private def integerHelpers : List BuiltinFunctionId :=
   [.integerSub, .wordFromInteger, .integerAdd, .integerEq, .integerLt, .integerMul, .wordToInteger]
 
 /-- The catalog keeps the integer helpers' places and names and appends the opcodes, which take
-their words and give a word, and which no bare name reaches but `add`, whose upstream primitive
-`primAddWord` names it. -/
+their words and give a word, and which have no bare names except for `add`, named by the Rust
+compiler's primitive `primAddWord`. -/
 private def testCatalog : IO Unit := do
   assertTrue (decide (BuiltinFunctionId.all = integerHelpers ++ WordOpcode.all.map .wordOpcode))
     "the catalog is not the integer helpers followed by the opcodes"
@@ -168,7 +168,7 @@ private def testCatalog : IO Unit := do
       s!"{op.name}'s type"
   assertTrue (builtinFunctionNamed? "primAddWord" == some (.wordOpcode .add) &&
       builtinFunctionNamed? "primEqWord" == none)
-    "primAddWord is not the builtin add, or another upstream primitive gained a bare name"
+    "primAddWord is not the builtin add, or another Rust compiler primitive gained a bare name"
 
 def run : IO Unit := do
   testCatalog

@@ -1,4 +1,4 @@
-The upstream contract inputs retain their execution directives. The corrected
+The contracts from `tests/e2e` retain their execution directives. The corrected
 control-flow input renames the conflicting Yul function. The free-function
 witnesses exercise lexical binding independently of contract publication.
 

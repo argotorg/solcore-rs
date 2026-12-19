@@ -1,7 +1,7 @@
 import Lean.Data.Json
 import Solcore.Evm.Yul.Syntax
 
-/-! Decode the compiler's assembly body array. Paths refer to positions in that array. -/
+/-! Decode the Rust compiler's assembly body array. Paths refer to positions in that array. -/
 
 set_option autoImplicit false
 

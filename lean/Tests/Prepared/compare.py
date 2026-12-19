@@ -22,7 +22,7 @@ SOLCORE = Path(os.environ.get("SOLCORE") or ROOT.parent / "target/debug/solcore"
 STD = ROOT.parent / "std"
 LOAD = ROOT / "Solcore/Prove/Load/Test/fixtures"
 RETURNING = ROOT / "Solcore/Prove/Load/Test/fixtures/returning"
-# Copies of examples that solcore-rs keeps (Tests/Fixtures/MiniERC20/README.md).
+# Copies of the ERC20 examples (Tests/Fixtures/MiniERC20/README.md).
 ERC20 = ROOT / "Tests/Fixtures/MiniERC20"
 
 

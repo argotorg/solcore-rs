@@ -105,7 +105,7 @@ example : hardKeywords.any (isValidIdentifier ·.spelling) = false := by
 example : contextualKeywords.all (isValidIdentifier ·.spelling) = true := by
   native_decide
 
-/-- Run ordinary-identifier validation regressions pinned to solcore-rs PR #20. -/
+/-- Run ordinary-identifier validation regressions (solcore-rs PR #20). -/
 def testSyntaxIdentifier : IO Unit := do
   for text in validIdentifiers do
     assertEqual (isValidIdentifier text) true
@@ -125,7 +125,7 @@ end
 
 section
 -- leanmerge: from Solcore.Test.SyntaxLexerCatalog
-/-! Canonical Solcore lexer catalog regressions, pinned to solcore-rs PR #20. -/
+/-! Canonical Solcore lexer catalog regressions (solcore-rs PR #20). -/
 
 set_option autoImplicit false
 
@@ -1748,7 +1748,7 @@ end
 
 section
 -- leanmerge: from Solcore.Test.SyntaxParserReservedWords
-/-! Reserved-word conformance tests mirrored from the pinned Rust parser. -/
+/-! Reserved-word conformance tests for the Rust compiler's parser. -/
 
 set_option autoImplicit false
 

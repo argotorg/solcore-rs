@@ -10,10 +10,10 @@ section
 -- leanmerge: from Solcore.Synthesis.Core.ConstructorArguments
 /-! Two checked contracts for a constructor that takes arguments. The
 initializer is the deployment phase: its input data are the constructor's
-argument bytes, which it decodes itself as the pinned std does after the
-compiler's generated copy, through a memory reader bounded by the argument
-size and without std's code. Reading starts at offset 0, there is no up-front
-head check, every read and advance past the end is `ABIInputTruncated()`
+argument bytes, which it decodes itself as std does after the Rust compiler's
+generated copy, through a memory reader bounded by the argument size and
+without std's code. Reading starts at offset 0, there is no up-front head
+check, every read and advance past the end is `ABIInputTruncated()`
 (`0x08638556`), and an unknown tag is empty revert data, written as the Word
 zero. The parameters are none, one Word, two Words, a Word and a `bytes` value
 of up to 64 bytes, or a Word and a value of a user enum of two to four
@@ -289,18 +289,19 @@ end
 section
 -- leanmerge: from Solcore.Synthesis.Source.ConstructorArgumentsEmitter
 /-! Emit the constructor-argument protocol as a contract with one constructor
-and one public method. The constructor takes the plan's parameters, which the
-compiler's generated deployment code copies from the init code's suffix and
-std decodes before the body runs, and writes the decoded record to slots 1 to
-5: the marker 1, the leading Word, the second Word, a `bytes` value's length
-and its chunks, or an enum's one-based constructor index and decoded Words.
-An enum is declared, and matched with one arm per constructor, as for the
-enum-argument profile; a `bytes` value's chunks are read with `mload` only when
-its length exceeds their start, since std zeroes the decoded payload's padding
-but nothing past it. The method `run(uint256 flags, uint256 input)` follows
-the original Core runtime in order: the step over slot 0, the input and slots 1
-to 5, the write of slot 0 and the odd-flags revert. Memory at zero is touched
-only before the terminal revert. No emitter proof covers this wrapper. -/
+and one public method. The constructor takes the plan's parameters. The Rust
+compiler's deployment code copies them from the init code's suffix and std
+decodes them before the body runs. The constructor writes the decoded record
+to slots 1 to 5: the marker 1, the leading Word, the second Word, a `bytes`
+value's length and chunks, or an enum's one-based constructor index and
+decoded Words. An enum is declared and matched with one arm per constructor,
+as for the enum-argument profile. A `bytes` value's chunks are read with
+`mload` only when its length exceeds their start, since std zeroes the decoded
+payload's padding but nothing past it. The method
+`run(uint256 flags, uint256 input)` follows the original Core runtime in order:
+the step over slot 0, the input and slots 1 to 5, the write of slot 0 and the
+odd-flags revert. Memory at zero is touched only before the terminal revert.
+No emitter proof covers this wrapper. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Source.ConstructorArguments
@@ -404,9 +405,9 @@ becomes the next transaction's world. Observations report the deployment row,
 then each transaction's whole return data, slots zero to five and the
 contract's whole committed storage.
 
-`stdDecide` is a second model of the pinned std's decision on the argument
-bytes, written over the bytes instead of in Core: the compiler's generated copy
-and std's `MemoryWordReader`, reading from 0 with no up-front head check, each
+`stdDecide` is a second model of std's decision on the argument bytes, written
+over the bytes instead of in Core: the Rust compiler's generated copy and
+std's `MemoryWordReader`, reading from 0 with no up-front head check, each
 read and advance bounded by the argument size. `model` reads the emitted
 source on its decision, with the step evaluated alone in Core. -/
 set_option autoImplicit false
@@ -623,10 +624,10 @@ private def enumAt (shape : Shape) (input : ByteArray) (start : Nat) : Except By
             | some (length, first, second) => pure (index + 1, length, first, second)
             | none => trunc
 
-/-- The pinned std's decision on the argument bytes, written from the
-compiler's generated copy, `MemoryWordReader` and the derived decoders: `a`
-first, then the parameters' values, every check comparing before it adds, as
-std's do not wrap. A failure is `0x08638556`, an unknown tag empty data. -/
+/-- std's decision on the argument bytes, written from the Rust compiler's
+generated copy, `MemoryWordReader` and the derived decoders. It reads `a` first,
+then the parameters' values. Like std, it checks before adding to avoid wrap.
+A failed check gives `0x08638556` and an unknown tag gives empty data. -/
 def stdDecide (parameters : Parameters) (input : ByteArray) : Decision := do
   let size := input.size
   let trunc : Decision := .error (selectorBytes truncatedError)

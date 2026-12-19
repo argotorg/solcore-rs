@@ -81,11 +81,11 @@ inductive ParseConstraint where
   | deriveOnlyEnum
   | implicitPublicModifier (declaration : HardKeyword)
   | fallbackRequiresNoParameters
-  /-- A size inside a type's brackets, `T[k]`: upstream's "fixed-size arrays
-  `T[k]` are not supported; use `T[]`". -/
+  /-- For a size in `T[k]` the Rust compiler reports "fixed-size arrays `T[k]`
+  are not supported; use `T[]`". -/
   | fixedSizeArray
-  /-- Nothing inside an expression's brackets, `a[]`: upstream's "expected an
-  index or a slice `start:end` inside `[...]`". -/
+  /-- For empty brackets in `a[]` the Rust compiler reports "expected an index
+  or a slice `start:end` inside `[...]`". -/
   | emptyIndex
   deriving Repr, BEq, DecidableEq
 
@@ -94,9 +94,8 @@ conditionals before recursive parsing, and the type parser checks array suffixes
 inductive NestingKind where
   | delimiter
   | conditional
-  /-- A run of `[]` suffixes longer than `arraySuffixRoom`, which upstream
-  counts against its type nesting limit. The parser checks it, not the
-  preflight. -/
+  /-- The Rust compiler counts `[]` suffixes against its type nesting limit. The
+  parser checks runs longer than `arraySuffixRoom` after the preflight. -/
   | arraySuffix
   deriving Repr, BEq, DecidableEq
 
@@ -118,28 +117,27 @@ structure ParseDiagnostic where
   kind : ParseDiagnosticKind
   deriving Repr, BEq, DecidableEq
 
-/-- The longest run of `[]` suffixes upstream accepts on a type outside any
-other type, 127: its nesting limit of 128 (`MAX_SYNTAX_NESTING`,
-`crates/parser/src/parse/mod.rs:36`) less the type's own depth
-(`crates/parser/src/parse/types.rs:205-214`). -/
+/-- The Rust compiler accepts up to 127 `[]` suffixes on an outermost type. The
+type itself uses one level (`crates/parser/src/parse/types.rs:205-214`) of the
+limit of 128 (`MAX_SYNTAX_NESTING`, `crates/parser/src/parse/mod.rs:36`). -/
 def arraySuffixRoom : Nat := 127
 
-/-- Upstream's "type nesting exceeds the compiler limit of 128", over a type
-with more than `arraySuffixRoom` suffixes. -/
+/-- The Rust compiler reports "type nesting exceeds the compiler limit of 128"
+over a type with more than `arraySuffixRoom` suffixes. -/
 def arraySuffixNestingDiagnostic (span : SourceSpan) : ParseDiagnostic := {
   span
   kind := .nestingExceeded .arraySuffix (arraySuffixRoom + 1)
 }
 
-/-- Upstream's "fixed-size arrays `T[k]` are not supported; use `T[]`", over
-the brackets of `T[k]`. -/
+/-- The Rust compiler reports "fixed-size arrays `T[k]` are not supported; use
+`T[]`" over the brackets of `T[k]`. -/
 def fixedSizeArrayDiagnostic (span : SourceSpan) : ParseDiagnostic := {
   span
   kind := .constraintViolation .fixedSizeArray
 }
 
-/-- Upstream's "expected an index or a slice `start:end` inside `[...]`", over
-the brackets of `a[]`. -/
+/-- The Rust compiler reports "expected an index or a slice `start:end` inside
+`[...]`" over the brackets of `a[]`. -/
 def emptyIndexDiagnostic (span : SourceSpan) : ParseDiagnostic := {
   span
   kind := .constraintViolation .emptyIndex

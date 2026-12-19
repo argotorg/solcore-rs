@@ -10,8 +10,9 @@ import Solcore.Syntax.Parser.Internal.DelimitedTrace
 /-!
 # Parser diagnostics tests
 
-Diagnostic suppression and cascades, rejection of legacy forms, the preflight pass, upstream
-fixtures with their diagnostic policy, and the trace completeness derived from soundness.
+Diagnostic suppression and cascades, rejection of legacy forms, the preflight
+pass, the Rust compiler's parser fixtures with their diagnostic policy, and
+the trace completeness derived from soundness.
 -/
 
 section
@@ -996,10 +997,11 @@ end Solcore.Test.SyntaxParserUnexpectedDiagnosticCascadeProperties
 end
 
 section
--- leanmerge: from Solcore.Test.SyntaxParserUpstreamDiagnosticPolicy
+-- leanmerge: from Solcore.Test.SyntaxParserCompilerDiagnosticPolicy
 /-!
-Compatibility regressions for the four pinned upstream malformed fixtures for
-which Solcore Lean deliberately retains an additional recovery diagnostic.
+Compatibility regressions for the four malformed parser fixtures in
+`crates/uitest` for which Solcore Lean deliberately retains an additional
+recovery diagnostic.
 -/
 
 set_option autoImplicit false
@@ -1010,7 +1012,7 @@ open Solcore.Syntax
 
 private def policySource (name : String) : SourceId := {
   origin := .main
-  path := s!"upstream/parse/{name}/main.sol"
+  path := s!"crates/uitest/tests/fixtures/parse/{name}/main.sol"
 }
 
 private def assemblyUnclosedCall : String := String.intercalate "\n" [
@@ -1190,8 +1192,9 @@ private def testSignatureMissingType : IO Unit := do
   | items => throw (IO.userError
       s!"missing-type items changed: {reprStr items}")
 
-/-- Run pinned malformed-upstream diagnostic and recovery-policy regressions. -/
-def testSyntaxParserUpstreamDiagnosticPolicy : IO Unit := do
+/-- Run diagnostic and recovery-policy regressions for the malformed parser
+fixtures. -/
+def testSyntaxParserCompilerDiagnosticPolicy : IO Unit := do
   testAssemblyUnclosedCall
   testTwoErrorsRecovery
   testParameterRecovery
@@ -1201,7 +1204,7 @@ end Tests
 end
 
 section
--- leanmerge: from Solcore.Test.SyntaxParserUpstreamFixtures
+-- leanmerge: from Solcore.Test.SyntaxParserCompilerFixtures
 /-!
 Positive parser fixtures with embedded sources.
 -/
@@ -1215,7 +1218,7 @@ open Solcore.Syntax
 private def fixture (name : String) (lines : List String) : String × String :=
   (name, String.intercalate "\n" lines ++ "\n")
 
-private def upstreamOkFixtures : List (String × String) := [
+private def compilerOkFixtures : List (String × String) := [
   fixture "body_return_min.sol" [
     "function main() returns (word) {",
     "  return 1;",
@@ -1466,7 +1469,7 @@ private def hasRecoveryItem : TopItem → Bool
 
 private def checkFixture (name content : String) : IO Unit := do
   let file : SourceFile := {
-    id := { origin := .main, path := s!"upstream-ok/{name}" }
+    id := { origin := .main, path := s!"crates/parser/tests/fixtures/ok/{name}" }
     content
   }
   let output ← match Parser.parse file with
@@ -1485,10 +1488,10 @@ private def checkFixture (name content : String) : IO Unit := do
   if output.parsed.items.any hasRecoveryItem then
     throw (IO.userError s!"{name}: retained a declaration recovery node")
 
-def testSyntaxParserUpstreamFixtures : IO Unit := do
-  unless upstreamOkFixtures.length == 23 do
-    throw (IO.userError "pinned upstream fixture catalog must contain 23 files")
-  for (name, content) in upstreamOkFixtures do
+def testSyntaxParserCompilerFixtures : IO Unit := do
+  unless compilerOkFixtures.length == 23 do
+    throw (IO.userError "expected 23 entries in the embedded parser fixture catalog")
+  for (name, content) in compilerOkFixtures do
     checkFixture name content
 
 end Tests

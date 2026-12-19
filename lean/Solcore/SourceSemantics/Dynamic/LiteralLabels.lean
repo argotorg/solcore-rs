@@ -24,13 +24,13 @@ literal: the literal's `fromInteger`, run as a label's, returns that value. A li
 parameter of its body has no constant and runs its `fromInteger` at run time, through the
 caller's dictionary.
 
-Both runs are compile-time runs, and run in `comptimeProgram`: the program with each statement the
-compiler does not evaluate at compile time replaced by an assembly block that calls a function no
-block defines, which the Yul evaluator refuses. The compiler evaluates an assembly block made of
-single-name assignments over 21 arithmetic, comparison and bit opcodes (`comptimeBlock`), and no
-loop or compound assignment; a run that reaches anything else (memory, storage, the environment,
-calls, logs, a halt, Yul control flow, a loop) has no outcome, and the label or the literal has no
-value. Mutual recursion, the compiler's fuel and its inlining depth are not limits here.
+Both compile-time runs use `comptimeProgram`. It replaces each statement the Rust compiler does
+not evaluate at compile time with an assembly block calling a function no block defines, which
+the Yul evaluator refuses. The Rust compiler evaluates assembly blocks of single-name assignments
+over 21 arithmetic, comparison and bit opcodes (`comptimeBlock`), with no loop or compound
+assignment. A run that reaches anything else (memory, storage, the environment, calls, logs, a
+halt, Yul control flow, a loop) has no outcome, and the label or literal has no value. Mutual
+recursion, the Rust compiler's fuel and its inlining depth are not limits here.
 -/
 
 namespace Solcore.SourceSemantics.Dynamic
@@ -39,8 +39,8 @@ open Frontend Frontend.SourceInference TypeSystem
 
 /-! ## The compile-time program -/
 
-/-- An opcode the compiler computes at compile time, at its arity: upstream's
-`yul_op_is_interpretable`. -/
+/-- An opcode the Rust compiler evaluates at compile time, at the arity
+accepted by `yul_op_is_interpretable`. -/
 def comptimeOpcode : Solcore.Evm.Opcode → Nat → Bool
   | .add, 2 | .sub, 2 | .mul, 2 | .div, 2 | .mod, 2 | .sdiv, 2 | .smod, 2 | .gt, 2 | .lt, 2
   | .sgt, 2 | .slt, 2 | .signextend, 2 | .eq, 2 | .iszero, 1 | .and, 2 | .or, 2 | .xor, 2
@@ -57,7 +57,7 @@ def opcodeSpelling (op : Solcore.Evm.Opcode) : String :=
   ((reprStr op).splitOn ".").getLast?.getD (reprStr op)
 
 mutual
-  /-- Why the compiler does not evaluate an assembly expression at compile time, if it does:
+  /-- Why the Rust compiler refuses an assembly expression at compile time. It accepts
   only word literals, names and calls of `comptimeOpcode`s. -/
   def comptimeExprRefusal? : Solcore.Evm.Yul.Expr → Option String
     | .lit (.word _) | .var _ => none
@@ -72,8 +72,8 @@ mutual
     | .cons head tail => (comptimeExprRefusal? head).orElse fun _ => comptimeArgsRefusal? tail
 end
 
-/-- Why the compiler does not evaluate an assembly block at compile time, if it does: each
-statement assigns one name an expression of `comptimeExprRefusal?`'s. -/
+/-- Why the Rust compiler refuses an assembly block at compile time. Each statement must
+assign one name an expression accepted by `comptimeExprRefusal?`. -/
 def comptimeBlockRefusal? : Solcore.Evm.Yul.Block → Option String
   | .nil => none
   | .cons (.assign [_] value) rest =>
@@ -92,7 +92,7 @@ def comptimeBlockRefusal? : Solcore.Evm.Yul.Block → Option String
 def comptimeRefusalPrefix : String := "comptime: "
 
 /-- A statement the Yul evaluator refuses: an assembly block calling a function no block defines,
-named for why the compiler does not evaluate the statement it replaces. -/
+named for why the Rust compiler does not evaluate the statement it replaces. -/
 def comptimeRefused (reason : String) : StatementForm :=
   .assembly [] (.cons (.expr (.call (.function (comptimeRefusalPrefix ++ reason)) .nil)) .nil)
 
@@ -128,8 +128,8 @@ def comptimeProgram (program : Program) : Program :=
 
 /-- The heap a label's `fromInteger` runs from: no cell, and the EVM state whose every field has
 its default (`Evm.State`'s `{}`: zero storage and transient storage, empty memory, returndata and
-logs, no account, the default call and block). A label is a compile-time constant: the compiler
-evaluates it with no chain state, and the relation evaluates it from this one state. -/
+logs, no account, the default call and block). A label is a compile-time constant. The Rust
+compiler evaluates it with no chain state, and the relation evaluates it from this one state. -/
 def labelHeap : Heap := { cells := [], evm := {} }
 
 /-- The context a body's own patterns are read in: its declaration's, before any instantiation. -/

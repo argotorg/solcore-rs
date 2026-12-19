@@ -209,9 +209,9 @@ def prepareModule (written : ProgramModule) : Except Error Module := do
     | .trait t => items := items.push (ordinary [t.value.name.value])
     | .impl _ => items := items.push (ordinary [])
     | .importDecl _ | .exportDecl _ | .pragmaDecl _ => pure ()
-  -- A dispatch name is reserved in the whole module, as the compiler reserves it: a contract,
-  -- type, alias or trait of that name collides, and so does a contract-local type or alias,
-  -- whose path is qualified by its contract. The written name's span is reported.
+  -- As in the Rust compiler, a dispatch name is reserved throughout the module: a contract, type,
+  -- alias or trait of that name collides, and so does a contract-local type or alias, whose path is
+  -- qualified by its contract. The written name's span is reported.
   for phantom in preamble do
     if let .nameType := phantom.head then
       let some name := phantom.path.getLast? | continue

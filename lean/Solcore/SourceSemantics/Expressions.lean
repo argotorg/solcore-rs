@@ -173,8 +173,8 @@ existing proof-facing digit relation.  Selected integer targets are restricted
 to the source domains implemented by the language semantics, `word`, `integer`
 and the twelve fixed-width integer types. Their stable evidence identity must
 prove the exact builtin `Int` predicate. The range of a fixed-width type is not
-part of this static judgment: inference and the compiler reject a literal above
-the type's greatest value, and the dynamic construction requires the range.
+part of this static judgment. Inference and the Rust compiler reject literals
+above the type's greatest value, and the dynamic construction requires the range.
 -/
 
 set_option autoImplicit false
@@ -313,8 +313,8 @@ theorem transportContext
 end IntegerLiteralValid
 
 /-- The integer a numeric literal of either sign denotes: its magnitude for a numeric spelling,
-and its magnitude negated for a negative one (`NegativeLiteralDenotes`), as upstream passes a
-negative literal to its type's `fromInteger`. -/
+and its magnitude negated for a negative one (`NegativeLiteralDenotes`), as the Rust compiler
+passes a negative literal to its type's `fromInteger`. -/
 inductive SignedLiteralDenotes : Syntax.CoreLiteralValue → Nat → Int → Prop where
   | nonnegative {source : Syntax.CoreLiteralValue} {raw : Nat}
       (meaning : NumericLiteralDenotes source raw) :
@@ -405,8 +405,8 @@ inductive ShiftBinaryOperator : Syntax.BinaryOp → Prop where
   | shiftLeft : ShiftBinaryOperator .shiftLeft
   | shiftRight : ShiftBinaryOperator .shiftRight
 
-/-- The types of a shift amount: `word` and the unsigned fixed-width integer
-types, as upstream's `ShiftAmount` instances have it. A signed amount is not one. -/
+/-- Shift amounts are `word` or unsigned fixed-width integers, as in std's
+`ShiftAmount` instances. A signed amount is not one. -/
 inductive ShiftAmountType : TypeSystem.Ty → Prop where
   | word : ShiftAmountType .word
   | unsigned {type : TypeSystem.FixedInteger} (unsigned : type.signed = false) :
@@ -992,13 +992,13 @@ inductive MatchPatternSourceRepresents (context : Context) :
       (spelling : name = boolPatternSpelling value) :
       MatchPatternSourceRepresents context (.binder span name) (.boolLiteral value) 0
   /-- `.true` or `.false`: the boolean's leading-dot spelling, with no qualifier and no
-  arguments, as upstream reads a leading dot at `bool`. -/
+  arguments, as the Rust compiler reads a leading dot at `bool`. -/
   | leadingDotBool {span dot name value}
       (spelling : name = boolPatternSpelling value) :
       MatchPatternSourceRepresents context (.constructor span (some dot) [] name 0)
         (.boolLiteral value) 0
-  /-- A bare name that names a constructor sharing its type's name, as upstream reads a bare
-  `m` for `m.m`: the constructor, with no arguments. -/
+  /-- A bare name for a nullary constructor sharing its type's name, as the Rust compiler
+  reads a bare `m` for `m.m`. -/
   | sameNameConstructor {span name instantiation arguments}
       (spelling : ConstructorPatternSpellingValid context name instantiation) :
       MatchPatternSourceRepresents context (.binder span name)
@@ -1531,8 +1531,8 @@ inductive ShiftValueType : TypeSystem.Ty → Prop where
   | word : ShiftValueType .word
   | fixed (type : TypeSystem.FixedInteger) : ShiftValueType (.fixed type)
 
-/-- The index type of a memory array read: `word` or one of the twelve
-fixed-width integer types, which upstream's read takes as `Typedef<word>`. -/
+/-- A memory array index is a `word` or one of the twelve fixed-width integer
+types. The lookup in std requires `Typedef<word>`. -/
 inductive ArrayIndexType : TypeSystem.Ty → Prop where
   | word : ArrayIndexType .word
   | fixed (type : TypeSystem.FixedInteger) : ArrayIndexType (.fixed type)
@@ -1626,8 +1626,9 @@ inductive AssignmentHasType
       (value_type : ExpressionTyping value (.fixed type))
       (requirements_eq : assignment.requirements = []) :
       AssignmentHasType context ExpressionTyping assignment operator value
-  /-- `<<=` and `>>=`: the target is the shift's value, and the right-hand side
-  its amount, at an amount type of its own (upstream's `x = x << n`). -/
+  /-- For `<<=` and `>>=`, the target supplies the value and the right-hand
+  side supplies the amount at its own type, as in the Rust compiler's
+  `x = x << n`. -/
   | shiftCompound
       {assignment : AssignmentResolution}
       {operator : Syntax.ValueAssignOp}
@@ -1681,8 +1682,8 @@ theorem operand_types
 
 end AssignmentHasType
 
-/-- The target type of an in-place `~`, which upstream reads as `x = ~x`: `word`
-or one of the twelve fixed-width integer types. -/
+/-- The target type of an in-place `~`, which the Rust compiler reads as
+`x = ~x`, is `word` or one of the twelve fixed-width integer types. -/
 inductive BitNotTargetType : TypeSystem.Ty → Prop where
   | word : BitNotTargetType .word
   | fixed (type : TypeSystem.FixedInteger) : BitNotTargetType (.fixed type)

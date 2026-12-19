@@ -553,8 +553,8 @@ end
 
 section
 -- leanmerge: from Solcore.Test.FrontendComputationScopeBoundaryProperties
-/-! Source-only protection is independent of branch execution or child checking.
-Bare if scopes differ from explicit blocks and match arms in the pinned resolver. -/
+/-! Source-only protection is independent of branch execution or child checking. Bare if scopes
+differ from explicit blocks and match arms in the Rust compiler's name resolver. -/
 
 set_option autoImplicit false
 namespace Tests.FrontendComputationScopeBoundary

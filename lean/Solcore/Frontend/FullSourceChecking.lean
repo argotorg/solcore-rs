@@ -8,20 +8,20 @@ import Solcore.Frontend.SourcePrelude.Environment
 /-!
 # Whole-program checking in the full-source profile
 
-The checker the source commands run over a loaded program. In order: the full-source profile
-with the prelude's traits (`invokable`, `Str`), the program's imports, the declarations and
-export lists as written (`SourceChecks.declarations`), strict headers and their formation, the
-declarations each module derives (`FullSource.Derived`: dispatch name types and `Generic`
-implementations) after them, each implementation's superclasses where it is declared; then,
-reported together, the names each contract's generated code spells
-(`SourceChecks.GeneratedNames`), every function and implementation method body with the
-written-source checks before and after inference, and each contract's members. A goal that two
-declared givens reach, directly or through their superclasses, takes the first one's proof, as the
-compiler's solver does: a coherent program gives each the same dictionary. The function and
-implementation method bodies read each module's import visibility from one table, built once per
-check after the derived declarations: every module's for a whole program (`ImportTable.build`),
-the project's own for a project after std (`importsOf`). A contract's members are checked in the
-contract's scope, another environment, and build a module's visibility where they read it.
+The checker the source commands run over a loaded program. In order: the full-source profile with
+the prelude's traits (`invokable`, `Str`), the program's imports, the declarations and export lists
+as written (`SourceChecks.declarations`), strict headers and their formation, the declarations each
+module derives (`FullSource.Derived`: dispatch name types and `Generic` implementations) after them,
+each implementation's superclasses where it is declared; then, reported together, the names each
+contract's generated code spells (`SourceChecks.GeneratedNames`), every function and implementation
+method body with the written-source checks before and after inference, and each contract's members.
+A goal that two declared givens reach, directly or through their superclasses, takes the first one's
+proof, as the Rust compiler's solver does: a coherent program gives each the same dictionary. The
+function and implementation method bodies read each module's import visibility from one table, built
+once per check after the derived declarations: every module's for a whole program
+(`ImportTable.build`), the project's own for a project after std (`importsOf`). A contract's members
+are checked in the contract's scope, another environment, and build a module's visibility where they
+read it.
 
 A contract's members are checked in the contract's scope (`Prepared.Contract.surface`), a delta
 over the program's environment, against its catalog (`Prepared.Contract.Surface.catalog`): the
@@ -202,10 +202,10 @@ def withDerived (environment : ProgramEnvironment) (signatures : ProgramSignatur
   unless superclasses.isEmpty do throw (.program superclasses)
   return (environment, signatures, derived)
 
-/-- The derived `Generic` implementations of a checked program, each with the path the compiler
-names it by in its module: its data type's name, then `impl#Generic`. A derived declaration's
-index is past its module's written items (`derivedDeclaration`), and its trait is `Generic`; a
-module derives implementations of other traits too. -/
+/-- The derived `Generic` implementations of a checked program, each with the path the Rust compiler
+names it by in its module: its data type's name, then `impl#Generic`. A derived declaration's index
+is past its module's written items (`derivedDeclaration`), and its trait is `Generic`; a module
+derives implementations of other traits too. -/
 def derivedGenericPaths (environment : ProgramEnvironment) (signatures : ProgramSignatures) :
     List (Resolved.DeclarationId × List String) :=
   signatures.implementations.filterMap fun impl => do
@@ -336,11 +336,11 @@ def checkContractMember (c : Prepared.Contract.Surface) (signatures : ProgramSig
     unless after.isEmpty do throw (.afterInference after)
   return checked
 
-/-- The compiler's `SC0235`: a public method whose selector an earlier public method of the
-contract uses, at the later method and related to the earlier, as the dispatch surface
-(`Prepared.Dispatch.surface`) finds it. The surface stops at the first method whose ABI it cannot
-write without the derived ABI plans, which it is not given here, so a collision after such a method
-is not found; nothing else the surface refuses is reported. -/
+/-- `SC0235`: a public method whose selector an earlier public method of the contract uses, at the
+later method and related to the earlier, as the dispatch surface (`Prepared.Dispatch.surface`) finds
+it. The surface stops at the first method whose ABI it cannot write without the derived ABI plans,
+which it is not given here, so a collision after such a method is not found; nothing else the
+surface refuses is reported. -/
 def selectorCollisions (prepared : Prepared.Module) (environment : ProgramEnvironment)
     (contract : Syntax.ContractDecl) (key : Prepared.Key) : List Diagnostic :=
   let method (signature : String) : Option Syntax.SourceSpan :=

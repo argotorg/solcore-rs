@@ -480,9 +480,10 @@ inductive BitNotSnapshot : Option Value → Value → Prop where
   | integer (value : Int) :
       BitNotSnapshot (some (.integer value)) (.integer (~~~value))
 
-/-- In-place `~` at its target's static type, as upstream's `x = ~x` gives it:
-Word's or Integer's `~` on the snapshot (`BitNotSnapshot`), except on `uint8` …
-`uint128`, whose `~` keeps the low `N` bits (`FixedUnaryApplies`). -/
+/-- In-place `~` at its target's static type, as in the Rust compiler's rewrite
+to `x = ~x`. This is Word's or Integer's `~` on the snapshot (`BitNotSnapshot`),
+except on `uint8` … `uint128`, whose `~` keeps the low `N` bits
+(`FixedUnaryApplies`). -/
 inductive BitNotAssignmentApplies (targetType : TypeSystem.Ty) : Option Value → Value → Prop where
   | primitive {current : Option Value} {result : Value}
       (plain : ∀ type, targetType = .fixed type → ¬ FixedNarrowBitNot type .bitNot)
@@ -1176,8 +1177,8 @@ mutual
           (.fromIntegerLiteral literal resolution) requirements coercions result
           after
     /-- At a closed program type, the literal is the constant its `fromInteger`
-    gave when the program was admitted (`LiteralConstantsEvaluate`), as the
-    compiler folds it: no call, and the heap as it was. The constant has the
+    gave when the program was admitted (`LiteralConstantsEvaluate`). The Rust
+    compiler folds it, with no call or change to the heap. The constant has the
     literal's type, as a constructor's value has its instantiation's. -/
     | fromIntegerLiteralConstant
         {context evidence source environment heap literal resolution
@@ -1192,8 +1193,8 @@ mutual
           constant.toValue heap
     /-- `Int.fromInteger(argument)` at a type whose literals the builtin constructs evaluates
     its argument to an integer and converts it as the builtin's `fromInteger` does
-    (`integerConversion?`). An integer outside a fixed-width type's range has no value, as
-    solcore-rs's compile-time evaluation of the call gives none. -/
+    (`integerConversion?`). An integer outside a fixed-width type's range has no value,
+    as in the Rust compiler's compile-time evaluation of the call. -/
     | fromIntegerBuiltin
         {context evidence source environment before after argument target requirement
           requirements coercions value}

@@ -28,8 +28,8 @@ structure TypeAliasDeclValue where
 
 abbrev TypeAliasDecl := Located TypeAliasDeclValue
 
-/-- One constructor in a canonical algebraic enum declaration. A struct's one constructor also
-keeps its fields' names, in order, as upstream's `field_names` does. -/
+/-- One constructor in a canonical algebraic enum declaration. A struct's one constructor also keeps
+its fields' names, in order, as in the Rust compiler's `field_names`. -/
 structure EnumConstructorValue where
   leadingComments : List Comment
   name : Identifier
@@ -50,9 +50,9 @@ structure EnumDeclValue where
 
 abbrev EnumDecl := Located EnumDeclValue
 
-/-- The enum declaration a `struct` stands for, as upstream parses one: a single constructor
-named like the struct, spanning its name and body, whose payload is the fields' types and whose
-field names are the fields' names. -/
+/-- The Rust compiler's parser represents a `struct` as an enum with one constructor. The
+constructor has the struct's name, spans its name and body, and carries the fields' types and
+names. -/
 def structDeclOf (deriveAttribute : Option DeriveAttribute) (markerSpan : SourceSpan)
     (name : Identifier) (parameters : Option GenericParameters) (bodySpan : SourceSpan)
     (fields : List (Identifier × TypeExpr)) : EnumDecl :=
@@ -204,7 +204,7 @@ structure ContractDeclValue where
 
 abbrev ContractDecl := Located ContractDeclValue
 
-/-- Complete top-level declaration catalog of the pinned canonical parser. -/
+/-- All top-level declarations recognized by the Rust compiler's parser. -/
 inductive TopItemValue where
   | importDecl (declaration : ImportDecl)
   | exportDecl (declaration : ExportDecl)

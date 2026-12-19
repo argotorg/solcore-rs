@@ -144,7 +144,7 @@ closure returns runs inline instead: a prepared body named among `solcore_run`'s
 uses them over its generated `Sol.Main`. `solcore_function_frame L A` and
 `solcore_method_frame L M` (`Tactic/Frame.lean`) give the frame of a body
 prepared from library `L`, so a proofs project of any library lifts its laws the same
-way; `Tactic/Test/Frame.lean` uses them over the pinned std fixture. The method form reads
+way; `Tactic/Test/Frame.lean` uses them over the `Sol.Std` fixture. The method form reads
 `M`'s impl, the impl's trait, the trait's definition and `M`'s position among the impl's
 methods from what `L` loaded.
 

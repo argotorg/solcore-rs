@@ -19,13 +19,12 @@ declarations a program reaches are catalogued and checked (`reach`):
 - an implementation is reached when its trait is and its subject's head type is reached, a type
   parameter or a builtin type; a default implementation when its trait is.
 
-Only the std modules that the program's imports reach load (`reachedModules`), as upstream loads
-only these, so a program that imports no std module loads as in the builtin mode. Each std file
-keeps its pragmas, its imports and its reached declarations, and its exports less the names whose
-declarations were not reached. A std file's own imports and exports are kept and reach nothing, as
-they are no declarations. A file whose items nest deeper than the collection's fuel is refused
-while loading (`parseWithin`). With no std source the load is `loadProgram`'s
-(`loadProgramWith_nil`).
+Like the Rust compiler, Lean loads only the std modules the program's imports reach
+(`reachedModules`). A program that imports none loads as in builtin mode. Each std file keeps its
+pragmas, its imports and its reached declarations, and its exports less the names whose declarations
+were not reached. A std file's own imports and exports are kept and reach nothing, as they are no
+declarations. A file whose items nest deeper than the collection's fuel is refused while loading
+(`parseWithin`). With no std source the load is `loadProgram`'s (`loadProgramWith_nil`).
 -/
 
 set_option autoImplicit false
@@ -413,8 +412,8 @@ private def namedStandardModules (files : List ParsedFile) : List (List String) 
     | .exportDecl declaration => (exportComponents? declaration).bind standardPath?
     | _ => none
 
-/-- The std modules a program reaches: those its own modules import or export from, and those
-the reached std modules import or export from in turn, as upstream loads only these. -/
+/-- The std modules a program reaches: those its own modules import or export from, and those the
+reached std modules import or export from in turn, as in the Rust compiler. -/
 def reachedModules (program standard : List ParsedFile) : List (List String) := Id.run do
   let mut reached := (namedStandardModules program).eraseDups
   for _ in [0:standard.length + 1] do

@@ -117,13 +117,13 @@ end
 section
 -- leanmerge: from Solcore.Synthesis.Core.ContractMethods
 /-! A contract with two to four external methods over shared storage, behind
-the pinned std's dispatcher. The contract binds one checked aggregate step per
-method and reads the calldata size. Calldata shorter than four bytes reaches
-the default fallback (`0x4924aef0`). Otherwise the selector Word is compared
-with each method's selector in declaration order, as std's `RunDispatch`
-compares the method tuple the compiler builds in that order, and the first
-match runs; no match reaches the fallback too. The matched method's `do_exec`
-requires `4 + 32k` bytes for its `k` Word arguments (`0x08638556`), reads them,
+std's dispatcher. The contract binds one checked aggregate step per method and
+reads the calldata size. Calldata shorter than four bytes reaches the default
+fallback (`0x4924aef0`). Otherwise the selector Word is compared with each
+method's selector in declaration order, as std's `RunDispatch` does with the
+method tuple the Rust compiler builds in that order. The first match runs.
+If none matches, the fallback runs. The matched method's `do_exec` requires
+`4 + 32k` bytes for its `k` Word arguments (`0x08638556`), reads them,
 and runs its protocol: its input is the wrapping sum of its arguments; slot
 zero becomes the method's step of the input plus slot zero, slot one counts the
 calls, slot `2 + i` keeps method `i`'s accumulator, and the result is the sum
@@ -506,9 +506,9 @@ end
 section
 -- leanmerge: from Solcore.Synthesis.Source.CallValueEmitter
 /-! Emit the fixed call-value protocol. The constructor and `run` are payable,
-so the dispatcher never rejects value. `run` reads the value with the pinned
-`std.opcodes` wrapper `callvalue`, writes `step(input + value + slot0)` to slot
-zero and adds the value to slot one, in the same order as the original Core
+so the dispatcher never rejects value. `run` reads the value with the
+`callvalue` wrapper from `std.opcodes`, writes `step(input + value + slot0)`
+to slot zero and adds the value to slot one, as in the original Core
 contract. Odd flags revert after both writes with the result encoded as exactly
 32 bytes; even flags return it through the ABI. Memory at zero is touched only
 before the terminal revert. The arbitrary checked aggregate entry is preserved. -/
@@ -1248,11 +1248,11 @@ end
 section
 -- leanmerge: from Solcore.Synthesis.Source.ForwardedCallEmitter
 /-! Emit a payable parent and a payable child for one value-forwarding raw
-Word call. The parent reads its call value through the pinned `callvalue`
-wrapper and forwards the explicit amount through the raw `call` wrapper; the
-child reads the value it received the same way. Scratch buffers reserve memory
-from the free pointer before use, and child return data must contain exactly
-one Word. No logs are emitted. -/
+Word call. The parent reads its call value through the `std.opcodes` wrapper
+`callvalue` and forwards the explicit amount through the raw `call` wrapper.
+The child reads the value it received the same way. Scratch buffers reserve
+memory from the free pointer before use, and child return data must contain
+exactly one Word. No logs are emitted. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Source.ForwardedCall
@@ -2069,9 +2069,9 @@ account world. A method has a name and a number of uint256 parameters; its
 selector is the first four bytes of the Keccak-256 of its signature. A
 transaction calls one method with its Word inputs in canonical calldata, or
 sends a missing selector, matching no method, with one Word. `stdDispatch` is
-a second model of the pinned std's dispatcher, written over the bytes instead
-of in Core, which prescribes each transaction's outcome. Observations report
-slots zero to five and the contract's whole committed storage. -/
+a second model of std's dispatcher, written over the bytes instead of in Core,
+which prescribes each transaction's outcome. Observations report slots zero to
+five and the contract's whole committed storage. -/
 set_option autoImplicit false
 
 namespace Solcore.Synthesis.Stateful.MethodsExecution
@@ -2093,7 +2093,7 @@ def Method.signature (method : Method) : String :=
   method.name ++ "(" ++ ",".intercalate (List.replicate method.arity "uint256") ++ ")"
 
 /-- The first four bytes of a signature's Keccak-256, as std's `Selector`
-computes them and the compiler checks them for collisions. -/
+computes them and the Rust compiler checks them for collisions. -/
 def selectorOf (signature : String) : Nat :=
   StdCalldata.bigEndian (Solcore.Abi.V1.Keccak256.hash signature.toUTF8) 0 4
 
@@ -2131,10 +2131,10 @@ def Transaction.valid (tx : Transaction) (methods : List Method) : Bool :=
   | some position => position < methods.length && tx.inputs.length == (methods.getD position ⟨"", 0⟩).arity
   | none => tx.inputs.length == 1
 
-/-- The pinned std's dispatch over raw calldata: the position of the method that
-runs, or the rejecting error selector. Calldata shorter than four bytes or with
-no matching selector reaches the default fallback; the first method whose
-selector matches, in declaration order, runs once its arguments' head exists. -/
+/-- The result of std's dispatch on raw calldata is the position of the
+method that runs or the rejecting error selector. Calldata shorter than four
+bytes or with no matching selector reaches the default fallback. The first
+matching method in declaration order runs once its arguments' head exists. -/
 def stdDispatch (shapes : List Shape) (input : ByteArray) : Except Nat Nat :=
   if input.size < 4 then .error noSelectorError
   else
@@ -2239,8 +2239,8 @@ section
 -- leanmerge: from Solcore.Synthesis.Source.MethodsEmitter
 /-! Emit the several-methods contract. Each method's step becomes the top-level
 functions `sc_m{i}_fn{j}` and `sc_m{i}_step`, and each method a public function
-of its name and `uint256` parameters, in declaration order, so the compiler
-builds std's method tuple in the order the original Core contract dispatches.
+of its name and `uint256` parameters, in declaration order. The Rust compiler
+builds std's method tuple in the original Core contract's dispatch order.
 A method's body follows the original Core protocol in order: the sum of its
 arguments, the step, the writes of slots zero, one and `2 + i`, the reread sum
 and the odd-input revert. Memory at zero is touched only before that revert. -/
@@ -2368,7 +2368,7 @@ def selectorOrder (methods : List Method) : String :=
 
 /-- Two to four methods with valid distinct names and at most two arguments;
 the missing selector is a 32-bit value no method has, and no two selectors
-coincide, as the compiler rejects colliding ones. -/
+coincide, as the Rust compiler rejects colliding ones. -/
 def validMethods (methods : List Method) (missing : Nat) : Bool :=
   let selectors := methods.map (·.selector)
   minMethods ≤ methods.length && methods.length ≤ maxMethods &&

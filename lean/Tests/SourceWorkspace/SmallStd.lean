@@ -14,7 +14,7 @@ run_cmd do
 
 solcore_check_source_std
 
--- Published over the source prelude, as `SolcoreSource.Published` publishes the shipped std, so
+-- Published over the source prelude, as `SolcoreSource.Published` publishes std, so
 -- the template's `solcore_publish_project_source` publishes the project over it.
 solcore_load_source_prelude Sol.Prelude
 solcore_publish_source_std Sol.Std

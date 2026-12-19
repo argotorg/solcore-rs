@@ -4,24 +4,23 @@ import Solcore.Frontend.Prepared.Dispatch.ABI
 /-!
 # The ABI implementations derived beside `Generic`
 
-Where a module sees std’s `ABIDeriving` and `Generic`, including through aliases and
-namespace imports, the compiler derives ABI implementations for each type whose `Generic`
-implementation it derives (`hir-ty`'s `push_derived_abi_clauses`), unless the type's
-representation mentions the type:
+Where a module sees std’s `ABIDeriving` and `Generic`, including through aliases and namespace
+imports, the Rust compiler derives ABI implementations for each type whose `Generic` implementation
+it derives (`hir-ty`'s `push_derived_abi_clauses`), unless the type's representation mentions the
+type:
 - `MethodFields<T>` under `MethodFields<shape>`, where std's `MethodFields` is loaded;
 - `ABIAttribs<T>` under `p: ABIAttribs` for each type parameter `p`;
 - `ABIEncode<T>` for several constructors where std’s `ABIEncode` is loaded (the variant codec, each
   constructor tagged by its signature), or for one constructor framed as std's `ABITuple`;
 - `ABIDecode<ABIDecoder<T, reader>, T>` under `reader: WordReader` and each parameter's decoder.
 
-`Module.withDerivedAbi` puts their rows after the `Generic` ones: each type's `ABIAttribs`,
-`ABIEncode` and `ABIDecode` in type order, then every `MethodFields` one, as the compiler orders
-its document.
-`DerivedAbi.impl` writes one as source syntax with the bodies the compiler writes (`specialize`'s
-`sail/derived_storage.rs`, `sail/derived_abi_variants.rs`, `sail/derived_method_fields.rs`), to
-be checked as an ordinary implementation. The generated names select std's definitions directly.
-Where the syntax cannot say
-what the compiler's body says, it says the same another way:
+`Module.withDerivedAbi` puts their rows after the `Generic` ones in the Rust compiler's SAIL order.
+Each type's `ABIAttribs`, `ABIEncode` and `ABIDecode` come in type order, followed by all the
+`MethodFields` rows. `DerivedAbi.impl` writes each implementation as source syntax for the ordinary
+checker, with the bodies from `crates/specialize/src/specialize/sail/derived_storage.rs`,
+`crates/specialize/src/specialize/sail/derived_abi_variants.rs` and
+`crates/specialize/src/specialize/sail/derived_method_fields.rs`. The generated names select std's
+definitions directly. Lean uses equivalent syntax where a body cannot be written directly:
 - a constructor pattern names its type (`T.C(…)`), which the checker requires of source;
 - `ABIDecode` fixes its decoder's type and its decoded value's type with typed `let`s.
 -/
@@ -121,7 +120,7 @@ def shape (s : SourceSpan) (adt : ProgramDataSignature) : Except Error TypeExpr 
   let sum := sumType s arms
   return if adt.constructors.length == 1 then tupleValue s sum else sum
 
-/-- What the module sees of the compiler's derivation: `none` when it does not derive. -/
+/-- What the module sees of the Rust compiler's derivation: `none` when it does not derive. -/
 structure Source where
   scope : Scope
   /-- Std’s `ABIEncode` is loaded: several constructors take the variant codec. -/
@@ -298,13 +297,13 @@ private def encodeMethods (s : SourceSpan) (plan : AbiPlan) (nominal : TypeExpr)
       [Contract.ret (Contract.method s "$derive.std.ABIEncode" "encodeInto" (framed :: rest))]
   [implMethod s "encodeInto" params word body]
 
-/-- `ABIDecode.decode` at `ABIDecoder<T, reader>`. Its decoder's type is fixed by a typed `let`,
-as std writes it, since an expression cannot spell `ABIDecoder<rep, reader>(rdr)`: the compiler's
+/-- `ABIDecode.decode` at `ABIDecoder<T, reader>`. Its decoder's type is fixed by a typed `let`, as
+std writes it, since an expression cannot spell `ABIDecoder<rep, reader>(rdr)`: the Rust compiler's
 body passes that constructor application directly. The decoded value's type is fixed by a second
-one: with it open, std's `default impl<t, reader> ABIDecode<ABIDecoder<t, reader>, t>` would
-decide the goal before `Generic.to` fixes it. One constructor or none decodes the wire
-(`ABITuple<rep>` or `rep`) at the head offset; the variant codec reads the tag after
-`abiSumReader` and decodes the matching payload at 32, injected into the representation's sums. -/
+one: with it open, std's `default impl<t, reader> ABIDecode<ABIDecoder<t, reader>,
+t>` would decide the goal before `Generic.to` fixes it. One constructor or none decodes the wire
+(`ABITuple<rep>` or `rep`) at the head offset; the variant codec reads the tag after `abiSumReader`
+and decodes the matching payload at 32, injected into the representation's sums. -/
 private def decodeMethods (s : SourceSpan) (plan : AbiPlan) (nominal : TypeExpr) :
     List ImplMethod :=
   let adt := plan.generic.dataType
@@ -343,7 +342,7 @@ private def decodeMethods (s : SourceSpan) (plan : AbiPlan) (nominal : TypeExpr)
   [implMethod s "decode" params nominal
     [matchWith s (Contract.ident s "ptr") [(ctorPattern s (some "$derive.std.ABIDecoder") "ABIDecoder" [binder s "rdr"], body)]]]
 
-/-- A derived ABI implementation, as written syntax at its type's span, with the compiler's
+/-- A derived ABI implementation, as written syntax at its type's span, with the Rust compiler's
 conditions in its order. -/
 def impl (plan : AbiPlan) : ImplDecl :=
   let source := plan.generic.dataType.source

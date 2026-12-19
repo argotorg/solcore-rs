@@ -2,11 +2,11 @@ import Solcore.Prove.Project.Load
 import Solcore.Prove.Tactic
 import Solcore.Prove.Tactic.Test.Axioms
 
-/-! The tactic tests' own library, independent of the pinned std fixture.
+/-! The tactic tests' own library, independent of the `Sol.Std` fixture.
 
-`fixtures/base/std.sol` is a small std (library `std`, the only place the compiler admits its
+`fixtures/base/std.sol` is a small std (library `std`, the only place the Rust compiler admits its
 five string intrinsics) and `fixtures/main.sol` a library on it. Each item exists because a
-test in this directory needs its path. To regenerate with this checkout's compiler, run
+test in this directory needs its path. To regenerate with the Rust compiler, run
 `solcore --std-root base --emit-sail -o OUT main.sol` in `fixtures/`. Then
 copy `OUT/std.sail.json` to `base.sail.json`, `OUT/main.sail.json` to `main.sail.json`, and
 update both hashes below.

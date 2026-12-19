@@ -115,9 +115,8 @@ inductive RuntimeError where
   | comptimeResultStageMismatch
       (caller : Key) (use : ExpressionId) (callee : Key)
       (actual : SourceStageAnalysis.Stage)
-  /-- A comptime local (`TypedBinder.comptimeLocal`) whose binder is not comptime-staged:
-  its initializer is runtime (upstream's `SC0241`), it is assigned, or it has no value
-  (`SC0409`). -/
+  /-- A comptime local (`TypedBinder.comptimeLocal`) whose binder is not comptime-staged: its
+  initializer is runtime (`SC0241`), it is assigned, or it has no value (`SC0409`). -/
   | comptimeLetStageMismatch
       (caller : Key) (binder : Resolved.LocalId)
       (actual : Option SourceStageAnalysis.Stage)
@@ -130,11 +129,11 @@ inductive RuntimeError where
   | danglingLocation (location : Location)
   | uninitializedLocal (id : Resolved.LocalId)
   /-- Solidity's `Panic(code)`, such as `0x12` for unchecked division by zero.
-  `SourceCorePanics.revertData` gives upstream's revert data. -/
+  `SourceCorePanics.revertData` gives the same revert data as std. -/
   | panic (code : UInt8)
-  /-- Upstream's `DirtyHigherBitsForInteger()`: a conversion of a word that is not
-  canonical for its fixed-width type. `SourceCorePanics.dirtyRevertData` gives
-  upstream's revert data. -/
+  /-- `DirtyHigherBitsForInteger()` is raised when a word is not canonical for
+  its fixed-width type. `SourceCorePanics.dirtyRevertData` gives the same revert
+  data as std. -/
   | dirtyHigherBitsForInteger
   | duplicateCallEdge (caller : Key) (id : ExpressionId) (count : Nat)
   | missingCallEdge (caller : Key) (id : ExpressionId)
@@ -1591,9 +1590,9 @@ def checkedMethodCallMethod (program : CheckedProgram)
   pure { primaryRequirement, method }
 
 /-- The implementation method that makes a literal at a program's type, its
-type's `fromInteger` (`ExpressionForm.fromIntegerLiteral`), as upstream calls
-`Int.fromInteger` there. The node's one owned requirement proves the builtin
-`Int` at the literal's type, by a program's implementation
+type's `fromInteger` (`ExpressionForm.fromIntegerLiteral`), as the Rust compiler
+calls `Int.fromInteger` there. The node's one owned requirement proves the
+builtin `Int` at the literal's type, by a program's implementation
 (`ExecutableImplMethods.checkBuiltinIntMethod`). The selected method takes the
 literal's value as an `integer`, comptime or not, and returns the literal's
 type. Its mismatches are the method call's, as the literal is a call of the

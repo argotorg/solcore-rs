@@ -3272,7 +3272,7 @@ private def testSelectedValuesTraitsAndLocalShadowing : IO Unit := do
     "import {remote as imported, Eq as Comparable} from provider;",
     "function remote(value: word) returns (word) { return value; }",
     -- An implementation away from its trait's module is for this module's own
-    -- type, as upstream's orphan rule (`SC0246`) requires.
+    -- type, as the Rust compiler's orphan rule (`SC0246`) requires.
     "enum Local { Only }",
     "impl Comparable<Local> {}",
     "function constrained<T>(value: T) returns (T) where T: Comparable { return value; }",
@@ -3333,8 +3333,8 @@ private def testCanonicalPathDoesNotBypassImports : IO Unit := do
   | .ok _ => throw (IO.userError
       "a canonical module path reached an unimported function")
 
-/-- Two namespace imports under one alias are refused at the load, as upstream's `SC0116` refuses
-them, before any qualified name of the alias resolves. -/
+/-- Two namespace imports under one alias are refused at the load, as in the Rust compiler
+(`SC0116`), before any qualified name of the alias resolves. -/
 private def testAmbiguousNamespace : IO Unit := do
   let left := "export {*}; function choose(value: word) returns (word) { return value; }"
   let right := "export {*}; function choose(value: word) returns (word) { return value; }"
@@ -3372,7 +3372,7 @@ private def testReexportedEntitiesAndModulePath : IO Unit := do
     "import * from facade;",
     "import * as F from facade;",
     -- An implementation away from its trait's module is for this module's own
-    -- type, as upstream's orphan rule (`SC0246`) requires.
+    -- type, as the Rust compiler's orphan rule (`SC0246`) requires.
     "enum Local { Only }",
     "impl Comparable<Local> {}",
     "function constrained<T>(value: T) returns (T) where T: Comparable { return value; }",

@@ -823,7 +823,7 @@ def contextualConstructorCandidate (context : Context) (state : State)
   let dataType ← match context.signatures.dataType? declaration with
     | some dataType => pure dataType
     | none => throw (.unknownConstructor [] name)
-  -- The builtin `sum`'s constructors are visible everywhere, as upstream's builtin ones are.
+  -- The builtin `sum` constructors are visible everywhere, as in the Rust compiler.
   let constructorVisibility ←
     if decide (dataType.id.moduleId = context.scope.currentModule) ||
         isBuiltinSumModule dataType.id.moduleId then
@@ -999,8 +999,9 @@ theorem contextualConstructorCandidate_success_name
   (contextualConstructorCandidate_success_facts_with_name success).2.2.1
 
 /-- `.true` and `.false` at an expected type that is `bool`, with no arguments or with `()`: the
-booleans, as upstream reads a leading dot at a builtin type (`builtin_ctor_for_expected`). With no
-expected type, or one that is not `bool`, the name is left to the data types, which refuse it. -/
+booleans, as the Rust compiler reads a leading dot at a builtin type (`builtin_ctor_for_expected`).
+With no expected type, or one that is not `bool`, the name is left to the data types, which refuse
+it. -/
 def leadingDotBoolean? (state : State) (expected : Option Ty) (name : String)
     (arguments : Option (Syntax.DelimitedList Syntax.Expr)) : Option Bool :=
   match expected with
@@ -1130,20 +1131,20 @@ def freshDataConstructorInstantiation
       (result.1 ++ [type], state)) ([], state)
   (instantiateDataConstructor dataType constructor arguments, state)
 
-/-- Whether a declared function or a builtin takes an unqualified name before a constructor
-that shares its type's name: upstream calls the function or the builtin, as a bare name in an
-expression reads it first. -/
+/-- Whether a declared function or builtin takes precedence over a constructor that shares its
+type's name. The Rust compiler uses this order for both unqualified calls and bare names in
+expressions. -/
 def functionOrBuiltinNamed (context : Context) (name : String) : Bool :=
   match functionsNamed context name with
   | .ok (_ :: _) => true
   | _ => (builtinNamed? context name).isSome
 
 /-- The one method named `name` among the traits the current module declares, which a bare call
-`name(args)` reaches after the module's locals, functions and builtins and before a constructor
-that shares its type's name, as upstream's `lookup_unqualified_class_method` finds it. Two traits
-with such a method give none, and so does a method of an imported trait. A function of std the
-module imports by that name, selected or by a wildcard, comes before the method, as upstream's
-`lookup_qualified_term` does, so it gives none too (`standardFunctionBound`). -/
+`name(args)` reaches after the module's locals, functions and builtins and before a constructor that
+shares its type's name, as in the Rust compiler's `lookup_unqualified_class_method`. Two traits with
+such a method give none, and so does a method of an imported trait. An explicit or wildcard import
+of a std function by that name also gives none here, since `lookup_qualified_term` finds the
+function first (`standardFunctionBound`). -/
 def ownTraitMethodNamed? (context : Context) (name : String) :
     Option (ProgramTraitSignature × ProgramTraitMethodSignature) :=
   if standardFunctionBound context.environment context.scope.currentModule name then none
@@ -1192,8 +1193,8 @@ def visibleTraitIds (context : Context) : List Resolved.DeclarationId :=
 
 /-- Whether a std trait the module's imports show, by its name, a wildcard or a namespace, directly
 or through a user module's exports, declares a method `name` (`standardTraitsImported`,
-`namespaceStandardTraits`, `standardTraitMethods`). Lean has none of their declarations, but
-upstream counts std's method among a receiver's candidates. -/
+`namespaceStandardTraits`, `standardTraitMethods`). Lean has none of their declarations, but the
+Rust compiler considers std's method for a call on a receiver. -/
 def standardTraitMethodVisible (context : Context) (name : String) : Bool :=
   match context.visibility with
   | .ok visibility =>
@@ -1203,10 +1204,10 @@ def standardTraitMethodVisible (context : Context) (name : String) : Bool :=
   | .error _ => false
 
 /-- The one method named `name` among the traits a module sees, its own or imported ones, which a
-call `e.name(args)` reaches with `e` its receiver, as upstream's
-`lookup_unique_visible_class_method` finds it. Two traits with such a method give none, and so
-does a std trait the module's imports show with one (`standardTraitMethodVisible`), since std's
-method is a second one. -/
+call `e.name(args)` reaches with `e` its receiver, as in the Rust compiler's
+`lookup_unique_visible_class_method`. Two traits with such a method give none, and so does a std
+trait the module's imports show with one (`standardTraitMethodVisible`), since std's method is a
+second one. -/
 def visibleTraitMethodNamed? (context : Context) (name : String) :
     Option (ProgramTraitSignature × ProgramTraitMethodSignature) :=
   if standardTraitMethodVisible context name then none
@@ -1244,8 +1245,8 @@ theorem visibleTraitMethodNamed?_some {context : Context} {name : String}
   · cases found
 
 /-- The builtin `sum`'s data type, where the load added its module (`isBuiltinSumModule`), whose
-`inl` and `inr` construct it unqualified after a program's own names, as upstream's builtin terms
-come last. -/
+`inl` and `inr` construct it unqualified after a program's own names, as the Rust compiler looks up
+builtin terms last. -/
 def builtinSumDataTypes (context : Context) : List AccessibleDataType :=
   (context.signatures.dataTypes.filter fun dataType =>
     isBuiltinSumModule dataType.id.moduleId).map fullyAccessibleDataType
@@ -1281,8 +1282,8 @@ def constructorCalleeCandidates (context : Context) (state : State)
               dataType.signature.name == name
             if sameName.isEmpty && (name == "inl" || name == "inr") then
               pure (constructorsInDataTypes (builtinSumDataTypes context) name)
-            -- A trait method of the module's own comes before a constructor that shares its
-            -- type's name, as upstream's lookup order has it.
+            -- In the Rust compiler's lookup order, a method of the module's own trait comes before
+            -- a constructor that shares its type's name.
             else if (ownTraitMethodNamed? context name).isSome then pure []
             else
               pure (constructorsInDataTypes sameName name)
@@ -1515,10 +1516,9 @@ def recordBuiltinFunctionCall (source callee : Syntax.Expr) (name : String)
     (.call calleeId (arguments.map (·.id)) (.builtinFunction function))
     [] [] state
 
-/-- The trait method a qualified call `T.m(args)` names: `T` the one trait the module declares or
-imports under that name (`traitCandidates`), and `m` its one method of that name, as upstream
-reads the term `T.m`. A longer path, such as a module's `M.T.m`, names none, as upstream refuses
-it. -/
+/-- The method named by `T.m(args)`. As in the Rust compiler, `T` must be the unique trait declared
+or imported under that name (`traitCandidates`), and `m` its unique method of that name. A longer
+path such as `M.T.m` names no method. -/
 def qualifiedTraitMethod? (context : Context) (namespacePath : List String) (name : String) :
     Option (ProgramTraitSignature × ProgramTraitMethodSignature) :=
   match namespacePath with
@@ -1697,8 +1697,8 @@ theorem recordTraitMethodCall_ok {context : Context} {source : Syntax.Expr} {cal
               lengthEq, predicatesEq, unified, success⟩
   · simp [lengthEq, throw, throwThe, MonadExceptOf.throw] at success
 
-/-- The two functions of upstream's `Typedef` trait, which Lean has as
-compiler functions rather than a trait. -/
+/-- The two methods of std's `Typedef` trait, which Lean provides as compiler
+functions. -/
 inductive TypedefCall where
   | abs
   | rep
@@ -1711,12 +1711,12 @@ def typedefCall? : List String → String → Option TypedefCall
   | ["Typedef"], "rep" => some .rep
   | _, _ => none
 
-/-- The compiler function of a `Typedef` call, chosen by the type already
-known at the call once its arguments are inferred: the expected type for
-`abs` and the argument's type for `rep`. `word` gives the identity and one of
-the twelve fixed-width types its conversion. Any other type, including one
-still open, is rejected: the choice is made here and does not wait for later
-uses, as upstream's instance resolution would. -/
+/-- The compiler function of a `Typedef` call, chosen by the type already known
+at the call once its arguments are inferred: the expected type for `abs` and the
+argument's type for `rep`. `word` gives the identity and one of the twelve
+fixed-width types its conversion. Any other type, including one still open, is
+rejected: the choice is made here and does not wait for later uses, as the Rust
+compiler's instance resolution would. -/
 def typedefFunction (call : TypedefCall) (arguments : List InferredExpression)
     (expected : Option Ty) (state : State) : Except Error BuiltinFunctionId :=
   let known : Option Ty := match call with
@@ -1732,10 +1732,9 @@ def typedefFunction (call : TypedefCall) (arguments : List InferredExpression)
   | some other => .error (.operatorNotSupported "Typedef" other)
   | none => .error (.operatorNotSupported "Typedef" state.fresh.1)
 
-/-- `Length.length`, the function of upstream's `Length` trait, which Lean has
-as a memory array's length rather than a trait: the qualified name of a
-compiler form, found only when no source namespace or local is named `Length`,
-as `Typedef`'s are. -/
+/-- `Length.length` is the method of std's `Length` trait. Lean treats it as a
+memory array's length. Like the `Typedef` forms, this qualified name is
+recognized only when no source namespace or local takes the name `Length`. -/
 def lengthCall : List String → String → Bool
   | ["Length"], "length" => true
   | _, _ => false
@@ -1748,10 +1747,10 @@ def arrayLengthOf (array : InferredExpression) (state : State) : Except Error Un
   | some _ => .ok ()
   | none => .error (.operatorNotSupported "Length" (state.resolve array.type))
 
-/-- The field a read names on a struct type, as upstream's `infer_struct_field`: the type is a data
-type of the program whose one constructor has field names and is visible here, the field is the
-first of that name, and its type is the constructor's payload type there at the type's arguments.
-Any other type has no field. -/
+/-- The field a read names on a struct type, as in the Rust compiler's `infer_struct_field`: the
+type is a data type of the program whose one constructor has field names and is visible here, the
+field is the first of that name, and its type is the constructor's payload type there at the type's
+arguments. Any other type has no field. -/
 def structFieldOf? (context : Context) (type : Ty) (name : String) : Option (Nat × Ty) :=
   match nominalTypeParts? type with
   | none => none
@@ -1851,8 +1850,8 @@ def arrayLengthArgument (arguments : List InferredExpression) (state : State) :
   | arguments => .error (.operatorNotSupported "Length"
       (state.resolve (Ty.productMany (arguments.map (·.type)))))
 
-/-- `a.length()`: a call of a field named `length` with no arguments, which is
-the field itself, as upstream's method call of `Length.length` is. -/
+/-- Lean treats `a.length()`, a call with no arguments, as the field `a.length`
+itself, as the Rust compiler does for `Length.length`. -/
 def lengthMethodCall (callee : Syntax.Expr) (arguments : List InferredExpression) : Bool :=
   match callee.value, arguments with
   | .field _ _ name, [] => name.value == "length"
@@ -2085,10 +2084,11 @@ structure InferredPatterns where
   names : List String
   state : State
 
-/-- The one pattern of `case uint256(p)`, which a `uint256` value's word is
-matched with: spelled `uint256` with no qualifier and no leading dot, at a type
-that is `uint256` or still open. Upstream rejects a constructor pattern at the
-other eleven types (`SC0107`), and `uint256` at any other type. -/
+/-- Return `p` from `case uint256(p)` with no qualifier or leading dot when
+the scrutinee's type is `uint256` or open. Lean matches `p` against the
+underlying word. The Rust compiler rejects `uint256(p)` at `word` (`SC0201`)
+and patterns using the other eleven fixed-width constructors, which std
+does not export (`SC0122`). -/
 def uint256PatternArgument? (leadingDot : Option Syntax.SourceSpan)
     (qualifiers : List Syntax.Identifier) (name : String) (arguments : List Syntax.Pattern)
     (expected : Ty) : Option Syntax.Pattern :=
@@ -2099,9 +2099,9 @@ def uint256PatternArgument? (leadingDot : Option Syntax.SourceSpan)
   | _, _, _, _ => none
 
 /-- `.true` and `.false` as a pattern, with no qualifier and no argument list, at a scrutinee type
-that is `bool`: the boolean, as upstream reads a leading dot at a builtin type
-(`builtin_ctor_for_expected`). At any other type, an open one among them, or with an argument
-list, the name is left to the data types, which refuse it. -/
+that is `bool`: the boolean, as the Rust compiler reads a leading dot at a builtin type
+(`builtin_ctor_for_expected`). At any other type, an open one among them, or with an argument list,
+the name is left to the data types, which refuse it. -/
 def leadingDotBooleanPattern? (leadingDot : Option Syntax.SourceSpan)
     (qualifiers : List Syntax.Identifier) (name : String) (argumentList : Bool)
     (expected : Ty) : Option Bool :=
@@ -2133,16 +2133,16 @@ theorem leadingDotBooleanPattern?_some {leadingDot : Option Syntax.SourceSpan}
     · cases found
   · cases found
 
-/-- A bare pattern name that names a constructor of the type of the same name, visible
-unqualified, as upstream reads a bare `m` for `m.m` (`lookup_ctor(qualify(name, name))`). -/
+/-- A bare pattern name for a visible constructor that shares its type's name. The Rust compiler
+reads `m` as `m.m` (`lookup_ctor(qualify(name, name))`). -/
 def sameNameConstructorVisible (context : Context) (name : String) : Bool :=
   match explicitConstructorCandidate context [name] name with
   | .ok _ => true
   | .error _ => false
 
-/-- Whether a constructor of that name is visible: one of the current module's data types', or
-one that an import makes visible, selected, wildcard or plain, as upstream's
-`has_user_constructor_leaf` counts them. An opaque import's constructors are not visible. -/
+/-- Whether a constructor of that name is visible: one of the current module's data types', or one
+that an import makes visible, selected, wildcard or plain, as in the Rust compiler's
+`has_user_constructor_leaf`. An opaque import's constructors are not visible. -/
 def constructorLeafVisible (context : Context) (name : String) : Bool :=
   let ownConstructor := context.signatures.dataTypes.any fun dataType =>
     decide (dataType.id.moduleId = context.scope.currentModule) &&
@@ -2155,23 +2155,23 @@ def constructorLeafVisible (context : Context) (name : String) : Bool :=
         | some (.visible names) => names.contains name
         | _ => false
 
-/-- The constructors upstream builds in (`builtin_term`): `true`, `false`, `pair`, `inl` and `inr`.
-An unqualified head of one of these names is left to the scrutinee's type, as upstream defers it,
-even where a program's own constructor has that name. -/
+/-- Lean allows `true`, `false`, `pair`, `inl` and `inr` as unqualified constructor pattern heads.
+For these heads, Lean and the Rust compiler first look for a constructor that shares its type's
+name. If none is visible, they use the scrutinee's type to resolve the head. -/
 def builtinConstructorSpelling (name : String) : Bool :=
   name == "true" || name == "false" || name == "pair" || name == "inl" || name == "inr"
 
 /-- The qualifiers a constructor pattern's head is resolved under: an unqualified head that names a
-constructor sharing its type's name is that constructor, as upstream reads `Box(v)` for
+constructor sharing its type's name is that constructor, as the Rust compiler reads `Box(v)` as
 `Box.Box(v)`; any other head keeps its own. -/
 def constructorHeadQualifiers (context : Context) (leadingDot : Option Syntax.SourceSpan)
     (qualifiers : List Syntax.Identifier) (name : String) : List String :=
   if leadingDot.isNone && qualifiers.isEmpty && sameNameConstructorVisible context name then [name]
   else qualifiers.map (·.value)
 
-/-- An unqualified head, under no leading dot and no qualifier it is resolved under, that spells a
-visible constructor other than one of upstream's builtin ones: refused, as upstream's `SC0106`
-refuses it, whatever the scrutinee's type. -/
+/-- An unqualified pattern head with no leading dot or inferred qualifier that names a visible,
+non-builtin constructor. The Rust compiler rejects it regardless of the scrutinee's type
+(`SC0106`). -/
 def unqualifiedConstructorRefused (context : Context) (leadingDot : Option Syntax.SourceSpan)
     (qualifiers : List Syntax.Identifier) (name : String) : Bool :=
   leadingDot.isNone && (constructorHeadQualifiers context leadingDot qualifiers name).isEmpty &&
@@ -2272,8 +2272,8 @@ mutual
               seen state
             pure { result with source := .binder pattern.span name.value }
           else if constructorLeafVisible context name.value then
-            -- Any other visible constructor of that spelling is refused, as upstream's `SC0106`
-            -- refuses it, whatever the scrutinee's type.
+            -- The Rust compiler rejects any other visible constructor of that spelling regardless
+            -- of the scrutinee's type (`SC0106`).
             throw (.unqualifiedConstructorPattern name.value)
           else
             if seen.contains name.value then
@@ -2590,7 +2590,7 @@ def coverageFuel (rows : List (List MatchPatternInstruction)) : Nat :=
   let size := (rows.map List.length).sum + 2
   size * size
 
-/-- The cases of a match cover its scrutinee's type, as upstream's coverage decides it. -/
+/-- Whether the match arms cover the scrutinee's type, as in the Rust compiler's coverage check. -/
 def coversMatchCases (context : Context) (state : State) (scrutineeType : Ty)
     (cases : List TypedMatchCase) : Bool :=
   if cases.isEmpty then false else
@@ -2839,10 +2839,9 @@ def functionArgumentHints (signature : ProgramFunctionSignature) (arity : Nat) (
         next := (signature.scheme.instantiate state.inference.next).next } })
   else none
 
-/-- The types a call through a local infers its arguments against, as upstream infers the callee
-first and takes its function type's parameters: where the local's scheme quantifies nothing and
-its resolved type is a function's, that function's parameter types at the call's arity, from the
-state itself. -/
+/-- Argument types for a call through a local. The Rust compiler infers the callee first and uses
+the parameter types of its function type. For a monomorphic local, take those types directly from
+the state if the resolved type is a function of the right arity. -/
 def localArgumentHints (binder : TypedBinder) (arity : Nat) (state : State) :
     Option (List Ty × State) :=
   if binder.scheme.quantified = [] then
@@ -2855,11 +2854,11 @@ def localArgumentHints (binder : TypedBinder) (arity : Nat) (state : State) :
     | none => none
   else none
 
-/-- The types a trait method's call infers its arguments against, as upstream infers the method
-first and takes its function type's parameters: the method's parameter types at fresh types for
-its trait's parameters and its own (`freshMethodCallArguments`), from the state with them
-allocated, where the arity matches. The call gives them fresh types again
-(`recordTraitMethodCall`), as a function's call instantiates its scheme again. -/
+/-- Argument types for a trait method call. The Rust compiler infers the method first and uses its
+parameter types. When the arity matches, take those types with fresh variables for the trait's and
+method's parameters (`freshMethodCallArguments`) and the state that allocated them. The call gives
+them fresh types again (`recordTraitMethodCall`), as a function's call instantiates its scheme
+again. -/
 def traitMethodArgumentHints (signature : ProgramTraitSignature)
     (method : ProgramTraitMethodSignature) (arity : Nat) (state : State) :
     Option (List Ty × State) :=
@@ -2870,20 +2869,19 @@ def traitMethodArgumentHints (signature : ProgramTraitSignature)
       (freshMethodCallArguments signature method state).2.2)
   else none
 
-/-- Whether a receiver is a value, as upstream asks its base to be: a path whose root a local binds,
-or any other expression. A path whose root no local binds is a qualified name. -/
+/-- Whether the Rust compiler treats the receiver as a value. A path rooted at a local and any
+non-path expression are values. Other paths are qualified names. -/
 def receiverIsValue (state : State) (base : Syntax.Expr) : Bool :=
   match calleeNameComponents? base with
   | some (root :: _) => (state.lookupBinder? root).isSome
   | some [] => false
   | none => true
 
-/-- Where a call's callee is an unparenthesized `base.name` whose base is a value, a path whose
-root a local binds or any other expression, and a trait the module sees has the one method `name`
-(`visibleTraitMethodNamed?`): the receiver `base` and the method, as upstream reads
-`base.name(args)` as the method's call with `base` its first argument (`call_field_callee`,
-`ufcs_logical_args`). A path whose root no local binds is a qualified name, and a parenthesized
-`(base.name)(args)` is the call of the field's value, as Rust reads them. -/
+/-- The receiver `base` and the unique visible trait method `name` (`visibleTraitMethodNamed?`) for
+an unparenthesized `base.name` with a value as its base. The Rust compiler reads `base.name(args)`
+as a method call with `base` as the first argument (`call_field_callee`, `ufcs_logical_args`). A
+path whose root no local binds is a qualified name, and `(base.name)(args)` calls the field's
+value. -/
 def receiverMethodCall? (context : Context) (state : State) (callee : Syntax.Expr) :
     Option (Syntax.Expr × ProgramTraitSignature × ProgramTraitMethodSignature) :=
   match callee.value with
@@ -2925,12 +2923,13 @@ def programTraitMethodVisible (context : Context) (name : String) : Bool :=
       signature.methods.any fun method => method.name == name
 
 /-- Where a call's callee is an unparenthesized `base.rep` or `base.abs` whose base is a value
-(`receiverIsValue`), an import shows a std trait with the method (`standardTraitMethodVisible`;
-only `Typedef` has them) and no trait of the program that the module sees has one
-(`programTraitMethodVisible`): the receiver `base` and `Typedef`'s function. Upstream reads
-`base.rep()` as std's `Typedef.rep(base)`, the one method of its name the module sees, and Lean
-has `Typedef`'s functions as compiler functions (`typedefCall?`), so the call is the qualified
-call's. Beside a program's method of the name, upstream finds two, and the call is refused. -/
+(`receiverIsValue`), an import shows a std trait with the method (`standardTraitMethodVisible`; only
+`Typedef` has them) and no trait of the program that the module sees has one
+(`programTraitMethodVisible`): the receiver `base` and `Typedef`'s function. The Rust compiler reads
+`base.rep()` as std's `Typedef.rep(base)`, the one method of its name the module sees, and Lean has
+`Typedef`'s functions as compiler functions (`typedefCall?`), so the call is the qualified call's.
+If a method of the same name is also visible in the program, the Rust compiler finds two candidates
+and rejects the call. -/
 def receiverTypedefCall? (context : Context) (state : State) (callee : Syntax.Expr) :
     Option (Syntax.Expr × TypedefCall) :=
   match callee.value with
@@ -2943,11 +2942,11 @@ def receiverTypedefCall? (context : Context) (state : State) (callee : Syntax.Ex
       | none => none
   | _ => none
 
-/-- The refusal of a call `base.name(args)`, unparenthesized, that no receiver's method takes:
-Rust reads `e.f(args)` as a method's call and calls a field's value only as `(e.f)(args)`, and
-upstream refuses it too (`SC0101`). A `length()` with no arguments stays Lean's form for std's
-`Length.length` where no trait the module sees has a method `length`; beside one, upstream finds
-two methods of the name, the program's and std's or two of the program's, and refuses it. -/
+/-- Reject `base.name(args)` when no method takes the receiver. The Rust compiler treats `e.f(args)`
+as a method call (`SC0101` if unresolved). Only `(e.f)(args)` calls a field's value. Lean keeps
+`length()` as its form for std's `Length.length` when no visible program trait has a `length`
+method. With two visible methods, whether both from the program or one from std, the Rust compiler
+rejects the call. -/
 def fieldCallWithoutMethod? (context : Context) (callee : Syntax.Expr)
     (arguments : List InferredExpression) : Option Error :=
   match callee.value with
@@ -2958,9 +2957,9 @@ def fieldCallWithoutMethod? (context : Context) (callee : Syntax.Expr)
 
 /-- A call's elements at its arm's state, the expressions its arguments are inferred from: its
 receiver, where its callee is the receiver's method (`receiverMethodCall?`) or std's `Typedef`
-method on it (`receiverTypedefCall?`), then its arguments, as upstream prepends the receiver
-(`ufcs_logical_args`). It is a definition of its own, so that a proof splitting the call arm on the
-receiver leaves the arguments' inference as it is written. -/
+method on it (`receiverTypedefCall?`), then its arguments, as the Rust compiler prepends the
+receiver (`ufcs_logical_args`). It is a definition of its own, so that a proof splitting the call
+arm on the receiver leaves the arguments' inference as it is written. -/
 def callElements (context : Context) (state : State) (callee : Syntax.Expr)
     (arguments : List Syntax.Expr) : List Syntax.Expr :=
   match receiverMethodCall? context state callee with
@@ -2987,14 +2986,14 @@ theorem callElements_of_some {context : Context} {state : State} {callee : Synta
     callElements context state callee arguments = receiver :: arguments := by
   simp [callElements, found]
 
-/-- The types a call's arguments are inferred against, as upstream infers each argument against
-its parameter's type (`infer_call_arg_expected`), with the state to infer them from: those of the
-method a receiver's call names, at its elements, the receiver first (`receiverMethodCall?`), of the
-one program function a plain or qualified name calls (`functionArgumentHints`), of the local a
-plain name reads (`localArgumentHints`), or of the trait method a name calls where it finds no
-function and no builtin, in the call's order (`traitMethodArgumentHints`); none where the name
-finds several functions or none of these, or reaches through a local, or the callee is no name.
-It is irreducible, so that the inference proofs take its hints through what holds of every hint
+/-- The types a call's arguments are inferred against, as the Rust compiler infers each argument
+against its parameter's type (`infer_call_arg_expected`), with the state to infer them from: those
+of the method a receiver's call names, at its elements, the receiver first (`receiverMethodCall?`),
+of the one program function a plain or qualified name calls (`functionArgumentHints`), of the local
+a plain name reads (`localArgumentHints`), or of the trait method a name calls where it finds no
+function and no builtin, in the call's order (`traitMethodArgumentHints`); none where the name finds
+several functions or none of these, or reaches through a local, or the callee is no name. It is
+irreducible, so that the inference proofs take its hints through what holds of every hint
 (`callArgumentHints_frame`) and the specification lemmas, and not through its definition. -/
 @[irreducible] def callArgumentHints (context : Context) (callee : Syntax.Expr) (arity : Nat)
     (state : State) : Option (List Ty × State) :=
@@ -3516,9 +3515,9 @@ private def sourceIndexCall (context : Context) (source callee : Syntax.Expr) (i
   let some decl := context.environment.standardFunction? ["std"] name | throw (.noMatchingOverload name [])
   let candidates := signaturesForDeclarations context [decl]
   let (callId, state) := if load then state.allocateExpressionId else (id, state)
-  -- A memory array's element is its index's result, as upstream types it from the array's type
-  -- (`infer_memory_array_index_read`), before any literal index defaults: a reference to it
-  -- (`memref<t>`) where the place is written, the element itself where it is read.
+  -- The Rust compiler infers an index expression's result from the memory array type before
+  -- defaulting a literal index (`infer_memory_array_index_read`). A write takes a reference
+  -- (`memref<t>`) and a read takes the element itself.
   let memoryResult := (memoryArrayElement? context baseType).bind fun element =>
     if reference then memoryElementRef? context element else some element
   let hint := ((storageElement.map Prod.snd).orElse fun _ => memoryResult).orElse fun _ => expected
@@ -3535,9 +3534,10 @@ private def sourceIndexCall (context : Context) (source callee : Syntax.Expr) (i
       | some t => unify state ref.type t
     return (ref, state)
 
-/-- `new T[](n)` in a full-source body is a call of std's allocation, as upstream lowers it
-(`new_array_expr`): `newNestedArray` when the element type is itself in memory, each element then
-starting as the empty array, else `newArray`, at `type`, the resolved `T[]`. -/
+/-- `new T[](n)` in a full-source body is a call of std's allocation, as the Rust compiler's
+specializer lowers it (`new_array_expr`): `newNestedArray` when the element type is itself in
+memory, each element then starting as the empty array, else `newArray`, at `type`, the resolved
+`T[]`. -/
 private def sourceNewArrayCall (context : Context) (source : Syntax.Expr) (keyword : Syntax.SourceSpan)
     (id : ExpressionId) (type : Ty) (length : InferredExpression) (expected : Option Ty)
     (state : State) : Except Error (InferredExpression × State) := do
@@ -3598,9 +3598,9 @@ def newArrayRecord [p : StatementInferenceProfile] (context : Context) (source :
         (.newArray target length.id) [] expected state := rfl
 
 /-- The type a conditional's branches are inferred at. A full-source body's `l && r` and `l || r`
-are conditionals whose `?` and `:` are both the operator (`SourceOperators`), which no written
-one has: their operands are at `bool` whatever the context, as upstream types a logical
-operator's. Any other conditional's are at the context's type. -/
+are conditionals whose `?` and `:` are both the operator (`SourceOperators`), which no written one
+has: their operands are at `bool` whatever the context, as in the Rust compiler. Any other
+conditional's are at the context's type. -/
 def logicalBranches [p : StatementInferenceProfile] (context : Context)
     (question colon : Syntax.SourceSpan) (expected : Option Ty) : Option Ty :=
   if p.sourceAssemblyAndLocals && context.environment.profile == .fullSource && question == colon
@@ -3777,7 +3777,7 @@ mutual
                   pure <| recordSelectedCall expression callee name
                     [operand] attempt
           | .traitMethod _ _ =>
-              -- Outside Lean's profile, `~` calls its trait's method, as upstream reads it.
+              -- Outside Lean's profile, `~` calls its trait method, as in the Rust compiler.
               match ← unaryOperatorMethodCall? context operator.value
                   (state.resolve operand.type) with
               | some (signature, method) =>
@@ -3805,8 +3805,8 @@ mutual
                   match operatorBuiltin? context
                       (binaryCallsFunctionInScope operator.value) name with
                   | some function =>
-                      -- Upstream calls the function with a bool expected. Each of the 26 gives a
-                      -- word, so the call is refused, as upstream refuses it.
+                      -- The Rust compiler expects a `bool` here. Each of the 26 returns a `word`,
+                      -- so both checkers reject the call.
                       let callee : Syntax.Expr := {
                         span := operator.span
                         value := .identifier { span := operator.span, value := name }
@@ -3840,8 +3840,8 @@ mutual
                     [left, right] attempt fitted.expression fitted.coercions
                     fitted.state
           | .traitMethod _ _ =>
-              -- Outside Lean's profile, the operator calls its trait's method on its operands,
-              -- as upstream reads every operator.
+              -- Look for a trait method outside Lean's operator profile. If one matches,
+              -- record a call to that method with both operands.
               match ← binaryOperatorMethodCall? context operator.value
                   (state.resolve left.type) with
               | some (signature, method) =>
@@ -4159,9 +4159,9 @@ mutual
                       else .error (.unsupportedExpression "field")
           | _ => throw (.ambiguousConstructor [] name.value
               (candidates.map fun candidate => candidate.2.id))
-      -- A literal infers its elements with no expected type, as a tuple does, and
-      -- unifies their types with one fresh element type, as upstream's
-      -- `infer_array_expr` does. Finalization checks that type (`validateArrayLiteral`).
+      -- A literal infers its elements with no expected type, as a tuple does, and unifies their
+      -- types with one fresh element type, as in the Rust compiler's `infer_array_expr`.
+      -- Finalization checks that type (`validateArrayLiteral`).
       | .array elements => do
           let (values, state) ← inferExprsFuel fuel context elements.elements state
           let (element, state) := state.fresh
@@ -4230,9 +4230,9 @@ mutual
                           (.reference name.value (.builtinFunction function))
                           [] expected state
                     | none => do
-                        -- A constructor that shares its type's name, visible unqualified and
-                        -- written bare, is that constructor applied to no payload, as upstream
-                        -- reads a bare `thing` for `thing.thing`.
+                        -- A constructor that shares its type's name and is visible unqualified is
+                        -- applied to no payload when written bare. The Rust compiler reads `thing`
+                        -- as `thing.thing`.
                         let candidates ← constructorCalleeCandidates context state expression
                         match candidates with
                         | [(dataType, constructor)] =>
@@ -4370,7 +4370,7 @@ mutual
     let state ← match operator with
       | .equal => pure state
       | _ => unify state target.type (compoundOperandType operator (state.resolve target.type))
-    -- A shift's amount is typed on its own, as upstream's `x = x << n` types it.
+    -- Infer the shift amount independently, as the Rust compiler does for `x = x << n`.
     let (value, state) ← inferExprFuel fuel context value
       (match operator with
         | .equal => some (state.resolve target.type)

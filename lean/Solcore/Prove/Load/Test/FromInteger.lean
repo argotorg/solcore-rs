@@ -2,14 +2,14 @@ import Solcore.Prove.Load
 import Solcore.Prove.Eval
 
 /-! `Int.fromInteger` at `word`, at `uint256`, at a program's type and at a type parameter. The
-fixture (`fixtures/from-integer`, written by the pinned compiler from the `.sol` beside it against
-the std of `fixtures/std.sail.json`) calls it in `convWord`, `convU256`, `convEven` and in
-`convAny<t>`, which `anyWord`, `anyU256` and `anyEven` call at the three types. Each takes its
-integer as a `comptime` parameter. solcore-rs gives the integer's word at `word`, `uint256`'s
-`fromInteger` wraps it in `uint256`, and `Even`'s doubles it. At `uint256`, an integer outside its
-range reaches std's `panic(0x11)`: solcore-rs refuses such a `comptime` call when it compiles, and
-the evaluator gives the halt. At a builtin fixed-width type, which no document reaches through
-`Int.fromInteger`, the conversion of an integer outside the range gives no value. -/
+Rust compiler's SAIL fixture in `fixtures/from-integer` comes from the adjacent `.sol` file and
+depends on `fixtures/std.sail.json`. It calls `Int.fromInteger` in `convWord`, `convU256`,
+`convEven` and `convAny<t>`, which `anyWord`, `anyU256` and `anyEven` call at the three types.
+Each takes its integer as a `comptime` parameter. At `word` the Rust compiler gives the integer's
+word. The `uint256` implementation wraps it in `uint256` and the `Even` implementation doubles it.
+An integer outside the range of `uint256` reaches std's `panic(0x11)`. The Rust compiler rejects
+such a `comptime` call and the evaluator gives the halt. At a builtin fixed-width type, which no
+document reaches through `Int.fromInteger`, converting an out-of-range integer gives no value. -/
 
 namespace Solcore.Prove.Load.Test.FromInteger
 

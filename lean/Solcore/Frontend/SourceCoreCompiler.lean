@@ -85,13 +85,12 @@ inductive Error where
   /-- A root's parameter or result type has no public value: it holds a memory array, a slice or a
   memref (`SourceCoreRootTypes.holdsView`). -/
   | rootWithoutPublicValue (key : Key) (type : TypeSystem.Ty)
-  /-- A comptime local's run while compiling refuses the program (`stageComptimeLocals`):
-  upstream's `SC0409` for a value not known while compiling and for a fault, `SC0410` for a
-  run that does not finish. -/
+  /-- A comptime local's evaluation fails (`stageComptimeLocals`). The Rust compiler reports
+  `SC0409` for a value unknown at compile time or a fault, and `SC0410` for a run that does not
+  finish. -/
   | comptimeLocal (key : Key) (binder : Resolved.LocalId) (failure : StagedRunFailure)
-  /-- A literal's run while compiling, its type's `fromInteger` on its value, refuses the program
-  (`stageFromIntegerLiterals`): upstream's `SC0409` for a fault, `SC0410` for a run that does
-  not finish. -/
+  /-- A literal's `fromInteger` call fails at compile time (`stageFromIntegerLiterals`). The Rust
+  compiler reports `SC0409` for a fault and `SC0410` for a run that does not finish. -/
   | fromIntegerLiteral (key : Key) (literal : SourceInference.ExpressionId)
       (failure : StagedRunFailure)
   deriving Repr
@@ -191,32 +190,32 @@ private theorem public_of_viewTypes {signatures : ProgramSignatures} {plan : Pla
 
 /-! ### Staged runs
 
-A comptime local (`TypedBinder.comptimeLocal`) holds a value known while compiling, as upstream
-requires its value to be known while staged. The compiler checks it by running its initializer once
-while compiling: the initializer is cut from its specialization's body with the `let`s it reads, a
-*slice*, which is compiled as a closed function of the program and run on Core from an empty state
-within the staging fuel (`Options.stagingFuel`). The run's native outcome decides, and its final
-heap and value are not exported (`SourceCoreUnifiedCompilation.Compiled.runNative`), so the run
-takes what the compiled code's run of the initializer takes. The run decides admission only: the
-emitted code is unchanged, and the initializer still runs where its function does. A program is
-refused when the slice reads a value not known while compiling, or when its run faults or does not
-finish. A comptime local that reads a comptime parameter of its function is not run in that
-function, whose argument is not known there; a run that calls the function runs it with the
-argument. A constant function's comptime locals are not run, as the plan does not check them, and
-neither are a method's, as a method cannot be compiled on its own: one whose initializer is deferred
-is refused. The slice stands for its function in the program it is compiled with, so a run that
-reaches that function again reaches the slice. The run reads and leaves no state because every
-builtin a function reaches is pure (`BuiltinFunctionId`: the integer functions, the conversions,
-`std.opcodes`' word functions and `panic`, which only faults, so that a run that reaches it fails);
-a builtin that reads or writes state must be refused by the run when one is added.
+Like the Rust compiler, Lean requires a comptime local (`TypedBinder.comptimeLocal`) to have a known
+value during staging. Lean checks this by running its initializer once while compiling: the
+initializer is cut from its specialization's body with the `let`s it reads, a *slice*, which is
+compiled as a closed function of the program and run on Core from an empty state within the staging
+fuel (`Options.stagingFuel`). The run's native outcome decides, and its final heap and value are not
+exported (`SourceCoreUnifiedCompilation.Compiled.runNative`), so the run takes what the compiled
+code's run of the initializer takes. The run decides admission only: the emitted code is unchanged,
+and the initializer still runs where its function does. A program is refused when the slice reads a
+value not known while compiling, or when its run faults or does not finish. A comptime local that
+reads a comptime parameter of its function is not run in that function, whose argument is not known
+there; a run that calls the function runs it with the argument. A constant function's comptime
+locals are not run, as the plan does not check them, and neither are a method's, as a method cannot
+be compiled on its own: one whose initializer is deferred is refused. The slice stands for its
+function in the program it is compiled with, so a run that reaches that function again reaches the
+slice. The run reads and leaves no state because every builtin a function reaches is pure
+(`BuiltinFunctionId`: the integer functions, the conversions, `std.opcodes`' word functions and
+`panic`, which only faults, so that a run that reaches it fails); a builtin that reads or writes
+state must be refused by the run when one is added.
 
-A literal at a program's type is its type's `fromInteger` run on its value
-(`Dynamic.fromIntegerLiteralMethod`), which upstream runs while compiling. The compiler runs it
-once for each type and value, a method's literal as a function's: the literal alone is a slice,
-compiled as a function of its own at a declaration no source names (`StagedRun.literalProgram`),
-so a run that reaches the literal's function, or any other, runs that function. A run that faults
-or does not finish refuses the program (`stageFromIntegerLiterals`). A literal at a builtin integer
-type, which a type parameter's instantiation makes, is the builtin's and has no run. -/
+A literal at a program's type calls that type's `fromInteger` on its value
+(`Dynamic.fromIntegerLiteralMethod`). The Rust compiler runs it at compile time. Lean runs it once
+for each type and value, a method's literal as a function's: the literal alone is a slice, compiled
+as a function of its own at a declaration no source names (`StagedRun.literalProgram`), so a run
+that reaches the literal's function, or any other, runs that function. A run that faults or does not
+finish refuses the program (`stageFromIntegerLiterals`). A literal at a builtin integer type, which
+a type parameter's instantiation makes, is the builtin's and has no run. -/
 
 namespace StagedRun
 
@@ -550,12 +549,11 @@ def stageComptimeLocals (program : CheckedProgram) (plan : Plan) (options : Opti
               | .error (.notRun gap) => gapped gap
               | .error failure => throw (refuse failure)
 
-/-- Run the `fromInteger` of every literal at a program's type that the executable plan holds, once
-for each run's key (`StagedRun.fromIntegerLiterals`), as upstream runs it while compiling, a
-method's literal as a function's: each run starts at its own root, which no source names
-(`StagedRun.literalProgram`). A run that faults or runs out of fuel refuses the program, and so
-does one whose program does not compile (`StagedRunGap.slice`): nothing shows that its
-`fromInteger` succeeds. -/
+/-- Like the Rust compiler, run `fromInteger` at compile time for literals at a program's type in
+functions and methods. Run it once per key in the executable plan (`StagedRun.fromIntegerLiterals`).
+Each run starts at its own root, which no source names (`StagedRun.literalProgram`). A run that
+faults or runs out of fuel refuses the program, and so does one whose program does not compile
+(`StagedRunGap.slice`): nothing shows that its `fromInteger` succeeds. -/
 def stageFromIntegerLiterals (program : CheckedProgram) (plan : Plan) (options : Options) :
     Except Error Unit := do
   let holds (function : SourceInference.CheckedFunction) := function.typedBody.nodes.any fun

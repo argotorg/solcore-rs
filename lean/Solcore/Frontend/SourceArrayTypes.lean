@@ -24,9 +24,9 @@ private def argumentLocation (env : ProgramEnvironment) (f : Ty) : Location := I
   if [SourceTypeItem.storage, .mapping, .calldata].any (·.isDeclaration d) then return .storageTag
   return .value
 
-/-- Whether std's root module is loaded, the one module upstream reads `memory`, `DynArray` and
-`array` from for bracket syntax (`canonical_std_module_ids`): upstream loads the modules the entry
-reaches through imports and re-exports, whatever std's modules the environment holds. Without an
+/-- Whether std's root module is loaded. The Rust compiler looks only there for `memory`, `DynArray`
+and `array` in bracket syntax (`canonical_std_module_ids`). It loads the modules the entry reaches
+through imports and re-exports, regardless of which std modules the environment holds. Without an
 entry every module is taken as loaded. -/
 def standardLoaded (env : ProgramEnvironment) : Bool :=
   match env.sourceEntry?, standardModuleId? ["std"] with

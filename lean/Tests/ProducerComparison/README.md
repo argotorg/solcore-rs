@@ -19,9 +19,9 @@ The structural command writes a body ledger and prints summaries by file and dif
 It compares qualified identities, typed graph edges, form operands, types, binders and ordered
 requirements. Its named normalization erases source spans and numbers occurrences by a
 deterministic traversal of the roots. The tag summary is a separate measure. The std survey
-checks bodies under the heads the compiler profile can form. Project runs use the whole
-native checker and the ordinary SAIL reader. Projects default to the compiler's builtin
-profile. Use `--native-profile reachableStd` to supply the snapshot's std sources to the
+checks bodies under the heads the `compiler` profile can form. Project runs use the whole
+native checker and the ordinary SAIL reader. Projects default to the `compiler` profile
+with builtins. Use `--native-profile reachableStd` to supply the snapshot's std sources to the
 existing reach-pruned loader. The `fullSource` profile also checks written bodies and
 elaborates missing singleton initializers in both producers. Cases select a profile
 with `nativeProfile`.
@@ -43,10 +43,10 @@ deliberately changes the frame after execution to test the observer. The theorem
 `Solcore.Prove.Comparison.wholeState` gives the extensional criterion for comparing
 complete footprints.
 
-Written-body checks use the full-source profile and compare compiler diagnostics before
-specialization. The fixture check compares primary and related byte ranges. Its ledger
-records whether a body reached inference, final validation or only the written-source check.
-A writer can accept the source and omit an individual SAIL body.
+Written-body checks use the full-source profile and compare the Rust compiler's diagnostics
+before specialization. The fixture check compares primary and related byte ranges. Its
+ledger records whether a body reached inference, final validation or only the written-source
+check. A writer can accept the source and omit an individual SAIL body.
 
 ```sh
 python3 scripts/producer-comparison/check-source-bodies.py
@@ -57,5 +57,5 @@ python3 scripts/producer-comparison/run.py --case-file Tests/ProducerComparison/
 ```
 
 The golden check compares each loaded body's assembly trees and captures across
-profiles. The assembly cases record the upstream runtime expectation alongside
-each producer's execution or the stage that stopped it.
+profiles. The assembly cases record the expected runtime result alongside each
+producer's execution or the stage that stopped it.

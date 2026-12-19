@@ -4,18 +4,17 @@ import Solcore.Frontend.SourceCompiler
 # Match binder stages
 
 A binder of one of several written scrutinees, `match (x, flag)`, takes that scrutinee's stage, as
-upstream's match bindings inherit only their own scrutinee's availability
+the Rust compiler's match bindings inherit only their own scrutinee's availability
 (`match_bindings_inherit_only_their_own_scrutinee_availability`). The parts reach Lean's staging as
 `MatchResolution.parts`, and a tuple pattern's components take their stages
 (`Staging.MatchCaseStages.parts`). A binder of a comptime parameter's part reaches a comptime
-parameter while the other part is runtime: in either position, nested in a comptime pair, the
-middle of three, beside a runtime binder, through a local and beside a default arm
-(`testAccepted`). A binder of a runtime part is refused there, as upstream refuses it (`SC0240`),
-and so is a binder of one tuple-valued scrutinee, `match ((x, flag))`, which is one value
-(`testRefused`). One comptime scrutinee keeps its stage (`testUnchanged`). Each case is a source
-upstream's checker was probed with at both pins, and an accepted one runs at 9 and 2^256 − 1 with
-the result upstream's checked Hull gives. A part assigned later is refused, where upstream accepts
-it (`testDifferences`).
+parameter while the other part is runtime: in either position, nested in a comptime pair, the middle
+of three, beside a runtime binder, through a local and beside a default arm (`testAccepted`). A
+binder of a runtime part is refused there, as the Rust compiler refuses it (`SC0240`), and so is a
+binder of one tuple-valued scrutinee, `match ((x, flag))`, which is one value (`testRefused`). One
+comptime scrutinee keeps its stage (`testUnchanged`). Accepted cases run at 9 and 2^256 − 1 and
+match the results of the Rust compiler's checked Hull. A part assigned later is refused, where the
+Rust compiler accepts it (`testDifferences`).
 -/
 
 set_option autoImplicit false
@@ -98,9 +97,9 @@ example : SourceSemantics.Staging.patternComponents (.tuple [.wildcard, .wildcar
 example : SourceSemantics.Staging.patternComponents (.tuple [.wildcard, .wildcard]) 0 = none := by
   decide
 
-/-- The binders upstream takes from a comptime part, with its results. -/
+/-- The binders the Rust compiler takes from a comptime part, with its results. -/
 private def testAccepted : IO Unit := do
-  -- C316, the form of upstream's fixture 001 at `word`.
+  -- C316 adapts fixture 001 from the Rust compiler's match binding tests to `word`.
   expectResults "the comptime part's binder" [take,
       "function get(comptime x: word, flag: bool) returns (word) {",
       "  match (x, flag) { case (y, true) { return take(y); } case (y, false) { return 0; } }",
@@ -136,7 +135,7 @@ private def testAccepted : IO Unit := do
       "  match (x, flag) { case (y, true) { return take(y); } default { return 0; } }",
       "}"] "get(3, true)" [3, 3]
 
-/-- The binders upstream refuses at a comptime parameter (`SC0240`). -/
+/-- The binders the Rust compiler refuses at a comptime parameter (`SC0240`). -/
 private def testRefused : IO Unit := do
   -- C313: one tuple-valued scrutinee is one value, runtime while `flag` is.
   expectRefused "one tuple-valued scrutinee" [take,
@@ -160,10 +159,10 @@ private def testUnchanged : IO Unit := do
       "function get(comptime x: word) returns (word) { match (x) { case y { return take(y); } } }"]
     "get(3)" [3, 3]
 
-/-- The difference from upstream that stays. -/
+/-- Where Lean and the Rust compiler differ. -/
 private def testDifferences : IO Unit := do
-  -- Upstream follows the assigned value and accepts it with 4; Lean's staging defers a binder
-  -- assigned anywhere in its declaration, so the part, and its binder, are deferred.
+  -- The Rust compiler follows the assigned value and accepts it with 4; Lean's staging defers a
+  -- binder assigned anywhere in its declaration, so the part, and its binder, are deferred.
   expectRefused "a part assigned later" [take,
       "function get(comptime x: word, flag: bool) returns (word) {",
       "  let v: word = x;",
@@ -176,6 +175,6 @@ def run : IO Unit := do
   testRefused
   testUnchanged
   testDifferences
-  IO.println "match binder stages: upstream's forms, refusals and results, and the difference GREEN"
+  IO.println "match binder stages: forms, refusals, results and the difference from the Rust compiler GREEN"
 
 end Tests.MatchBinderStages

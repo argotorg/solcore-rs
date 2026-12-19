@@ -12,11 +12,13 @@ Their Core references capture by value: a closure loads snapshots of what it
 captures when it is created and copies them into fresh cells at every call,
 while the contract field and the fold are shared cells. They agree with the
 plans' direct interpreter on generated plans, and four fixtures' sources and
-results are golden, with results from an independent
-Python model. Admission refuses undeclared locals, the forms the pin rejects with
-`SC0422`, and factories, observations and loops outside each profile;
-generation draws every shape and replays exactly; tampering is refused, and
-reductions are strictly smaller and replay. -/
+results are golden, with results from an independent Python model. Admission
+rejects undeclared locals and uses of closures, factories, observations and
+loops outside each profile. The Rust compiler accepts the `sc_apply` example
+but reports `SC0422` in the case where a factory takes an effectful argument
+and returns a local closure. Generation covers every shape. Generated cases
+and strictly smaller reductions replay exactly. Replay rejects altered
+sources, plans and inputs. -/
 set_option autoImplicit false
 
 namespace Tests.SourceClosureCaptureCases

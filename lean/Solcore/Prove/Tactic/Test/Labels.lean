@@ -14,13 +14,13 @@ state (`Dynamic.labelHeap`). Matching compares against that pattern only, so:
   `case 2` repeats `case 1`: it is accepted and never selected.
 - `onName`'s label is `Name("label")`, which has a string: no pattern value, so the body is
   left out.
-- The compiler refuses a label at a type parameter (SC0260): its value would depend on the type
-  argument. The loader leaves such a body out, which is checked on an edited document holding
+- The Rust compiler refuses a label at a type parameter (`SC0260`) because its value would depend
+  on the type argument. The loader leaves such a body out, as checked on an edited document holding
   `isOne`, a match of a `t: Int` against `1`.
 - A label whose `fromInteger` reaches `fail`, out of range, is checked on an edited document:
-  `onI`'s `127` as `200`, as the compiler writes `case 200`.
+  `onI`'s `127` as `200`, as the Rust compiler writes `case 200`.
 
-To regenerate, run the pinned compiler in `fixtures/`:
+To regenerate, run the Rust compiler in `fixtures/`:
 `solcore --std-root base --lib labels=labels --emit-sail -o OUT labels.sol`; copy
 `OUT/labels.sail.json` to `labels.sail.json` and update the hash below. -/
 
@@ -153,16 +153,16 @@ def editedLeftOut (edit : String → String) (name : String) : IO (List String) 
   let lib ← run (Load.readLibraryWithLabels ((own pre).extend (own std)) (some std) labels)
   return (lib.leftOut.toList.filter (·.name == name)).map (·.reason)
 
--- `onI`'s label `127` edited to `200`: `int8`'s `fromInteger` reaches `fail`'s assembly, which the
--- compiler does not evaluate at compile time, so the body is left out.
+-- With `onI`'s label changed from `127` to `200`, `int8`'s `fromInteger` reaches `fail`'s assembly.
+-- The Rust compiler does not evaluate it at compile time, so the loader leaves out the body.
 /--
 info: ["the label 200 at std:std.int8: its fromInteger is not evaluated at compile time: an assembly expression statement"]
 -/
 #guard_msgs in
 #eval editedLeftOut (·.replace "\"int\":\"127\",\"via\"" "\"int\":\"200\",\"via\"") "labels:label.onI"
 
-/-- `isOne<t>(x: t) where t: Int`, matching `x` against `1`, as a compiler without SC0260 writes it,
-added after the document's last function. -/
+/-- `isOne<t>(x: t) where t: Int`, added after the document's last function. The Rust compiler
+rejects its match of `x` against `1` (`SC0260`). -/
 def isOneFunction : String :=
   r#"{"name":"labels:label.isOne","origin":{"source":{"module":["label"]}},"typeParams":["t"],"preds":[{"trait":{"builtin":"Int"},"main":{"var":0},"args":[]}],"params":[{"name":"x","ty":{"var":0},"comptime":false}],"ret":{"builtin":"word"},"body":[{"k":"match","scrutinees":[{"k":"param","index":0,"name":"x","ty":{"var":0}}],"arms":[{"pats":[{"k":"lit","int":"1","via":{"given":0},"ty":{"var":0}}],"body":[{"k":"return","value":{"k":"lit","int":"1","ty":{"builtin":"word"}}}]},{"pats":[{"k":"wild","ty":{"var":0}}],"body":[{"k":"return","value":{"k":"lit","int":"0","ty":{"builtin":"word"}}}]}]}]}"#
 

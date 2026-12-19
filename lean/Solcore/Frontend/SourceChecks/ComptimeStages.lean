@@ -1,29 +1,29 @@
 import Solcore.Frontend.SourceChecks.Bindings
 import Solcore.SourceSemantics.CaptureBinders
 
-/-! Which binders of a checked body are of `comptime` type by upstream's inference, which gives a
-binding without annotation the type it is unified with, `comptime<T>` included.
+/-! Which binders in a checked body have `comptime` type. The Rust compiler gives an unannotated
+binding the type it unifies with, including `comptime<T>`.
 
-Upstream's inference keeps `comptime<T>` in types (`InferTy::Comptime`,
+The Rust compiler's type inference keeps `comptime<T>` in types (`InferTy::Comptime`,
 `crates/hir-ty/src/infer/table.rs`). A type variable takes the first type it is unified with,
-`comptime<T>` included, while `comptime<T>` unified with another type unifies `T` with it and
-leaves that type as it is. A binding whose final type is `comptime<T>` is of `comptime` type
-(`inferred_let_origin`, `pattern_is_staged`), wherever in the body the unification that gave it
-that type is: after `let q = 1; q = 2; takeStatic(q);` `q` is one, and its first assignment is
-refused too.
+`comptime<T>` included, while `comptime<T>` unified with another type unifies `T` with it and leaves
+that type as it is. A binding whose final type is `comptime<T>` is of `comptime` type
+(`inferred_let_origin`, `pattern_is_staged`), wherever in the body the unification that gave it that
+type is: after `let q = 1; q = 2; takeStatic(q);` `q` is one, and its first assignment is refused
+too.
 
-Lean's inference keeps no `comptime<T>` in a type, so this module repeats that unification over
-the typed body, on shapes that keep only what decides it: a type variable, `comptime<T>`, a
-product, a data type's arguments, a function's parameter and result, and every other type as one
-`plain` shape. It visits the body in upstream's order: statements and a statement's parts in
-source order, a call's result against the expected type before its arguments, each argument
-against its parameter, a conditional's branches and then the two together.
+Lean's inference keeps no `comptime<T>` in a type, so this module repeats that unification over the
+typed body, on shapes that keep only what decides it: a type variable, `comptime<T>`, a product, a
+data type's arguments, a function's parameter and result, and every other type as one `plain` shape.
+It visits the body in the same order as the Rust compiler: statements and a statement's parts in
+source order, a call's result against the expected type before its arguments, each argument against
+its parameter, a conditional's branches and then the two together.
 
-- A `let`'s binder takes its annotation's shape, else its initializer's. A pattern's names take
-  the parts of the scrutinee's shape; every name under a scrutinee of `comptime` type is of
-  `comptime` type, as upstream's patterns give them.
-- A literal number is a fresh variable, as upstream's literal is until its type is defaulted; a
-  variable never bound is not of `comptime` type.
+- A `let`'s binder takes its annotation's shape, else its initializer's. A pattern's names take the
+  parts of the scrutinee's shape; every name under a scrutinee of `comptime` type is of `comptime`
+  type, as in the Rust compiler's pattern inference.
+- Like the Rust compiler, we give a numeric literal a fresh variable until its type defaults. An
+  unbound variable is not of `comptime` type.
 - A call of a function, a trait method or a data constructor instantiates its written signature
   with a fresh variable for each type parameter; a `comptime` parameter or result is
   `comptime<T>`. An operator is its trait's method: `+`, `-`, `*`, `/`, `%`, `&`, `^`, `|` and
@@ -91,8 +91,8 @@ private def bindVar (i : Nat) (s : Shape) : M Unit :=
   modify fun st => if occurs st.values i depth s then st
     else { st with values := st.values.set! i (some s) }
 
-/-- Unify as upstream's `unify_inner`: a variable first, then the same constructors, then
-`comptime<T>` on either side by its `T`. -/
+/-- Unify as in the Rust compiler's `unify_inner`: a variable first, then the same constructors,
+then `comptime<T>` on either side by its `T`. -/
 private def unifyWith : Nat → Shape → Shape → M Unit
   | 0, _, _ => pure ()
   | fuel + 1, a, b => do
@@ -571,8 +571,8 @@ end
 end
 
 /-- The binders of the typed body that are of `comptime` type by their shape: the `let`s' and the
-patterns' names. A lambda's parameter is of `comptime` type by its declaration only, as upstream's
-`check_lambda` binds it. -/
+patterns' names. A lambda's parameter is of `comptime` type by its declaration only, as in the Rust
+compiler's `check_lambda`. -/
 def staged (ctx : Context) (source : FunctionDecl) (tree : Action) (typed : TypedSource) :
     List Resolved.LocalId :=
   let annotations := annotationsOf source tree

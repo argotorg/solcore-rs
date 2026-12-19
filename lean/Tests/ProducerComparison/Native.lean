@@ -43,7 +43,7 @@ build (`lake build SolcoreSourceChecked`), if it was checked from the same files
 unsafe def checkedStd (standard : List Workspace.RawSourceFile) : IO (Option CheckedProgram) := do
   -- The binary is `Tests/ProducerComparison/.lake/native/bin/compareNative`.
   let some tree := (List.range 6).foldlM (fun (p : System.FilePath) _ => p.parent) (← IO.appPath)
-    | throw (IO.userError "compareNative is not inside a solcore-lean tree")
+    | throw (IO.userError "cannot locate the Lean package root from compareNative")
   let lib := tree / ".lake" / "build" / "lib" / "lean"
   unless ← (lib / "SolcoreSource" / "Checked.olean").pathExists do
     throw (IO.userError s!"{lib}/SolcoreSource/Checked.olean is missing: lake build SolcoreSourceChecked")

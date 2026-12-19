@@ -33,7 +33,7 @@ example : Sol.Prelude.program.functions = [] := rfl
 example : Sol.Prelude.program.methods.length = Callable.initialArities.length := rfl
 example : Sol.Prelude.leftOut = [] := rfl
 
--- This pinned library needs only inherited invocation dictionaries.
+-- The std fixture needs only inherited invocation dictionaries.
 open Lean in
 run_cmd do
   let some std := (libraries.getState (← getEnv)).find? (·.namespaceName == `Sol.Std)

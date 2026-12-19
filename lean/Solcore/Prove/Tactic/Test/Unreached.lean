@@ -3,13 +3,13 @@ import Solcore.Prove.Tactic.Test.Library
 /-! A label match that is not exhaustive, in a function no contract reaches.
 
 `fixtures/unreached/m.sol` is `fixtures/exhaustive/label.sol` with one more function, `onlyZero`,
-whose match at `Bit` has `case 0` alone, and a contract that does not call it. The compiler checks
-a label match only where it reaches it, so it writes `onlyZero` into the document. The loader
+whose match at `Bit` has only `case 0`, and a contract that does not call it. The Rust compiler
+checks only the label matches it reaches, so it writes `onlyZero` into the document. The loader
 counts a label match's evaluated arms with the frontend's coverage decision: `case 0` is
 `Bit.Zero` and leaves `Bit.One` uncovered, so `onlyZero`'s body is left out. Every other body
 loads, the label matches that cover `Bit` among them.
 
-To regenerate, run the pinned compiler in `fixtures/`:
+To regenerate, run the Rust compiler in `fixtures/`:
 `solcore --std-root base --lib unreached=unreached --emit-sail -o OUT unreached.sol`; copy
 `OUT/unreached.sail.json` to `unreached.sail.json` and update the hash below. -/
 

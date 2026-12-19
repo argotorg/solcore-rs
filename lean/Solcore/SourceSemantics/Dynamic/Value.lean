@@ -108,10 +108,10 @@ inductive Value where
   cell holds. -/
   | arrayObject (element : Ty) (elements : List Value)
   /-- A slice: `length` elements of `base`, a memory array or a slice, from its
-  element `start` on, as upstream's `arraySlice(coll, start, length)`. -/
+  element `start` on, as std's `arraySlice(coll, start, length)`. -/
   | arraySlice (base : Value) (start length : Nat)
   /-- A memref: element `position` of the memory array of `element` whose heap
-  cell is at `location`, as upstream's `memref(p + 32 + 32·i)`. -/
+  cell is at `location`, as std's `memref(p + 32 + 32·i)`. -/
   | memref (element : Ty) (location : Location) (position : Nat)
   deriving Repr
 
@@ -142,10 +142,10 @@ inductive SemanticFault where
   | stagingViolation
   | controlEscapedFunction
   /-- Solidity's `Panic(code)`, such as `0x12` for unchecked division by
-  zero. Upstream reverts with the code as data. -/
+  zero. The Rust compiler emits a revert carrying the panic code. -/
   | panic (code : UInt8)
   /-- A conversion of a word that is not canonical for its fixed-width type,
-  such as `uint8(256)`: upstream's ABI decoders revert with
+  such as `uint8(256)`: std's ABI decoders revert with
   `DirtyHigherBitsForInteger()`, `Error(0x6cc54a63)`, on such a word. -/
   | dirtyHigherBitsForInteger
   /-- An EVM halt from assembly or a string memory operation. The fault heap carries the

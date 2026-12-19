@@ -2682,8 +2682,8 @@ def indexText : Index → String
   | .input index => "sc_k" ++ toString index
   | .counter => "sc_i"
 
-/-- A literal index of a slice or a calldata parameter is typed: upstream's
-inference leaves `Typedef.rep(s[0])` ambiguous there. -/
+/-- For slices and calldata parameters, emit a literal index `n` as
+`uint256(n)`. -/
 def elementIndexText (coll : Coll) (index : Index) : String :=
   match coll, index with
   | .slice _, .literal value | .calldata _, .literal value => "uint256(" ++ toString value ++ ")"

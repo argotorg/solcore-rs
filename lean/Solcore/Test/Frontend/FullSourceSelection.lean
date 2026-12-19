@@ -129,10 +129,9 @@ private def methodRow (c : CheckedProgram) (implementationTrait name traitName :
     | throw s!"{implementationTrait}.{name} has no {traitName} row"
   return row
 
-/-- A superclass of an implementation's head that its `where` list does not state, or a
-superclass of one, takes the implementation that the declaration check finds, as solcore-rs
-takes it from the implementation (`super` of the `impl`); an implementation's own predicate
-stays a given. -/
+/-- A superclass of an implementation's head that its `where` list does not state, or a superclass
+of one, takes the implementation that the declaration check finds, as the Rust compiler takes it
+from the implementation (`super` of the `impl`); an implementation's own predicate stays a given. -/
 private def checkHeadPredicates : Except String Unit := do
   let c ← checked (include_str "../../../Tests/FullSourceSelection/fixtures/head/main.sol")
   let concrete := fun (i : ProgramImplementationSignature) => i.parameters.isEmpty

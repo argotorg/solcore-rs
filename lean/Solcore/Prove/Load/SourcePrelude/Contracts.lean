@@ -4,8 +4,8 @@ import Solcore.Frontend.SourcePrelude.Head
 import Solcore.Prove.Load.NativeNames
 import Solcore.SourceSemantics.Instantiation
 
-/-! What a checked project's contracts add to its published program, as the compiler's writer
-publishes them: the representable members (written methods, field references, the
+/-! What a checked project's contracts add to its published program, as in the Rust compiler's
+SAIL output. This includes the representable members (written methods, field references, the
 constructor's initializer, the argument copier, the deployment entry, dispatch adapters and the
 generated runtime dispatch), the `SigString` implementation of each dispatch name type, and the
 contract's metadata (`ContractInfo`). A refused layout and each body that needs it are named

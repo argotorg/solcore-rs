@@ -4,36 +4,32 @@ import Solcore.Frontend.SourceCompiler
 # Staged calls at comptime locals
 
 A comptime local takes a deferred initializer, such as an ordinary function's call or a lambda, as
-upstream's checker does (`Staging.letRequestedStage`), and the compiler runs that initializer once
-while compiling (`SourceCoreCompiler.stageComptimeLocals`): its run refuses the program when it
-reads a value not known while compiling, faults or runs out of fuel. Each case is a
-probe `Kxx`, a source upstream's pinned checker was probed with, and an accepted one runs at 9 and
-2^256 − 1 with the results upstream's checked Hull gives (`testAccepted`, `testRefused`,
-`testUnchanged`), but for the differences below.
+the Rust compiler's checker does (`Staging.letRequestedStage`), and the compiler runs that
+initializer once while compiling (`SourceCoreCompiler.stageComptimeLocals`): its run refuses the
+program when it reads a value not known while compiling, faults or runs out of fuel. The tests
+cover calls and lambdas at comptime locals. Lean runs the accepted cases at 9 and 2^256 − 1.
 
-The differences from upstream (`testDifferences`):
-- K09, K41, K42 and K07 are accepted where upstream refuses: upstream's evaluator does not run a
-  loop (K09, `SC0411`), its closure lowering cannot hold a comptime capture (K41, `SC0411`), a
-  comptime parameter is a runtime value in Lean (K42, `SC0411`), and the staging fuel is Lean's own,
-  in Core steps, past upstream's depth of 128 (K07, `SC0410`).
-- K40 is refused where upstream accepts: the run reads the runtime local its lambda captures.
-- K24 and K44, which upstream refuses (`SC0411`), Lean refuses while checking, as it refuses K23,
-  K43 and K22, which upstream accepts with 200, since std's `checkedIntegerWord` is not Lean's
-  (`noMatchingOverload`).
-- K17, a deferred argument at a comptime parameter, is not included: the call guard refuses
-  it (`comptimeArgumentStageMismatch`), where upstream accepts it with 3.
+The cases in `testUnchanged` and `testDifferences` compare Lean with the Rust compiler.
+- Lean accepts the loop in K09, the comptime capture in K41 and the recursion in K07. The Rust
+  compiler refuses K09 (`SC0241`), K41 (`SC0411`) and K07 (`SC0410`). Both accept K42.
+- The Rust compiler accepts K40. Lean refuses it because the run reads the runtime local its lambda
+  captures.
+- Lean refuses all five `checkedIntegerWord` cases while checking. The Rust compiler accepts K22
+  and K43 and refuses K23, K24 and K44 (`SC0409`).
+- K17, a deferred argument at a comptime parameter, is not included: the call guard refuses it
+  (`comptimeArgumentStageMismatch`), where the Rust compiler accepts it with 3.
 - K21 is refused, apart from its comptime local: Lean's staging defers a builtin's call, so
   `integerAdd` at `integer` in a function that is not constant is refused (`stagedExpressionType`),
-  where upstream accepts it with 42.
-- K46, a comptime parameter in runtime code with no comptime local, is accepted, where
-  upstream refuses it (`SC0411`), as it refuses K42.
-- M05, a deferred initializer that reads a match binder, is refused: the run does not hold
-  a binder that no `let` introduces (`StagedRunGap.unheldBinder`), where upstream accepts it with 16
+  where the Rust compiler accepts it with 42.
+- Both compilers accept a comptime parameter alongside a runtime parameter, with a comptime local
+  in K42 and without one in K46.
+- M05, a deferred initializer that reads a match binder, is refused: the run does not hold a binder
+  that no `let` introduces (`StagedRunGap.unheldBinder`), where the Rust compiler accepts it with 16
   and 6.
 
-Besides the probes' calls and lambdas, the run takes the other initializers Lean's staging defers:
-a method call (`Tests.TraitMethodCalls`' U03), a constructor of compile-time values (D01) and a
-builtin's call (D02), each at upstream's result.
+Besides the probes' calls and lambdas, the run takes the other initializers Lean's staging defers: a
+method call (`Tests.TraitMethodCalls`' U03), a constructor of compile-time values (D01) and a
+builtin's call (D02), each with the Rust compiler's result.
 -/
 
 set_option autoImplicit false
@@ -138,7 +134,7 @@ private def doubling (n : Nat) : List String :=
       s!"function f{k}(x: word) returns (word) \{ if (x == 0) \{ return 0; } " ++
         s!"return f{k - 1}(f{k - 1}(x)); }"
 
-/-- The comptime locals upstream accepts, with its results. -/
+/-- The comptime locals the Rust compiler accepts, with its results. -/
 private def testAccepted : IO Unit := do
   expectResults "K01 an ordinary call" "" [r] "{ let c: comptime<word> = r(7); return c; }" [7, 7]
   expectResults "K02 an ordinary call that computes" "" [inc]
@@ -196,25 +192,25 @@ private def testAccepted : IO Unit := do
     ("{ let s: word = 0; for (let i: word = 0; i < 3; i = i + 1) { " ++
       "let c: comptime<word> = r(7); s = s + c; } return s + a0; }") [30, 20]
 
-/-- The comptime locals upstream refuses, as Lean refuses them. -/
+/-- Comptime locals that both Lean and the Rust compiler refuse. -/
 private def testRefused : IO Unit := do
-  -- Upstream: `SC0410`, the recursive calls form a cycle. The run never finishes.
+  -- The Rust compiler detects a cycle (`SC0410`). The run never finishes.
   expectRefused "K08 a recursion repeating its argument" ""
     ["function spin(n: word) returns (word) { return spin(n); }"]
     "{ let c: comptime<word> = spin(1); return c; }" "staging: out of fuel"
-  -- Upstream: `SC0410`, its 8,192 calls. The run's 16,383 calls take about 2,000,000 Core steps,
-  -- past the default staging fuel.
+  -- The Rust compiler exhausts its budget of 8,192 work units (`SC0410`). The run's 16,383 calls
+  -- take about 2,000,000 Core steps, past the default staging fuel.
   expectRefused "K26 16,383 calls" std (doubling 13)
     "{ let c: comptime<word> = f13(1); return c; }" "staging: out of fuel"
-  -- Upstream: `SC0409`, bound to a runtime expression.
+  -- The Rust compiler rejects the runtime initializer `r(a0)` (`SC0241`).
   expectRefused "K11 a runtime argument" "" [r]
     "{ let c: comptime<word> = r(a0); return c; }" "staging: reads a runtime value"
-  -- Upstream: `SC0240`; Lean's call guard.
+  -- The Rust compiler reports `SC0240`. Lean's call guard refuses the argument.
   expectRefused "K36 s2(a0)" "" [r, s2] "s2(a0)" "plan"
 
 /-- The forms around a comptime local, as Lean read them before. -/
 private def testUnchanged : IO Unit := do
-  -- Upstream: `SC0409`; std.opcodes' `revert_`, `mstore` and `mload` are not Lean's.
+  -- The Rust compiler reports `SC0409`. Lean lacks `std.opcodes`' `revert_`, `mstore` and `mload`.
   expectRefused "K12 revert_ in the callee" "import { revert_ } from std.opcodes;"
     ["function boom(x: word) returns (word) { revert_(0, 0); return x; }"]
     "{ let c: comptime<word> = boom(1); return c; }" "check"
@@ -229,14 +225,15 @@ private def testUnchanged : IO Unit := do
     "{ let c: word = r(7); return c; }" [7, 7]
   expectResults "K38 a recursion at a word local" std [down]
     "{ let c: word = down(3); return c; }" [3, 3]
-  -- Upstream: `SC0411`, the comptime parameter `n` is left in runtime code, as K42's.
+  -- The Rust compiler specializes `n` to 3 in K46, as in K42.
   expectResults "K46 a comptime and a runtime parameter, no comptime local" ""
     ["function g(comptime n: word, x: word) returns (word) { return primAddWord(n, x); }"]
     "g(3, a0)" [12, 2]
   expectResults "K47 a comptime parameter alone, no comptime local" ""
     ["function g2(comptime n: word) returns (word) { return primAddWord(n, 1); }"]
     "primAddWord(g2(3), a0)" [13, 3]
-  -- Upstream accepts K22 with 200 and refuses K23 (`SC0409`), K24 and K43 (`SC0411`).
+  -- At 9 and 2^256 − 1, the Rust compiler gives 200 both times for K22 and 209 and 199 for K43.
+  -- It refuses K23, K24 and K44 (`SC0409`).
   for (label, body) in [("K22 checkedIntegerWord in range", "{ let c: comptime<word> = " ++
       "checkedIntegerWord(200, 0, 255); return c; }"),
     ("K23 checkedIntegerWord out of range", "{ let c: comptime<word> = " ++
@@ -249,38 +246,40 @@ private def testUnchanged : IO Unit := do
         "checkedIntegerWord(n, 0, 255); return c + x; }")]
       s!"mixi({argument}, a0)" "check"
 
-/-- Where Lean and upstream differ. -/
+/-- Loops, captures, comptime parameters and calls during staging. -/
 private def testDifferences : IO Unit := do
-  -- Upstream: `SC0411`, its evaluator does not run the loop.
+  -- The Rust compiler rejects `sumTo(4)` as a runtime initializer (`SC0241`).
   expectResults "K09 a for loop in the callee" std
     [("function sumTo(n: word) returns (word) { let s: word = 0; " ++
       "for (let i: word = 0; i < n; i = i + 1) { s = s + i; } return s; }")]
     "{ let c: comptime<word> = sumTo(4); return c; }" [6, 6]
-  -- Upstream: `SC0411`, its closure lowering cannot hold the comptime capture.
+  -- The Rust compiler's closure lowering cannot hold the comptime capture (`SC0411`).
   expectResults "K41 a lambda capturing a comptime local" "" []
     ("{ let k: comptime<word> = 5; let f: comptime<function (word) returns (word)> = " ++
       "lam (y: word) -> word { return primAddWord(k, y); }; return f(a0); }") [14, 4]
-  -- Upstream: `SC0411`, the comptime parameter `n` is left in runtime code.
+  -- The Rust compiler specializes `n` to 3 in K42.
   expectResults "K42 a comptime and a runtime parameter" "" [r,
       ("function mix(comptime n: word, x: word) returns (word) { let c: comptime<word> = r(n); " ++
         "return primAddWord(c, x); }")]
     "mix(3, a0)" [12, 2]
-  -- Upstream: `SC0410`, its depth of 128.
+  -- The Rust compiler reaches its depth limit of 128 (`SC0410`).
   expectResults "K07 the recursion 200 deep" std [down]
     "{ let c: comptime<word> = down(200); return c; }" [200, 200]
-  -- Upstream accepts K40 with 10 and 0; the run reads the runtime local `x` the lambda captures.
+  -- The Rust compiler accepts K40 with 10 and 0; the run reads the runtime local `x` the lambda
+  -- captures.
   expectRefused "K40 a lambda capturing a runtime local" "" []
     ("{ let x: word = a0; let f: comptime<function (word) returns (word)> = " ++
       "lam (y: word) -> word { return primAddWord(x, y); }; return f(1); }")
     "staging: reads a runtime value"
-  -- Upstream accepts K21 with 42. Lean's staging defers a builtin's call, so `integerAdd(x, 1)` at
-  -- `integer` in `next` is refused (`stagedExpressionType`) whatever calls it, as `next(41)` alone is.
+  -- The Rust compiler accepts K21 with 42. Lean's staging defers a builtin's call, so
+  -- `integerAdd(x, 1)` at `integer` in `next` is refused (`stagedExpressionType`) whatever calls
+  -- it, as `next(41)` alone is.
   expectRefused "K21 integerAdd in that helper" ""
     ["function next(comptime x: integer) returns (word) { return wordFromInteger(integerAdd(x, 1)); }"]
     "{ let c: comptime<word> = next(41); return c; }" "plan"
-  -- Upstream accepts K17 with 3; Lean's call guard refuses a deferred argument.
+  -- The Rust compiler accepts K17 with 3; Lean's call guard refuses a deferred argument.
   expectRefused "K17 s(r(3))" "" [r, static] "s(r(3))" "plan"
-  -- Upstream accepts M05 with 16 and 6; the run does not hold a match binder.
+  -- The Rust compiler accepts M05 with 16 and 6; the run does not hold a match binder.
   expectRefused "M05 an ordinary call of a match binder over a literal's part" "" [r]
     "{ match (7, a0) { case (a, b) { let c: comptime<word> = r(a); return primAddWord(c, b); } } }"
     "staging: not run, an unheld binder"
@@ -290,6 +289,6 @@ def run : IO Unit := do
   testRefused
   testUnchanged
   testDifferences
-  IO.println "staged calls: proposal 5's cases at upstream's results, refusals and differences GREEN"
+  IO.println "staged calls: results, refusals and differences from the Rust compiler GREEN"
 
 end Tests.StagedCalls

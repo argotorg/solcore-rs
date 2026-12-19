@@ -21,7 +21,7 @@ namespace Wrapper
 
 def all : List Wrapper := [.add, .sload, .sstore, .mstore, .keccak256, .revert_]
 
-/-- Positions in the pinned std catalog. The six equalities below check every field
+/-- Positions in the std fixture's catalog. The six equalities below check every field
 against the loader's constants, which are emitted without executable code. -/
 private def entry : Wrapper → Nat × String
   | .add => (668, "add")
@@ -147,7 +147,7 @@ theorem let_extends (f : Wrapper) :
 
 end Wrapper
 
-/-- Read the blocks from the same pinned document that supplied the signatures. -/
+/-- Read the blocks from the same SAIL document that supplied the signatures. -/
 private def checkBlocks (text : String) : Except String Unit := do
   let functions ← (← (← Lean.Json.parse text).getObjVal? "functions").getArr?
   for f in Wrapper.all do

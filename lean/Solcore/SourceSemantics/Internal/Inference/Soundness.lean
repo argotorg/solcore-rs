@@ -8309,8 +8309,8 @@ theorem rowsCoverFuel_sound
           exact rowsCoverFuel_sound catalog signatures_eq extension
             (List.all_eq_true.mp accepted branch member)
 
-/-- A positive coverage check constructs upstream's coverage witness after closing the scrutinee
-and every retained case. -/
+/-- A positive coverage check constructs the Rust compiler's coverage witness after closing
+the scrutinee and every retained case. -/
 theorem matchExhaustiveWithoutDefault_of_coverage
     {inferenceContext : Frontend.SourceInference.Context}
     {state : Frontend.SourceInference.State}
@@ -8350,9 +8350,8 @@ theorem matchExhaustiveWithoutDefault_of_coverage
 
 end Coverage
 
-/-- The default-free executable guard is sound whether it succeeds through a
-typed catch-all arm, through complete nominal-constructor coverage or through upstream's
-coverage. -/
+/-- The default-free executable guard is sound for a typed catch-all arm,
+complete nominal-constructor coverage or the Rust compiler's coverage test. -/
 theorem matchExhaustiveWithoutDefault_of_guard
     {fuel : Nat} {inferenceContext : Frontend.SourceInference.Context}
     {scrutineeType expectedReturn : TypeSystem.Ty}
@@ -27415,7 +27414,7 @@ theorem finalize_shiftAmountsFit
 
 /-- An unchecked operator that waited for an open literal operand (it owns no
 requirement besides its coercions') has a left operand that is not `integer`,
-for which upstream defines no unchecked instance. Finalization establishes it
+for which std defines no unchecked instance. Finalization establishes it
 for the finalized source (`FinalInferenceResources.unchecked_operands_fit`). -/
 def SourceUncheckedOperandsFit (source : TypedSource) : Prop :=
   ∀ {id left right : ExpressionId} {operator : Syntax.BinaryOp}

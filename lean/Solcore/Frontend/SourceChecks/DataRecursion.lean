@@ -1,7 +1,7 @@
 import Solcore.Frontend.SourceChecks.Bindings
 import Solcore.Frontend.Prepared.Module
 
-/-! A data type must not contain itself (`SC0261`), as upstream's `data_recursion` refuses it.
+/-! The Rust compiler's `data_recursion` check rejects a data type that contains itself (`SC0261`).
 
 A position of a field's type is stored when a value of the data type holds a value there: the
 field's type itself, each component of a product, the parameters and result of a function type,
@@ -22,7 +22,7 @@ structure DataType where
   fields : List (TypeExpr × TypeSystem.Ty)
 
 /-- `type` with each part that does not resolve written as an error type, the largest such part
-whose own parts cannot make it resolve, as upstream's walk passes over only the part in error: a
+whose own parts cannot make it resolve, as the Rust compiler skips only the part in error: a
 product's or a function's other parts, and a data type's other arguments, are still read. -/
 private def resolvedParts (environment : ProgramEnvironment) (scope : ProgramTypeScope) :
     Nat → TypeExpr → TypeExpr
@@ -238,8 +238,8 @@ private def pathTo (edges : Resolved.DeclarationId → List Resolved.Declaration
       frontier := next
     return none
 
-/-- The span upstream labels: the field's written type, a function type with a returns clause
-from its parameter list on, and a type in parentheses alone the type itself. -/
+/-- The span the Rust compiler labels: the field's written type, a function type with a returns
+clause from its parameter list on, and a type in parentheses alone the type itself. -/
 private def fieldSpan : Nat → TypeExpr → SourceSpan
   | 0, field => field.span
   | fuel + 1, field => match field.value with
@@ -250,8 +250,8 @@ private def fieldSpan : Nat → TypeExpr → SourceSpan
 private def typeName (environment : ProgramEnvironment) (id : Resolved.DeclarationId) : String :=
   ((environment.declaration? id).bind (·.name)).getD "?"
 
-/-- The note upstream adds when a data type contains itself through others: each "contains" step
-of the cycle, from the type through the one its field contains back to it, the last after
+/-- The note the Rust compiler adds when a data type contains itself through others: each "contains"
+step of the cycle, from the type through the one its field contains back to it, the last after
 "and", on a line of its own. None for a type whose field contains it directly. -/
 def cycleNote (cycle : List String) : Option String :=
   let steps := (cycle.zip cycle.tail).map fun (a, b) => s!"`{a}` contains `{b}`"
@@ -259,9 +259,9 @@ def cycleNote (cycle : List String) : Option String :=
   | last :: rest@(_ :: _) => some s!"\nnote: {", ".intercalate rest.reverse}, and {last}"
   | _ => none
 
-/-- The stores of `types` over `base`, and a diagnostic for each of `types` that contains itself,
-at the first field, in source order, whose stored positions hold a data type from which it is
-reached again, with the cycle as upstream's note (`cycleNote`). A cycle runs only through
+/-- The stores of `types` over `base`, and a diagnostic for each of `types` that contains itself, at
+the first field, in source order, whose stored positions hold a data type from which it is reached
+again, with the cycle in the Rust compiler's note format (`cycleNote`). A cycle runs only through
 `types`. -/
 def analyze (environment : ProgramEnvironment) (base : Stores) (types : List DataType) :
     Stores × List Diagnostic :=

@@ -19,8 +19,8 @@ set_option autoImplicit false
 
 namespace Solcore.Frontend
 
-/-- One imported namespace spelling and the module it denotes. A plain import of a nested path
-binds its last component and, as upstream binds both, the full path it is seen by (`path`). -/
+/-- One imported namespace spelling and the module it denotes. As in the Rust compiler, a plain
+import of a nested path binds both its last component and its full visible path (`path`). -/
 structure ProgramImportedNamespace where
   localName : String
   target : Workspace.ModuleId
@@ -48,8 +48,8 @@ structure ProgramImportedValue where
   declaration : ProgramDeclaration
   deriving Repr
 
-/-- One unqualified spelling that an import of upstream's `std.opcodes` binds to one of its
-functions (`standardOpcodeNames`), or that an import of `std` binds to its `panic`
+/-- One unqualified spelling that an import of `std.opcodes` binds to one of its functions
+(`standardOpcodeNames`), or that an import of `std` binds to its `panic`
 (`standardPanicBindings`). -/
 structure ProgramImportedBuiltin where
   localName : String
@@ -67,8 +67,8 @@ structure ProgramImports where
   builtins : List ProgramImportedBuiltin := []
   /-- Only synthetic identifiers in compiler-generated syntax consult this catalog. -/
   generated : List ProgramDeclaration := []
-  /-- The namespace paths that stand for upstream's `std.opcodes`: `opcodes` and `std.opcodes` for
-  a plain import, the alias for a namespace import. -/
+  /-- The namespace paths that stand for `std.opcodes`: `opcodes` and `std.opcodes` for a plain
+  import, the alias for a namespace import. -/
   builtinNamespaces : List (List String) := []
   /-- The `std.opcodes` functions and std's `panic` that a plain or namespace import of a user
   module names qualified, the module re-exporting them, and std's `panic` that a plain or
@@ -265,9 +265,9 @@ private def selectedDeclarationsList
 private def defaultNamespaceName (path : Syntax.ModulePath) : String :=
   (programImportModuleComponents path).getLast!
 
-/-- The full path a plain import binds: the components it is seen by, a leading `lib` and an
-external library's name dropped where more follow, as upstream's `visible_module_segments`; empty
-where one component is seen, as the last component is that path. -/
+/-- The full path a plain import binds. Like the Rust compiler's `visible_module_segments`, drop a
+leading `lib` and an external library's name when more components follow. The path is empty for a
+single visible component, which is already bound as the last component. -/
 private def seenNamespacePath (path : Syntax.ModulePath) : List String :=
   let components := programImportModuleComponents path
   let seen :=
@@ -322,9 +322,9 @@ private structure EarlierBinding where
   group : ProgramDeclarationNamespace
   target : Workspace.ModuleId
 
-/-- Whether an earlier import declaration bound this local name in the declaration's group from
-the same module. Upstream keeps that first binding and ignores the later one; the same name from
-another module is upstream's `SC0120`, which stays an ambiguity here. -/
+/-- Whether an earlier import declaration bound this local name in the declaration's group from the
+same module. The Rust compiler keeps the first binding. A binding from another module makes the name
+ambiguous here as well (`SC0120`). -/
 private def boundEarlier (earlier : List EarlierBinding) (target : Workspace.ModuleId)
     (localName : String) (declaration : ProgramDeclaration) : Bool :=
   match declaration.nameSpace with
@@ -352,10 +352,9 @@ private def keepFirstBindings (earlier : List EarlierBinding) (target : Workspac
      traits.filterMap (fun row => bindingOf target row.localName row.declaration) ++
      values.filterMap (fun row => bindingOf target row.localName row.declaration))
 
-/-- An import of upstream's `std.opcodes`: the functions it binds, less the names an earlier import
-of it bound, as upstream keeps the first, and the namespace paths that stand for the module, by
-which its functions are named qualified: `opcodes` and `std.opcodes` for a plain import, and the
-alias for a namespace import. -/
+/-- The functions an import of `std.opcodes` binds and the paths that qualify them. Like the Rust
+compiler, keep the first binding of each name across imports of this module. A plain import uses
+`opcodes` and `std.opcodes` as qualifiers, a namespace import its alias. -/
 private def processStandardOpcodesImport (earlier : List EarlierBinding)
     (visibility : ProgramImports) (declaration : Syntax.ImportDecl) :
     ProgramImports × List EarlierBinding :=
@@ -393,9 +392,9 @@ private def processImport
     let (visibility, bindings) := processStandardOpcodesImport earlier visibility declaration
     ([], visibility, bindings)
   else if (standardModuleImportExports? environment importer declaration).isSome then
-    -- One of upstream's other std modules: Lean has none of its declarations, so its names bind
-    -- nothing and resolve as they would without the import, but for std's `panic`, which is
-    -- Lean's builtin. The load checks the import (`standardModuleImportErrors`).
+    -- For other std modules Lean has no declarations. Only std's `panic` adds a binding
+    -- to this table, as a builtin. The load checks the import
+    -- (`standardModuleImportErrors`).
     ([], { visibility with
         builtins := visibility.builtins ++
           (standardPanicBindings environment importer declaration).map fun (localName, function) =>
@@ -459,10 +458,9 @@ private def importDeclarationPath (declaration : Syntax.ImportDecl) : Syntax.Mod
   | .wildcard path _ => path
   | .selected _ path _ => path
 
-/-- The program modules that a module's imports name, whatever the import's form, in import
-order. An import of an unknown module or of one of upstream's std modules names none. These are
-the modules whose scope upstream's lookup of an operator's trait method searches after the
-module's own (`lookup_imported_operator_class_method`). -/
+/-- The program modules named by a module's imports, in import order, whatever the import form.
+Unknown modules and std modules contribute none. The Rust compiler searches these scopes for an
+operator's trait method after the module's own scope (`lookup_imported_operator_class_method`). -/
 def ProgramEnvironment.importedModules (environment : ProgramEnvironment)
     (importer : Workspace.ModuleId) : List Workspace.ModuleId :=
   match environment.modules.find? fun module => decide (module.id = importer) with
@@ -712,9 +710,9 @@ private def reachableNamespaceTargets
     (visibility.namespaces.length + publicEdges + 1) []
     (visibility.namespaces.map (·.target))
 
-/-- The public traits of the modules an imported namespace reaches, through the module re-exports
-it follows (`reachableNamespaceTargets`): the module sees each of them qualified, and upstream
-gives each one's methods under that qualifier as candidates for a receiver's method call. -/
+/-- The public traits of the modules an imported namespace reaches, through the module re-exports it
+follows (`reachableNamespaceTargets`): the module sees each of them qualified, and the Rust compiler
+considers each trait's methods under that qualifier for calls on a receiver. -/
 def namespaceTraitIds (visibility : ProgramImports) : List Resolved.DeclarationId :=
   visibility.reachableNamespaceTargets.flatMap fun target =>
     match visibility.publicInterfaces.interface? target with

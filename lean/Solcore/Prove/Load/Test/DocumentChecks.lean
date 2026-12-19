@@ -5,7 +5,7 @@ import Solcore.Prove.Load.Test.Reader
 # A document the writer does not write is refused
 
 Edited documents, each refused with the message of the check it fails. `fixtures/edited` holds a
-document the compiler wrote (`honest`: a trait `Kind` with impls at `word` and `bool`, and
+document from the Rust compiler (`honest`: a trait `Kind` with impls at `word` and `bool`, and
 `check(x: word)` calling `Kind.test(x)`), copies of it edited by hand, and a std-like document
 whose compiler primitive `keccakWordLit` has a body. The structural checks run `readLibrary` on
 the honest document with one edit each; the digest checks run the load commands.
@@ -46,7 +46,7 @@ private def field (name : String) : Json :=
   let prelude ← IO.ofExcept (readPrelude.mapError reprStr)
   let honest ← readDocument (documentPath% "fixtures/edited/honest.sail.json")
   let read := readLibrary (some prelude)
-  -- What the compiler wrote loads, with a contract of the writer's form.
+  -- The Rust compiler's document loads with a contract of the writer's form.
   let go := method "go()" (selectorOf "go()")
   unless selectorOf "transfer(address,uint256)" == "0xa9059cbb" do throw (.userError "selector")
   let withContract := honest.setObjVal! "contracts" (.arr #[contract [go] [field "x"]])

@@ -1386,8 +1386,8 @@ def uncheckedDivisionBody (type : TypeSystem.FixedInteger) (operator : Syntax.Bi
           (Core.LanguageResult.success (.unary .integerToWord (fixedWrapInteger type (.var 0)))))))
 
 /-- `<<` on a fixed-width integer type, under the amount's payload, the value's
-payload and the outer scope: Word's shift, then the low `N` bits read at the type
-(`fixedWrapInteger` of the shifted word's Integer), as upstream's `std` masks an
+payload and the outer scope: Word's shift, then the low `N` bits read at the
+type (`fixedWrapInteger` of the shifted word's Integer), as std masks an
 unsigned result and sign-extends a signed one. -/
 def shiftLeftBody (type : TypeSystem.FixedInteger) : Core.Expr :=
   Core.LanguageResult.success (.unary .integerToWord (fixedWrapInteger type
@@ -2669,8 +2669,8 @@ def canonicalForm (type : TypeSystem.FixedInteger) (word : Core.Expr) : Core.Exp
   else .binary .wordAnd word (.word (Core.Word.ofNatModulo (2 ^ type.width.bits - 1)))
 
 /-- A conversion's check of the word at `.var 0`: the word when it equals its
-canonical form, and `DirtyHigherBitsForInteger()` otherwise, as upstream's ABI
-decoders check it (`raw == band(raw, mask)`, `raw == signextend(k, raw)`). -/
+canonical form, and `DirtyHigherBitsForInteger()` otherwise, as in std's ABI
+decoders (`raw == band(raw, mask)`, `raw == signextend(k, raw)`). -/
 def conversionCheck (type : TypeSystem.FixedInteger) : Core.Expr :=
   .ifE (.binary .wordEq (.var 0) (canonicalForm type (.var 0)))
     (Core.LanguageResult.success (.var 0))

@@ -185,7 +185,8 @@ private def priority (rules : List ImplRule) : Evidence → Nat
     else 1
 
 /-- Equal-priority distinct roots are incomparable. With the same root, all
-differing children must prefer the same side (the compiler's dictionary order). -/
+differing children must prefer the same side (the Rust compiler's dictionary
+order). -/
 private def preference (rules : List ImplRule) (a b : Evidence) : Option Ordering := Id.run do
   if a == b then return some .eq
   let order := compare (priority rules a) (priority rules b)
@@ -228,10 +229,10 @@ private def conditionsAt (rule : ImplRule) (goal : Predicate) : Option (List Pre
   let u ← (Unification.unify constraints).toOption
   return rule.wherePredicates.map (applySubstitution u)
 
-/-- Whether no instantiation of `condition`'s variables can make it hold, as the compiler's
-`condition_refuted` decides it: a ground condition by solving it without givens; otherwise only
-one of a trait declared in the program whose subject has a type at its head, by no rule's head
-meeting it. -/
+/-- Whether no instantiation of `condition`'s variables can make it hold, as the Rust compiler's
+`condition_refuted` decides it: a ground condition by solving it without givens; otherwise only one
+of a trait declared in the program whose subject has a type at its head, by no rule's head meeting
+it. -/
 private def refuted (table : Scope) (rules : List ImplRule) (depth : Nat)
     (condition : Predicate) : Bool :=
   let types := condition.subject :: condition.arguments
@@ -249,11 +250,11 @@ private def refuted (table : Scope) (rules : List ImplRule) (depth : Nat)
     | .declaration _, _ => !rules.any (headCanUnify · condition)
     | _, _ => false
 
-/-- The compiler's undecided default (`undecided_default`, `SC0207`): the selected proof uses a
-default implementation for a goal over the body's type parameters, and another default of the
-same or a preferred tier could take it over once they are instantiated. Its head meets the goal,
-no proof found uses it there, and none of its conditions is refuted. The goal, the default used,
-and the competitor. -/
+/-- The Rust compiler's undecided default (`undecided_default`, `SC0207`): the selected proof uses a
+default implementation for a goal over the body's type parameters, and another default of the same
+or a preferred tier could take it over once they are instantiated. Its head meets the goal, no proof
+found uses it there, and none of its conditions is refuted. The goal, the default used, and the
+competitor. -/
 private def undecidedDefault (table : Scope) (rules : List ImplRule) (depth : Nat)
     (answers : List Evidence) (selected : Evidence) : Option (Predicate × ImplId × ImplId) :=
   let applied := answers.flatMap (defaultsUsed rules)

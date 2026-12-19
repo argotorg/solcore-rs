@@ -38,10 +38,10 @@ def functionsNamed (context : Context) (name : String) :
     | .ok visibility =>
         .ok (signaturesForDeclarations context (visibility.valuesNamed name))
 
-/-- The builtin a name denotes: one of the 26 that an import of upstream's `std.opcodes` binds
-the name to, or std's `panic`, which an import of `std` binds (`importedBuiltin?`), then a bare
-compiler function (`builtinFunctionNamed?`). A name bound to one of `std.opcodes`' other functions
-denotes none, so it is refused where it is used. -/
+/-- The builtin a name denotes: one of the 26 that an import of `std.opcodes` binds the name to, or
+std's `panic`, which an import of `std` binds (`importedBuiltin?`), then a bare compiler function
+(`builtinFunctionNamed?`). A name bound to one of `std.opcodes`' other functions denotes none, so it
+is refused where it is used. -/
 def builtinNamed? (context : Context) (name : String) : Option BuiltinFunctionId :=
   match context.environment.profile with
   | .fullSource =>
@@ -56,10 +56,10 @@ def builtinNamed? (context : Context) (name : String) : Option BuiltinFunctionId
         | function :: _ => importedBuiltin? function
     | .error _ => builtinFunctionNamed? name
 
-/-- The builtin an operator calls: one of the 26 that an import of upstream's `std.opcodes` binds
-the operator's function name to, where upstream calls the function in scope
-(`binaryCallsFunctionInScope`, `unaryCallsFunctionInScope`). Upstream's other operators are
-trait methods or builtins, which no import reaches. -/
+/-- The builtin an operator calls when the Rust compiler looks up a function in scope
+(`binaryCallsFunctionInScope`, `unaryCallsFunctionInScope`). The import must bind that name to one
+of the 26 pure word functions of `std.opcodes`. Other operators use trait methods or builtins and do
+not use these bindings. -/
 def operatorBuiltin? (context : Context) (callsInScope : Bool) (name : String) :
     Option BuiltinFunctionId :=
   if callsInScope then
@@ -72,10 +72,10 @@ def operatorBuiltin? (context : Context) (callsInScope : Bool) (name : String) :
   else none
 
 /-- The builtin a qualified name denotes: one of the 26 under a namespace path that an import of
-upstream's `std.opcodes` gives the module (`ProgramImports.builtinNamespaces`), or that a user
-module's import names because the module re-exports it, or std's `panic` under a plain or
-namespace import of `std` (`ProgramImports.builtinQualified`). A
-name of one of its other functions denotes none, so it is refused where it is used. -/
+`std.opcodes` gives the module (`ProgramImports.builtinNamespaces`), or that a user module's import
+names because the module re-exports it, or std's `panic` under a plain or namespace import of `std`
+(`ProgramImports.builtinQualified`). A name of one of its other functions denotes none, so it is
+refused where it is used. -/
 def qualifiedBuiltinNamed? (context : Context) (namespacePath : List String) (name : String) :
     Option BuiltinFunctionId :=
   match context.visibility with
@@ -509,8 +509,8 @@ def binaryOperatorDispatch : Syntax.BinaryOp → OperatorDispatch
   | .modulo => .traitMethod "Mod" "mod"
   | .add => .traitMethod "Add" "add"
   | .subtract => .traitMethod "Sub" "sub"
-  -- Shifts never dispatch to a program's trait: upstream's `Shl` and `Shr`
-  -- take two parameters, and inference types shifts before dispatch.
+  -- Shifts never dispatch to a program's trait: std's `Shl` and `Shr` take two
+  -- parameters, and inference types shifts before dispatch.
   | .shiftLeft => .function "shl"
   | .shiftRight => .function "shr"
   | .bitAnd => .traitMethod "BitAnd" "band"
@@ -522,9 +522,9 @@ def binaryOperatorDispatch : Syntax.BinaryOp → OperatorDispatch
   | .greaterEqual => .function "ge"
   | .equal => .traitMethod "Eq" "eq"
   | .notEqual => .function "ne"
-  -- `&&` and `||` are builtins whatever a program declares or imports, as upstream's are: they
-  -- short-circuit and take `bool` operands. No declaration or import binds the names `&&` and
-  -- `||`, so inference never selects a function for them.
+  -- As in the Rust compiler, `&&` and `||` are builtins that short-circuit and take `bool`
+  -- operands. No declaration or import binds either name, so inference never selects a function for
+  -- them.
   | .logicalAnd => .function "&&"
   | .logicalOr => .function "||"
   | .uncheckedAdd => .traitMethod "UncheckedAdd" "add"
@@ -540,15 +540,15 @@ def unaryOperatorDispatch : Syntax.UnaryOp → OperatorDispatch
   -- `inferUnaryOperator` rejects one; no declaration is named `-`.
   | .negate => .function "-"
 
-/-- Whether upstream's binary operator calls the function its name denotes in scope, with a bool
-expected: `!=`, `<`, `<=` and `>=` call `ne`, `lt`, `le` and `ge`. Upstream's others are trait
-methods, and `&&` and `||` are builtins. -/
+/-- Whether the Rust compiler looks up a binary operator's function in scope and expects a `bool`
+result. The operators `!=`, `<`, `<=` and `>=` call `ne`, `lt`, `le` and `ge` respectively. The rest
+use trait methods except for the builtins `&&` and `||`. -/
 def binaryCallsFunctionInScope : Syntax.BinaryOp → Bool
   | .notEqual | .less | .lessEqual | .greaterEqual => true
   | _ => false
 
-/-- Whether upstream's unary operator calls the function its name denotes in scope, with the
-operator's expected type: `!` calls `not`. Upstream's `~` is a trait method. -/
+/-- Whether the Rust compiler calls a function in scope with the unary operator's expected type. It
+resolves `!` to `not` and `~` to a trait method. -/
 def unaryCallsFunctionInScope : Syntax.UnaryOp → Bool
   | .logicalNot => true
   | _ => false
@@ -562,10 +562,9 @@ def binaryBuiltinType : Syntax.BinaryOp → Ty
   | .logicalAnd | .logicalOr => .bool
   | _ => .word
 
-/-- The type an operand of a binary operator is inferred against: `bool` for `&&` and `||`, whose
-operands upstream infers at `bool` (`ok_and_or_bool_operands`), so a leading dot's `.true` and
-`.false` are the booleans there; none for every other operator, whose operands are inferred on
-their own. -/
+/-- The type an operand of a binary operator is inferred against: `bool` for `&&` and `||`, as in
+the Rust compiler (`ok_and_or_bool_operands`), so a leading dot's `.true` and `.false` are the
+booleans there; none for every other operator, whose operands are inferred on their own. -/
 def logicalOperandExpected : Syntax.BinaryOp → Option Ty
   | .logicalAnd | .logicalOr => some .bool
   | _ => none
@@ -640,7 +639,7 @@ def compoundTakesTargetType : Syntax.ValueAssignOp → Bool
   | _ => false
 
 /-- Whether a compound assignment is `<<=` or `>>=`, whose amount is typed on
-its own, as upstream's rewrite of `x <<= n` to `x = x << n` types it. -/
+its own, as in the Rust compiler's expansion of `x <<= n` to `x = x << n`. -/
 def isShiftAssign : Syntax.ValueAssignOp → Bool
   | .shiftLeft | .shiftRight => true
   | _ => false
@@ -721,24 +720,24 @@ def shiftValueFits : Ty → Bool
   | _ => false
 
 /-- Whether a type is a shift amount's type: `word` or an unsigned one of the
-twelve types, which upstream's `ShiftAmount` instances cover. -/
+twelve types, which std's `ShiftAmount` instances cover. -/
 def shiftAmountFits : Ty → Bool
   | .constructor (.builtin .word) => true
   | .constructor (.builtin (.fixed type)) => !type.signed
   | _ => false
 
 /-- Whether a type is a memory array read's index type: `word` or one of the
-twelve fixed-width integer types, which upstream's read takes as
+twelve fixed-width integer types, which the Rust compiler checks against
 `Typedef<word>`. -/
 def arrayIndexFits : Ty → Bool
   | .constructor (.builtin .word) => true
   | .constructor (.builtin (.fixed _)) => true
   | _ => false
 
-/-- The type an in-place `~` unifies its target with. Upstream reads `x ~=` as
-`x = ~x`, so the target keeps its own type: an open target keeps it and waits,
-as an open compound target does, and a fixed-width integer type is its own.
-Any other type is `word`'s. Finalization checks the type the target
+/-- The type an in-place `~` unifies its target with. The Rust compiler reads
+`x ~=` as `x = ~x`, so the target keeps its own type: an open target keeps it
+and waits, as an open compound target does, and a fixed-width integer type is
+its own. Any other type is `word`'s. Finalization checks the type the target
 resolves to (`bitNotTargetFits`). -/
 def bitNotTargetType (target : Ty) : Ty :=
   match target with
@@ -766,10 +765,9 @@ theorem bitNotTargetType_variablesBelow {target : Ty} {next : Nat}
   · rw [word]
     exact Ty.variablesBelow_constructor _ _
 
-/-- Whether an in-place `~` target's final type takes `~` as a builtin: `word`
-or one of the twelve fixed-width integer types, upstream's `BitNot` instances.
-An open target, `integer`, `bool` and any other type fail, as upstream defines no
-`BitNot` instance for them. -/
+/-- Whether an in-place `~` target's final type supports builtin `~`. In std,
+`BitNot` has instances for `word` and the twelve fixed-width integer types. An
+open target, `integer`, `bool` and any other type fail. -/
 def bitNotTargetFits : Ty → Bool
   | .constructor (.builtin .word) => true
   | .constructor (.builtin (.fixed _)) => true
@@ -872,14 +870,12 @@ def operatorProfileFits (signature : ProgramTraitSignature) (method : ProgramTra
     method.parameterTypes.map substitution.apply == List.replicate arity operand &&
     method.returnTypes.map substitution.apply == [if resultIsBool then Ty.bool else operand]
 
-/-- The method an operator calls where Lean's profile cannot type it, as upstream reads every
-operator as a call of the trait method it names: the method `methodName` of the one trait the
-module declares or imports under the declared name `traitName`, of any number of parameters,
-where the left operand is a type no builtin operator takes (`operatorMethodCallOperand`) and,
-with `profiled`, the trait is not Lean's profile: one parameter whose method takes `arity`
-operands of the operand's type and gives that type, or `bool` for a comparison, as
-`operatorTraitPredicates` requires. None keeps the operator's own form, with its builtins and its
-refusals. -/
+/-- Find the unique method named `methodName` on the one local or imported trait whose declared
+name is `traitName`, regardless of the trait's arity. The left operand's type must pass
+`operatorMethodCallOperand`, which excludes builtin types, unresolved variables and comptime types.
+When `profiled` is true, select the method only if it falls outside the one-parameter trait
+profile required by `operatorTraitPredicates` (`operatorProfileFits`). A result of `none` keeps
+the operator's own form. -/
 def operatorMethodCall? (context : Context) (traitName methodName : String) (arity : Nat)
     (resultIsBool profiled : Bool) (operand : Ty) :
     Except Error (Option (ProgramTraitSignature × ProgramTraitMethodSignature)) := do
@@ -982,10 +978,10 @@ def isUncheckedOperator : Syntax.BinaryOp → Bool
   | _ => false
 
 /-- Whether a binary operator with an open literal operand may wait for its
-operands' type (or take the staged `integer` path). An unchecked operator
-never takes `integer`, since upstream defines no unchecked instance for it:
-on an `integer` operand it dispatches as on any other closed type, and an open
-operand that later becomes `integer` is rejected by finalization
+operands' type (or take the staged `integer` path). An unchecked operator never
+takes `integer`, since std defines no unchecked instance for it: on an `integer`
+operand it dispatches as on any other closed type, and an open operand that
+later becomes `integer` is rejected by finalization
 (`validateUncheckedOperand`). -/
 def binaryDefers (operator : Syntax.BinaryOp) (hasOpenLiteralOperand : Bool) (state : State)
     (operand : Ty) : Bool :=
@@ -1067,7 +1063,7 @@ def inferBinaryOperator (context : Context) (operator : Syntax.BinaryOp)
     (integerLiterals : List IntegerLiteralOrigin) (state : State) :
     Except Error OperatorInferenceResult := do
   if isShiftOperator operator then
-    -- A shift types its value and its amount on their own, as upstream's
+    -- A shift types its value and its amount on their own, as std's
     -- two-parameter `Shl<t, n>` and `Shr<t, n>` do, and its result has the
     -- value's type. Both wait for their types: an open literal among them
     -- defaults to `uint256` as an operator use, and finalization checks them
@@ -1510,7 +1506,7 @@ inductive QualifiedValueTarget where
   | declaration (signature : ProgramFunctionSignature)
 
 /-- What a qualified value names, with the name it is written as, where no local binds the path's
-root: the one function under the path that a qualified call of the name finds, as upstream
+root: the one function under the path that a qualified call of the name finds, as the Rust compiler
 resolves a qualified name in a value as in a callee (`resolve_field_expr`), or else a builtin under
 one of the namespace paths that stand for `std.opcodes` (`qualifiedBuiltinNamed?`). -/
 def qualifiedValueReference? (context : Context) (state : State) (expression : Syntax.Expr) :

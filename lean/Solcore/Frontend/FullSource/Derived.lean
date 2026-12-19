@@ -4,20 +4,19 @@ import Solcore.Frontend.Prepared.Dispatch.Adapter
 /-!
 # Declarations a module derives
 
-The compiler adds declarations of its own to a module before its bodies are checked:
+The Rust compiler adds declarations of its own to a module before its bodies are checked:
 - each `Generic` implementation that preparation plans (`Prepared.Module.withGenerics`);
 - each contract's dispatch name types (`Prepared.prepareModule`).
 
 `derived` gives them as declarations of the program, under the identities preparation allocates
 (`Prepared.Module.declarationId?`) once each contract's dispatch adapters are in place
-(`Prepared.Dispatch.withAdapters`), as the contract checks place them. A derived implementation is written as the compiler writes it:
-`impl<ps> Generic<T<ps>, rep> { function from(x: T<ps>) returns (rep) {…} function to(x: rep)
-returns (T<ps>) {…} }`. Each body matches on `x` with one arm per constructor. A constructor is
-written qualified by its type (`T.C`), and its fields are bound as `f0`, `f1`, … across the arms,
-in field order. `rep` is built from the
-written field types: a constructor's fields form right-nested pairs, `()` when there are none,
-and the constructors form right-nested `sum`s. Every span of a derived declaration is its data
-type's.
+(`Prepared.Dispatch.withAdapters`), as the contract checks place them. A derived implementation has
+the form the Rust compiler writes: `impl<ps> Generic<T<ps>, rep> { function from(x: T<ps>) returns
+(rep) {…} function to(x: rep) returns (T<ps>) {…} }`. Each body matches on `x` with one arm per
+constructor. A constructor is written qualified by its type (`T.C`), and its fields are bound as
+`f0`, `f1`, … across the arms, in field order. `rep` is built from the written field types: a
+constructor's fields form right-nested pairs, `()` when there are none, and the constructors form
+right-nested `sum`s. Every span of a derived declaration is its data type's.
 
 A data type declared in a contract is not derived here: its implementation would need the
 contract's scope.

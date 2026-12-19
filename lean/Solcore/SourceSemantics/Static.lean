@@ -365,7 +365,7 @@ inductive MatchExhaustive (context : Context) (scrutineeType : TypeSystem.Ty)
         ∃ matchCase ∈ cases,
           PatternCoversConstructor matchCase.pattern constructor.id) :
       MatchExhaustive context scrutineeType cases none
-  /-- Upstream's coverage: the arms' pattern programs, each root taking the children its source
+  /-- For the Rust compiler, the arms' pattern programs, each root taking the children its source
   spells, cover the scrutinee's type (Maranget's usefulness of a catch-all row). -/
   | covered
       (rows_cover : RowsCover context [scrutineeType]
@@ -895,8 +895,9 @@ mutual
         (value_type : ExpressionHasType source context value (.fixed type))
         (requirements_eq : assignment.requirements = []) :
         SourceAssignmentHasType source context assignment operator value
-    /-- `<<=` and `>>=`: the target is the shift's value and the right-hand side
-    its amount, at an amount type of its own (upstream's `x = x << n`). -/
+    /-- For `<<=` and `>>=`, the target supplies the value and the right-hand
+    side supplies the amount at its own type, as in the Rust compiler's
+    `x = x << n`. -/
     | shiftCompound
         {context : Context} {assignment : AssignmentResolution}
         {operator : Syntax.ValueAssignOp} {value : ExpressionId}
@@ -909,9 +910,10 @@ mutual
         (requirements_eq : assignment.requirements = []) :
         SourceAssignmentHasType source context assignment operator value
 
-  /-- Bit-not assignment in the current executable source profile: the target
+  /-- Bit-not assignment in the current executable source profile. The target
   keeps its type, `word` or one of the twelve fixed-width integer types
-  (`BitNotTargetType`), as upstream's rewrite of `x ~=` to `x = ~x` types it. -/
+  (`BitNotTargetType`), as in the Rust compiler's rewrite of `x ~=` to
+  `x = ~x`. -/
   inductive SourceBitNotAssignmentValid (source : TypedSource) :
       Context → AssignmentResolution → Prop where
     | intro

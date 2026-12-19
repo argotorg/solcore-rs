@@ -67,7 +67,7 @@ def nominalParts : Ty → Option (Resolved.DeclarationId × List Ty)
       pure (id, arguments ++ [argument])
   | _ => none
 
-/-- A type's nodes as upstream counts a specialized type for `--pe-max-type-nodes`
+/-- How the Rust compiler's specializer counts type nodes for `--pe-max-type-nodes`
 (`ty_node_budget_exceeded`): one for each constructor, function, product, mapping, proxy and
 comptime, a nominal type's arguments sitting under its constructor's node. -/
 def typeNodes : Ty → Nat
@@ -77,14 +77,14 @@ def typeNodes : Ty → Nat
   | .proxy inner | .comptime inner => typeNodes inner + 1
   | .variable _ | .parameter _ | .constructor _ | .error => 1
 
-/-- Upstream's default `--pe-max-type-nodes`. Discovery refuses a nominal instantiation with more
-nodes, so a recursive type whose arguments grow fast stops before it exhausts the fuel. -/
+/-- The Rust compiler's default for `--pe-max-type-nodes`. Discovery refuses a nominal instantiation
+with more nodes, so a recursive type whose arguments grow fast stops before it exhausts the fuel. -/
 def maxTypeNodes : Nat := 4096
 
-/-! Upstream's layout finiteness (`crates/hull/src/emit/layout_finiteness.rs`): a data
-type expands into finitely many instantiations unless a cycle of its parameters' flows into its own
-recursive occurrences wraps an argument in a constructor, a product, a function or a qualifier.
-Arguments are lazy, so a parameter that no payload uses is never expanded. -/
+/-! Lean checks whether a data type expands into finitely many instantiations by tracking how
+its parameters flow into recursive occurrences. A cycle grows if it wraps a parameter in a type
+application, function, product, mapping, proxy or `comptime`. Arguments are lazy, so a parameter
+that no payload uses is never expanded. -/
 namespace Finiteness
 
 /-- An argument of an expansion: its type, the frame its parameters belong to (their declaration
@@ -106,8 +106,8 @@ def signatureOf (signatures : ProgramSignatures) (id : Resolved.DeclarationId) :
     Option ProgramDataSignature :=
   signatures.dataTypes.find? fun item => decide (item.id = id)
 
-/-- Upstream's `argument_flows`: where an argument of the root's recursive occurrence `target`
-comes from among the root's parameters. -/
+/-- Track which root parameters supply the argument at position `target` in a recursive
+occurrence of the root and whether they are wrapped. -/
 def flows (root : Resolved.DeclarationId) : Nat → Ty → Frame → Nat → Bool → Analysis → Analysis
   | 0, _, _, _, _, analysis => analysis
   | fuel + 1, type, frame, target, wrapped, analysis =>
@@ -131,8 +131,8 @@ def flows (root : Resolved.DeclarationId) : Nat → Ty → Frame → Nat → Boo
     | .proxy inner | .comptime inner => flows root fuel inner frame target true analysis
     | _ => analysis
 
-/-- Upstream's `Analysis::ty`: walk a type of the root's expansion, expanding each data type off
-the path with lazy arguments, and record the flows of the root's own recursive occurrences. -/
+/-- Walk a type in the root's expansion. Expand data types outside the current path with lazy
+arguments and record parameter flows into recursive occurrences of the root. -/
 def walk (signatures : ProgramSignatures) (root : Resolved.DeclarationId) :
     Nat → Ty → Frame → List Resolved.DeclarationId → Analysis → Analysis
   | 0, _, _, _, analysis => analysis
@@ -180,7 +180,7 @@ def reachable (edges : List (Nat × Nat × Bool)) : Nat → List Nat → List Na
       if source ∈ seen then some target else none).eraseDups
     if next.length = seen.length then seen else reachable edges fuel next
 
-/-- Upstream's `has_growing_cycle`: a wrapped flow whose target reaches its source. -/
+/-- Whether any wrapped flow has a path from its target back to its source. -/
 def growing (arity : Nat) (edges : List (Nat × Nat × Bool)) : Bool :=
   edges.any fun (source, target, wrapped) => wrapped && source ∈ reachable edges (arity + 1) [target]
 
@@ -193,8 +193,7 @@ def analyze (signatures : ProgramSignatures) (fuel : Nat) (signature : ProgramDa
     constructor.payloadTypes.foldl (fun analysis payload =>
       walk signatures signature.id fuel payload frame [signature.id] analysis) analysis) {}
 
-/-- Upstream's `LayoutFiniteness::check`: no data type in `pending`, nor any that their expansions
-reach, has a growing cycle. -/
+/-- Check for growing cycles in each type in `pending` and in every type its expansion reaches. -/
 def check (signatures : ProgramSignatures) (fuel : Nat) :
     Nat → List Resolved.DeclarationId → List Resolved.DeclarationId → Bool
   | 0, _, _ => true
@@ -210,9 +209,8 @@ def check (signatures : ProgramSignatures) (fuel : Nat) :
 
 end Finiteness
 
-/-- Whether the data type `root` has a finite layout, as upstream's Hull emitter requires before
-lowering one (`NonRegularRecursiveType`, `SC0420`). Each walk's depth is bounded by `maxTypeNodes`;
-one that reached the bound would leave the type to discovery. -/
+/-- Whether the layout of `root` passes `Finiteness.check`. Each walk stops at depth
+`maxTypeNodes`, leaving deeper types to discovery. -/
 def layoutFinite (signatures : ProgramSignatures) (root : Resolved.DeclarationId) : Bool :=
   Finiteness.check signatures maxTypeNodes (signatures.dataTypes.length + 1) [root] []
 

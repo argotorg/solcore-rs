@@ -3,17 +3,15 @@ import Solcore.Frontend.SourceCompiler
 /-!
 # Implementations of the builtin `Int`
 
-`Int` names the builtin trait where the module declares and imports no trait of that name, as
-upstream's `Int` is seen by every module, and a program's own `Int` comes before it. An
-implementation of the builtin has its one method `fromInteger(x: integer) returns (T)` at its
+`Int` names the builtin trait where the module declares and imports no trait of that name, as the
+Rust compiler makes the builtin visible in every module and gives a program's own `Int` precedence.
+An implementation of the builtin has its one method `fromInteger(x: integer) returns (T)` at its
 head's subject `T`, its parameter and its result each comptime or not, under `where` predicates
-among the implementation's. One with a missing, extra or mismatched method is refused at its
-signature (`testRefused`), where upstream accepts one whose method is wrong while no literal uses
-it (S01 to S03, S05, S06). A `where` predicate of the builtin is solved at the builtin integer
-types (`testBounds`), and an implementation's method is checked under the implementation's and
-its own `where` predicates (`testImplementations`). Each case is a source upstream's pinned
-checker was probed with, and
-an accepted one runs at 9 and 2^256 − 1 with the results upstream's Hull gives.
+among the implementation's. Lean rejects a missing, extra or mismatched method at its signature
+(`testRefused`). The Rust compiler accepts S01 to S03, S05 and S06. Lean solves a `where` predicate
+of the builtin at the builtin integer types (`testBounds`) and checks an implementation's method
+under the implementation's and its own `where` predicates (`testImplementations`). Accepted cases
+run at 9 and 2^256 − 1 and match the results of the Rust compiler's Hull.
 -/
 
 set_option autoImplicit false
@@ -112,9 +110,9 @@ private def lib : List Workspace.RawSourceFile := [
   { path := "lib.solc", content := String.intercalate "\n"
       (["pragma solcore;", "export { Tag(*), untag };"] ++ tag) }]
 
-/-- Lean refuses an implementation of `Int` whose method is not the builtin's at its signature,
-where upstream accepts it while no literal uses it (S01 to S03, S05, S06); the others both
-refuse, upstream with the code in each label. -/
+/-- Lean checks the signature of `Int.fromInteger` even when no literal uses it. The Rust compiler
+accepts S01 to S03, S05 and S06. Both refuse the `word` parameter in S04, for which the Rust
+compiler reports `SC0409`. -/
 private def testRefused : IO Unit := do
   expectRefused "S01 no method" (workspace [] (tag ++ [implInt ""]) "untag(Tag.T(1))")
     fun | .signature (.missingImplMethod _ _ "fromInteger") => true | _ => false
@@ -126,7 +124,7 @@ private def testRefused : IO Unit := do
     (workspace [] (tag ++ [implInt ("function fromInteger(comptime x: integer, y: word) " ++
       "returns (Tag) { return Tag.T(y); }")]) "untag(Tag.T(1))")
     fun | .signature (.implMethodSignatureMismatch _ _ _ _ _ _) => true | _ => false
-  expectRefused "S04 a word parameter (SC0411)"
+  expectRefused "S04 a word parameter (SC0409)"
     (workspace [] (tag ++ [implInt
       "function fromInteger(x: word) returns (Tag) { return Tag.T(x); }"]) "untag(5)")
     fun | .signature (.implMethodSignatureMismatch _ _ _ _ _ _) => true | _ => false
@@ -199,6 +197,6 @@ def run : IO Unit := do
   testBounds
   testImplementations
   IO.println
-    "implementations of the builtin Int: upstream's refusals, bounds and checked bodies GREEN"
+    "implementations of the builtin Int: signature checks, bounds and checked bodies GREEN"
 
 end Tests.IntImplementations

@@ -59,13 +59,13 @@ structure Program (Trait : Type u) (Ty : Type v) (ImplId : Type w) where
   rules : List (ImplRule Trait Ty ImplId)
   matchHead : HeadMatcher Trait Ty ImplId
   /-- Goals the checked body assumes, its `where` predicates: each decides an
-  equal goal at any depth, before the implementations, as upstream's local
-  givens do. -/
+  equal goal at any depth, before the implementations, as local givens do in the
+  Rust compiler. -/
   givens : List (Predicate Trait Ty) := []
-  /-- Whether a non-default implementation's head can describe the goal once
-  the variables of both are bound, as upstream's `has_non_default_unifying_head`
-  asks: such a goal takes no default, whether that implementation's conditions
-  hold or not. -/
+  /-- Whether a non-default implementation's head can describe the goal once the
+  variables of both are bound, as tested by the Rust compiler's
+  `has_non_default_unifying_head`: such a goal takes no default, whether that
+  implementation's conditions hold or not. -/
   blocksDefaults : Predicate Trait Ty → Bool := fun _ => false
 
 variable {Trait : Type u} {Ty : Type v} {ImplId : Type w}
@@ -1298,9 +1298,9 @@ def headMatcher : TraitResolution.HeadMatcher TraitId Ty ImplId :=
   matchImplHead?
 
 /-- Whether an implementation's head can describe the goal once the goal's own
-variables and parameters are bound too, as upstream's `head_can_unify` treats
-the goal's variables as bindable. The goal's parameters become fresh variables,
-and the rule is freshened apart from them. -/
+variables and parameters are bound too, as in the Rust compiler's
+`head_can_unify`. The goal's parameters become fresh variables, and the rule is
+freshened apart from them. -/
 def headCanUnify (rule : ImplRule) (goal : Predicate) : Bool :=
   let (opening, _) :=
     parameterFresheningSubstitution (predicateParameters goal) (predicateNextVariable goal)
@@ -1309,13 +1309,13 @@ def headCanUnify (rule : ImplRule) (goal : Predicate) : Bool :=
   | none => false
   | some constraints => (Unification.unify constraints).toOption.isSome
 
-/-- Upstream's `has_non_default_unifying_head`: some non-default rule's head
-can describe the goal, which then takes no default. -/
+/-- The Rust compiler's `has_non_default_unifying_head`: some non-default rule's
+head can describe the goal, which then takes no default. -/
 def nonDefaultHeadUnifies (rules : List ImplRule) (goal : Predicate) : Bool :=
   rules.any fun rule => !rule.isDefault && headCanUnify rule goal
 
 /-- Build a typed resolution program in declaration order, with the checked
-body's givens and upstream's default blocking. -/
+body's givens and the Rust compiler's rule for blocking defaults. -/
 def programOfRules (rules : List ImplRule) (givens : List Predicate := []) : Program :=
   { rules, matchHead := headMatcher, givens, blocksDefaults := nonDefaultHeadUnifies rules }
 

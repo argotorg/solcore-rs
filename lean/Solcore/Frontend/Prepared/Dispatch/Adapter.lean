@@ -1,10 +1,9 @@
 import Solcore.Frontend.Prepared.Dispatch.Surface
 
-/-! The compiler's dispatch adapters: a public method whose argument or result is a tuple or
-`()` is called through `C.$solcore$dispatch$adapter$m`, whose positions are `TupleValue<t>`. A
-`()` inside such a position, or inside a written `TupleValue<t>`, travels as `TupleValue<()>` too:
-the adapter converts it component by component (`UnitConversion`), as the compiler's
-`unit_value_layout` does. -/
+/-! The Rust compiler's dispatch adapters: a public method whose argument or result is a tuple or
+`()` is called through `C.$solcore$dispatch$adapter$m`, whose positions are `TupleValue<t>`. A `()`
+inside such a position, or inside a written `TupleValue<t>`, travels as `TupleValue<()>` too: the
+adapter converts it component by component (`UnitConversion`), as `unit_value_layout` does. -/
 
 set_option autoImplicit false
 
@@ -83,7 +82,7 @@ private def unfold (env : ProgramEnvironment) (m : Module) (caller : Key) : Nat 
       | none => t
     | _ => t
 
-/-- The compiler's `unit_value_layout` inside a position: the wire type of `t`, written in the
+/-- The Rust compiler's `unit_value_layout` inside a position: the wire type of `t`, written in the
 contract and resolved to `ty`, and its conversion; `none` when nothing inside converts. -/
 private def layout (env : ProgramEnvironment) (m : Module) (caller : Key) (s : SourceSpan)
     (resolve : TypeExpr → Option Ty) :
@@ -183,9 +182,9 @@ def adapters (m : Module) (env : ProgramEnvironment) (contract : Key) (plan : Ru
     rows := rows.push (adapterRow c.value.name.value row arguments converted)
   return rows.toList
 
-/-- Put each contract's adapters before its generated runtime, as the compiler orders them.
-Apply it once, after `prepareModule` and before `withGenerics`, wherever identities are taken
-from the prepared module: an adapter row moves the rows after it. -/
+/-- Put each contract's adapters before its generated runtime, as the Rust compiler orders them.
+Apply it once, after `prepareModule` and before `withGenerics`, wherever identities are taken from
+the prepared module: an adapter row moves the rows after it. -/
 def withAdapters (m : Module) (env : ProgramEnvironment) : Except AdapterError Module := do
   let m := { m with declarations := m.declarations.filter (·.origin.key.generated != some GeneratedKind.dispatchAdapter) }
   let mut out := #[]

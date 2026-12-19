@@ -4,15 +4,14 @@ import Solcore.Frontend.SourceCompiler
 # An element written through a field
 
 An element of a memory array that a struct's field holds is written through the field,
-`h.xs[i] = v`, as upstream writes it:
-the compatible compiler reads the fields on the root's value, which reach the array, a reference,
-and writes the element on it, so nothing is written back to the struct. A nested field, the field
-of an enum's payload that a match takes, a compound assignment, an in-place `~`, a nested array, a
-callee's parameter and a `for` header's update write it too, and the write is seen through every
-other reference to the array: the array's own local, a copy of the struct taken before, and the
-caller of a function that wrote it (`testWritten`). An uninitialized root faults when the write
-runs, and a field holding a slice is read but not written, as upstream refuses it (`SC0201`)
-(`testRefused`).
+`h.xs[i] = v`, as in the Rust compiler: the compatible compiler reads the fields on the root's
+value, which reach the array, a reference, and writes the element on it, so nothing is written back
+to the struct. A nested field, the field of an enum's payload that a match takes, a compound
+assignment, an in-place `~`, a nested array, a callee's parameter and a `for` header's update write
+it too, and the write is seen through every other reference to the array: the array's own local, a
+copy of the struct taken before, and the caller of a function that wrote it (`testWritten`). An
+uninitialized root faults when the write runs, and a field holding a slice is read but not written,
+as the Rust compiler refuses it (`SC0201`) (`testRefused`).
 -/
 
 set_option autoImplicit false
@@ -90,7 +89,7 @@ private def holder : String := "struct Holder { xs: word[]; n: word; }"
 private def held : String :=
   "let xs: word[] = new word[](3); xs[1] = 5; let h: Holder = Holder(xs, 2);"
 
-/-- Each write through a field, at upstream's result. -/
+/-- Each write through a field, with the Rust compiler's result. -/
 private def testWritten : IO Unit := do
   expectResults "F01 an element written and read through a struct's field" [holder]
     "{ let h: Holder = Holder(new word[](3), 2); h.xs[1] = a0; return h.xs[1]; }" [9, maximum]
@@ -127,10 +126,10 @@ private def testWritten : IO Unit := do
 
 /-- What stays refused, or faults. -/
 private def testRefused : IO Unit := do
-  -- Upstream compiles it too; its run is not compared.
+  -- Lean faults on the write. The Rust compiler rejects the unassigned root `h` (`SC0250`).
   expectRefused "F12 an uninitialized root" [holder]
     "{ let h: Holder; h.xs[1] = 5; return 0; }" "run"
-  -- A slice is read-only: upstream refuses the write (`SC0201`).
+  -- A slice is read-only: the Rust compiler refuses the write (`SC0201`).
   expectRefused "F13 a field holding a slice, written"
     ["struct V { s: arraySlice<word[]>; n: word; }"]
     "{ let xs: word[] = new word[](3); let v: V = V(xs[0:3], 1); v.s[1] = 7; return xs[1]; }"

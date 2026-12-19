@@ -99,10 +99,10 @@ inductive Error where
   | coercionDepthLimit (source target : Ty) (limit : Nat)
   | importVisibility (errors : List ProgramImportError)
   | operatorNotSupported (operator : String) (operand : Ty)
-  /-- An operator that took its builtin at `word` or a fixed-width type beside an
-  implementation of its trait there that declares the operator's method and that upstream's
-  lookup reaches (`validateBuiltinOperatorUses`): the builtin and the program's meaning meet,
-  so the use is refused. -/
+  /-- An operator that took its builtin at `word` or a fixed-width type beside an implementation of
+  its trait there that declares the operator's method and that the Rust compiler's lookup reaches
+  (`validateBuiltinOperatorUses`): the builtin and the program's meaning meet, so the use is
+  refused. -/
   | builtinOperatorMeetsImplementation (trait : String)
       (implementation : Resolved.DeclarationId) (operand : Ty)
   | numericOriginOutOfBounds
@@ -128,12 +128,13 @@ negative for a negative literal. -/
   | compoundTargetNotSupported
       (value : ExpressionId) (operator : Syntax.ValueAssignOp) (type : Ty)
   /-- A call of the builtin `panic` whose code is not a nonnegative integer
-  literal below 256 (`Detail.validatePanicCode`). It names the code. Upstream
-  reverts with any word; Lean's panic fault has a byte for its code. -/
+  literal below 256 (`Detail.validatePanicCode`). It names the code. The Rust
+  compiler accepts any word as the revert code. Lean's panic fault has a byte
+  for its code. -/
   | panicCodeNotConstant (code : ExpressionId)
   /-- The builtin `panic` named as a value, where no call takes it
-  (`Detail.validatePanicCode`). It names the reference. A code the value is
-  called with is no constant; upstream calls it with the word it gets. -/
+  (`Detail.validatePanicCode`). It names the reference. The code passed to that
+  value need not be constant. The Rust compiler passes the word it gets. -/
   | panicNotCalled (reference : ExpressionId)
   | missingIntegerLiteralRequirement
       (expression : ExpressionId) (requirement : RequirementId)
@@ -178,8 +179,8 @@ negative for a negative literal. -/
   | invalidAssignmentTarget (span : Syntax.SourceSpan)
   | controlOutsideLoop (kind : String)
   | duplicatePatternBinder (name : String)
-  /-- A bare pattern name that spells a visible constructor other than one sharing its type's
-  name, which upstream refuses with `SC0106`: binding it would turn the arm into a catch-all. -/
+  /-- A bare pattern name that spells a visible constructor other than one sharing its type's name,
+  which the Rust compiler rejects (`SC0106`): binding it would turn the arm into a catch-all. -/
   | unqualifiedConstructorPattern (name : String)
   | unsupportedPattern (span : Syntax.SourceSpan) (kind : String)
   | nonNumericPatternType (span : Syntax.SourceSpan) (type : Ty)
@@ -192,8 +193,7 @@ negative for a negative literal. -/
   | nonStandardMapping (span : Syntax.SourceSpan)
   | unsupportedExpression (kind : String)
   | unsupportedStatement (kind : String)
-  /-- A `return` that another statement of its sequence follows, which upstream refuses with
-  `SC0222`. -/
+  /-- A `return` followed by another statement in the same sequence (`SC0222`). -/
   | nonFinalReturn (span : Syntax.SourceSpan)
   | nestingLimit
   deriving Repr, DecidableEq
@@ -620,18 +620,19 @@ def requirementAssumption?
   context.assumptions.any fun assumption =>
     decide (applyPredicate state assumption = goal)
 
-/-- The type parameter at the head of a predicate's subject as upstream's
-coherence rules read it: the subject itself, or a product's first component's,
-recursively. It does not look into a coherence wrapper's first argument
-(`pragma coherence-wrapper`), which upstream's rules and the orphan check's
-`coherenceOwnerDeclarations` do. -/
+/-- The type parameter at the head of a predicate's subject, either the subject
+itself or the head of a product's first component, recursively. The Rust
+compiler's coherence rules and the orphan check's `coherenceOwnerDeclarations`
+also look inside a coherence wrapper's first argument
+(`pragma coherence-wrapper`). This check stops at the wrapper. -/
 def coherenceParameter? : Ty → Option TypeParameterId
   | .parameter parameter => some parameter
   | .product first _ => coherenceParameter? first
   | _ => none
 
-/-- The predicates that upstream's solver proves from a body's givens alone:
-the givens and, transitively, their superclasses, within `fuel` rounds. -/
+/-- The predicates that the Rust compiler's solver proves from a body's
+givens alone: the givens and, transitively, their superclasses, within `fuel`
+rounds. -/
 def providedPredicates (signatures : ProgramSignatures) (fuel : Nat)
     (provided : List ProgramPredicate) : List ProgramPredicate :=
   closeUnderSuperclasses signatures.traits fuel provided
@@ -639,13 +640,13 @@ def providedPredicates (signatures : ProgramSignatures) (fuel : Nat)
 mutual
 
 /-- A goal of the retained evidence that a default implementation decides
-although upstream's solver, following the same implementations to it, never
-uses a default there (`SC0207`): its subject's coherence head is a
-type parameter, no ordinary implementation matches it, and the body's givens
-do not provide it. The walk stops at a goal that upstream may decide another
-way: one the givens provide, one with an open type variable, one that two
-ordinary implementations match, or one decided by a default that competes with
-an ordinary implementation or another default. -/
+although the Rust compiler's solver, following the same implementations to it,
+never uses a default there (`SC0207`): its subject's coherence head is a type
+parameter, no ordinary implementation matches it, and the body's givens do not
+provide it. The walk stops at a goal that the solver may decide another way: one
+the givens provide, one with an open type variable, one that two ordinary
+implementations match, or one decided by a default that competes with an
+ordinary implementation or another default. -/
 def defaultForParameter? (rules : List ProgramImplRule)
     (provided : List ProgramPredicate) :
     TypedTraitResolution.Evidence → Option ProgramPredicate
@@ -678,10 +679,10 @@ def defaultForParameterList? (rules : List ProgramImplRule)
 end
 
 /-- Solve one normalized goal: an exactly matching assumption, or else trait
-resolution, which takes a goal below the top from an equal assumption first,
-as upstream's local givens do.  The assumptions are the body's `where`
-predicates closed under their superclasses.  Its evidence is refused when it
-decides a goal with a default that upstream does not use for a type parameter
+resolution, which takes a goal below the top from an equal assumption first, as
+in the Rust compiler.  The assumptions are the body's `where` predicates closed
+under their superclasses.  Its evidence is refused when it decides a goal with a
+default that the Rust compiler does not use for a type parameter
 (`defaultForParameter?`). -/
 def solveAssumedOrResolved (context : Context) (state : State)
     (goal : ProgramPredicate) : Except Error PredicateEvidence :=
@@ -713,10 +714,10 @@ def implementationGivensIn (context : Context) (state : State) : List ProgramPre
     context.assumptions.any fun assumption => decide (assumption = given)).map (applyPredicate state)
 
 /-- Solve one normalized goal. In the full-source profile, a goal that is one of the head's
-superclasses an implementation method's body assumes (`Context.headPredicates`) takes the proof
-from the implementation's own givens, as upstream's evidence takes it from the implementation
-(`super` of the `impl`); its superclass slots then come from that proof. Otherwise, and when no
-such proof is found, `solveAssumedOrResolved`. -/
+superclasses an implementation method's body assumes (`Context.headPredicates`) takes the proof from
+the implementation's own givens, as the Rust compiler takes its evidence from the implementation
+(`super` of the `impl`); its superclass slots then come from that proof. Otherwise, and when no such
+proof is found, `solveAssumedOrResolved`. -/
 def solveNormalizedPredicate (context : Context) (state : State)
     (goal : ProgramPredicate) : Except Error PredicateEvidence :=
   if context.environment.profile = .fullSource ∧ context.headPredicates.contains goal = true then

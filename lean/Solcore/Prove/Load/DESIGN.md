@@ -3,7 +3,7 @@
 `solcore --emit-sail` writes a `<library>.sail.json` document for each reachable library.
 Import `Solcore.Prove.Load` to load a `solcore.sail/1` library. The import supplies
 `Sol.Prelude`, built by `solcore_load_prelude`. A project imports std's loader `SolStd.Std`
-from [`std/proofs`](../../../../std/proofs). The loader's tests load a pinned std from
+from [`std/proofs`](../../../../std/proofs). The loader tests use the std fixture
 `Test/fixtures/std.sail.json` (`Test/Std.lean`).
 
 ```lean
@@ -86,14 +86,14 @@ names, contract metadata, origins and a dependency pin. The SAIL reader uses
 which projects `Program.ofChecked`; a published method takes its header evidence from its
 caller's, as a SAIL reading's does, and an instantiation lists its substitution in its function's
 parameter order, as a document does (`declaredOrder`; `DeclaredOrder.valid` keeps a valid
-instantiation valid). A derived impl takes the name the compiler's writer gives it
+instantiation valid). A derived impl takes the name the Rust compiler's SAIL writer gives it
 (`SourcePrelude.derivedNames`). A source publisher resolves a body's labels and literal constants
 as the reader does (`SourcePrelude.Labels`), and leaves a body out where the reader would, with
 the reader's reason. A project's source publisher adds its checked contracts as the writer
 publishes them: their members, the generated runtime dispatch and `SigString` instances, and
 their metadata (`SourcePrelude.Contracts`).
-`NativeNames.publicNames` gives a checked native program's public names, spelled as the
-compiler's writer spells them.
+`NativeNames.publicNames` gives a checked native program's public names, spelled as in the
+Rust compiler's SAIL output.
 `canonicalBody` numbers the native occurrence forest in preorder. Its preservation
 proof relates node lookup, child order and ledger ownership to the originals.
 The registry keeps the original positions for diagnostics. A native library and
@@ -151,10 +151,10 @@ document, the diagnostic uses the parsed source to locate the form.
 The reader reports unrecognized bodyless intrinsics and their uses. Unsupported
 input includes builtin `Str` dictionaries passed outside conversions, unapplied
 methods and constructor values with fields. A lambda needs its function type in
-the document. The reader supports a single dependency chain. It checks a document's form, not
-the typing of its bodies, which is solcore-rs's: a row with a body and a refusal, a compiler
-primitive with either, a method call not at its evidence's types, an impl without its trait's
-methods or superclass evidence, and a wrong or repeated selector or field name are refused. A document
-is a Lake input only where a project's lakefile names it ([`examples/template`](../../../../examples/template)). The loader tests cover the real
-documents and individual refusals. Execution and typing judgments belong to
-the semantics.
+the document. The reader supports a single dependency chain. The Rust compiler checks the
+types of bodies. The reader checks the document's form and refuses a row with a body and a
+refusal, a compiler primitive with either, a method call at types inconsistent with its
+evidence, an impl missing its trait's methods or superclass evidence, or a wrong or repeated
+selector or field name. A document is a Lake input only where a project's lakefile names it
+([`examples/template`](../../../../examples/template)). The loader tests cover the real
+documents and individual refusals. Execution and typing judgments belong to the semantics.

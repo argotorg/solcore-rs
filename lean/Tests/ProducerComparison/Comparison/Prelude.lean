@@ -8,7 +8,7 @@ namespace Comparison.Prelude
 open Solcore Frontend SourceInference SourceSemantics Prove.Load
 
 /-- The isolated string and callable corpus checks every project definition against the
-formable pinned standard headers, plus the standard definitions exercised by its cases. -/
+std headers it can form and the std definitions its cases exercise. -/
 def check (raw : Workspace.RawWorkspace) (standard : List Workspace.RawSourceFile) :
     Except String CheckedProgram := do
   let std ← (StandardWorkspace.prepareStandard standard).mapError reprStr

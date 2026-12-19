@@ -8,7 +8,7 @@ Run the following commands from `lean/` unless indicated otherwise. README's
 - Lean and Lake at the version in [`lean-toolchain`](../../lean-toolchain).
 - Node.js, for the kernel check.
 - Python 3.11 or later, for the scripts.
-- For the compiler and std proofs, use this repository's Rust toolchain.
+- For the Rust compiler and std proofs, use this repository's Rust toolchain.
 
 ## While you work
 
@@ -46,8 +46,9 @@ Keep each commit to one logical change with its verification.
 
 ## Checking std's proofs
 
-Build the compiler at the [repository root](../../../) with `cargo build --locked -p solcore-driver`.
-From `lean/`, run `lake build` and `scripts/check-std-proofs.sh`. This runs the
+Build the Rust compiler at the [repository root](../../../) with
+`cargo build --locked -p solcore-driver`. From `lean/`, run `lake build` and
+`scripts/check-std-proofs.sh`. This runs the
 [proof checks](../../../scripts/check-proofs.sh) against [std's laws](../../../std/proofs/),
 the ERC20 examples, the tutorial and the proof tests. Set `SOLCORE` to use another binary.
 The wrapper uses this tree's std and Lean package. Pass `--clean` to require a clean checkout.
@@ -143,8 +144,8 @@ is recorded in. That is one reason the diff ignores modules.
 
 ## Local records
 
-- **`questions.md`** is ignored by Git. Keep local uncertainties and suspected upstream defects in
-  it.
+- **`questions.md`** is ignored by Git. Keep local uncertainties and suspected defects in the Rust
+  compiler there.
 - **Confirmed regressions and public limitations** go into tracked tests and docs.
 - **Temporary files.** Delete temporary proof checks and logs once their results are recorded.
 - **Build outputs.** Never edit Lake's build outputs by hand.

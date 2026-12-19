@@ -139,9 +139,9 @@ inductive Error where
   deriving Repr, DecidableEq
 
 /-- Check visibility and the declaration-side opt-out before asking for a
-resolved signature. An enclosing contract binder cannot be recovered from
-the nominal instance head. A manual impl needs the pragma even for an
-otherwise ineligible ADT, as in the compiler's coherence diagnostic. -/
+resolved signature. An enclosing contract binder cannot be recovered from the
+nominal instance head. A manual impl needs the pragma even for an otherwise
+ineligible ADT, as in the Rust compiler's coherence diagnostic. -/
 def Scope.classFor (scope : Scope) (id : Resolved.DeclarationId) (name : String)
     (empty : Bool) (enclosingBinders : Nat) : Except Error (Option Resolved.DeclarationId) := do
   let some generic := scope.generic | return none
