@@ -3,15 +3,12 @@
 
 Use the full-source reader's directory rules. Record module paths,
 exports, namespaces, origins, visible constructors, trait methods and the functions of std.opcodes.
-The native tool also checks the SHA-256 of the five integer modules in std mode.
-Use --write to regenerate StandardModules.lean and StandardSourceDigests.lean, or --check
-(the default) to compare both with std/.
+Use --write to regenerate StandardModules.lean, or --check (the default) to compare it with std/.
 """
 
 from __future__ import annotations
 
 import argparse
-import hashlib
 from pathlib import Path
 import re
 import sys
@@ -21,10 +18,6 @@ from standard_sources import standard_paths
 ROOT = Path(__file__).resolve().parent.parent
 REPO = ROOT.parent
 TARGET = ROOT / "Solcore/Frontend/StandardModules.lean"
-DIGESTS = ROOT / "Solcore/Frontend/StandardSourceDigests.lean"
-# Std's integer modules, which std mode loads as source, by their paths in the checkout.
-INTEGER_MODULES = ["std/std.sol", "std/unsigned.sol", "std/signed.sol", "std/unchecked/unsigned.sol",
-                   "std/unchecked/signed.sol"]
 OPCODES = "std.opcodes"
 NAMESPACES = {"function": "function", "enum": "type", "struct": "type", "type": "type", "contract": "type",
               "trait": "trait"}
@@ -344,39 +337,10 @@ class Library:
         return result
 
 
-def read_sources() -> dict[str, bytes]:
-    """Read each module once, preserving the bytes used for integer-module digests."""
+def read_sources() -> dict[str, str]:
+    """Use the same module set as the full-source checker."""
     root = REPO / "std"
-    return {f"std/{name}": (root / name).read_bytes() for name in standard_paths(root)}
-
-
-def render_digests(contents: dict[str, bytes]) -> str:
-    """The Lean table of std's integer modules' SHA-256, by path under the std root."""
-    rows = []
-    for path in INTEGER_MODULES:
-        if path not in contents:
-            raise StandardError(f"{path} is missing")
-        rows.append(f'("{path.removeprefix("std/")}",\n     "{hashlib.sha256(contents[path]).hexdigest()}")')
-    return "\n".join([
-        "/-!",
-        "# The digests of std's integer modules",
-        "",
-        "Generated from `std/` by `scripts/standard-modules.py --write`.",
-        "Run `scripts/standard-modules.py --check` to check the digests.",
-        "-/",
-        "",
-        "set_option autoImplicit false",
-        "",
-        "namespace Solcore.Frontend",
-        "",
-        "/-- Std's integer modules: each path under the std root, in load order, with the",
-        "hexadecimal SHA-256 of its bytes. -/",
-        "def standardSourceDigests : List (String × String) :=",
-        "  [" + ",\n   ".join(rows) + "]",
-        "",
-        "end Solcore.Frontend",
-        "",
-    ])
+    return {f"std/{name}": (root / name).read_text() for name in standard_paths(root)}
 
 
 def lean_string_list(names: list[str], indent: str) -> str:
@@ -530,28 +494,24 @@ def render(sources: dict[str, str]) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--write", action="store_true", help="write both Lean files from std/")
-    mode.add_argument("--check", action="store_true", help="check both Lean files against std/ (the default)")
+    mode.add_argument("--write", action="store_true", help="write the Lean file from std/")
+    mode.add_argument("--check", action="store_true", help="check the Lean file against std/ (the default)")
     args = parser.parse_args(argv)
     try:
-        sources = read_sources()
-        expected = render({path: data.decode() for path, data in sources.items()})
-        digests = render_digests(sources)
+        expected = render(read_sources())
     except (OSError, UnicodeError, StandardError) as error:
         print(f"cannot read std/: {error}", file=sys.stderr)
         return 2
-    outputs = [(TARGET, expected), (DIGESTS, digests)]
+    name = TARGET.relative_to(ROOT)
     if args.write:
-        for target, text in outputs:
-            if not target.exists() or target.read_text() != text:
-                target.write_text(text)
-            print(f"wrote {target.relative_to(ROOT)} from std/")
+        if not TARGET.exists() or TARGET.read_text() != expected:
+            TARGET.write_text(expected)
+        print(f"wrote {name} from std/")
         return 0
-    for target, text in outputs:
-        if not target.exists() or target.read_text() != text:
-            print(f"{target.relative_to(ROOT)} differs from std/; run with --write", file=sys.stderr)
-            return 1
-    print(" and ".join(str(target.relative_to(ROOT)) for target, _ in outputs) + " match std/")
+    if not TARGET.exists() or TARGET.read_text() != expected:
+        print(f"{name} differs from std/; run with --write", file=sys.stderr)
+        return 1
+    print(f"{name} matches std/")
     return 0
 
 

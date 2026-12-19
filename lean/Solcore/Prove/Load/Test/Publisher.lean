@@ -3,7 +3,7 @@ import Solcore.Prove.Load.Native
 import Solcore.Prove.Load.NativeNames
 import Solcore.Prove.Load.Method
 import Solcore.Frontend.StandardReach
-import Solcore.Frontend.StandardSources
+import Solcore.Frontend.SourceDigest
 
 /-! Both producers publish through the same registry and lookup interface. -/
 
@@ -25,7 +25,7 @@ private def fixtureInfo (checked : CheckedProgram) (label : String) (module : Wo
   let names ← NativeNames.publicNames s fun id => !imported.contains (idPlaceholder id)
   let mut origins := {}
   let mut contracts := #[]
-  let digest := fun (text : String) => StandardSources.hex (StandardSources.sha256 text.toUTF8)
+  let digest := fun (text : String) => SourceDigest.hex (SourceDigest.sha256 text.toUTF8)
   let origin := fun (span : Solcore.Syntax.SourceSpan) (name : String) => do
     let file ← files.find? (·.path == span.source.path)
     return ({ path := file.path, hash := digest file.content, item := name
@@ -255,7 +255,7 @@ run_cmd
   let sources ← ofExcept (doc.getObjValAs? (List Json) "sources")
   let pins : List (String × String) ← sources.mapM fun (src : Json) => do
     return (← Lean.ofExcept (src.getObjValAs? String "path"), ← Lean.ofExcept (src.getObjValAs? String "hash"))
-  let expected := mainFiles.map fun f => (f.path, StandardSources.hex (StandardSources.sha256 f.content.toUTF8))
+  let expected := mainFiles.map fun f => (f.path, SourceDigest.hex (SourceDigest.sha256 f.content.toUTF8))
   unless pins.length == expected.length && expected.all pins.contains do
     throwError "SAIL control and native fixture sources differ"
   let loaded := libraries.getState (← getEnv)

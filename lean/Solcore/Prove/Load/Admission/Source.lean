@@ -1,5 +1,5 @@
 import Solcore.Prove.Load.Command
-import Solcore.Frontend.StandardSources
+import Solcore.Frontend.SourceDigest
 import Solcore.Syntax.Parser
 
 /-! Map a refused occurrence back to the writer's outer statement in the matching source. -/
@@ -68,7 +68,7 @@ private def sourceFile? (roots : List System.FilePath) (origin : BodyOrigin) : I
     return none
   for root in roots do
     let .ok bytes ← (IO.FS.readBinFile (root / path)).toBaseIO | continue
-    if Frontend.StandardSources.hex (Frontend.StandardSources.sha256 bytes) == origin.hash then
+    if Frontend.SourceDigest.hex (Frontend.SourceDigest.sha256 bytes) == origin.hash then
       if let some content := String.fromUTF8? bytes then
         return some { id := ⟨.main, origin.path⟩, content }
   return none

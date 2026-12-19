@@ -1,6 +1,6 @@
 import Comparison.Run
 import Solcore.Frontend.Prepared.Dispatch.Selection
-import Solcore.Frontend.StandardSources
+import Solcore.Frontend.SourceDigest
 import Solcore.Frontend.StandardWorkspace
 import Solcore.Prove.Load.Canonical
 import Solcore.Prove.Load.Labels
@@ -46,7 +46,7 @@ def readSource (std : StandardWorkspace.Standard) (path : String) : IO Source :=
   -- after it, so the module's IDs are those with its adapters.
   let prepared ← IO.ofExcept (get (prepareModule m))
   let prepared ← IO.ofExcept (get (Dispatch.withAdapters prepared env))
-  return ⟨env, prepared, StandardSources.hex (StandardSources.sha256 text.toUTF8)⟩
+  return ⟨env, prepared, SourceDigest.hex (SourceDigest.sha256 text.toUTF8)⟩
 
 /-- Only join the two ID spaces by name. Application types and positions still
 come from native lexical resolution of the written syntax. -/

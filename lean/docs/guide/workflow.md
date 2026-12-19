@@ -29,7 +29,7 @@ Run the following commands from `lean/` unless indicated otherwise. README's
 
 ```sh
 node scripts/check-kernel.mjs --source-only
-python3 -B scripts/test-semantic-standard-modules.py
+python3 -B scripts/test-standard-modules.py
 python3 -B scripts/producer-comparison/test_structure.py
 git diff --check
 lake build

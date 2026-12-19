@@ -41,9 +41,9 @@ run_cmd do
   let lib ← library `Sol.Main
   let std ← library `Sol.Std
   let bytes ← IO.FS.readFile "Tests/NativeStd/Publication/src/main.sol"
-  let digest := StandardSources.hex (StandardSources.sha256 bytes.toUTF8)
+  let digest := SourceDigest.hex (SourceDigest.sha256 bytes.toUTF8)
   let text := s!"solcore-source/1\nmain\n{std.library.name}\n{std.library.hash}\nmain.sol\n{digest}\n"
-  let expected := StandardSources.hex (StandardSources.sha256 text.toUTF8)
+  let expected := SourceDigest.hex (SourceDigest.sha256 text.toUTF8)
   logInfo (if lib.library.identity == ⟨"main", expected⟩ && std.library.hash.length == 64
     then "pinned" else m!"{repr lib.library.identity} {repr std.library.identity}")
 

@@ -1,6 +1,6 @@
 import Solcore.Frontend.SourceCompiler
 import Solcore.Frontend.StandardReach
-import Solcore.Frontend.StandardSources
+import Solcore.Frontend.SourceDigest
 
 /-!
 # Std mode's loading
@@ -11,9 +11,8 @@ the load is the ordinary one (`loadProgramWith_nil`). A small std of the same sh
 here: a declaration that does not check refuses no program that does not reach it, and refuses one
 that does (`testReach`); an implementation is kept when its trait and its subject are reached,
 `std.X` names a loaded module, and a selected import keeps the name it selects
-(`testImplementations`). The root's check is SHA-256 against the generated digests
-(`StandardSources.verify`), on the standard test vectors and on files that are not std
-(`testDigests`). `testDepth` checks that name collection reports exhausted fuel.
+(`testImplementations`). `testDigests` checks the SHA-256 of source bytes on the standard test
+vectors. `testDepth` checks that name collection reports exhausted fuel.
 -/
 
 set_option autoImplicit false
@@ -194,21 +193,13 @@ def testBatch : IO Unit := do
     | _, _ => throw (IO.userError s!"batch {label}: {(reprStr batched).take 400}")
 
 def testDigests : IO Unit := do
-  let digest := fun (text : String) => StandardSources.hex (StandardSources.sha256 text.toUTF8)
+  let digest := fun (text : String) => SourceDigest.hex (SourceDigest.sha256 text.toUTF8)
   assertTrue (digest "abc" ==
     "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") "abc"
   assertTrue (digest "" ==
     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") "empty"
   assertTrue (digest "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq" ==
     "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1") "two blocks"
-  assertTrue (StandardSources.integerModulePaths ==
-    ["std.sol", "unsigned.sol", "signed.sol", "unchecked/unsigned.sol", "unchecked/signed.sol"])
-    "std's integer modules"
-  assertTrue (match StandardSources.verify [] with
-    | .error (.missing "std.sol") => true | _ => false) "an empty root"
-  assertTrue (match StandardSources.verify
-      (StandardSources.integerModulePaths.map fun path => (path, "pragma solcore;\n".toUTF8)) with
-    | .error (.digestMismatch "std.sol" _ _) => true | _ => false) "a root that is not std"
 
 def testDepth : IO Unit := do
   let some path := Workspace.CanonicalSourcePath.parse "deep.solc"

@@ -1,7 +1,7 @@
 import Solcore.Prove.Load.Native
 import Solcore.Prove.Load.SourcePrelude.Data
 import Solcore.Prove.Load.NativeNames
-import Solcore.Frontend.StandardSources
+import Solcore.Frontend.SourceDigest
 import Solcore.Frontend.StandardWorkspace.Command
 import Solcore.Prove.Load.SourcePrelude.Labels
 import Solcore.Prove.Load.SourcePrelude.Contracts
@@ -163,12 +163,12 @@ def publishSource (id : Ident) (checked : CheckedProgram) (base : Loaded)
   let names ← ofExcept (NativeNames.publicNames checked.signatures own generated)
   -- Each file is hashed once.
   let hashed := files.map fun file =>
-    (file.path, StandardSources.hex (StandardSources.sha256 file.content.toUTF8))
+    (file.path, SourceDigest.hex (SourceDigest.sha256 file.content.toUTF8))
   -- The library's hash pins what was checked: each file's path and digest, in path order, and
   -- the library it was checked over.
   let pinned := (hashed.toArray.qsort (·.1 < ·.1)).toList.map fun (path, hash) => s!"{path}\n{hash}\n"
   let base' := base.library.identity
-  let identity : LibraryIdentity := ⟨library, StandardSources.hex (StandardSources.sha256
+  let identity : LibraryIdentity := ⟨library, SourceDigest.hex (SourceDigest.sha256
     (String.join (s!"solcore-source/1\n{library}\n{base'.name}\n{base'.hash}\n" :: pinned)).toUTF8)⟩
   -- A derived impl's methods have the writer's origin: their data type, and the kind.
   let derivedOwner := fun (impl : Resolved.DeclarationId) =>

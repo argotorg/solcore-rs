@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for standard-modules.py: how it reads export blocks, re-exports and declarations, and the generated Lean
-tables against std/."""
+table against std/."""
 
 import importlib.util
 from pathlib import Path
@@ -142,31 +142,10 @@ function g(x: word) returns (word) {
         self.assertTrue(all(len(line) <= 100 for line in text.splitlines()))
 
 
-class DigestTests(unittest.TestCase):
-    def test_digests_name_each_integer_module_by_its_path_under_the_root(self):
-        contents = {path: path.encode() for path in standard.INTEGER_MODULES}
-        text = standard.render_digests(contents)
-        self.assertIn('("unchecked/signed.sol",', text)
-        self.assertIn('"' + __import__("hashlib").sha256(b"std/std.sol").hexdigest() + '"', text)
-        self.assertEqual(text.count('.sol",'), len(standard.INTEGER_MODULES))
-        self.assertTrue(all(len(line) <= 100 for line in text.splitlines()))
-
-    def test_a_missing_integer_module_is_an_error(self):
-        with self.assertRaises(standard.StandardError):
-            standard.render_digests({"std/std.sol": b""})
-
-
 class StandardTests(unittest.TestCase):
     def test_the_lean_tables_match_std(self):
-        sources = standard.read_sources()
-        expected = standard.render({path: data.decode() for path, data in sources.items()})
-        self.assertEqual(standard.TARGET.read_text(), expected,
+        self.assertEqual(standard.TARGET.read_text(), standard.render(standard.read_sources()),
                          "StandardModules.lean differs from std/. Run standard-modules.py --write")
-
-    def test_the_digests_match_std(self):
-        contents = {path: (ROOT.parent / path).read_bytes() for path in standard.INTEGER_MODULES}
-        self.assertEqual(standard.DIGESTS.read_text(), standard.render_digests(contents),
-                         "StandardSourceDigests.lean differs from std/. Run standard-modules.py --write")
 
     def test_the_check_reports_a_match(self):
         self.assertEqual(standard.main(["--check"]), 0)
