@@ -4,7 +4,7 @@ use std::{error::Error, fmt, str::FromStr};
 
 use hir::Db as HirDb;
 use hull::Program as HullProgram;
-use sonatina_codegen::{EvmCompile, OptLevel};
+use sonatina_codegen::{EvmCompile, OptLevel, RunsTarget};
 use sonatina_ir::Module;
 
 use crate::{TranslationError, translate_hull_program};
@@ -129,7 +129,7 @@ pub fn compile_module_to_evm(
         .map_err(EvmCompileError::Options)?;
     let artifacts = EvmCompile::new(module)
         .with_opt_level(opt_level.codegen())
-        .with_optimize_runs(options.optimize_runs)
+        .with_optimize_runs(options.optimize_runs.map(RunsTarget::Finite))
         .compile()
         .map_err(|errors| EvmCompileError::Codegen(format!("{errors:?}")))?;
     Ok(artifacts

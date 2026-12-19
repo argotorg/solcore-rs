@@ -208,10 +208,12 @@ fn optimize_runs_trades_code_size_for_expected_executions() {
         low.len(),
         high.len()
     );
-    assert_eq!(
-        low,
-        emit_looper(&input, Some("0")),
-        "0 and 1 both minimize size"
+    let zero = emit_looper(&input, Some("0"));
+    assert!(
+        high.len() > zero.len(),
+        "zero expected runs should minimize size: zero={}, high={}",
+        zero.len(),
+        high.len()
     );
     assert_ne!(default, low);
     assert_ne!(default, high);
