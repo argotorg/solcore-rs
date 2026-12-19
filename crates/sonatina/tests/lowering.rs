@@ -1442,7 +1442,7 @@ fn evm_opt_level_resolution_follows_sonatina_build() {
     assert_eq!(
         resolve(Some(Os), Some(1)),
         Err(
-            "--optimize-runs cannot be used with -O s; use --optimize-runs 0 or 1 to minimize size"
+            "--optimize-runs cannot be used with -O s; use --optimize-runs 0 to minimize deploy size"
                 .to_owned()
         )
     );

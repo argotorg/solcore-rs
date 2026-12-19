@@ -80,7 +80,7 @@ impl EvmCodegenOptions {
                 Err("--optimize-runs cannot be used with -O 0".to_owned())
             }
             (Some(EvmOptLevel::Os), Some(_)) => Err(
-                "--optimize-runs cannot be used with -O s; use --optimize-runs 0 or 1 to minimize size"
+                "--optimize-runs cannot be used with -O s; use --optimize-runs 0 to minimize deploy size"
                     .to_owned(),
             ),
             (Some(level), _) => Ok(level),

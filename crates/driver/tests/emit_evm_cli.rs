@@ -331,7 +331,7 @@ fn opt_level_errors_follow_sonatina_build() {
         ),
         (
             &["--emit-evm", "--optimize-runs=5", "-O", "s"],
-            "--optimize-runs cannot be used with -O s; use --optimize-runs 0 or 1 to minimize size",
+            "--optimize-runs cannot be used with -O s; use --optimize-runs 0 to minimize deploy size",
         ),
         (
             &["--emit-evm", "-O", "3"],
