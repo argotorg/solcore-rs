@@ -254,6 +254,9 @@ impl<'db> Visitor<'db> for MatchedBindings<'db> {
         }
         walk_pat(self, pat);
     }
+
+    // Patterns inside a comptime label bind names only within its expression.
+    fn visit_expr(&mut self, _expr: &MonoExpr<'db>) {}
 }
 
 pub(super) fn match_expr_arms_with<'db, F>(
