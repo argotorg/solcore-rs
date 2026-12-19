@@ -1,0 +1,26 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/hull/closure_factory_callable_assigned_in_labelled_arm/main.sol
+---
+error[SC0422]: cannot lower lambda expression to Hull
+  --> /main/main.sol:33:12
+   |
+32 |       }
+33 |       return lam (x: word) -> word {
+   |  ____________^
+34 | |         return next(base + x);
+35 | |     };
+   | |_____^ unsupported construct
+36 |   }
+   |
+---
+
+error[SC0422]: cannot lower closure dispatch to Hull
+  --> /main/main.sol:43:24
+   |
+42 |         let g = addThen(Typedef.rep(base), dbl);
+43 |         return uint256(g(Typedef.rep(x)));
+   |                        ^^^^^^^^^^^^^^^^^ unsupported construct
+44 |     }
+   |

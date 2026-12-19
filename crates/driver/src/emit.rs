@@ -339,6 +339,7 @@ pub(crate) fn backend_requested(args: &Args) -> bool {
     args.emit_hull.is_some()
         || args.emit_yul.is_some()
         || args.emit_sonatina.is_some()
+        || args.emit_evm.is_some()
         || args.emit_sail_objects
 }
 
@@ -359,6 +360,7 @@ pub(crate) fn backend_outputs(
         ("--emit-hull", &args.emit_hull),
         ("--emit-yul", &args.emit_yul),
         ("--emit-sonatina", &args.emit_sonatina),
+        ("--emit-evm", &args.emit_evm),
     ]
     .into_iter()
     .filter(|(_, target)| matches!(target.as_ref(), Some(EmitTarget::Stdout)))
@@ -393,6 +395,10 @@ pub(crate) fn backend_outputs(
         })?;
         outputs.writes.push((target.clone(), sonatina));
     }
+    if let Some(target) = &args.emit_evm {
+        let code = emit_evm_code(db, &program, args)?;
+        outputs.writes.push((target.clone(), code));
+    }
     if args.emit_sail_objects {
         let sidecar =
             crate::sail_objects::sidecar(db, &program, entry_path, &outputs.documents, args)
@@ -405,6 +411,71 @@ pub(crate) fn backend_outputs(
         outputs.file(PathBuf::from(crate::sail_objects::FILE_NAME), sidecar);
     }
     Ok(diagnostics)
+}
+
+/// Generates EVM bytecode with Sonatina and renders one object as `0x`-prefixed hex.
+///
+/// A program with contracts emits the creation code of the selected contract.
+/// A program without contracts has no constructor, so its runtime code is
+/// emitted instead.
+fn emit_evm_code<'db>(
+    db: &'db DriverDb,
+    program: &hull::Program<'db>,
+    args: &Args,
+) -> Result<String, BackendFailure> {
+    let objects = sonatina::compile_hull_program_to_evm(
+        db,
+        program,
+        &sonatina::EvmCodegenOptions {
+            opt_level: args.opt_level,
+            optimize_runs: args.optimize_runs,
+        },
+    )
+    .map_err(|err| BackendFailure::Message(format!("{err}")))?;
+    let object = if program.objects.is_empty() {
+        objects.first()
+    } else {
+        let names = program
+            .objects
+            .iter()
+            .map(|object| object.name.as_str())
+            .collect::<Vec<_>>();
+        let name = match (args.emit_evm_object.as_deref(), names.as_slice()) {
+            (Some(name), _) => name,
+            (None, [name]) => name,
+            (None, _) => {
+                return Err(BackendFailure::Message(format!(
+                    "EVM output requires one top-level object; found {} ({}); select one with --emit-evm-object",
+                    names.len(),
+                    names.join(", ")
+                )));
+            }
+        };
+        let object = objects.iter().find(|object| object.name == name);
+        if object.is_none() {
+            return Err(BackendFailure::Message(format!(
+                "EVM object `{name}` not found; available top-level objects: {}",
+                names.join(", ")
+            )));
+        }
+        object
+    }
+    .ok_or_else(|| BackendFailure::Message("Sonatina produced no EVM objects".to_owned()))?;
+    let bytes = if program.objects.is_empty() {
+        &object.runtime
+    } else {
+        &object.init
+    };
+    Ok(format!("0x{}\n", hex_string(bytes)))
+}
+
+fn hex_string(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+
+    bytes.iter().fold(String::new(), |mut hex, byte| {
+        let _ = write!(hex, "{byte:02x}");
+        hex
+    })
 }
 
 fn write_emit_output(

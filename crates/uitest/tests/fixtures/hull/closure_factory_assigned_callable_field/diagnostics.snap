@@ -1,0 +1,13 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/hull/closure_factory_assigned_callable_field/main.sol
+---
+error[SC0422]: cannot lower closure dispatch to Hull
+  --> /main/main.sol:19:16
+   |
+18 |         let invoke = rec.invoke;
+19 |         return invoke(base + x + rec.extra);
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsupported construct
+20 |     };
+   |
