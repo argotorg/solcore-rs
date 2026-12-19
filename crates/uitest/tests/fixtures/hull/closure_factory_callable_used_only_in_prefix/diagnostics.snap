@@ -1,0 +1,23 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/hull/closure_factory_callable_used_only_in_prefix/main.sol
+---
+error[SC0430]: undefined Hull variable `next`
+  --> /main/main.sol:15:5
+   |
+14 | function addThen(base: uint256, next: function (uint256) returns (uint256)) returns (function (uint256) returns (uint256)) {
+15 |     next = triple;
+   |     ^^^^ undefined variable
+16 |     let value = next(base);
+   |
+---
+
+error[SC0430]: undefined Hull variable `main_triple_d4f714dbb`
+  --> /main/main.sol:15:12
+   |
+14 | function addThen(base: uint256, next: function (uint256) returns (uint256)) returns (function (uint256) returns (uint256)) {
+15 |     next = triple;
+   |            ^^^^^^ undefined variable
+16 |     let value = next(base);
+   |

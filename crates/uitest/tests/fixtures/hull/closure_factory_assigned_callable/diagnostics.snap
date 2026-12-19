@@ -1,0 +1,26 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/hull/closure_factory_assigned_callable/main.sol
+---
+error[SC0422]: cannot lower lambda expression to Hull
+  --> /main/main.sol:16:12
+   |
+15 |       next = triple;
+16 |       return lam (x: uint256) -> uint256 {
+   |  ____________^
+17 | |         return next(base + x);
+18 | |     };
+   | |_____^ unsupported construct
+19 |   }
+   |
+---
+
+error[SC0422]: cannot lower closure dispatch to Hull
+  --> /main/main.sol:26:16
+   |
+25 |         let g = addThen(base, double);
+26 |         return g(x);
+   |                ^^^^ unsupported construct
+27 |     }
+   |
