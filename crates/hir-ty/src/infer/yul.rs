@@ -1,4 +1,6 @@
 use super::*;
+use num_bigint::BigUint;
+use std::collections::hash_map::Entry;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct YulFunctionSig<'db> {
@@ -6,18 +8,70 @@ struct YulFunctionSig<'db> {
     ret: InferTy<'db>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum YulLoopRegion {
+    Init,
+    Body,
+    Post,
+}
+
+fn loop_region(scopes: &[YulScope<'_>]) -> Option<YulLoopRegion> {
+    scopes
+        .iter()
+        .rev()
+        .take_while(|scope| !scope.value_boundary)
+        .find_map(|scope| scope.loop_region)
+}
+
+// These operands identify objects, immutables, libraries, or verbatim bytecode.
+// The word-size restriction applies everywhere else, including other operands.
+fn unbounded_string_operand(name: &str, index: usize) -> bool {
+    match name {
+        "dataoffset" | "datasize" | "loadimmutable" | "linkersymbol" => index == 0,
+        "setimmutable" => index == 1,
+        _ => index == 0 && is_verbatim_builtin(name),
+    }
+}
+
+fn is_verbatim_builtin(name: &str) -> bool {
+    let Some((inputs, outputs)) = name
+        .strip_prefix("verbatim_")
+        .and_then(|s| s.strip_suffix('o'))
+        .and_then(|s| s.split_once("i_"))
+    else {
+        return false;
+    };
+    let arity = |s: &str| {
+        s == "0"
+            || (1..=2).contains(&s.len())
+                && !s.starts_with('0')
+                && s.bytes().all(|b| b.is_ascii_digit())
+    };
+    arity(inputs) && arity(outputs)
+}
+
 #[derive(Debug, Clone, Default)]
 struct YulScope<'db> {
     values: FxHashSet<String>,
     functions: FxHashMap<String, YulFunctionSig<'db>>,
     value_boundary: bool,
+    loop_region: Option<YulLoopRegion>,
+    // Only the root records the source context, for diagnostics.
+    enclosing_source_loop: bool,
 }
 
 impl<'db> InferCtx<'db> {
-    pub(super) fn infer_yul_block(&mut self, body: &[YulStmt<'db>]) -> InferTy<'db> {
+    pub(super) fn infer_yul_block(
+        &mut self,
+        source: FuncBody<'db>,
+        body: &[YulStmt<'db>],
+    ) -> InferTy<'db> {
         // Assembly can access surrounding Sail locals, but its declarations
         // belong only to this assembly block's Yul scope.
-        let mut scopes = vec![YulScope::default()];
+        let mut scopes = vec![YulScope {
+            enclosing_source_loop: self.source_loop_body == Some(source),
+            ..YulScope::default()
+        }];
         self.infer_yul_block_scoped(body, &mut scopes)
     }
 
@@ -49,12 +103,7 @@ impl<'db> InferCtx<'db> {
             YulStmtKind::Let { names, init } => {
                 if let Some(init) = init {
                     let init_ty = self.infer_yul_expr(init, scopes);
-                    self.check_yul_assign_arity(
-                        self.yul_stmt_label_span(stmt),
-                        "Yul let",
-                        names.len(),
-                        init_ty,
-                    );
+                    self.check_yul_assign_arity(stmt, init, names.len(), init_ty);
                 }
                 for name in names {
                     self.add_yul_local(scopes, (*name.atom()).text(self.db));
@@ -63,28 +112,33 @@ impl<'db> InferCtx<'db> {
             }
             YulStmtKind::Assign { names, value } => {
                 let value_ty = self.infer_yul_expr(value, scopes);
-                self.check_yul_assign_arity(
-                    self.yul_stmt_label_span(stmt),
-                    "Yul assignment",
-                    names.len(),
-                    value_ty,
-                );
+                self.check_yul_assign_arity(stmt, value, names.len(), value_ty);
                 for name in names {
                     let text = (*name.atom()).text(self.db);
-                    if !self.is_yul_local(scopes, text) {
-                        let span = self.label_span(name.span(self.db));
-                        if self.yul_value_boundary_active(scopes) {
-                            let _ = self.unknown_yul_name(span, text);
-                        } else {
-                            self.check_yul_sail_var_write(span, text);
-                        }
-                    }
+                    self.infer_yul_var(self.label_span(name.span(self.db)), text, scopes);
                 }
                 self.unit()
             }
-            YulStmtKind::Expr(expr) => self.infer_yul_expr(expr, scopes),
+            YulStmtKind::Expr(expr) => {
+                let ty = self.infer_yul_expr(expr, scopes);
+                if self.yul_call_halts(expr) {
+                    // A standalone halt ends the source path, so the enclosing
+                    // assembly statement can inhabit any source result type.
+                    return self.engine.fresh_var();
+                }
+                let actual = self.yul_return_arity(ty.clone());
+                if actual != 0 {
+                    self.diagnostics
+                        .push(TypeckDiagnostic::YulStatementReturnsValues {
+                            span: self.yul_expr_label_span(expr),
+                            actual,
+                        });
+                    return InferTy::Error;
+                }
+                ty
+            }
             YulStmtKind::If { cond, body } => {
-                self.infer_yul_expr(cond, scopes);
+                self.check_yul_condition(cond, scopes);
                 scopes.push(YulScope::default());
                 self.infer_yul_block_scoped(body, scopes);
                 scopes.pop();
@@ -96,13 +150,22 @@ impl<'db> InferCtx<'db> {
                 post,
                 body,
             } => {
-                scopes.push(YulScope::default());
+                scopes.push(YulScope {
+                    loop_region: Some(YulLoopRegion::Init),
+                    ..YulScope::default()
+                });
                 self.infer_yul_block_scoped(init, scopes);
-                self.infer_yul_expr(cond, scopes);
-                scopes.push(YulScope::default());
+                self.check_yul_condition(cond, scopes);
+                scopes.push(YulScope {
+                    loop_region: Some(YulLoopRegion::Body),
+                    ..YulScope::default()
+                });
                 self.infer_yul_block_scoped(body, scopes);
                 scopes.pop();
-                scopes.push(YulScope::default());
+                scopes.push(YulScope {
+                    loop_region: Some(YulLoopRegion::Post),
+                    ..YulScope::default()
+                });
                 self.infer_yul_block_scoped(post, scopes);
                 scopes.pop();
                 scopes.pop();
@@ -113,9 +176,25 @@ impl<'db> InferCtx<'db> {
                 cases,
                 default,
             } => {
-                self.infer_yul_expr(expr, scopes);
+                self.check_yul_condition(expr, scopes);
+                let mut first = FxHashMap::default();
                 for case in cases {
-                    self.infer_yul_case(case, scopes);
+                    if let Some(word) = self.yul_literal_word(&case.lit, case.lit_span) {
+                        match first.entry(word) {
+                            Entry::Vacant(entry) => {
+                                entry.insert(case.lit_span);
+                            }
+                            Entry::Occupied(entry) => {
+                                self.diagnostics.push(TypeckDiagnostic::DuplicateYulCase {
+                                    span: self.label_span(case.lit_span),
+                                    first: self.label_span(*entry.get()),
+                                })
+                            }
+                        }
+                    }
+                    scopes.push(YulScope::default());
+                    self.infer_yul_block_scoped(&case.body, scopes);
+                    scopes.pop();
                 }
                 if let Some(default) = default {
                     scopes.push(YulScope::default());
@@ -138,16 +217,52 @@ impl<'db> InferCtx<'db> {
                 scopes.pop();
                 self.unit()
             }
-            YulStmtKind::Leave | YulStmtKind::Break | YulStmtKind::Continue => self.unit(),
+            YulStmtKind::Break | YulStmtKind::Continue => {
+                let label = match loop_region(scopes) {
+                    Some(YulLoopRegion::Init) => Some("in this Yul for-loop initializer"),
+                    Some(YulLoopRegion::Post) => Some("in this Yul for-loop post block"),
+                    None => Some("no enclosing Yul for-loop body here"),
+                    Some(YulLoopRegion::Body) => None,
+                };
+                if let Some(label) = label {
+                    let keyword = if matches!(stmt.kind, YulStmtKind::Break) {
+                        "break"
+                    } else {
+                        "continue"
+                    };
+                    self.misplaced_yul_control(stmt, scopes, keyword, label);
+                }
+                self.unit()
+            }
+            YulStmtKind::Leave => {
+                if !self.yul_value_boundary_active(scopes) {
+                    self.misplaced_yul_control(
+                        stmt,
+                        scopes,
+                        "leave",
+                        "no enclosing Yul function here",
+                    );
+                }
+                self.unit()
+            }
             YulStmtKind::Error => InferTy::Error,
         }
     }
 
-    fn infer_yul_case(&mut self, case: &YulCase<'db>, scopes: &mut Vec<YulScope<'db>>) {
-        self.infer_yul_lit(&case.lit);
-        scopes.push(YulScope::default());
-        self.infer_yul_block_scoped(&case.body, scopes);
-        scopes.pop();
+    fn misplaced_yul_control(
+        &mut self,
+        stmt: &YulStmt<'db>,
+        scopes: &[YulScope<'db>],
+        keyword: &'static str,
+        label: &'static str,
+    ) {
+        self.diagnostics
+            .push(TypeckDiagnostic::MisplacedYulControl {
+                span: self.yul_stmt_label_span(stmt),
+                keyword,
+                label,
+                enclosing_source_loop: scopes[0].enclosing_source_loop,
+            });
     }
 
     fn infer_yul_expr(
@@ -156,26 +271,34 @@ impl<'db> InferCtx<'db> {
         scopes: &mut Vec<YulScope<'db>>,
     ) -> InferTy<'db> {
         match &expr.kind {
-            YulExprKind::Lit(lit) => self.infer_yul_lit(lit),
+            YulExprKind::Lit(lit) => match self.yul_literal_word(lit, expr.span) {
+                None => InferTy::Error,
+                Some(_) if matches!(lit, YulLitKind::String(_)) => self.string(),
+                Some(_) => self.word(),
+            },
             YulExprKind::Ident(name) => {
                 let text = (*name.atom()).text(self.db);
-                if self.is_yul_local(scopes, text) {
-                    self.word()
-                } else if self.yul_value_boundary_active(scopes) {
-                    self.unknown_yul_name(self.yul_expr_label_span(expr), text)
-                } else {
-                    self.check_yul_sail_var_read(self.yul_expr_label_span(expr), text)
-                }
+                self.infer_yul_var(self.yul_expr_label_span(expr), text, scopes)
             }
             YulExprKind::Call { name, args } => {
                 let text = (*name.atom()).text(self.db);
+                let function = self.lookup_yul_function(scopes, text);
+                let builtin = function.is_none();
                 let arg_tys = args
                     .iter()
-                    .map(|arg| self.infer_yul_expr(arg, scopes))
+                    .enumerate()
+                    .map(|(index, arg)| {
+                        if builtin
+                            && unbounded_string_operand(text, index)
+                            && matches!(arg.kind, YulExprKind::Lit(YulLitKind::String(_)))
+                        {
+                            self.string()
+                        } else {
+                            self.infer_yul_expr(arg, scopes)
+                        }
+                    })
                     .collect::<Vec<_>>();
-                let sig = self
-                    .lookup_yul_function(scopes, text)
-                    .or_else(|| self.yul_builtin_sig(text));
+                let sig = function.or_else(|| self.yul_builtin_sig(text));
                 let Some(sig) = sig else {
                     self.diagnostics.push(TypeckDiagnostic::UnknownYulName {
                         span: self.yul_expr_label_span(expr),
@@ -193,7 +316,22 @@ impl<'db> InferCtx<'db> {
                     });
                 }
                 for ((expected, actual), arg) in sig.params.iter().cloned().zip(arg_tys).zip(args) {
-                    self.unify_at(self.yul_expr_label_span(arg), expected, actual);
+                    let span = self.yul_expr_label_span(arg);
+                    if builtin
+                        && text == "memoryguard"
+                        && !matches!(
+                            arg.kind,
+                            YulExprKind::Lit(YulLitKind::Number(_) | YulLitKind::Hex(_))
+                        )
+                    {
+                        self.diagnostics
+                            .push(TypeckDiagnostic::YulMemoryguardLiteral { span });
+                    } else if self.yul_call_halts(arg) {
+                        self.diagnostics
+                            .push(TypeckDiagnostic::YulOperandArity { span, actual: 0 });
+                    } else {
+                        self.unify_at(span, expected, actual);
+                    }
                 }
                 sig.ret
             }
@@ -201,11 +339,63 @@ impl<'db> InferCtx<'db> {
         }
     }
 
-    fn infer_yul_lit(&mut self, lit: &YulLitKind) -> InferTy<'db> {
+    pub(super) fn yul_call_halts(&self, expr: &YulExpr<'db>) -> bool {
+        matches!(&expr.kind, YulExprKind::Call { name, .. }
+            if matches!(name.atom().text(self.db), "stop" | "invalid" | "return" | "revert" | "selfdestruct"))
+    }
+
+    fn check_yul_condition(&mut self, expr: &YulExpr<'db>, scopes: &mut Vec<YulScope<'db>>) {
+        let ty = self.infer_yul_expr(expr, scopes);
+        if ty != InferTy::Error {
+            let actual = self.yul_return_arity(ty);
+            if actual != 1 {
+                self.diagnostics.push(TypeckDiagnostic::YulOperandArity {
+                    span: self.yul_expr_label_span(expr),
+                    actual,
+                });
+            }
+        }
+    }
+
+    fn yul_literal_word(&mut self, lit: &YulLitKind, span: Span<'db>) -> Option<BigUint> {
         match lit {
-            YulLitKind::Number(_) | YulLitKind::Hex(_) | YulLitKind::Bool(_) => self.word(),
-            YulLitKind::String(_) => self.string(),
-            YulLitKind::Error => InferTy::Error,
+            YulLitKind::Number(text) | YulLitKind::Hex(text) => {
+                let (digits, radix, max_digits) =
+                    match text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
+                        Some(hex) => (hex, 16, 64),
+                        None if matches!(lit, YulLitKind::Hex(_)) => (text.as_str(), 16, 64),
+                        None => (text.as_str(), 10, 78),
+                    };
+                let digits = digits.trim_start_matches('0');
+                if digits.is_empty() {
+                    return Some(BigUint::default());
+                }
+                if digits.len() <= max_digits {
+                    let word = BigUint::parse_bytes(digits.as_bytes(), radix)?;
+                    if word.bits() <= 256 {
+                        return Some(word);
+                    }
+                }
+                self.diagnostics.push(TypeckDiagnostic::YulNumberTooLarge {
+                    span: self.label_span(span),
+                });
+                None
+            }
+            YulLitKind::String(text) => {
+                let value = hir::string_literal::decode_string_literal(text)?;
+                let mut word = [0u8; 32];
+                if value.len() > word.len() {
+                    self.diagnostics.push(TypeckDiagnostic::YulStringTooLong {
+                        span: self.label_span(span),
+                        bytes: value.len(),
+                    });
+                    return None;
+                }
+                word[..value.len()].copy_from_slice(value.as_bytes());
+                Some(BigUint::from_bytes_be(&word))
+            }
+            YulLitKind::Bool(value) => Some(BigUint::from(u8::from(*value))),
+            YulLitKind::Error => None,
         }
     }
 
@@ -224,6 +414,12 @@ impl<'db> InferCtx<'db> {
                 continue;
             };
             let fn_name = (*name.atom()).text(self.db).to_owned();
+            if loop_region(scopes) == Some(YulLoopRegion::Init) {
+                self.diagnostics
+                    .push(TypeckDiagnostic::YulFunctionInLoopInit {
+                        span: self.label_span(name.span(self.db)),
+                    });
+            }
             // Yul reserves builtin operation names. Allowing a source
             // function to reuse one also made the two backends disagree:
             // one resolved the call as a builtin, the other as this function.
@@ -238,18 +434,16 @@ impl<'db> InferCtx<'db> {
                 params: self.yul_word_tys(params.len()),
                 ret: self.yul_return_ty(rets.len()),
             };
-            self.add_yul_function(scopes, fn_name, sig);
-        }
-    }
-
-    fn add_yul_function(
-        &self,
-        scopes: &mut [YulScope<'db>],
-        name: String,
-        sig: YulFunctionSig<'db>,
-    ) {
-        if let Some(scope) = scopes.last_mut() {
-            scope.functions.insert(name, sig);
+            if let Some(scope) = scopes.last_mut() {
+                if scope.functions.contains_key(&fn_name) {
+                    self.diagnostics
+                        .push(TypeckDiagnostic::DuplicateYulFunction {
+                            span: self.label_span(name.span(self.db)),
+                            name: fn_name.clone(),
+                        });
+                }
+                scope.functions.insert(fn_name, sig);
+            }
         }
     }
 
@@ -280,7 +474,18 @@ impl<'db> InferCtx<'db> {
             .find_map(|scope| scope.functions.get(name).cloned())
     }
 
-    fn check_yul_sail_var_read(&mut self, span: LabelSpan, name: &str) -> InferTy<'db> {
+    fn infer_yul_var(
+        &mut self,
+        span: LabelSpan,
+        name: &str,
+        scopes: &[YulScope<'db>],
+    ) -> InferTy<'db> {
+        if self.is_yul_local(scopes, name) {
+            return self.word();
+        }
+        if self.yul_value_boundary_active(scopes) {
+            return self.unknown_yul_name(span, name);
+        }
         let Some(ty) = self.lookup_sail_local(name) else {
             return self.unknown_yul_name(span, name);
         };
@@ -306,27 +511,10 @@ impl<'db> InferCtx<'db> {
         InferTy::Error
     }
 
-    fn check_yul_sail_var_write(&mut self, span: LabelSpan, name: &str) {
-        let Some(ty) = self.lookup_sail_local(name) else {
-            return;
-        };
-        let word = self.word();
-        if self.can_unify(ty.clone(), word.clone()) {
-            self.unify_at(span, ty, word);
-        } else {
-            let actual = self.display_infer_ty(ty);
-            self.diagnostics.push(TypeckDiagnostic::NonWordYulVar {
-                span,
-                name: name.to_owned(),
-                actual,
-            });
-        }
-    }
-
     fn check_yul_assign_arity(
         &mut self,
-        span: LabelSpan,
-        context: &str,
+        stmt: &YulStmt<'db>,
+        value: &YulExpr<'db>,
         expected: usize,
         actual_ty: InferTy<'db>,
     ) {
@@ -335,8 +523,22 @@ impl<'db> InferCtx<'db> {
         }
         let actual = self.yul_return_arity(actual_ty);
         if expected != actual {
+            let assignment = matches!(stmt.kind, YulStmtKind::Assign { .. });
+            if expected == 1 && self.yul_call_halts(value) {
+                self.diagnostics
+                    .push(TypeckDiagnostic::YulHaltAsInitializer {
+                        span: self.yul_expr_label_span(value),
+                        assignment,
+                    });
+                return;
+            }
+            let context = if assignment {
+                "Yul assignment"
+            } else {
+                "Yul let"
+            };
             self.diagnostics.push(TypeckDiagnostic::WrongArity {
-                span,
+                span: self.yul_stmt_label_span(stmt),
                 context: context.to_owned(),
                 expected,
                 actual,
@@ -381,12 +583,9 @@ impl<'db> InferCtx<'db> {
         let unit = self.unit();
         let word_params = |count: usize| vec![word.clone(); count];
         let sig = match name {
-            // EVM terminators never return control, so their result can
-            // inhabit whichever type the surrounding Sail expression needs.
-            // This mirrors the already-polymorphic `return`/`revert` builtins.
             "stop" | "invalid" => YulFunctionSig {
                 params: Vec::new(),
-                ret: self.engine.fresh_var(),
+                ret: unit.clone(),
             },
             "add" | "mul" | "sub" | "div" | "sdiv" | "mod" | "smod" | "exp" | "signextend"
             | "lt" | "gt" | "slt" | "sgt" | "eq" | "and" | "or" | "xor" | "byte" | "shl"
@@ -401,9 +600,7 @@ impl<'db> InferCtx<'db> {
             "iszero" | "not" | "clz" | "balance" | "calldataload" | "extcodesize"
             | "extcodehash" | "blockhash" | "blobhash" | "pop" | "mload" | "sload" | "tload"
             | "selfdestruct" => {
-                let ret = if name == "selfdestruct" {
-                    self.engine.fresh_var()
-                } else if name == "pop" {
+                let ret = if matches!(name, "selfdestruct" | "pop") {
                     unit.clone()
                 } else {
                     word.clone()
@@ -473,7 +670,7 @@ impl<'db> InferCtx<'db> {
             },
             "return" | "revert" => YulFunctionSig {
                 params: word_params(2),
-                ret: self.engine.fresh_var(),
+                ret: unit.clone(),
             },
             "datasize" | "dataoffset" | "loadimmutable" | "linkersymbol" => YulFunctionSig {
                 params: vec![string.clone()],

@@ -24,7 +24,7 @@ impl Neg<B> {
 
 contract NegBool {
 
-    function fromB(b: B) public returns (word) {
+    function fromB(b: B) returns (word) {
         match (b) {
             case B.F {
                 return 0;

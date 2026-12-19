@@ -59,7 +59,7 @@ fn assign_stmt_kind<'src>(
             // backend specialization identical to `lhs = lhs op rhs`.
             let Some(bin_op) = compound_bin_op(op.elem) else {
                 return ParsedStmtKind::Assign {
-                    op: ParsedAssignOp::Eq,
+                    compound: false,
                     lhs,
                     rhs,
                 };
@@ -75,7 +75,7 @@ fn assign_stmt_kind<'src>(
                 },
             };
             ParsedStmtKind::Assign {
-                op: ParsedAssignOp::Eq,
+                compound: true,
                 lhs,
                 rhs,
             }
@@ -91,7 +91,7 @@ fn assign_stmt_kind<'src>(
                 },
             };
             ParsedStmtKind::Assign {
-                op: ParsedAssignOp::Eq,
+                compound: true,
                 lhs,
                 rhs,
             }

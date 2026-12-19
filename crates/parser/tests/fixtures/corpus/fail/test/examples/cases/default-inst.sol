@@ -20,7 +20,7 @@ impl Test<memory<memory<word>>> {
 }
 
 function f<a>(p: Proxy<a>) {
-    let x: memory<a>;
+    let x: memory<a> = memory(0);
     Test.f(x);
 }
 

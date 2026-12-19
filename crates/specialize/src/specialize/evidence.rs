@@ -278,6 +278,24 @@ impl<'db> Driver<'db> {
                 )
             }
             Evidence::Derived {
+                kind: DerivedClauseKind::MethodFields { adt },
+                pred,
+                sub_evidence,
+                ..
+            } => self.specialize_derived_abi(
+                DerivedAbiKey {
+                    adt,
+                    family: DerivedAbiFamily::MethodFields,
+                    word_reader: None,
+                    method: method.to_owned(),
+                    pred,
+                    target_ty,
+                    sub_evidence,
+                },
+                call_span,
+                depth,
+            ),
+            Evidence::Derived {
                 kind: DerivedClauseKind::AbiAttribs { adt },
                 pred,
                 sub_evidence,
@@ -350,6 +368,25 @@ impl<'db> Driver<'db> {
                 depth,
             ),
             Evidence::Derived {
+                kind: DerivedClauseKind::CanStore { .. },
+                pred,
+                ..
+            } if method == "store"
+                && let Some((_, writer)) = method_bindings.iter().find(|(writer, _)| {
+                    hir_ty::solver::is_store_writer(self.db, pred, *writer)
+                }) =>
+            {
+                // CanStore.store forwards the caller's method-local dictionary, including
+                // a handwritten writer for a type whose load is compiler-derived.
+                self.resolve_class_method_call(
+                    "write",
+                    writer.clone(),
+                    target_ty,
+                    call_span,
+                    depth + 1,
+                )
+            }
+            Evidence::Derived {
                 kind: DerivedClauseKind::CanStore { adt, storage_size },
                 pred,
                 sub_evidence,
@@ -358,6 +395,24 @@ impl<'db> Driver<'db> {
                 DerivedStorageKey {
                     adt,
                     family: DerivedStorageFamily::CanStore,
+                    storage_size: Some(storage_size),
+                    method: method.to_owned(),
+                    pred,
+                    target_ty,
+                    sub_evidence,
+                },
+                call_span,
+                depth,
+            ),
+            Evidence::Derived {
+                kind: DerivedClauseKind::CanWrite { adt, storage_size },
+                pred,
+                sub_evidence,
+                ..
+            } => self.specialize_derived_storage(
+                DerivedStorageKey {
+                    adt,
+                    family: DerivedStorageFamily::CanWrite,
                     storage_size: Some(storage_size),
                     method: method.to_owned(),
                     pred,
@@ -709,7 +764,9 @@ impl<'db> Driver<'db> {
         else {
             return None;
         };
-        if class.name(self.db).as_deref() != Some("Generic") || class_args.len() != 1 {
+        if !is_canonical_std_module_def_named(self.db, *class, "Generic", "Generic")
+            || class_args.len() != 1
+        {
             return None;
         }
         let TyKind::Named {
@@ -724,6 +781,9 @@ impl<'db> Driver<'db> {
             return None;
         };
         let info = self.adts.get(def)?;
+        if self.generic_class_for_module(info.module)? != *class {
+            return None;
+        }
         let plan = derived_generic_instance_plan(self.db, info.module, info.adt, *class)?;
         let rep = TySubst::from_args(args.clone()).apply_ty(self.db, plan.rep);
         (rep == class_args[0]).then_some(Evidence::Derived {
@@ -1057,7 +1117,9 @@ impl<'db> Driver<'db> {
         let ClassId::User(class_def) = class else {
             return;
         };
-        if class_def.name(self.db).as_deref() != Some("Generic") || extras.len() != 1 {
+        if !is_canonical_std_module_def_named(self.db, class_def, "Generic", "Generic")
+            || extras.len() != 1
+        {
             return;
         }
         let TyKind::Named {
@@ -1074,6 +1136,9 @@ impl<'db> Driver<'db> {
         let Some(info) = self.adts.get(def) else {
             return;
         };
+        if self.generic_class_for_module(info.module) != Some(class_def) {
+            return;
+        }
         let Some(plan) = derived_generic_instance_plan(self.db, info.module, info.adt, class_def)
         else {
             return;

@@ -1,0 +1,6 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/ok_contract_and_alias_named_like_module_qualifiers/main.sol
+---
+no diagnostics

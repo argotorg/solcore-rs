@@ -1,9 +1,11 @@
 mod assigned;
 mod core;
+mod coverage;
 mod dead_code;
 mod effects;
 mod erasure;
 mod known;
+mod labels;
 mod value;
 mod yul_const;
 
@@ -44,6 +46,7 @@ pub(crate) fn evaluate_module<'db>(
     module.items = items;
     module = eliminate_dead_functions(module);
     evaluator.flush_join_diagnostics(&module);
+    evaluator.flush_label_diagnostics();
     if !evaluator.diagnostics.iter().any(|diagnostic| {
         matches!(
             diagnostic.kind,

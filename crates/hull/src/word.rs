@@ -1,5 +1,36 @@
 use std::fmt;
 
+/// Packs literal bytes into successive EVM words, right-padding the final word.
+pub(crate) fn literal_words(bytes: &[u8]) -> impl Iterator<Item = [u8; 32]> {
+    bytes.chunks(32).map(|chunk| {
+        let mut word = [0; 32];
+        word[..chunk.len()].copy_from_slice(chunk);
+        word
+    })
+}
+
+/// Words stored starting at offset zero by a Hull literal revert. The empty
+/// message still clears the first memory word before reverting with size zero.
+/// A third word may overwrite the free-memory pointer since the frame halts.
+pub fn revert_words(message: &str) -> impl Iterator<Item = [u8; 32]> {
+    literal_words(if message.is_empty() {
+        &[0]
+    } else {
+        message.as_bytes()
+    })
+}
+
+/// Lowercase hex digits for literal data, in memory order.
+pub fn hex_bytes(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &byte in bytes {
+        out.push(HEX[(byte >> 4) as usize] as char);
+        out.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    out
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WordLiteralError {
     message: String,
@@ -113,12 +144,30 @@ fn div_rem_small(limbs: &mut [u32; 8], divisor: u32) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{canonical_word_literal, wrap_word_literal};
+    use super::{canonical_word_literal, revert_words, wrap_word_literal};
 
     const TWO_256: &str =
         "115792089237316195423570985008687907853269984665640564039457584007913129639936";
     const TWO_256_PLUS_ONE: &str =
         "115792089237316195423570985008687907853269984665640564039457584007913129639937";
+
+    #[test]
+    fn literal_revert_clears_the_first_word_and_pads_only_the_final_word() {
+        assert_eq!(revert_words("").collect::<Vec<_>>(), [[0; 32]]);
+        assert_eq!(
+            revert_words(&"a".repeat(32)).collect::<Vec<_>>(),
+            [[b'a'; 32]]
+        );
+        let mut middle = [b'b'; 32];
+        middle[31] = 0xc3;
+        let mut tail = [0; 32];
+        tail[0] = 0xa9;
+        let message = format!("{}{}é", "a".repeat(32), "b".repeat(31));
+        assert_eq!(
+            revert_words(&message).collect::<Vec<_>>(),
+            [[b'a'; 32], middle, tail]
+        );
+    }
 
     #[test]
     fn wraps_out_of_range_words() {

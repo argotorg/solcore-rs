@@ -1,15 +1,15 @@
 pragma solcore;
 
 contract Unit {
-    function one(x: ()) public returns (word) {
+    function one(x: ()) returns (word) {
         return 1;
     }
 
-    function unitVal() public {
+    function unitVal() {
         return ();
     }
 
-    function unitMatch(x: ()) public returns (word) {
+    function unitMatch(x: ()) returns (word) {
         match (x) {
             case () {
                 return 1;
@@ -17,7 +17,7 @@ contract Unit {
         }
     }
 
-    function foo(x: word) public {
+    function foo(x: word) {
         return ();
     }
 

@@ -15,7 +15,7 @@ error[SC0207]: cannot satisfy trait constraint: ABIDecoder<Choice, MemoryWordRea
    = help: add a matching impl or strengthen the surrounding type context
 ---
 
-error[SC0231]: ABI parameter cannot be represented in the ABI: Choice (user-defined ADTs are not supported by the canonical external ABI)
+error[SC0231]: ABI parameter cannot be represented in the ABI: Choice (its defining module must import `Generic` from std.Generic and `ABIDeriving` from std.ABIGeneric)
   --> /main/main.sol:11:5
    |
 10 | contract C {

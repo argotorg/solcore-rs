@@ -5,6 +5,133 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+#[path = "support/empty_tuple_abi.rs"]
+mod empty_tuple_abi;
+
+#[test]
+fn assembly_control_is_checked_before_emission() {
+    let checked = check_before_emission("yul_control");
+    for keyword in ["break", "continue", "leave"] {
+        assert!(checked.contains(&format!("error[SC0251]: Yul `{keyword}` requires")));
+    }
+}
+
+#[test]
+fn name_and_yul_validity_errors_are_checked_before_emission() {
+    for (fixture, codes) in [
+        ("binding_lists", &["SC0124"][..]),
+        ("yul_namespace", &["SC0125"][..]),
+        (
+            "yul_word_validity",
+            &["SC0252", "SC0253", "SC0254", "SC0255", "SC0256"][..],
+        ),
+    ] {
+        let checked = check_before_emission(fixture);
+        for code in codes {
+            assert!(checked.contains(&format!("error[{code}]")), "{checked}");
+        }
+    }
+}
+
+#[test]
+fn declaration_errors_are_checked_before_emission() {
+    for (fixture, code) in [
+        ("repeated_type_parameters", "SC0124"),
+        ("repeated_members", "SC0108"),
+        ("unused_impl_parameter", "SC0126"),
+        ("yul_padded_word_overflow", "SC0255"),
+    ] {
+        let diagnostics = check_before_emission(fixture);
+        assert!(
+            diagnostics.contains(&format!("error[{code}]")),
+            "{diagnostics}"
+        );
+    }
+}
+
+#[test]
+fn non_std_mapping_indices_are_checked_before_emission() {
+    for (fixture, count) in [
+        ("non_std_mapping_index", 2),
+        ("storage_mapping_compound_add_uint256", 1),
+        ("storage_mapping_compound_add_word", 1),
+    ] {
+        let checked = check_before_emission(fixture);
+        assert_eq!(
+            checked
+                .matches("error[SC0201]: type mismatch: expected indexable collection")
+                .count(),
+            count,
+            "{fixture}: {checked}"
+        );
+    }
+}
+
+#[test]
+fn comptime_assignments_are_checked_before_emission() {
+    let checked = check_before_emission("comptime_assignment");
+    let refused = checked
+        .lines()
+        .filter(|line| line.contains("error["))
+        .collect::<Vec<_>>();
+    assert!(!refused.is_empty(), "{checked}");
+    assert!(
+        refused.iter().all(|line| line.contains("error[SC0257]")),
+        "{checked}"
+    );
+}
+
+/// What the compile-time evaluator refuses is reported by every output, the
+/// checks alone included, at the same positions as the backends, and nothing
+/// is written.
+#[test]
+fn comptime_evaluation_refusals_are_reported_for_every_output() {
+    for fixture in [
+        "comptime/ct_asm_ret",
+        "comptime/ct_memory_read_runtime",
+        "comptime/ct_overloaded_bad",
+        "hull/comptime_call_not_evaluated",
+    ] {
+        let checked = check_fixture_before_emission(fixture);
+        assert!(checked.contains("error[SC0409]"), "{fixture}: {checked}");
+    }
+}
+
+fn check_before_emission(fixture: &str) -> String {
+    check_fixture_before_emission(&format!("typeck/{fixture}"))
+}
+
+fn check_fixture_before_emission(fixture: &str) -> String {
+    let input = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../uitest/tests/fixtures")
+        .join(fixture)
+        .join("main.sol");
+    let out = tempfile::tempdir().unwrap();
+    let diagnostics = |mode: Option<&str>| {
+        let result = Command::new(env!("CARGO_BIN_EXE_solcore-driver"))
+            .args(mode)
+            .args(["--diagnostic-format", "short", "-o"])
+            .arg(out.path())
+            .arg(&input)
+            .output()
+            .unwrap();
+        assert!(!result.status.success(), "{mode:?}");
+        String::from_utf8(result.stderr).unwrap()
+    };
+    let checked = diagnostics(None);
+    for mode in [
+        "--emit-yul",
+        "--emit-sonatina",
+        "--emit-sail",
+        "--emit-hull",
+        "--abi",
+    ] {
+        assert_eq!(diagnostics(Some(mode)), checked, "{mode}");
+    }
+    assert_eq!(out.path().read_dir().unwrap().count(), 0);
+    checked
+}
+
 #[test]
 fn cli_prints_help_and_version() {
     let help = Command::new(env!("CARGO_BIN_EXE_solcore-driver"))
@@ -1195,6 +1322,75 @@ contract B {
     assert!(!yul.contains("object \"BDeploy\""), "{yul}");
 
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn tuple_value_imports_follow_the_ordinary_type_namespace() {
+    let omit = driver_stderr(
+        "missing-tuple-value",
+        "pragma solcore; import * from std; import * from std.dispatch hiding {TupleValue}; contract C {function f(x:(uint256,uint256)) public {}}",
+    );
+    assert!(
+        omit.contains("SC0103") && omit.contains("TupleValue"),
+        "{omit}"
+    );
+    let collision = driver_stderr(
+        "tuple-value-homonym",
+        "pragma solcore; import * from std; import * from std.dispatch; enum TupleValue<t> { Other(t) }",
+    );
+    assert!(
+        collision.contains("SC0108") && collision.contains("TupleValue"),
+        "{collision}"
+    );
+}
+
+#[test]
+fn an_imported_function_expands_its_module_aliases_in_its_own_scope() {
+    // `Descriptor` names std.dispatch's `Method` and `helper`'s own `F`, which
+    // `main.sol` does not import: the body of `sel` must still expand it.
+    let dir = temp_dir("imported-alias-scope");
+    fs::create_dir_all(&dir).expect("create temp dir");
+    fs::write(
+        dir.join("helper.sol"),
+        r#"pragma solcore;
+import * from std;
+import * from std.dispatch;
+export { sel };
+enum F {}
+impl SigString<F> {
+    function sigStr(p: Proxy<F>) returns (string) { return "f"; }
+}
+type Descriptor = Method<F, NonPayable, uint256, uint256, function (uint256) returns (uint256)>;
+function sel() returns (bytes4) { return Selector.compute(@Descriptor); }
+"#,
+    )
+    .expect("write helper");
+    let input = dir.join("main.sol");
+    fs::write(
+        &input,
+        r#"pragma solcore;
+import * from std;
+import * from std.dispatch;
+import { sel } from helper;
+contract Z {
+    function z() public returns (bytes4) { return sel(); }
+}
+"#,
+    )
+    .expect("write source");
+    let yul = Command::new(env!("CARGO_BIN_EXE_solcore-driver"))
+        .arg("--emit-yul")
+        .arg(&input)
+        .output()
+        .expect("run driver yul");
+    let _ = fs::remove_dir_all(&dir);
+    assert!(
+        yul.status.success(),
+        "driver failed\nstdout:\n{}\nstderr:\n{}",
+        String::from_utf8_lossy(&yul.stdout),
+        String::from_utf8_lossy(&yul.stderr)
+    );
+    assert!(String::from_utf8_lossy(&yul.stdout).contains("object \"ZDeploy\""));
 }
 
 fn driver_stderr(label: &str, source: &str) -> String {

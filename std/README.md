@@ -13,6 +13,35 @@ specialization, and backend regressions.
 ABI metadata support alone does not make a type externally dispatchable. Keep
 ABI JSON, selector spelling, calldata decoding, and result encoding aligned.
 
+## Public arguments and results
+
+Each declared argument and each written result is one ABI value. For example,
+`f(x: (uint256, bool))` signs as `f((uint256,bool))`. `returns ((uint256, bool))`
+describes one tuple output, while `returns (uint256, bool)` describes two outputs.
+A tuple is a field list. A tuple in a head position, `((A, B), C)` or `(P, C)`
+with `P` an alias of a tuple, is a nested ABI tuple, signed `((A,B),C)` and laid
+out as in Solidity. A tuple in the last position, `(A, (B, C))`, is the same type
+as `(A, B, C)` and is published flat; the compiler warns (SC0259). Write
+`(A, TupleValue<(B, C)>)` for an inner ABI tuple there. The rule holds for
+arguments, results, constructors, array elements and `abi_encode`.
+A user type with one constructor is an ABI tuple of its fields, as a Solidity
+struct: `enum Row { Row(uint256, memory<string>) }` signs as `(uint256,string)`,
+its JSON is a `tuple` with components and `internalType: "struct Row"`, and a
+one-field type is a 1-tuple, `(uint256)`. A type with several constructors, or a
+fieldless enumeration, keeps solcore's tagged sum `sum(...)`, which is no
+standard ABI type. Generated dispatch uses `TupleValue` from `std.dispatch` for
+a written tuple item. A bare `()` argument or tuple component denotes the empty
+ABI tuple and occupies zero bytes. A sole `returns (())` retains zero outputs.
+Arrays of unit use `()[]`. A calldata array of product elements with a bare
+unit component currently requires writing that component as `TupleValue<()>`.
+Method signatures spell a declared unit field (including a type alias for unit)
+as `()`. A constructor with no fields contributes an empty string. The branches
+`A` and `B(())` contribute `sum(,())`. This rule applies through nested user types
+and array elements. A polymorphic method descriptor takes `MethodFields` evidence
+for its argument product. Concrete scalar arguments inherit their `SigString`
+spelling through the default impl. Variant tags and value codecs use the original
+Generic representation.
+
 ## Integer types and checked arithmetic
 
 `signed.sol` provides `int8` .. `int256` and `unsigned.sol` provides `uint8` ..
@@ -42,25 +71,42 @@ a compile error.
 
 Literals and `Int.fromInteger` conversions for all these integer types are checked
 against the type's bounds at compile time, before conversion to a 256-bit
-word. `Typedef.abs` remains a raw representation conversion. Explicit `word`
-literal conversions retain their modulo-2^256 behavior.
+word. Explicit `word` literal conversions retain their modulo-2^256 behavior.
 
-ABI decoding rejects noncanonical upper bits with `DirtyHigherBitsForInteger()`;
-encoding masks unsigned values and sign-extends signed values to their declared
-width, including raw values constructed through `Typedef.abs`. The shared ABI
-matrix in `crates/test-utils/src/e2e/integers/abi.rs` covers all 11 types through
-calldata and memory, including tuples, arrays, and malformed input.
+A conversion from `word` through `uintN(w)`, `intN(w)` or `Typedef.abs(w)`
+requires the word to be canonical. Unsigned values must fit in N bits and
+signed values must already be sign-extended to 256 bits. A dirty word reverts
+with `DirtyHigherBitsForInteger()` (0x6cc54a63), including at ABI decoding and
+typed storage or memory loads. Both 256-bit types accept every word.
+`Typedef.rep` returns the canonical word. `case uint256(w)` also extracts it.
+
+The eleven struct types export ordinary conversion functions. Their fields and
+data constructors are private. For widths below 256, checked and wrapping
+arithmetic uses the private constructor after establishing the range. The shared
+matrix in `crates/test-utils/src/e2e/integers/abi.rs` exercises all twelve types.
+
+The public conversions `address(w)` and `bytes4(w)`, including through
+`Typedef.abs`, require an unsigned word of at most 160 or 32 bits respectively.
+Typed memory reads check both types. Typed storage reads also check `address`.
+A dirty address reverts with `DirtyHigherBitsForAddress()` (0x7cc04fa7) and a
+dirty `bytes4` with `DirtyPaddingForBytes4()` (0xf8eff6b3). Use `Typedef.rep`
+to extract either type's word. A `bytes4` occupies the low 32 bits internally
+and the high 32 bits of its ABI word, where the remaining 224 bits must be zero.
 
 ## Unchecked arithmetic
 
 `unchecked/unsigned.sol` declares the `UncheckedAdd`, `UncheckedSub`,
 `UncheckedMul`, `UncheckedDiv`, and `UncheckedMod` traits, re-exported by
-`unchecked/signed.sol`, with wrapping instances for `word`, `uint8` ..
-`uint256`, and `int8` .. `int256`. The compiler lowers `+ - * / %`, their
+`unchecked/signed.sol`. The unchecked modules provide the instances for
+`word`, `uint256`, and `int256`. The narrow instances live beside their
+private constructors in `unsigned.sol` and `signed.sol`.
+The compiler lowers `+ - * / %`, their
 compound assignments, and unary `-` written directly inside `unchecked { ... }`
-to these traits, so such a block must import `std.unchecked.unsigned` or
-`std.unchecked.signed`. Results wrap to the type's width and `MIN / -1` is
-`MIN`; division or modulo by zero still panics with code `0x12`. The scope is
+to these traits. Importing `std.unchecked.unsigned` or `std.unchecked.signed`
+makes their names visible to operator lookup. Importing `std.signed` alone
+also makes them visible through its imports. A caller importing only
+`std.unsigned` must explicitly opt in. Results wrap to the type's width.
+`MIN / -1` is `MIN`. Division or modulo by zero still panics with code `0x12`. The scope is
 lexical: called functions and lambda bodies inside the block stay checked, and
 nested blocks are rejected. Regressions: `tests/e2e/unchecked-scope` and the
 unchecked part of the shared matrix in `crates/test-utils/src/e2e/integers.rs`.
@@ -97,10 +143,10 @@ Fixed-size arrays `T[k]` are rejected.
 Element access:
 
 - `a[i]` and `a[i] = v` on memory arrays go through the `RValueIdxAccess`,
-  `LValueIdxAccess` and `CanStore` instances.
+  `LValueIdxAccess`, `CanStore` and `CanWrite` instances.
 - `lidx(a, i)` checks the bounds and returns a `memref<T>`, a reference to one
-  element. `CanStore` reads and writes through it, and it can be passed to a
-  function.
+  element. `CanStore.load` reads it and `CanWrite.write` writes it. A function
+  can take that reference as an argument.
 - `memref` is sealed: its constructor is not exported and it has no
   `Typedef<word>` instance, so a reference cannot be built from an address,
   offset, or stored in an array. A `memory<T>` pointer is not a writable cell.
@@ -108,6 +154,11 @@ Element access:
 - `a.length` reads `Length.length(a)` unless the value has a `length` field.
 - `push` and `pop` exist only for storage arrays; memory arrays have a fixed
   length.
+
+A storage assignment needs a `CanWrite<reference, value>` impl.
+`CanStore.store` takes that same capability. A whole mapping has no writer.
+Loading a mapping returns its storage reference, which can be passed around
+and used to read or write an individual entry.
 
 Slices:
 

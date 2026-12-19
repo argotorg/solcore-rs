@@ -86,7 +86,7 @@ fn write_code(out: &mut String, code: &Code, indent: usize) {
 fn write_data(out: &mut String, data: &Data, indent: usize) {
     let value = match &data.value {
         DataValue::Hex(value) => format!("hex\"{}\"", escape_hex_string(value)),
-        DataValue::String(value) => format!("\"{}\"", escape_string(value)),
+        DataValue::String(value) => hex_string(value),
     };
     line(
         out,
@@ -208,6 +208,13 @@ fn write_case(out: &mut String, case: &Case, indent: usize) {
 
 fn render_expr(expr: &Expr) -> String {
     match expr {
+        // Object references are names, even when they exceed one word.
+        Expr::Call { name, args }
+            if matches!(name.as_str(), "datasize" | "dataoffset")
+                && let [Expr::Lit(Literal::String(symbol))] = args.as_slice() =>
+        {
+            format!("{name}(\"{}\")", escape_string(symbol))
+        }
         Expr::Call { name, args } => {
             let args = args.iter().map(render_expr).collect::<Vec<_>>().join(", ");
             format!("{name}({args})")
@@ -229,7 +236,7 @@ fn lit(lit: &Literal) -> String {
     match lit {
         Literal::Number(value) => canonical_numeric_for_print(value),
         Literal::Hex(value) => canonical_hex_for_print(value),
-        Literal::String(value) => format!("\"{}\"", escape_string(value)),
+        Literal::String(value) => hex_string(value),
         Literal::Bool(true) => "true".to_owned(),
         Literal::Bool(false) => "false".to_owned(),
     }
@@ -272,19 +279,20 @@ fn line(out: &mut String, indent: usize, text: &str) {
     let _ = writeln!(out, "{}{text}", "  ".repeat(indent));
 }
 
+fn hex_string(value: &str) -> String {
+    format!("hex\"{}\"", hull::hex_bytes(value.as_bytes()))
+}
+
 fn escape_string(value: &str) -> String {
     let mut out = String::new();
-    for ch in value.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            ch if ch.is_control() => {
-                let _ = write!(out, "\\x{:02x}", ch as u32);
+    for byte in value.bytes() {
+        match byte {
+            b'"' => out.push_str("\\\""),
+            b'\\' => out.push_str("\\\\"),
+            b' '..=b'~' => out.push(char::from(byte)),
+            _ => {
+                let _ = write!(out, "\\x{byte:02x}");
             }
-            ch => out.push(ch),
         }
     }
     out

@@ -9,7 +9,7 @@ function addWord(x: word, y: word) returns (word) {
 }
 
 contract SimpleLambda {
-    function f(z: word) public returns (word) {
+    function f(z: word) returns (word) {
         let n = lam (x: word, y: word) {
             return addWord(x, addWord(y, 1));
         };

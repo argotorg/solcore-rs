@@ -1,0 +1,23 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/contract_generated_marker_missing/main.sol
+---
+error[SC0103]: undefined type constructor: TupleValue
+ --> /main/main.sol:6:5
+  |
+5 | contract Pair {
+6 |     function f(x: (uint256, uint256)) public {}
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ undefined type constructor
+7 | }
+  |
+---
+
+error[SC0224]: cannot resolve shorthand constructor `.TupleValue`: cannot resolve without expected constructor type
+ --> /main/main.sol:6:5
+  |
+5 | contract Pair {
+6 |     function f(x: (uint256, uint256)) public {}
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ shorthand constructor
+7 | }
+  |

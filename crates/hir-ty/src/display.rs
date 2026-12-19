@@ -178,6 +178,7 @@ pub(crate) fn display_type_ref_source<'db>(db: &'db dyn HirDb, ty: TypeRef<'db>)
                     .join(", ")
             )
         }
+        TypeRefKind::Resolved { ty, .. } => ty.display(db),
         TypeRefKind::Error { .. } => "<error type>".to_owned(),
     }
 }

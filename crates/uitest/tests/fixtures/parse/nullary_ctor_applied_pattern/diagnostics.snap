@@ -11,4 +11,4 @@ error[SC0001]: parse error: unexpected `)`
   |        ^ unexpected token
 8 | return 1;
   |
-  = note: expecting `(`, `.`, or `_`
+  = note: expecting `(`, `-`, `.`, or `_`

@@ -60,8 +60,8 @@ function idx_lval<r, a>(x: r) returns (a) where r: LValueIdxAccess<a> {
 
 contract TestTuva {
     function main() public returns (word) {
-        let balances: storage<mapping(address => word)>;
-        let allowances: storage<mapping(address => mapping(address => word))>;
+        let balances: storage<mapping(address => word)> = storage(0);
+        let allowances: storage<mapping(address => mapping(address => word))> = storage(0);
         let ref1: storage<word> = idx_lval((balances, address(17)));
         Assign.assign(idx_lval((balances, address(1))), 1337);
 

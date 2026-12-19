@@ -16,6 +16,19 @@ A `uint256` field starts at `0` automatically, so this contract does not need a 
 `add` updates that field; `read` returns it.
 A new instance starts at zero again.
 
+A field declaration such as `count: uint256 = 17;` stores its initial value during
+deployment. Initializers run in field declaration order before the constructor body,
+including when the compiler supplies the constructor. Names resolve in contract
+scope, and mapping fields cannot have initializers.
+
+A zero-argument `main` supplies the contract runtime, including when declared
+`public`. The contract can also declare a constructor and private helpers.
+Another public method or a fallback alongside that runtime entry is a compile error.
+
+The `CanWrite` trait lets std assign a value in storage. A mapping has no
+whole-value writer. For a mapping field `balances`, use `balances[key] = v`
+to write one entry. With `let t = balances;`, `t` refers to the same entries.
+
 ## Explore one instance
 
 In the **Run** tab, select **Try calls** and use **Reset contract** if a session already exists.

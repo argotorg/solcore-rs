@@ -10,8 +10,11 @@ use rustc_hash::FxHashSet;
 
 use crate::{
     BuiltinTyCtor, Db, Ty, TyCtor, TyKind, UserTyCtor,
+    solver::{MissingAbiDerivation, definition_abi_derivation, generic_class_for_module},
     support::{is_canonical_std_def_named, is_canonical_std_module_def_named},
 };
+
+use super::unit_values::{bare_unit_is_value, is_unit as is_unit_ty};
 
 type AbiAdtStack<'db> = Vec<Ty<'db>>;
 
@@ -63,6 +66,9 @@ pub enum AbiType {
     String,
     Unit,
     Tuple,
+    /// A single-constructor ADT: an ABI tuple of its fields, as a Solidity
+    /// struct, with the ADT's name as its internal type.
+    Struct(String),
     Array(Box<AbiType>),
     Named(String),
     Unsupported,
@@ -75,7 +81,7 @@ impl std::fmt::Display for AbiType {
             AbiType::Bool => f.write_str("bool"),
             AbiType::String => f.write_str("string"),
             AbiType::Unit => Ok(()),
-            AbiType::Tuple => f.write_str("tuple"),
+            AbiType::Tuple | AbiType::Struct(_) => f.write_str("tuple"),
             AbiType::Array(element) => write!(f, "{element}[]"),
             AbiType::Named(name) => f.write_str(name),
             AbiType::Unsupported => f.write_str("<unsupported>"),
@@ -84,9 +90,19 @@ impl std::fmt::Display for AbiType {
 }
 
 impl AbiType {
+    /// The JSON `internalType`: `struct <Name>` for a single-constructor ADT,
+    /// the ABI type otherwise.
+    pub fn internal_type(&self) -> String {
+        match self {
+            Self::Struct(name) => format!("struct {name}"),
+            Self::Array(element) => format!("{}[]", element.internal_type()),
+            other => other.to_string(),
+        }
+    }
+
     pub(super) fn has_tuple_components(&self) -> bool {
         match self {
-            Self::Tuple => true,
+            Self::Tuple | Self::Struct(_) => true,
             Self::Array(element) => element.has_tuple_components(),
             _ => false,
         }
@@ -138,6 +154,7 @@ pub(super) fn method_signature_string<'db>(
             *param,
             &mut Vec::new(),
             abi_evidence,
+            AbiValueContext::ByValue,
         )?);
     }
     out.push(')');
@@ -149,7 +166,11 @@ fn signature_type_string<'db>(
     ty: Ty<'db>,
     adt_stack: &mut AbiAdtStack<'db>,
     abi_evidence: &AbiAdtEvidence<'db>,
+    context: AbiValueContext,
 ) -> Result<String, String> {
+    if is_unit_ty(db, ty) && context.admits_unit(db, ty) {
+        return Ok("()".to_owned());
+    }
     match ty.kind(db) {
         TyKind::Named {
             ctor: TyCtor::Builtin(BuiltinTyCtor::Word),
@@ -167,15 +188,20 @@ fn signature_type_string<'db>(
             ctor: TyCtor::Builtin(BuiltinTyCtor::Unit),
             args,
         } if args.is_empty() => Err(unsupported_unit_product_member()),
-        TyKind::Tuple(elems) => tuple_signature_string(db, elems, adt_stack, abi_evidence),
+        TyKind::Tuple(elems) => tuple_signature_string(db, elems, adt_stack, abi_evidence, context),
         TyKind::Named {
             ctor: TyCtor::Builtin(BuiltinTyCtor::Pair),
             args,
-        } if args.len() == 2 => tuple_signature_string(db, args, adt_stack, abi_evidence),
+        } if args.len() == 2 => tuple_signature_string(db, args, adt_stack, abi_evidence, context),
         TyKind::Named {
             ctor: TyCtor::User(user),
             args,
         } => {
+            if args.len() == 1
+                && is_canonical_std_module_def_named(db, user.def, "dispatch", "TupleValue")
+            {
+                return tuple_value_signature(db, args[0], adt_stack, abi_evidence, context);
+            }
             if args.is_empty()
                 && let Some(name) = canonical_user_abi_name(db, user)
             {
@@ -198,16 +224,42 @@ fn signature_type_string<'db>(
     }
 }
 
+fn tuple_value_fields<'db>(db: &'db dyn Db, ty: Ty<'db>) -> Vec<Ty<'db>> {
+    if is_unit_ty(db, ty) {
+        return Vec::new();
+    }
+    super::unit_values::product_fields(db, ty).map_or_else(|| vec![ty], <[_]>::to_vec)
+}
+
+fn tuple_value_signature<'db>(
+    db: &'db dyn Db,
+    ty: Ty<'db>,
+    stack: &mut AbiAdtStack<'db>,
+    ev: &AbiAdtEvidence<'db>,
+    context: AbiValueContext,
+) -> Result<String, String> {
+    let fields = tuple_value_fields(db, ty);
+    tuple_signature_string(db, &fields, stack, ev, context)
+}
+
 fn tuple_signature_string<'db>(
     db: &'db dyn Db,
     elems: &[Ty<'db>],
     adt_stack: &mut AbiAdtStack<'db>,
     abi_evidence: &AbiAdtEvidence<'db>,
+    context: AbiValueContext,
 ) -> Result<String, String> {
-    validate_product_members(db, elems)?;
+    let context = context.member();
+    validate_product_members(db, elems, context)?;
     let mut parts = Vec::new();
     for elem in flatten_tuple(db, elems) {
-        parts.push(signature_type_string(db, elem, adt_stack, abi_evidence)?);
+        parts.push(signature_type_string(
+            db,
+            elem,
+            adt_stack,
+            abi_evidence,
+            context,
+        )?);
     }
     Ok(format!("({})", parts.join(",")))
 }
@@ -229,6 +281,7 @@ pub(super) fn abi_params<'db>(
                 *ty,
                 &mut Vec::new(),
                 abi_evidence,
+                AbiValueContext::ByValue,
             ) {
                 Ok(param) => param,
                 Err(err) => {
@@ -268,7 +321,7 @@ pub(super) fn abi_outputs<'db>(
         _ => None,
     };
     if let Some(product) = product
-        && let Err(err) = validate_product_members(db, product)
+        && let Err(err) = validate_product_members(db, product, AbiValueContext::ProductMember)
     {
         diagnostics.push(contract_diag_unsupported_abi_type(
             db,
@@ -282,8 +335,28 @@ pub(super) fn abi_outputs<'db>(
             components: Vec::new(),
         }];
     }
-    flatten_output_ty(db, ty)
-        .into_iter()
+    abi_output_items(
+        db,
+        &flatten_output_ty(db, ty),
+        diagnostics,
+        span,
+        abi_evidence,
+    )
+}
+
+pub(super) fn abi_output_items<'db>(
+    db: &'db dyn Db,
+    values: &[Ty<'db>],
+    diagnostics: &mut Vec<Diagnostic>,
+    span: hir::span::Span<'db>,
+    abi_evidence: &AbiAdtEvidence<'db>,
+) -> Vec<AbiParam> {
+    if let [one] = values
+        && is_unit_ty(db, *one)
+    {
+        return Vec::new();
+    }
+    values.iter().copied()
         .map(|ty| {
             if contains_canonical_calldata_array(db, ty) {
                 diagnostics.push(contract_diag_unsupported_abi_type(
@@ -307,6 +380,7 @@ pub(super) fn abi_outputs<'db>(
                 ty,
                 &mut Vec::new(),
                 abi_evidence,
+                AbiValueContext::ByValue,
             ) {
                 Ok(param) => param,
                 Err(err) => {
@@ -333,8 +407,9 @@ fn abi_param<'db>(
     ty: Ty<'db>,
     adt_stack: &mut AbiAdtStack<'db>,
     abi_evidence: &AbiAdtEvidence<'db>,
+    context: AbiValueContext,
 ) -> Result<AbiParam, String> {
-    let (ty, components) = abi_type_of(db, ty, adt_stack, abi_evidence)?;
+    let (ty, components) = abi_value_type_of(db, ty, adt_stack, abi_evidence, context)?;
     Ok(AbiParam {
         name,
         ty,
@@ -342,30 +417,28 @@ fn abi_param<'db>(
     })
 }
 
-fn abi_type_of<'db>(
-    db: &'db dyn Db,
-    ty: Ty<'db>,
-    adt_stack: &mut AbiAdtStack<'db>,
-    abi_evidence: &AbiAdtEvidence<'db>,
-) -> Result<(AbiType, Vec<AbiParam>), String> {
-    abi_value_type_of(
-        db,
-        ty,
-        adt_stack,
-        abi_evidence,
-        AbiValueContext::ProductMember,
-    )
-}
-
 #[derive(Clone, Copy)]
 enum AbiValueContext {
+    ByValue,
     ProductMember,
     ArrayElement,
 }
 
-// Unit is also the compiler's empty argument/return product. Only an array
-// element carries an unambiguous value context for its empty-tuple ABI type;
-// explicit unit product members are not represented by dispatch metadata.
+impl AbiValueContext {
+    fn member(self) -> Self {
+        match self {
+            Self::ByValue => Self::ByValue,
+            Self::ArrayElement | Self::ProductMember => Self::ProductMember,
+        }
+    }
+
+    fn admits_unit(self, db: &dyn Db, ty: Ty<'_>) -> bool {
+        matches!(self, Self::ArrayElement)
+            || (matches!(self, Self::ByValue) && bare_unit_is_value(db, ty))
+    }
+}
+
+// The external shape is independent of which dispatch declarations the source imports.
 fn abi_value_type_of<'db>(
     db: &'db dyn Db,
     ty: Ty<'db>,
@@ -374,7 +447,7 @@ fn abi_value_type_of<'db>(
     context: AbiValueContext,
 ) -> Result<(AbiType, Vec<AbiParam>), String> {
     if is_unit_ty(db, ty) {
-        return if matches!(context, AbiValueContext::ArrayElement) {
+        return if context.admits_unit(db, ty) {
             Ok((AbiType::Tuple, Vec::new()))
         } else {
             Err(unsupported_unit_product_member())
@@ -393,15 +466,26 @@ fn abi_value_type_of<'db>(
             ctor: TyCtor::Builtin(BuiltinTyCtor::String),
             args,
         } if args.is_empty() => Ok((AbiType::String, Vec::new())),
-        TyKind::Tuple(elems) => abi_tuple_type_of(db, elems, adt_stack, abi_evidence),
+        TyKind::Tuple(elems) => abi_tuple_type_of(db, elems, adt_stack, abi_evidence, context),
         TyKind::Named {
             ctor: TyCtor::Builtin(BuiltinTyCtor::Pair),
             args,
-        } if args.len() == 2 => abi_tuple_type_of(db, args, adt_stack, abi_evidence),
+        } if args.len() == 2 => abi_tuple_type_of(db, args, adt_stack, abi_evidence, context),
         TyKind::Named {
             ctor: TyCtor::User(user),
             args,
         } => {
+            if args.len() == 1
+                && is_canonical_std_module_def_named(db, user.def, "dispatch", "TupleValue")
+            {
+                return abi_tuple_type_of(
+                    db,
+                    &tuple_value_fields(db, args[0]),
+                    adt_stack,
+                    abi_evidence,
+                    context,
+                );
+            }
             if args.is_empty()
                 && let Some(name) = canonical_user_abi_name(db, user)
             {
@@ -422,6 +506,11 @@ fn abi_value_type_of<'db>(
             }
             reject_structural_std_abi_fallback(db, user, args)?;
             let name = compiler_owned_generic_source_name(db, user, args, adt_stack, abi_evidence)?;
+            if let Some(components) =
+                compiler_owned_struct_components(db, user, args, adt_stack, abi_evidence)?
+            {
+                return Ok((AbiType::Struct(name), components));
+            }
             Ok((AbiType::Named(name), Vec::new()))
         }
         _ => Err(ty.display(db)),
@@ -433,32 +522,38 @@ fn abi_tuple_type_of<'db>(
     elems: &[Ty<'db>],
     adt_stack: &mut AbiAdtStack<'db>,
     abi_evidence: &AbiAdtEvidence<'db>,
+    context: AbiValueContext,
 ) -> Result<(AbiType, Vec<AbiParam>), String> {
-    validate_product_members(db, elems)?;
+    let context = context.member();
+    validate_product_members(db, elems, context)?;
     Ok((
         AbiType::Tuple,
         flatten_tuple(db, elems)
             .into_iter()
-            .map(|elem| abi_param(db, String::new(), elem, adt_stack, abi_evidence))
+            .map(|elem| abi_param(db, String::new(), elem, adt_stack, abi_evidence, context))
             .collect::<Result<Vec<_>, _>>()?,
     ))
 }
 
 fn unsupported_unit_product_member() -> String {
-    "() (explicit unit parameters and tuple members have no distinct dispatch ABI value; unit is supported as an array element or an empty return product)".to_owned()
+    "() (an explicit unit component in this layout requires TupleValue<()>; a unit array element has zero size)".to_owned()
 }
 
-fn validate_product_members(db: &dyn Db, elems: &[Ty<'_>]) -> Result<(), String> {
+fn validate_product_members(
+    db: &dyn Db,
+    elems: &[Ty<'_>],
+    context: AbiValueContext,
+) -> Result<(), String> {
     for elem in elems {
-        if is_unit_ty(db, *elem) {
+        if is_unit_ty(db, *elem) && !context.admits_unit(db, *elem) {
             return Err(unsupported_unit_product_member());
         }
         match elem.kind(db) {
-            TyKind::Tuple(nested) => validate_product_members(db, nested)?,
+            TyKind::Tuple(nested) => validate_product_members(db, nested, context)?,
             TyKind::Named {
                 ctor: TyCtor::Builtin(BuiltinTyCtor::Pair),
                 args,
-            } if args.len() == 2 => validate_product_members(db, args)?,
+            } if args.len() == 2 => validate_product_members(db, args, context)?,
             _ => {}
         }
     }
@@ -472,10 +567,20 @@ fn canonical_array_element<'db>(
     user: &UserTyCtor<'db>,
     args: &[Ty<'db>],
 ) -> Result<Option<Ty<'db>>, String> {
-    match canonical_memory_array_element(db, user, args)? {
-        Some(element) => Ok(Some(element)),
-        None => canonical_calldata_array_element(db, user, args),
+    if let Some(element) = canonical_memory_array_element(db, user, args)? {
+        return Ok(Some(element));
     }
+    let element = canonical_calldata_array_element(db, user, args)?;
+    if let Some(element) = element
+        && let Some(fields) = super::unit_values::product_fields(db, element)
+        && validate_product_members(db, fields, AbiValueContext::ProductMember).is_err()
+    {
+        return Err(format!(
+            "write calldata<array<{}>> to mark the bare unit in this calldata array element",
+            marked_array_element(db, element)
+        ));
+    }
+    Ok(element)
 }
 
 /// Returns the element of the one externally supported calldata location:
@@ -520,6 +625,21 @@ fn canonical_calldata_array_element<'db>(
     Ok(Some(*element))
 }
 
+/// Show the accepted source spelling without changing the lazy element layout.
+fn marked_array_element(db: &dyn Db, ty: Ty<'_>) -> String {
+    if is_unit_ty(db, ty) {
+        return "TupleValue<()>".to_owned();
+    }
+    if let Some(fields) = super::unit_values::product_fields(db, ty) {
+        let fields = fields
+            .iter()
+            .map(|field| marked_array_element(db, *field))
+            .collect::<Vec<_>>();
+        return format!("({})", fields.join(", "));
+    }
+    crate::display::display_ty_source(db, ty, &[])
+}
+
 /// Memory arrays use the canonical `DynArray` representation. Their element
 /// codec and word-sized memory representation are checked by the generated
 /// dispatch's `ABIEncode` obligation; this only describes the ABI value type.
@@ -553,10 +673,10 @@ fn canonical_memory_array_element<'db>(
     Ok(Some(*element))
 }
 
-/// Mirrors the final `SigString` produced by the target standard library.
+/// Mirrors the standard library's `MethodFields` signature spelling.
 /// Products are comma-joined without adding a tuple wrapper, sums retain their
 /// explicit `sum(l,r)` wrapper, and automatically derived ADTs recurse through
-/// their compiler-owned `Generic` representation.
+/// the signature shape of their declared constructor fields.
 fn generic_sig_string<'db>(
     db: &'db dyn Db,
     ty: Ty<'db>,
@@ -597,6 +717,17 @@ fn generic_sig_string<'db>(
             ctor: TyCtor::User(user),
             args,
         } => {
+            if args.len() == 1
+                && is_canonical_std_module_def_named(db, user.def, "dispatch", "TupleValue")
+            {
+                return tuple_value_signature(
+                    db,
+                    args[0],
+                    adt_stack,
+                    abi_evidence,
+                    AbiValueContext::ProductMember,
+                );
+            }
             if args.is_empty()
                 && let Some(name) = canonical_user_abi_name(db, user)
             {
@@ -633,31 +764,37 @@ fn abi_type_sig_string<'db>(
     let signature = generic_sig_string(db, ty, adt_stack, abi_evidence)?;
     match ty.kind(db) {
         TyKind::Tuple(elems) => {
-            validate_product_members(db, elems)?;
+            validate_product_members(db, elems, AbiValueContext::ProductMember)?;
             Ok(format!("({signature})"))
         }
         TyKind::Named {
             ctor: TyCtor::Builtin(BuiltinTyCtor::Pair),
             args,
         } if args.len() == 2 => {
-            validate_product_members(db, args)?;
+            validate_product_members(db, args, AbiValueContext::ProductMember)?;
             Ok(format!("({signature})"))
         }
         _ => Ok(signature),
     }
 }
 
+/// Mirrors `SigString` and `MethodFields` of a pair: the head is one field
+/// (`ABITypeString`, `MethodElement`), the last element the remaining fields.
 fn generic_product_sig_string<'db>(
     db: &'db dyn Db,
     elems: &[Ty<'db>],
     adt_stack: &mut AbiAdtStack<'db>,
     abi_evidence: &AbiAdtEvidence<'db>,
 ) -> Result<String, String> {
-    elems
+    let Some((last, heads)) = elems.split_last() else {
+        return Ok(String::new());
+    };
+    let mut parts = heads
         .iter()
-        .map(|elem| generic_sig_string(db, *elem, adt_stack, abi_evidence))
-        .collect::<Result<Vec<_>, _>>()
-        .map(|parts| parts.join(","))
+        .map(|elem| abi_type_sig_string(db, *elem, adt_stack, abi_evidence))
+        .collect::<Result<Vec<_>, _>>()?;
+    parts.push(generic_sig_string(db, *last, adt_stack, abi_evidence)?);
+    Ok(parts.join(","))
 }
 
 fn compiler_owned_generic_source_name<'db>(
@@ -717,15 +854,32 @@ fn compiler_owned_generic_sig_string<'db>(
             args.len()
         ));
     }
-    let generic = visible_generic_class(db, module)
-        .ok_or_else(|| unsupported_user_adt_abi_type(db, user, args))?;
+    let abi = definition_abi_derivation(db, module);
+    let Some(generic) = generic_class_for_module(db, module) else {
+        let imports = if matches!(abi, Err(MissingAbiDerivation::Marker)) {
+            "`Generic` from std.Generic and `ABIDeriving` from std.ABIGeneric"
+        } else {
+            "`Generic` from std.Generic"
+        };
+        return Err(format!(
+            "{name} (its defining module must import {imports})"
+        ));
+    };
     let plan = crate::solver::derived_generic_instance_plan(db, module, adt, generic).ok_or_else(
         || format!("{name} (cannot derive its compiler-owned Generic ABI representation)"),
     )?;
-    if !crate::solver::definition_supports_derived_abi(db, module) {
-        return Err(format!(
-            "{name} (its defining module does not enable compiler-owned ABI derivation; import std.ABIGeneric there)"
-        ));
+    match abi {
+        Err(MissingAbiDerivation::Marker) => {
+            return Err(format!(
+                "{name} (its defining module must import `ABIDeriving` from std.ABIGeneric)"
+            ));
+        }
+        Err(MissingAbiDerivation::StdItem(item)) => {
+            return Err(format!(
+                "{name} (compiler-owned ABI derivation requires std's `{item}`)"
+            ));
+        }
+        Ok(()) => {}
     }
     if crate::solver::derived_abi_rep_mentions_adt(db, plan.rep, user.def) {
         return Err(format!(
@@ -737,35 +891,159 @@ fn compiler_owned_generic_sig_string<'db>(
             "{name} (compiler-owned ABIAttribs and ABIDecode evidence is not visible from the contract module; import the module that defines it)"
         ));
     }
-    let rep = substitute_bound_tys(db, plan.rep, args);
-
     adt_stack.push(concrete);
     let result = args
         .iter()
         .try_for_each(|arg| generic_sig_string(db, *arg, adt_stack, abi_evidence).map(|_| ()))
-        .and_then(|()| generic_sig_string(db, rep, adt_stack, abi_evidence));
+        .and_then(|()| {
+            method_shape_signature(
+                db,
+                plan.method_fields_shape(db),
+                args,
+                adt_stack,
+                abi_evidence,
+            )
+        });
     adt_stack.pop();
-    result
+    // A single-constructor ADT is one tuple of its fields, as a Solidity struct.
+    if adt.ctors(db).len() == 1 {
+        result.map(|fields| format!("({fields})"))
+    } else {
+        result
+    }
 }
 
-fn visible_generic_class<'db>(db: &'db dyn Db, module: Module<'db>) -> Option<DefId<'db>> {
-    let module_id = module_id_for_source_file(db, module.def_id_value(db).file(db))?;
-    let env = nameres::module_import_surface(db, module_id);
-    env.types
-        .get("Generic")
-        .or_else(|| {
-            env.item_scope
-                .as_ref()
-                .and_then(|scope| scope.types.get("Generic"))
-                .map(|entry| &entry.resolution)
-        })
-        .and_then(|resolution| match resolution {
-            hir_nameres::Resolution::Def {
-                def,
-                kind: hir_nameres::DefResolutionKind::Class,
-            } if def.name(db).as_deref() == Some("Generic") => Some(*def),
-            _ => None,
-        })
+/// The JSON components of a single-constructor ADT, following its signature's
+/// field shape; `None` for any other ADT. The ADT has passed
+/// `compiler_owned_generic_sig_string`.
+fn compiler_owned_struct_components<'db>(
+    db: &'db dyn Db,
+    user: &UserTyCtor<'db>,
+    args: &[Ty<'db>],
+    adt_stack: &mut AbiAdtStack<'db>,
+    abi_evidence: &AbiAdtEvidence<'db>,
+) -> Result<Option<Vec<AbiParam>>, String> {
+    let module = parse_file_to_hir(db, user.def.file(db)).module(db);
+    let Some(adt) = find_adt_by_def(db, module, user.def) else {
+        return Ok(None);
+    };
+    if adt.ctors(db).len() != 1 {
+        return Ok(None);
+    }
+    let Some(generic) = generic_class_for_module(db, module) else {
+        return Ok(None);
+    };
+    let Some(plan) = crate::solver::derived_generic_instance_plan(db, module, adt, generic) else {
+        return Ok(None);
+    };
+    adt_stack.push(Ty::named(db, TyCtor::User(*user), args.to_vec()));
+    let mut components = Vec::new();
+    let result = method_shape_components(
+        db,
+        plan.method_fields_shape(db),
+        args,
+        adt_stack,
+        abi_evidence,
+        &mut components,
+    );
+    adt_stack.pop();
+    result.map(|()| Some(components))
+}
+
+fn method_shape_components<'db>(
+    db: &'db dyn Db,
+    shape: crate::solver::MethodFieldsShape<'db>,
+    args: &[Ty<'db>],
+    adt_stack: &mut AbiAdtStack<'db>,
+    abi_evidence: &AbiAdtEvidence<'db>,
+    out: &mut Vec<AbiParam>,
+) -> Result<(), String> {
+    use crate::solver::MethodFieldsShape as Shape;
+    match shape {
+        Shape::Native(ty) => {
+            // A unit here (no fields, or a type argument `()`) signs as nothing.
+            let ty = substitute_bound_tys(db, ty, args);
+            if !is_unit_ty(db, ty) {
+                out.push(abi_param(
+                    db,
+                    String::new(),
+                    ty,
+                    adt_stack,
+                    abi_evidence,
+                    AbiValueContext::ProductMember,
+                )?);
+            }
+            Ok(())
+        }
+        Shape::WrittenUnit => {
+            out.push(AbiParam {
+                name: String::new(),
+                ty: AbiType::Tuple,
+                components: Vec::new(),
+            });
+            Ok(())
+        }
+        Shape::Product(fields) => {
+            // The head of a product is one field: a product there is a nested tuple.
+            let count = fields.len();
+            for (index, field) in fields.into_iter().enumerate() {
+                if index + 1 < count && matches!(field, Shape::Product(_)) {
+                    let mut components = Vec::new();
+                    method_shape_components(
+                        db,
+                        field,
+                        args,
+                        adt_stack,
+                        abi_evidence,
+                        &mut components,
+                    )?;
+                    out.push(AbiParam {
+                        name: String::new(),
+                        ty: AbiType::Tuple,
+                        components,
+                    });
+                } else {
+                    method_shape_components(db, field, args, adt_stack, abi_evidence, out)?;
+                }
+            }
+            Ok(())
+        }
+        Shape::Sum(..) => Err("a sum in a single-constructor ADT's fields".to_owned()),
+    }
+}
+
+fn method_shape_signature<'db>(
+    db: &'db dyn Db,
+    shape: crate::solver::MethodFieldsShape<'db>,
+    args: &[Ty<'db>],
+    adt_stack: &mut AbiAdtStack<'db>,
+    abi_evidence: &AbiAdtEvidence<'db>,
+) -> Result<String, String> {
+    use crate::solver::MethodFieldsShape as Shape;
+    let mut signature = |shape| method_shape_signature(db, shape, args, adt_stack, abi_evidence);
+    match shape {
+        Shape::Native(ty) => generic_sig_string(
+            db,
+            substitute_bound_tys(db, ty, args),
+            adt_stack,
+            abi_evidence,
+        ),
+        Shape::WrittenUnit => Ok("()".to_owned()),
+        Shape::Product(fields) => {
+            // The head of a product is one field: a product there is a nested tuple.
+            let count = fields.len();
+            fields
+                .into_iter()
+                .enumerate()
+                .map(|(index, field)| {
+                    let nested = index + 1 < count && matches!(field, Shape::Product(_));
+                    signature(field).map(|text| if nested { format!("({text})") } else { text })
+                })
+                .collect::<Result<Vec<_>, _>>()
+                .map(|fields| fields.join(","))
+        }
+        Shape::Sum(left, right) => Ok(format!("sum({},{})", signature(*left)?, signature(*right)?)),
+    }
 }
 
 fn has_local_manual_generic_instance<'db>(
@@ -786,7 +1064,7 @@ fn has_local_manual_generic_instance<'db>(
                     hir_nameres::Resolution::Def {
                         def,
                         kind: hir_nameres::DefResolutionKind::Class,
-                    } if def.name(db).as_deref() == Some("Generic")
+                    } if is_canonical_std_module_def_named(db, *def, "Generic", "Generic")
                 )
         });
         if !class_is_generic {
@@ -863,7 +1141,7 @@ fn contains_canonical_calldata_array_inner<'db>(
             let Some(adt) = find_adt_by_def(db, module, user.def) else {
                 return false;
             };
-            let Some(generic) = visible_generic_class(db, module) else {
+            let Some(generic) = generic_class_for_module(db, module) else {
                 return false;
             };
             let Some(plan) = crate::solver::derived_generic_instance_plan(db, module, adt, generic)
@@ -966,18 +1244,6 @@ fn reject_structural_std_abi_fallback<'db>(
         "{} (standard-library type `{name}` has no canonical external ABI evidence)",
         Ty::named(db, TyCtor::User(*user), args.to_vec()).display(db)
     ))
-}
-
-fn unsupported_user_adt_abi_type<'db>(
-    db: &'db dyn Db,
-    user: &UserTyCtor<'db>,
-    args: &[Ty<'db>],
-) -> String {
-    let ty = Ty::named(db, TyCtor::User(*user), args.to_vec());
-    format!(
-        "{} (user-defined ADTs are not supported by the canonical external ABI)",
-        crate::display::display_ty_source(db, ty, &[])
-    )
 }
 
 fn user_adt_product_fields<'db>(
@@ -1222,32 +1488,23 @@ fn flatten_output_ty<'db>(db: &'db dyn Db, ty: Ty<'db>) -> Vec<Ty<'db>> {
     }
 }
 
+/// A product's ABI fields: its right spine. A product in a head position is one
+/// field, a nested ABI tuple; the last element continues the field list, so a
+/// group written there is the flat tuple (`(A,(B,C))` is `(A,B,C)`).
 fn flatten_tuple<'db>(db: &'db dyn Db, elems: &[Ty<'db>]) -> Vec<Ty<'db>> {
-    let mut out = Vec::new();
-    for elem in elems {
-        match elem.kind(db) {
-            TyKind::Tuple(nested) => out.extend(flatten_tuple(db, nested)),
-            TyKind::Named {
-                ctor: TyCtor::Builtin(BuiltinTyCtor::Pair),
-                args,
-            } if args.len() == 2 => out.extend(flatten_tuple(db, args)),
-            _ => out.push(*elem),
-        }
+    let Some((last, heads)) = elems.split_last() else {
+        return Vec::new();
+    };
+    let mut out = heads.to_vec();
+    match last.kind(db) {
+        TyKind::Tuple(nested) if !nested.is_empty() => out.extend(flatten_tuple(db, nested)),
+        TyKind::Named {
+            ctor: TyCtor::Builtin(BuiltinTyCtor::Pair),
+            args,
+        } if args.len() == 2 => out.extend(flatten_tuple(db, args)),
+        _ => out.push(*last),
     }
     out
-}
-
-fn is_unit_ty<'db>(db: &'db dyn Db, ty: Ty<'db>) -> bool {
-    matches!(
-        ty.kind(db),
-        TyKind::Tuple(elems) if elems.is_empty()
-    ) || matches!(
-        ty.kind(db),
-        TyKind::Named {
-            ctor: TyCtor::Builtin(BuiltinTyCtor::Unit),
-            args,
-        } if args.is_empty()
-    )
 }
 
 fn is_canonical_std_location(db: &dyn Db, user: &UserTyCtor<'_>) -> bool {

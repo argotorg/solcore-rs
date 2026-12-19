@@ -7,7 +7,7 @@ contract RGB {
         B
     }
 
-    function fromEnum(c: Color) public returns (word) {
+    function fromEnum(c: Color) returns (word) {
         match (c) {
             case Color.R {
                 return 4;

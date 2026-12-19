@@ -8,10 +8,10 @@ function bar(x: word) returns (word) {
 }
 
 contract C {
-    function m(x: word) public returns (word) {
+    function m(x: word) returns (word) {
         return n(x);
     }
-    function n(x: word) public returns (word) {
+    function n(x: word) returns (word) {
         return m(x);
     }
     function main() public returns (word) {

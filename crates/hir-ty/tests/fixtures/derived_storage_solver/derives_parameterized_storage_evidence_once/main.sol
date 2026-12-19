@@ -4,10 +4,12 @@ pragma no-patterson-condition;
 pragma no-bounded-variable-condition;
 pragma no-coverage-condition;
 
-trait Generic<a, rep> {}
+import { Generic } from std.Generic;
+
 trait StorageDeriving<self> {}
 trait StorageSize<self> {}
 trait CanStore<slot, value> {}
+trait CanWrite<slot, value> {}
 
 enum storage<ty> {
     storage(word)
@@ -15,6 +17,7 @@ enum storage<ty> {
 
 impl StorageSize<word> {}
 impl CanStore<storage<word>, word> {}
+impl CanWrite<storage<word>, word> {}
 
 enum Box<a> {
     Box(a)

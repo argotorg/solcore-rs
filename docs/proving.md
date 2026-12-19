@@ -1,0 +1,505 @@
+# Proving a contract
+
+This tutorial proves properties of a small contract, from the source to a theorem about a
+transaction. Its example is the project [`examples/tutorial`](../examples/tutorial), which
+`scripts/check-proofs.sh` builds, so every Lean excerpt below is checked code.
+
+You need a built `solcore`, a checkout of solcore-lean at the commit in
+[`std/proofs/solcore-lean.commit`](../std/proofs/solcore-lean.commit), and the Lean toolchain in
+[`std/proofs/lean-toolchain`](../std/proofs/lean-toolchain) (through `elan`).
+
+## 1. The workflow
+
+1. Write the contract in `src/`.
+2. Run `solcore prove`: it compiles the contract and writes a Lean project that loads it.
+3. For each method, prove a **law** (its outcome from any heap) with `solcore_run`. A loop
+   gets a law of its own (`solcore_loop`).
+4. Project each law to a **result** (`Returns` or `Reverts`) with `solcore_project`.
+5. State invariants over the results' final states.
+6. Lift results to **entry theorems** about a whole transaction with `solcore_entry`.
+7. Run `solcore prove` again to check the finished proofs (section 11).
+
+Section 12 says where each tactic and command is defined.
+
+You prove nothing about std: std's functions already have laws (in
+[`std/proofs`](../std/proofs)), and `solcore_run` applies them.
+
+## 2. The project
+
+Copy [`examples/template`](../examples/template) to start. The tutorial's project has this layout:
+
+```text
+examples/tutorial/
+  solcore.toml              the package
+  src/main.sol              the contract
+  proofs/lakefile.lean      the Lean project
+  proofs/lean-toolchain     std/proofs/lean-toolchain
+  proofs/Vault.lean         imports the modules below
+  proofs/Vault/Methods.lean laws and results of each method
+  proofs/Vault/Invariant.lean
+  proofs/Vault/Entry.lean   entry theorems
+  proofs/.solcore/          written by `solcore prove`
+```
+
+Set `SOLCORE_LEAN` to your solcore-lean checkout (an absolute path), then run from the project
+root:
+
+```bash
+export SOLCORE_LEAN=/path/to/solcore-lean
+solcore prove
+```
+
+Lake records the solcore-lean path in `proofs/lake-manifest.json` at the first build. After
+pointing `SOLCORE_LEAN` elsewhere, remove that file and run `lake build -R` once in `proofs/`;
+otherwise the old checkout stays in use.
+
+Before building, `solcore prove` prints the solcore-lean checkout Lake resolved and its commit.
+It requires a clean git checkout at the commit in std's `solcore-lean.commit`.
+`--allow-unpinned-solcore-lean` lets you use another revision or a checkout with local changes.
+Even with that flag, the manifest's path must agree with `SOLCORE_LEAN` and the proof check
+must pass.
+
+`solcore prove` compiles `src/main.sol`, writes `proofs/.solcore/Sol/main.sail.json` and its
+loader `proofs/.solcore/Sol/Main.lean`, copies std's proofs to `proofs/.solcore/StdProofs/`, and
+runs `lake build` in `proofs/`. The first build compiles std's proofs and takes a while.
+During editing you can run `lake build` in `proofs/` for the default targets. Run `solcore prove`
+after a contract change and whenever you want the full check. `solcore prove --no-build` writes
+the files without running Lake or the proof check.
+
+Lake gets the default targets and the paths of every proof file, every generated loader and
+the copied std files. Proof files are the `.lean` files in `proofs/` outside `.lake` directories
+and `proofs/.solcore/`, excluding `proofs/lakefile.lean`. Put your proof files in one of the
+lakefile's libraries. For example, `lean_lib Vault` takes `Vault.lean` and the files under `Vault/`.
+Even a file that nothing imports must build. After the build, solcore-lean checks the project's
+theorems and replays its modules, including the loaders, through Lean's kernel.
+
+A **SAIL document** (`*.sail.json`) is the compiler's typed program: every function body with its
+types resolved and every call bound to the function or impl it reaches. The **loader**
+(`Sol.Main`) reads it into solcore-lean's source semantics as `Sol.Main.program`, and checks it
+against std's own document. A library under `[libraries]` in `solcore.toml` gets a document of its
+own, which the documents that use it name by its hash, so `solcore prove` refuses libraries that
+import each other in a cycle; the modules of one library may import each other.
+
+## 3. The contract
+
+```solidity
+contract Vault {
+    cap: uint256;
+    total: uint256;
+    deposits: mapping(address => uint256);
+
+    constructor() {
+        cap = uint256(1000000);
+    }
+
+    // Add `amount` to the sender's deposit. The addition is checked: it reverts
+    // with Panic(0x11) on overflow. Past the cap it reverts with CapExceeded().
+    function deposit(amount: uint256) public {
+        let who = msgSender();
+        let next = total + amount;
+        require(next <= cap, Error(0xa4875a49)); // CapExceeded()
+        deposits[who] = deposits[who] + amount;
+        total = next;
+    }
+```
+
+It uses storage fields, a mapping, checked arithmetic, `require` with a custom error and
+`msgSender()` (the `CALLER` opcode). `withdraw(amount)` and `totalDeposits()` complete it.
+
+## 4. Reading the contract in Lean
+
+The loader names each declaration under `Sol.Main.<module>`; `src/main.sol` is the module `main`.
+Two commands give the pieces a proof uses:
+
+```lean
+-- The fields' storage slots, read from the loaded contract.
+solcore_field Sol.Main.main.Vault.contract["cap"] as Cap, capSlot
+solcore_field Sol.Main.main.Vault.contract["total"] as Total, totalSlot
+solcore_field Sol.Main.main.Vault.contract["deposits"] as Deposits, depositsSlot
+
+-- The methods' bodies, prepared for `solcore_run`.
+solcore_prepare Sol.Main.main.Vault.contract["deposit"] as Deposit
+solcore_prepare Sol.Main.main.Vault.contract["withdraw"] as Withdraw
+solcore_prepare Sol.Main.main.Vault.contract["totalDeposits"] as TotalDeposits
+```
+
+- `solcore_field C["f"] as F, fSlot` defines `fSlot`, the field's storage slot.
+- `solcore_prepare C["m"] as M` checks the method's body once and names it: `M.instantiation`
+  (the function), `M.body p` (its body in a program `p`), and the facts `solcore_run` uses.
+  A free function is `Sol.Main.main.f.definition`.
+
+Then name the state the theorems talk about. A mapping entry lives at `mapSlot base key`, the
+Keccak hash of the base slot and the key:
+
+```lean
+def capOf (s : Evm.State) : Word := s.storage capSlot
+def totalOf (s : Evm.State) : Word := s.storage totalSlot
+def depositSlot (who : Word) : Word := mapSlot depositsSlot who
+def depositOf (s : Evm.State) (who : Word) : Word := s.storage (depositSlot who)
+```
+
+## 5. The shape of a law
+
+Three forms, from `Solcore.Prove` (solcore-lean `Solcore/Prove/Tactic/Outcome.lean` and
+`Cells.lean`):
+
+- `CallOutcome (applyFunction p M.instantiation [] args) h result final`: called from the heap
+  `h` (the caller's local cells and the EVM state `h.evm`), the method ends with `result`
+  (`.ok v`, or `.error (.fault (.halted (.revert bytes)))`) and the EVM state `final`, keeping
+  the caller's cells. This is a **law**: callers' runs use it.
+- `Returns p (M.body p) [] args s v final`: from every heap whose EVM state is `s`, the body
+  returns `v` and ends in `final`.
+- `Reverts p (M.body p) [] args s bytes`: from every heap whose EVM state is `s`, the body
+  reverts with `bytes`.
+
+Arguments and results are source values: `uintValue w` is a `uint256`, `addressValue w` an
+`address`, `.unit` the unit value. Words are `Word` (`Fin 2^256`), with `Word.add`, `Word.sub`
+and `≤`.
+
+Each theorem takes `ext : Sol.Main.program.Extends p`: it holds in any program `p` that contains
+the loaded one, so it still holds when the contract is linked into a larger program. At the
+loaded program itself, pass `.refl _`.
+
+## 6. A method's outcome
+
+The success law of `deposit`:
+
+```lean
+theorem deposit_law (amount : Word) (h : Heap)
+    (apart : depositSlot (Evm.caller h.evm) ≠ totalSlot)
+    (fits : AddFits (totalOf h.evm) amount) (capped : (totalOf h.evm).add amount ≤ capOf h.evm)
+    (room : AddFits (depositOf h.evm (Evm.caller h.evm)) amount) :
+    CallOutcome (applyFunction p Deposit.instantiation [] [uintValue amount]) h
+      (.ok .unit) (afterDeposit h.evm (Evm.caller h.evm) amount) := by
+  have distinct := Ne.symm apart
+  simp only [totalOf, capOf, depositOf, depositSlot] at distinct fits capped room
+  solcore_run Deposit [afterDeposit, totalOf, depositOf, depositSlot, StdLaws.checkedResult, checkedState,
+    guardedResult, guardedState, fits, capped, room]
+```
+
+`solcore_run Deposit [facts]` opens the body once and runs it statement by statement. Each call
+to std (`msgSender`, `+` at `uint256`, `<=`, `require`, the mapping's index) is rewritten by its
+law, which `solcore_run` finds by itself. What it cannot know, you pass as facts:
+
+- **Premises** in the form the run meets them. The run reads `h.evm.storage totalSlot`, not
+  `totalOf h.evm`, so the proof unfolds the premises first (`simp only [...] at ...`).
+- **The branch a law takes.** A checked operation's law returns `checkedResult fits v` (the value,
+  or a `Panic(0x11)` revert), and `require`'s returns `guardedResult cond v selector`. Pass those
+  definitions and the premise that decides them (`fits`, `capped`).
+- **Your definitions** in the statement (`afterDeposit`, `totalOf`, ...), so both sides meet.
+- **Slot facts**: storage reads past a write need the two slots apart. `depositSlot who` is a
+  Keccak hash, which the model does not compute, so `apart` is a premise; it holds unless the hash
+  collides with slot 1. The run needs it in the direction the read meets it (`distinct`).
+
+The final state is a definition you write to match the run: the mapping's hash leaves its
+inputs in scratch memory (`hashMemory`), then the two storage writes, in order:
+
+```lean
+/-- After `deposit(amount)` by `who`: the deposit, then the total, over the mapping's hash. -/
+def afterDeposit (s : Evm.State) (who amount : Word) : Evm.State :=
+  Evm.sstore totalSlot ((totalOf s).add amount)
+    (Evm.sstore (depositSlot who) ((depositOf s who).add amount) (hashMemory depositsSlot who s))
+```
+
+A revert is a law too. Past the cap, `require` reverts with the error's four bytes:
+
+```lean
+theorem deposit_cap_law (amount : Word) (h : Heap) (fits : AddFits (totalOf h.evm) amount)
+    (past : ¬ (totalOf h.evm).add amount ≤ capOf h.evm) :
+    CallOutcome (applyFunction p Deposit.instantiation [] [uintValue amount]) h
+      (.error (.fault (.halted (.revert (errorBytes capExceeded))))) (errorState capExceeded h.evm) := by
+  simp only [totalOf, capOf] at fits past
+  solcore_run Deposit [StdLaws.checkedResult, checkedState, guardedResult, guardedState, capExceeded,
+    fits, past]
+```
+
+`solcore_project` projects a law to a result, with the premises now on the state `s`. It does
+not run the body again: it reads the outcome off the law.
+
+```lean
+theorem deposit_returns (amount : Word) (s : Evm.State)
+    (apart : depositSlot (Evm.caller s) ≠ totalSlot)
+    (fits : AddFits (totalOf s) amount) (capped : (totalOf s).add amount ≤ capOf s)
+    (room : AddFits (depositOf s (Evm.caller s)) amount) :
+    Returns p (Deposit.body p) [] [uintValue amount] s .unit (afterDeposit s (Evm.caller s) amount) := by
+  solcore_project Deposit [deposit_law ext]
+
+theorem deposit_overflow (amount : Word) (s : Evm.State) (over : ¬ AddFits (totalOf s) amount) :
+    Reverts p (Deposit.body p) [] [uintValue amount] s (panicBytes arithmeticCode) := by
+  solcore_project Deposit [deposit_overflow_law ext]
+```
+
+`Vault/Methods.lean` has every outcome of the three methods this way.
+
+### When the run stops
+
+If `solcore_prepare` fails, nothing was run yet. It reads the body's static checks, and a failure
+names the form it could not prepare:
+
+- `static check returned none` followed by the check: one of the body's static checks reduced to
+  `none` at the prepared type arguments and dictionary. Check the `at [...]` and `with` lists.
+- `a match arm's integer literal has no value at this type`: an arm's literal whose type has no
+  integer reading at the prepared types.
+- `no loaded method …`, `missing implementation …`: the name or the impl after `as` is not in the
+  loaded program; check the spelling against the loader's names.
+
+If `solcore_run` leaves a goal, read it: the part still unreduced is what it could not decide.
+
+- An `if` over a condition you know: pass the premise (in the run's form) as a fact.
+- A call such as `applyFunction p ... [...]` or `invokeBody p ... [...]` left whole: no law
+  matches that call. Find the callee's law (next section). If std's proofs have none, prove one
+  in your project as a `CallOutcome` law and pass it as a fact (or tag it `@[solcore_law]`); for
+  a body of std, ask for a law in std's proofs. A premise you cannot discharge from the run
+  (a hash collision, say) belongs in the theorem's statement.
+- A body of std reached only through your project's instances (a `Generic` instance of your data
+  type, for example) has its law from a command you run at your type, such as
+  `solcore_storage_derived`; [`std/proofs/README.md`](../std/proofs/README.md) lists them. The
+  commands over std's containers take their parts by keyword, as
+  `solcore_calldata_array t => d attribs E length N decoder c as L` and
+  `solcore_slices coll => v length lm Len lookup bm Base as L` in
+  `StdProofs/CalldataArrays.lean` and `StdProofs/Slices.lean`.
+
+## 7. std's laws
+
+std's laws are in the Lean package `StdProofs` (`import StdProofs`), namespace
+`Solcore.Prove.StdLaws`. [`std/proofs/README.md`](../std/proofs/README.md) maps std's areas to
+modules (`Arithmetic`, `Comparison`, `Storage`, `Mapping`, `Context`, `Conversion`, ...). To find
+the law of a std function `f`, search `std/proofs/StdProofs` for the line that prepares it,
+`solcore_prepare Sol.Std.std.f`; its `@[solcore_law]` theorems follow. The law's statement shows
+which definitions and premises to pass: `require`'s is
+
+```lean
+@[solcore_law] theorem require_law (cond : Bool) (selector : Word) (h : Heap) :
+    CallOutcome (applyFunction p Require.instantiation [] [.bool cond, errorValue selector]) h
+      (guardedResult cond .unit selector) (guardedState cond selector h.evm) := by
+```
+
+Statements over std's types write them in the form a loaded body uses. `StdProofs/Base` says
+where each shared piece is: `uintTy` and `addressTy` are open wherever `StdLaws` is, and `open
+StdTypes` gives `wordTy`, `bytes32Ty`, `stringTy`, `bytesTy` and `storageTy(t)`. `open AtEntry`
+(from `StdProofs/Base/AtEntry`) gives what a lift to every run from std's entry takes
+(`Returns.atEntry`): the admission, `std` and std's fault `catalog`.
+
+[`scripts/std-coverage.txt`](../scripts/std-coverage.txt) lists the bodies of std without a law
+in std's proofs: those a command proves at your types (`command`), those the compiler folds
+away (`compile-time`), those no program can call (`unreachable`), and those not proved yet
+(`open`).
+
+## 8. An invariant
+
+`Capped s` says the total is at most the cap. A step is a successful `deposit` or `withdraw`, as
+the two result theorems state it, and `Reachable start s` chains steps:
+
+```lean
+/-- The total held is at most the cap. -/
+def Capped (s : Evm.State) : Prop := totalOf s ≤ capOf s
+```
+
+```lean
+/-- The invariant: from a capped state, successful deposits and withdrawals keep the vault
+capped, as long as no deposit's slot is the cap's. -/
+theorem capped_reachable {start s : Evm.State} (init : Capped start) (reach : Reachable start s)
+    (apart : ∀ t, Reachable start t → DepositNotCap t) : Capped s := by
+  induction reach with
+  | start => exact init
+  | step before step inv =>
+    cases step with
+    | deposit amount _ _ capped _ => exact deposit_keeps _ amount (apart _ before) capped
+    | withdraw amount _ _ fits => exact withdraw_keeps _ amount (apart _ before) inv fits
+```
+
+Each case is a lemma about the final state's definition, proved by rewriting storage reads:
+
+```lean
+theorem deposit_keeps (s : Evm.State) (amount : Word) (apart : DepositNotCap s)
+    (capped : (totalOf s).add amount ≤ capOf s) : Capped (afterDeposit s (Evm.caller s) amount) := by
+  unfold Capped afterDeposit totalOf capOf
+  rw [storage_same, storage_other _ _ _ _ cap_ne_total, storage_other _ _ _ _ (Ne.symm apart),
+    storage_hashMemory]
+  exact capped
+```
+
+`Step.runs` ties the steps to the contract: each step is a `Returns` of `deposit` or `withdraw`.
+Prefer `rw` with named lemmas here to a `simp` with many facts: a reader can follow each read.
+
+## 9. An entry theorem
+
+A result is about a method's body. An entry theorem is about a transaction: the calldata, the
+dispatch by selector, the ABI decoding, the method, and the encoded output.
+
+```lean
+solcore_prepare_entry Sol.Main.main.Vault.contract as VaultEntry
+```
+
+`solcore_prepare_entry` certifies the contract's runtime: the memory guard, the selector match
+of each public method, the payable check and the fallback. Then `solcore_entry` lifts a result
+through its method's row. It needs the law the result came from, registered once:
+
+```lean
+-- Each result theorem, with the law it came from.
+solcore_entry_frame deposit_returns using deposit_law
+solcore_entry_frame withdraw_low using withdraw_low_law
+solcore_entry_frame totalDeposits_returns using totalDeposits_law
+
+solcore_entry VaultEntry["deposit"] using deposit_returns as deposit_entry
+solcore_entry VaultEntry["withdraw"] using withdraw_low as withdraw_low_entry
+solcore_entry VaultEntry["totalDeposits"] using totalDeposits_returns as totalDeposits_entry
+```
+
+The statement `deposit_entry` gets:
+
+```lean
+/-- A transaction calling `deposit(amount)` with no value, under `deposit_returns`'s premises,
+returns empty output and ends in `afterDeposit` (after the entry's memory guard). -/
+example (amount : Word) (s : Evm.State) (apart : depositSlot (Evm.caller s) ≠ totalSlot)
+    (fits : AddFits (totalOf s) amount) (capped : (totalOf s).add amount ≤ capOf s)
+    (room : AddFits (depositOf s (Evm.caller s)) amount)
+    (wire : s.call.calldata = callBytes VaultEntry.Methods.deposit.word [amount])
+    (zero : Evm.callvalue s = Word.zero) :
+    EntryOutputs Sol.Main.program (VaultEntry.Runtime.body Sol.Main.program) [] [] s []
+      (unitEncoded (afterDeposit (entryMemory s) (Evm.caller s) amount)) :=
+  deposit_entry amount s apart fits capped room wire zero
+```
+
+`wire` says the calldata is the selector of `deposit(uint256)` and the argument; `zero` that the
+call sends no value (the method is not payable). `entryMemory s` is the state after the runtime
+set the free memory pointer. A revert result gives an `EntryRevertsExact` theorem the same way.
+
+The output's encoding needs room in memory, so the entry needs to know the method leaves the
+free memory pointer. For a final state you defined, state it and tag it:
+
+```lean
+/-- `deposit` leaves the free memory pointer, so the unit result's encoding has room. -/
+@[solcore_entry_memory] theorem freePtr_afterDeposit (s : Evm.State) (who amount : Word) :
+    freePtr (afterDeposit s who amount) = freePtr s := by
+  simp only [afterDeposit, freePtr_sstore, freePtr_hashMemory]
+```
+
+Without such a lemma, `solcore_entry` says so and the entry theorem takes the room as a premise
+`outputSpace`.
+
+`solcore_prepare_entry` builds each row's ABI codec, `VaultEntry.Methods.m.Codec`, from the row's
+dictionary. It takes arguments of `uint256` and `address` words, or one `(uint256, …)` tuple
+parameter of them; `solcore_entry` names the row it stops at otherwise. A result of `()`, `bool`,
+`uint256` or `address` is one word, and the entry theorem's bytes are that word. Any other result
+std's encode nodes take (one-word types, `memory<string>`, `memory<bytes>`, pairs and tuples of them)
+is encoded at the codec's `Codec.Output`: the entry theorem's bytes and final state are
+`Codec.Output.bytes x s` and `Codec.Output.final x s` at the method's result `x`, and it takes the
+room the encoding needs, `Codec.Output.Space x s`, as the premise `outputSpace`. A method that
+returns a tuple reaches dispatch through the compiler's adapter, which wraps it in a `TupleValue`;
+`solcore_dispatch_adapter` lifts the method's theorem to the adapter. A method premise on the initial state
+that a lemma tagged `solcore_entry_premise` proves at the entry state (`entryMemory_freePtr` gives
+`freePtr s = 128` there, for a method that allocates) is no premise of the entry theorem.
+
+## 10. Loops
+
+`solcore_run` stops at a `for` or `while` loop. The loop gets a law of its own, proved by
+induction, and the body's run goes on past it by that law. std's `clearStorageSlots` is the
+example, in [`std/proofs/StdProofs/Clear.lean`](../std/proofs/StdProofs/Clear.lean):
+
+```text
+function clearStorageSlots(start: word, count: word) returns (()) {
+    for (let i: word = 0; i < count; i += 1) {
+        sstore(start + i, 0);
+    }
+}
+```
+
+`solcore_loop A as L` names the first loop of the body prepared as `A` (`solcore_loop A 1 as L`
+the second). `L.run p env` is the loop from its condition on, and `L.env l₀ l₁ l₂` its
+environment with the frame's locals (parameters first) at the cell indices `lᵢ`:
+
+```lean
+solcore_prepare Sol.Std.std.clearStorageSlots.definition as Clear
+solcore_loop Clear as ClearLoop
+```
+
+The loop's law holds from any cells: its premises are the frame's reads, and that the counter's
+cell differs from the others. Its conclusion is a `LoopOutcome`. The loop falls through with the
+counter's last value written (`cells.set l₂ …`) and a final state, here `clearFrom`, the slots
+zeroed one by one:
+
+```lean
+theorem clearLoop_law (cells : List Cell) (s : Evm.State) (l₀ l₁ l₂ : Nat) (start count : Word)
+    (atStart : cells[l₀]? = some (cell start)) (atCount : cells[l₁]? = some (cell count))
+    (atI : cells[l₂]? = some (cell Word.zero)) (ne₀ : l₂ ≠ l₀) (ne₁ : l₂ ≠ l₁) :
+    LoopOutcome (ClearLoop.run p (ClearLoop.env l₀ l₁ l₂)) ⟨cells, s⟩ (cells.set l₂ (cell count))
+      (.ok (ClearLoop.context p, .fallthrough (ClearLoop.env l₀ l₁ l₂)))
+      (clearFrom start count.val Word.zero s) := by
+```
+
+Its proof is `evalLoop_induction` with an invariant `Inv k h`: `k` rounds are left, at a heap
+`h` whose counter holds `i`, and the remaining rounds lead to the final state. Two goals remain,
+each one round, and `solcore_step Clear in p [facts]` runs it: `round` (the condition holds and
+the next heap satisfies `Inv k`) and `exit` (at `Inv 0` the condition is false). Inside a round
+the frame's cells are written in place: `read_set` and `write_set` read and write one local
+there, `read_written` and `write_written` several. The steps are in solcore-lean's
+`Solcore/Prove/Tactic/DESIGN.md`, "A loop".
+
+The function's law runs the body to the loop, rewrites the loop by its law and runs on:
+
+```lean
+@[solcore_law] theorem clearSlots_law (start count : Word) (h : Heap) :
+    CallOutcome (applyFunction p Clear.instantiation [] [.word start, .word count]) h (.ok .unit)
+      (clearFrom start count.val Word.zero h.evm) := by
+  solcore_run Clear
+  rw [clearLoop_law ext _ _ _ _ _ start count]
+  · solcore_step Clear in p [List.set]
+  solcore_frame_facts
+```
+
+`solcore_frame_facts` closes the loop law's premises from the frame the run built. When callees
+ran before the loop, `solcore_generalize_fresh` first makes their cells variables, so the law's
+`cells` matches.
+
+## 11. Checking
+
+The `built` line from `solcore prove` counts the files Lake built. The driver then runs
+`scripts/check-project-proofs.lean` from the solcore-lean checkout Lake resolved. A missing
+or incompatible checker fails the run, even with `--allow-unpinned-solcore-lean`. On success
+the last line gives the number of theorems checked and project modules replayed.
+
+The check follows the statements and proofs of all stored project theorems, including private
+and generated ones, through definitions and imports. Only `propext`, `Classical.choice` and
+`Quot.sound` may occur as axioms. A theorem that uses your axiom, `sorry` or `native_decide`
+fails. An axiom that no theorem uses is allowed. The tutorial's lakefile treats warnings as
+errors, so `sorry` can already stop the build. Suppressing the warning still leaves a dependency
+on `sorryAx`. Look at the dependency path in the error and use `#print axioms T` to inspect a
+theorem while editing.
+
+Replay checks the stored declarations again with kernel checking on. A failure names the
+module and reports the kernel error. Lean skips unsafe and partial declarations during replay.
+The checker refuses a theorem that depends on a declaration marked unsafe or partial in the
+kernel. It checks the logical meaning of definitions. It cannot show that compiled code or a
+foreign implementation behaves the same way.
+
+In the tutorial, the checker replays the four `Vault` modules and the generated `Sol.Main` loader.
+The copy of std supplies imports. To replay std's own modules and loader, run `solcore prove`
+in std. The counts say nothing about which contract properties you chose to state.
+
+In this repository, `SOLCORE_LEAN=<checkout> scripts/check-proofs.sh <solcore>` rebuilds std's
+proofs and the tutorial, among other projects, from clean copies.
+
+When the contract changes, run `solcore prove`: the loader is rewritten, and a law whose body
+changed fails where the run no longer meets its statement.
+
+## 12. Where things are
+
+The tactics and commands are solcore-lean's, under `Solcore/Prove`; `Solcore/Prove/Tactic.lean`'s
+header lists the files in the order a proof meets them. Those this tutorial uses:
+
+| You write | Defined in |
+|---|---|
+| `solcore_prepare`, its facts and rules | `Tactic/Prepare.lean`, which imports `Prepare/Command.lean` (the command), `Prepare/Forms.lean` (each form's facts), `Prepare/Emit.lean` and `Prepare/Registry.lean` (the rules a run reads); `Tactic/Sites.lean` (the binders in scope at each node), `Tactic/Match.lean` (a match's arms, compiled once) |
+| `solcore_run`, `solcore_step A in p`, `solcore_project` | `Tactic/Run.lean`, whose header says which to use where |
+| `CallOutcome`, `Returns`, `Reverts` | `Tactic/Cells.lean`, `Tactic/Outcome.lean` |
+| `solcore_loop`, `solcore_frame_facts`, `solcore_generalize_fresh` | `Tactic/Loop/Command.lean`; the lemmas a loop's law uses (`evalLoop_induction`, `read_set`, …) are in `Tactic/Loop/Laws.lean` |
+| `solcore_field` | std's `StdProofs/Field.lean` |
+| `solcore_prepare_entry`, `solcore_entry_frame`, `solcore_entry` | std's `StdProofs/Entry/Prepare.lean`, `StdProofs/Entry/Codec.lean` and `StdProofs/Entry/Command.lean`, over solcore-lean's `Solcore/Prove/Project/Entry` |
+
+Two more tactics appear in std's proofs. `solcore_opcode A fuel n` proves the law of a wrapper
+around an EVM opcode by running its assembly with `n` steps of Yul fuel (`Tactic/Opcode.lean`).
+`solcore_obtain_call w preserving prior as ⟨r, k, eqn, post⟩` uses a witness `w` (a `CallFrom`)
+for a call the caller has reached, such as a callee passed as a value (`Tactic/Callback.lean`).
+`prior` says the caller's cells extend the witness's. It gives the call's result `r`, the heap `k`
+after it, the equation `eqn` and the witness's postcondition `post`.

@@ -80,11 +80,21 @@ impl DiagnosticCode {
     pub const MODULE_CONFLICTING_UNQUALIFIED_NAME: &'static str = "SC0121";
     /// A constructor or field of an imported data type is not exported.
     pub const NAMERES_HIDDEN_CONSTRUCTOR: &'static str = "SC0122";
+    pub const NAMERES_DUPLICATE_PATTERN_BINDING: &'static str = "SC0123";
+    pub const NAMERES_DUPLICATE_LIST_NAME: &'static str = "SC0124";
+    pub const NAMERES_YUL_VARIABLE_FUNCTION: &'static str = "SC0125";
+    pub const NAMERES_UNUSED_IMPL_TYPE_PARAMETER: &'static str = "SC0126";
+    /// Libraries import each other in a cycle, so their SAIL documents have no
+    /// order in which each follows the libraries it depends on.
+    pub const MODULE_LIBRARY_IMPORT_CYCLE: &'static str = "SC0127";
+    /// A module declares a contract, a trait or a data type named like one of
+    /// its child modules that the program loads, so a name under the item's
+    /// name would name both a member of the item and an item of the module.
+    pub const MODULE_ITEM_NAMED_LIKE_CHILD_MODULE: &'static str = "SC0128";
 
     pub const TYPECK_MISMATCH: &'static str = "SC0201";
     pub const TYPECK_RECURSIVE_TYPE_OR_UNKNOWN_INSTANCE_METHOD: &'static str = "SC0202";
     pub const TYPECK_WRONG_ARITY: &'static str = "SC0203";
-    pub const TYPECK_MUTUAL_RECURSIVE_DATA: &'static str = "SC0203";
     pub const TYPECK_NON_WORD_YUL_VAR: &'static str = "SC0204";
     pub const TYPECK_UNKNOWN_FIELD: &'static str = "SC0205";
     pub const TYPECK_NON_CALLABLE: &'static str = "SC0206";
@@ -113,6 +123,9 @@ impl DiagnosticCode {
     pub const TYPECK_INVALID_DERIVE: &'static str = "SC0230";
     pub const TYPECK_CONTRACT_SELECTOR_COLLISION: &'static str = "SC0235";
     pub const TYPECK_CONTRACT_RUNTIME_MAIN_ARITY: &'static str = "SC0236";
+    pub const TYPECK_MAPPING_FIELD_INITIALIZER: &'static str = "SC0237";
+    pub const TYPECK_CONTRACT_RUNTIME_MAIN_CONFLICT: &'static str = "SC0238";
+    pub const TYPECK_CONTRACT_GENERATED_NAME: &'static str = "SC0239";
     pub const TYPECK_RUNTIME_TO_COMPTIME_PARAM: &'static str = "SC0240";
     pub const TYPECK_COMPTIME_LET_RUNTIME: &'static str = "SC0241";
     pub const TYPECK_COMPTIME_RETURN_RUNTIME: &'static str = "SC0242";
@@ -123,9 +136,22 @@ impl DiagnosticCode {
     pub const TYPECK_OVERLAPPING_DEFAULT_INSTANCE: &'static str = "SC0247";
     pub const TYPECK_MISSING_SUPERCLASS_INSTANCE: &'static str = "SC0248";
     pub const TYPECK_UNDECLARED_INSTANCE_METHOD_CONSTRAINT: &'static str = "SC0249";
+    pub const TYPECK_UNASSIGNED_LOCAL: &'static str = "SC0250";
+    pub const TYPECK_MISPLACED_YUL_CONTROL: &'static str = "SC0251";
+    pub const TYPECK_DUPLICATE_YUL_CASE: &'static str = "SC0252";
+    pub const TYPECK_YUL_FUNCTION_IN_LOOP_INIT: &'static str = "SC0253";
+    pub const TYPECK_YUL_MEMORYGUARD_LITERAL: &'static str = "SC0254";
+    pub const TYPECK_YUL_NUMBER_TOO_LARGE: &'static str = "SC0255";
+    pub const TYPECK_YUL_STRING_TOO_LONG: &'static str = "SC0256";
+    pub const TYPECK_COMPTIME_ASSIGNMENT: &'static str = "SC0257";
+    pub const TYPECK_COMPTIME_FIELD: &'static str = "SC0258";
+    pub const TYPECK_CONTRACT_FLAT_LAST_GROUP: &'static str = "SC0259";
+    pub const TYPECK_INTEGER_PATTERN_AT_TYPE_PARAMETER: &'static str = "SC0260";
+    pub const TYPECK_RECURSIVE_DATA_TYPE: &'static str = "SC0261";
     pub const TYPECK_AMBIGUOUS_INFERENCE_OR_TYPE_CONSTRUCTOR_ARITY: &'static str = "SC0299";
     pub const TYPECK_NON_EXHAUSTIVE_MATCH: &'static str = "SC0302";
     pub const EMIT_NON_EXHAUSTIVE_MATCH: &'static str = "SC0302";
+    pub const SPECIALIZE_NON_EXHAUSTIVE_MATCH: &'static str = "SC0302";
     pub const TYPECK_UNREACHABLE_MATCH_ARM: &'static str = "SC0303";
     pub const EMIT_EMPTY_MATCH: &'static str = "SC0303";
 
@@ -146,6 +172,7 @@ impl DiagnosticCode {
     pub const SPECIALIZE_REDUCTION_FUEL_EXHAUSTED: &'static str = "SC0415";
     pub const SPECIALIZE_INCOHERENT_INSTANCE: &'static str = "SC0416";
     pub const SPECIALIZE_UNSUPPORTED_RUNTIME_FUNCTION_CHOICE: &'static str = "SC0417";
+    pub const SPECIALIZE_UNREACHABLE_LABEL_ARM: &'static str = "SC0418";
 
     pub const EMIT_UNSUPPORTED_TYPE: &'static str = "SC0420";
     pub const EMIT_UNSUPPORTED_LITERAL: &'static str = "SC0421";
@@ -251,16 +278,36 @@ impl DiagnosticCode {
             "NAMERES_HIDDEN_CONSTRUCTOR",
             Self::NAMERES_HIDDEN_CONSTRUCTOR,
         ),
+        DiagnosticCodeEntry::new(
+            "NAMERES_DUPLICATE_PATTERN_BINDING",
+            Self::NAMERES_DUPLICATE_PATTERN_BINDING,
+        ),
+        DiagnosticCodeEntry::new(
+            "NAMERES_DUPLICATE_LIST_NAME",
+            Self::NAMERES_DUPLICATE_LIST_NAME,
+        ),
+        DiagnosticCodeEntry::new(
+            "NAMERES_YUL_VARIABLE_FUNCTION",
+            Self::NAMERES_YUL_VARIABLE_FUNCTION,
+        ),
+        DiagnosticCodeEntry::new(
+            "NAMERES_UNUSED_IMPL_TYPE_PARAMETER",
+            Self::NAMERES_UNUSED_IMPL_TYPE_PARAMETER,
+        ),
+        DiagnosticCodeEntry::new(
+            "MODULE_LIBRARY_IMPORT_CYCLE",
+            Self::MODULE_LIBRARY_IMPORT_CYCLE,
+        ),
+        DiagnosticCodeEntry::new(
+            "MODULE_ITEM_NAMED_LIKE_CHILD_MODULE",
+            Self::MODULE_ITEM_NAMED_LIKE_CHILD_MODULE,
+        ),
         DiagnosticCodeEntry::new("TYPECK_MISMATCH", Self::TYPECK_MISMATCH),
         DiagnosticCodeEntry::new(
             "TYPECK_RECURSIVE_TYPE_OR_UNKNOWN_INSTANCE_METHOD",
             Self::TYPECK_RECURSIVE_TYPE_OR_UNKNOWN_INSTANCE_METHOD,
         ),
         DiagnosticCodeEntry::new("TYPECK_WRONG_ARITY", Self::TYPECK_WRONG_ARITY),
-        DiagnosticCodeEntry::new(
-            "TYPECK_MUTUAL_RECURSIVE_DATA",
-            Self::TYPECK_MUTUAL_RECURSIVE_DATA,
-        ),
         DiagnosticCodeEntry::new("TYPECK_NON_WORD_YUL_VAR", Self::TYPECK_NON_WORD_YUL_VAR),
         DiagnosticCodeEntry::new("TYPECK_UNKNOWN_FIELD", Self::TYPECK_UNKNOWN_FIELD),
         DiagnosticCodeEntry::new("TYPECK_NON_CALLABLE", Self::TYPECK_NON_CALLABLE),
@@ -294,6 +341,33 @@ impl DiagnosticCode {
             "TYPECK_UNDECLARED_INSTANCE_METHOD_CONSTRAINT",
             Self::TYPECK_UNDECLARED_INSTANCE_METHOD_CONSTRAINT,
         ),
+        DiagnosticCodeEntry::new("TYPECK_UNASSIGNED_LOCAL", Self::TYPECK_UNASSIGNED_LOCAL),
+        DiagnosticCodeEntry::new(
+            "TYPECK_MISPLACED_YUL_CONTROL",
+            Self::TYPECK_MISPLACED_YUL_CONTROL,
+        ),
+        DiagnosticCodeEntry::new("TYPECK_DUPLICATE_YUL_CASE", Self::TYPECK_DUPLICATE_YUL_CASE),
+        DiagnosticCodeEntry::new(
+            "TYPECK_YUL_FUNCTION_IN_LOOP_INIT",
+            Self::TYPECK_YUL_FUNCTION_IN_LOOP_INIT,
+        ),
+        DiagnosticCodeEntry::new(
+            "TYPECK_YUL_MEMORYGUARD_LITERAL",
+            Self::TYPECK_YUL_MEMORYGUARD_LITERAL,
+        ),
+        DiagnosticCodeEntry::new(
+            "TYPECK_YUL_NUMBER_TOO_LARGE",
+            Self::TYPECK_YUL_NUMBER_TOO_LARGE,
+        ),
+        DiagnosticCodeEntry::new(
+            "TYPECK_YUL_STRING_TOO_LONG",
+            Self::TYPECK_YUL_STRING_TOO_LONG,
+        ),
+        DiagnosticCodeEntry::new(
+            "TYPECK_COMPTIME_ASSIGNMENT",
+            Self::TYPECK_COMPTIME_ASSIGNMENT,
+        ),
+        DiagnosticCodeEntry::new("TYPECK_COMPTIME_FIELD", Self::TYPECK_COMPTIME_FIELD),
         DiagnosticCodeEntry::new("TYPECK_COVERAGE_CONDITION", Self::TYPECK_COVERAGE_CONDITION),
         DiagnosticCodeEntry::new(
             "TYPECK_PATTERSON_CONDITION",
@@ -363,6 +437,18 @@ impl DiagnosticCode {
             Self::TYPECK_CONTRACT_RUNTIME_MAIN_ARITY,
         ),
         DiagnosticCodeEntry::new(
+            "TYPECK_MAPPING_FIELD_INITIALIZER",
+            Self::TYPECK_MAPPING_FIELD_INITIALIZER,
+        ),
+        DiagnosticCodeEntry::new(
+            "TYPECK_CONTRACT_RUNTIME_MAIN_CONFLICT",
+            Self::TYPECK_CONTRACT_RUNTIME_MAIN_CONFLICT,
+        ),
+        DiagnosticCodeEntry::new(
+            "TYPECK_CONTRACT_GENERATED_NAME",
+            Self::TYPECK_CONTRACT_GENERATED_NAME,
+        ),
+        DiagnosticCodeEntry::new(
             "TYPECK_RUNTIME_TO_COMPTIME_PARAM",
             Self::TYPECK_RUNTIME_TO_COMPTIME_PARAM,
         ),
@@ -375,6 +461,18 @@ impl DiagnosticCode {
             Self::TYPECK_COMPTIME_RETURN_RUNTIME,
         ),
         DiagnosticCodeEntry::new(
+            "TYPECK_CONTRACT_FLAT_LAST_GROUP",
+            Self::TYPECK_CONTRACT_FLAT_LAST_GROUP,
+        ),
+        DiagnosticCodeEntry::new(
+            "TYPECK_INTEGER_PATTERN_AT_TYPE_PARAMETER",
+            Self::TYPECK_INTEGER_PATTERN_AT_TYPE_PARAMETER,
+        ),
+        DiagnosticCodeEntry::new(
+            "TYPECK_RECURSIVE_DATA_TYPE",
+            Self::TYPECK_RECURSIVE_DATA_TYPE,
+        ),
+        DiagnosticCodeEntry::new(
             "TYPECK_AMBIGUOUS_INFERENCE_OR_TYPE_CONSTRUCTOR_ARITY",
             Self::TYPECK_AMBIGUOUS_INFERENCE_OR_TYPE_CONSTRUCTOR_ARITY,
         ),
@@ -383,6 +481,10 @@ impl DiagnosticCode {
             Self::TYPECK_NON_EXHAUSTIVE_MATCH,
         ),
         DiagnosticCodeEntry::new("EMIT_NON_EXHAUSTIVE_MATCH", Self::EMIT_NON_EXHAUSTIVE_MATCH),
+        DiagnosticCodeEntry::new(
+            "SPECIALIZE_NON_EXHAUSTIVE_MATCH",
+            Self::SPECIALIZE_NON_EXHAUSTIVE_MATCH,
+        ),
         DiagnosticCodeEntry::new(
             "TYPECK_UNREACHABLE_MATCH_ARM",
             Self::TYPECK_UNREACHABLE_MATCH_ARM,
@@ -452,6 +554,10 @@ impl DiagnosticCode {
         DiagnosticCodeEntry::new(
             "SPECIALIZE_UNSUPPORTED_RUNTIME_FUNCTION_CHOICE",
             Self::SPECIALIZE_UNSUPPORTED_RUNTIME_FUNCTION_CHOICE,
+        ),
+        DiagnosticCodeEntry::new(
+            "SPECIALIZE_UNREACHABLE_LABEL_ARM",
+            Self::SPECIALIZE_UNREACHABLE_LABEL_ARM,
         ),
         DiagnosticCodeEntry::new("EMIT_UNSUPPORTED_TYPE", Self::EMIT_UNSUPPORTED_TYPE),
         DiagnosticCodeEntry::new("EMIT_UNSUPPORTED_LITERAL", Self::EMIT_UNSUPPORTED_LITERAL),
@@ -526,10 +632,6 @@ impl DiagnosticCode {
             "SC0115 covers both missing re-exported names and missing re-exported constructors.",
         ),
         DiagnosticCodeAlias::new(
-            Self::TYPECK_WRONG_ARITY,
-            "SC0203 covers ordinary arity mismatches and mutually recursive data errors.",
-        ),
-        DiagnosticCodeAlias::new(
             Self::TYPECK_INCOMPLETE_METHOD_SIGNATURE,
             "SC0221 covers incomplete method signatures and invalid impl method signatures.",
         ),
@@ -539,7 +641,7 @@ impl DiagnosticCode {
         ),
         DiagnosticCodeAlias::new(
             Self::TYPECK_NON_EXHAUSTIVE_MATCH,
-            "SC0302 is shared by frontend and Hull non-exhaustive match diagnostics.",
+            "SC0302 is shared by frontend, specializer (matches with labels) and Hull non-exhaustive match diagnostics.",
         ),
         DiagnosticCodeAlias::new(
             Self::TYPECK_UNREACHABLE_MATCH_ARM,

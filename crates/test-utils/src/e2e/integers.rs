@@ -22,7 +22,7 @@ pub fn run_unchecked(
     run_matrix(unchecked_fixtures, run_fixture)
 }
 
-/// Exercises integer ABI codecs using independently encoded calldata and results.
+/// Exercises integer, address and bytes4 conversions with independently encoded ABI words.
 pub fn run_abi(run_fixture: impl Fn(&Path) -> Result<(), E2eFailure>) -> Result<(), E2eFailure> {
     run_matrix(abi::fixtures, run_fixture)
 }
@@ -487,6 +487,7 @@ fn word(value: &BigInt) -> BigInt {
 fn fixtures() -> Vec<(String, String)> {
     integer_types()
         .into_iter()
+        .filter(|(_, ty)| ty.signed || ty.bits < 256) // uint256 has separate checked-arithmetic coverage.
         .map(|(name, ty)| {
             let source = ty.source(&name);
             (name, source)
@@ -506,18 +507,7 @@ const UNCHECKED_OPERATIONS: [Operation; 6] = [
 /// Returns one `unchecked` source fixture per integer type (12 types including
 /// `uint256`, 336 execution cases).
 fn unchecked_fixtures() -> Vec<(String, String)> {
-    let mut types = integer_types();
-    let magnitude = BigInt::from(1) << 256usize;
-    types.push((
-        "uint256".to_owned(),
-        IntegerType {
-            signed: false,
-            bits: 256,
-            min: BigInt::from(0),
-            max: magnitude - 1,
-        },
-    ));
-    types
+    integer_types()
         .into_iter()
         .map(|(name, ty)| {
             let source = ty.unchecked_source(&name);
@@ -530,9 +520,6 @@ fn integer_types() -> Vec<(String, IntegerType)> {
     let mut types = Vec::new();
     for signed in [true, false] {
         for bits in [8, 16, 32, 64, 128, 256] {
-            if !signed && bits == 256 {
-                continue; // uint256 already has separate checked-arithmetic coverage.
-            }
             let magnitude = BigInt::from(1) << (bits - usize::from(signed));
             let ty = IntegerType {
                 signed,
@@ -594,7 +581,7 @@ mod tests {
     #[test]
     fn abi_matrix_sources_parse_and_format() {
         let fixtures = abi::fixtures();
-        assert_eq!(fixtures.len(), 11);
+        assert_eq!(fixtures.len(), 14);
         let mut cases = 0;
         for (name, source) in fixtures {
             cases += source.matches("// #[raw(").count();
@@ -606,6 +593,6 @@ mod tests {
                 "{name}: formatting must be idempotent"
             );
         }
-        assert_eq!(cases, 422);
+        assert_eq!(cases, 1093);
     }
 }

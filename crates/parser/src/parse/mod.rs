@@ -1311,9 +1311,8 @@ contract Box<T> {
         assert!(matches!(
             &one.sig.ret,
             Some(ParsedTy {
-                kind: ParsedTyKind::Named { name: ("Option", _), args, .. },
-                ..
-            }) if args.len() == 1
+                kind: ParsedTyKind::Tuple { elems }, ..
+            }) if matches!(elems.as_slice(), [ParsedTy { kind: ParsedTyKind::Named { name: ("Option", _), args, .. }, .. }] if args.len() == 1)
         ));
         assert!(matches!(
             &pair.sig.ret,

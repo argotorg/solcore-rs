@@ -146,24 +146,4 @@ contract ComptimePatternScopes {
             }
         }
     }
-
-    // #[(17) -> 17]
-    function repeatedRuntimeBinder(input: uint256) public returns (uint256) {
-        let known: word = 3;
-        match (known, Typedef.rep(input)) {
-            case (value, value) {
-                return uint256(value);
-            }
-        }
-    }
-
-    // #[(17) -> 3]
-    function repeatedStaticBinder(input: uint256) public returns (uint256) {
-        let known: word = 3;
-        match (Typedef.rep(input), known) {
-            case (value, value) {
-                return uint256(value);
-            }
-        }
-    }
 }

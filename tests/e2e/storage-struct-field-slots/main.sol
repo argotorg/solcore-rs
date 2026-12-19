@@ -31,18 +31,24 @@ impl StorageSize<Reversed> {
 }
 
 impl CanStore<storage<Reversed>, Reversed> {
-    function store(r: storage<Reversed>, v: Reversed) returns (()) {
+    function store(r: storage<Reversed>, v: Reversed) returns (()) where storage<Reversed>: CanWrite<Reversed> {
+        CanWrite.write(r, v);
+    }
+    function load(r: storage<Reversed>) returns (Reversed) {
+        let b = uint256(sload(Typedef.rep(r)));
+        let a = uint256(sload(Typedef.rep(r) + 1));
+        return Reversed(a, b);
+    }
+}
+
+impl CanWrite<storage<Reversed>, Reversed> {
+    function write(r: storage<Reversed>, v: Reversed) returns (()) {
         match (v) {
             case Reversed(a, b) {
                 sstore(Typedef.rep(r), Typedef.rep(b));
                 sstore(Typedef.rep(r) + 1, Typedef.rep(a));
             }
         }
-    }
-    function load(r: storage<Reversed>) returns (Reversed) {
-        let b = uint256(sload(Typedef.rep(r)));
-        let a = uint256(sload(Typedef.rep(r) + 1));
-        return Reversed(a, b);
     }
 }
 

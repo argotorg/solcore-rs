@@ -431,7 +431,7 @@ fn closure_expression_match_labels_capture_before_pattern_binders() {
     );
     for (input, expected) in [(17, 9), (23, 0)] {
         assert_eq!(
-            evaluator.eval_closure_dispatch(&closure, &[literal(input)], word, span),
+            evaluator.eval_closure_dispatch(&comptime_env, &closure, &[literal(input)], word, span),
             Some(literal(expected)),
         );
     }

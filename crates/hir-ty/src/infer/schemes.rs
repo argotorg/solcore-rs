@@ -101,6 +101,24 @@ pub fn adt_ctor_scheme<'db>(
     adt_ctor_scheme_in_module(db, hir_module, &item_resolutions, ty, index)
 }
 
+/// The alias errors met while lowering one ADT constructor's scheme in
+/// `module`, by the same expansion as [`adt_ctor_scheme`].
+pub(super) fn adt_ctor_alias_errors<'db>(
+    db: &'db dyn Db,
+    module: ModuleId<'db>,
+    ty: DefId<'db>,
+    index: hir_nameres::CtorIndex,
+) -> Vec<AliasError> {
+    let Some(hir_module) = module_hir(db, module) else {
+        return Vec::new();
+    };
+    let Some(item_resolutions) = item_resolution_facts_for_module(db, module) else {
+        return Vec::new();
+    };
+    adt_ctor_scheme_norm_in_module(db, hir_module, &item_resolutions, ty, index)
+        .map_or_else(Vec::new, |norm| norm.errors)
+}
+
 /// Lowers the scheme for one type-class method in `module`.
 #[salsa::tracked(returns(clone))]
 pub fn class_method_scheme<'db>(
@@ -282,7 +300,7 @@ pub(super) fn adt_ctor_scheme_in_hir_module<'db>(
 }
 
 #[salsa::tracked(returns(clone))]
-pub(super) fn class_method_scheme_in_hir_module<'db>(
+pub(crate) fn class_method_scheme_in_hir_module<'db>(
     db: &'db dyn Db,
     module: Module<'db>,
     class: DefId<'db>,
@@ -539,6 +557,18 @@ fn adt_ctor_scheme_in_module<'db>(
     ty: DefId<'db>,
     index: hir_nameres::CtorIndex,
 ) -> Option<TyScheme<'db>> {
+    adt_ctor_scheme_norm_in_module(db, module, item_resolutions, ty, index).map(|norm| norm.value)
+}
+
+/// One ADT constructor's scheme, with the alias errors met while expanding the
+/// aliases in its fields.
+fn adt_ctor_scheme_norm_in_module<'db>(
+    db: &'db dyn Db,
+    module: Module<'db>,
+    item_resolutions: &hir_nameres::ItemResolutionFacts<'db>,
+    ty: DefId<'db>,
+    index: hir_nameres::CtorIndex,
+) -> Option<crate::AliasNorm<TyScheme<'db>>> {
     let info = find_adt_info(db, module, ty)?;
     let ctor = info.adt.ctors(db).get(index.as_usize())?;
     let lowered = TypeLowering::from_item_resolutions(
@@ -547,7 +577,12 @@ fn adt_ctor_scheme_in_module<'db>(
         BinderEnv::from_type_vars(&info.type_vars),
     )
     .lower_adt_ctor(info.adt, ctor);
-    Some(AliasNormalizer::new(db, module, item_resolutions).normalize_scheme(lowered.scheme))
+    let mut normalizer = AliasNormalizer::new(db, module, item_resolutions);
+    let value = normalizer.normalize_scheme(lowered.scheme);
+    Some(crate::AliasNorm {
+        value,
+        errors: normalizer.take_errors(),
+    })
 }
 
 fn class_method_scheme_in_module<'db>(
@@ -608,14 +643,26 @@ pub fn reachable_typeck_diagnostics<'db>(
 }
 
 /// Returns type-checking diagnostics for one module.
+///
+/// A std module is trusted on import, except that a data type which contains
+/// itself is refused there too: no later stage can lay it out.
 #[salsa::tracked(returns(ref))]
 pub fn module_typeck_diagnostics<'db>(
     db: &'db dyn Db,
     module: ModuleId<'db>,
 ) -> Vec<AnyDiagnostic> {
     if matches!(module.library(db), LibraryId::Std) {
-        return Vec::new();
+        return data_field_alias_diagnostics(db, module)
+            .into_iter()
+            .chain(recursive_data_diagnostics(db, module))
+            .map(|diagnostic| AnyDiagnostic::Typeck(diagnostic.lower()))
+            .collect();
     }
+    check_module_types(db, module)
+}
+
+/// Type check one module, including a std module normally trusted on import.
+pub fn check_module_types<'db>(db: &'db dyn Db, module: ModuleId<'db>) -> Vec<AnyDiagnostic> {
     let Some(file) = db.module_file(module) else {
         return Vec::new();
     };
@@ -689,8 +736,9 @@ pub fn module_typeck_diagnostics<'db>(
             .map(|diagnostic| AnyDiagnostic::Typeck(diagnostic.lower())),
     );
     diagnostics.extend(
-        mutual_data_diagnostics(db, hir_module, &item_resolutions)
+        data_field_alias_diagnostics(db, module)
             .into_iter()
+            .chain(recursive_data_diagnostics(db, module))
             .map(|diagnostic| AnyDiagnostic::Typeck(diagnostic.lower())),
     );
     diagnostics.extend(
@@ -750,6 +798,7 @@ pub fn module_typeck_diagnostics<'db>(
         item_resolutions,
         trait_env,
         diagnostics,
+        evaluability: Default::default(),
     };
     for item in hir_module.items(db) {
         collector.item(*item, None, &[]);

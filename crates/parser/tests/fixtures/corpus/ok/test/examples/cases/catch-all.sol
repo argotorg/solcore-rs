@@ -6,7 +6,7 @@ enum Bool {
 }
 
 contract CatchAll {
-    function catchAll(x: Bool, y: Bool) public returns (Bool) {
+    function catchAll(x: Bool, y: Bool) returns (Bool) {
         match (x, y) {
             case (Bool.True, Bool.True) {
                 return Bool.True;

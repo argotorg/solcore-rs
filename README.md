@@ -136,6 +136,13 @@ Replace the example path with your own `.sol` file. For all available options:
 cargo run -p solcore-driver -- --help
 ```
 
+## Prove a contract
+
+`solcore prove` writes a Lean project that loads a contract into solcore-lean's source
+semantics, with laws for std's functions. The [tutorial](docs/proving.md) proves what a small
+contract's methods do, an invariant over two of them, and a transaction through the
+contract's dispatcher.
+
 ## Formatting Solcore
 
 The standalone `solcore-fmt` command formats UTF-8 Solcore source files:

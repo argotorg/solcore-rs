@@ -67,10 +67,10 @@ function refuted<u>(x: u) returns (word) {
     return sizeOf(Wrap(x));
 }
 
-// An impl's superclass only has to hold for every instantiation: which
-// default provides it is chosen again for the instantiated impl.
+// An impl proves its superclass as generic code proves a constraint: its
+// premise decides the default above.
 trait Stored<t> where t: StorageSize {}
-impl<a> Stored<Box<a>> {}
+impl<a> Stored<Box<a>> where a: Q {}
 
 function main() returns (word) {
     return stated(Foo.Foo) + assumed(Foo.Foo) + viaSuperclass(Foo.Foo) + refuted(Foo.Foo);

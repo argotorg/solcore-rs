@@ -11,11 +11,11 @@ error[SC0122]: constructor `memref.memref` is not exported by module `std`
      |            ^^^^^^ constructor not exported
    9 | }
      |
-    ::: /std/std.sol:3101
+    ::: /std/std.sol:3144
      |
-3101 | enum memref<t> {
-3102 |     memref(word)
+3144 | enum memref<t> {
+3145 |     memref(word)
      |     ------ constructor declared here
-3103 | }
+3146 | }
      |
      = note: module `std` exports `memref` without this constructor

@@ -10,7 +10,7 @@ contract Option {
         True
     }
 
-    function maybe(n: word, o: Option<word>) public returns (word) {
+    function maybe(n: word, o: Option<word>) returns (word) {
         match (o) {
             case Option.None {
                 return n;
@@ -21,7 +21,7 @@ contract Option {
         }
     }
 
-    function join(mmx: Option<Option<word>>) public returns (Option<word>) {
+    function join(mmx: Option<Option<word>>) returns (Option<word>) {
         let result = Option.None;
         match (mmx) {
             case Option.Some(Option.Some(x)) {

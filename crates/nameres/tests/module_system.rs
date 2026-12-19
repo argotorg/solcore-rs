@@ -468,6 +468,68 @@ fn module_qualifier_conflicts_with_selected_term_in_either_import_order() {
 }
 
 #[test]
+fn functions_data_types_and_traits_conflict_with_the_same_module_qualifiers() {
+    for declaration in [
+        "function X() {}",
+        "enum X { A(word) }",
+        "struct X { value: word; }",
+        "trait X<a> {}",
+    ] {
+        for (import, conflict) in [
+            ("import X;", true),
+            ("import other.X;", true),
+            ("import lib.X.inner;", true),
+            ("import * as X from other;", true),
+            ("import * as X from main.inner;", true),
+            ("import * as Y from other.X;", false),
+            ("import { f } from other.X;", false),
+            ("import * from other.X;", false),
+            ("import other.X.inner;", false),
+        ] {
+            let main = format!("pragma solcore; {import} {declaration}");
+            let provider = "pragma solcore; export { f }; function f() {}";
+            let (db, entry) = load_sources([
+                (vec!["main"], main.as_str()),
+                (vec!["X"], provider),
+                (vec!["X", "inner"], provider),
+                (vec!["main", "inner"], provider),
+                (vec!["other"], provider),
+                (vec!["other", "X"], provider),
+                (vec!["other", "X", "inner"], provider),
+            ]);
+            let codes = module_diagnostic_codes(&db, module_id_from_key(&db, &entry));
+            if conflict {
+                assert_eq!(codes, ["SC0121"], "{main}");
+            } else {
+                assert!(codes.is_empty(), "{main}: {codes:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn module_qualifier_conflicts_with_selected_data_type_or_trait_in_either_import_order() {
+    for selected in ["import { D as X } from other;", "import * from other;"] {
+        for imports in [
+            format!("import X; {selected}"),
+            format!("{selected} import X;"),
+        ] {
+            let main = format!("pragma solcore; {imports}");
+            let (db, entry) = load_sources([
+                (vec!["main"], main.as_str()),
+                (vec!["X"], "pragma solcore;"),
+                (
+                    vec!["other"],
+                    "pragma solcore; export { D, X }; enum D { A } trait X<a> {}",
+                ),
+            ]);
+            let module = module_id_from_key(&db, &entry);
+            assert_eq!(module_diagnostic_codes(&db, module), ["SC0121"], "{main}");
+        }
+    }
+}
+
+#[test]
 fn module_auto_imports_check_every_generated_prefix_binding() {
     let (db, entry) = load_sources([
         (
@@ -1009,6 +1071,59 @@ fn recursive_export_cycle_reaches_fixed_point() {
     let interface = public_interface(&db, a);
     assert!(interface.terms.contains_key("fa"));
     assert!(interface.terms.contains_key("fb"));
+}
+
+#[test]
+fn distinct_wildcards_and_wildcards_in_separate_exports_are_accepted() {
+    let m = "pragma solcore; export { f, g }; function f() returns (word) { return 1; } function g() returns (word) { return 2; }";
+    let n = "pragma solcore; export { k }; function k() returns (word) { return 3; }";
+    for exports in [
+        "export { *, h };",
+        "export { m.*, h };",
+        "export m.{ *, f };",
+        "export { m.*, n.* };",
+        "export { * }; export { * };",
+        "export { m.* }; export { m.* };",
+        "export m.{ * }; export m.{ * };",
+        "export { h }; export { h };",
+    ] {
+        let main = format!(
+            "pragma solcore; import lib.m; import lib.n; {exports} function h() returns (word) {{ return 0; }} function main() {{}}"
+        );
+        let (db, entry) = load_sources([
+            (vec!["main"], main.as_str()),
+            (vec!["m"], m),
+            (vec!["n"], n),
+        ]);
+        let (_, diagnostics) = run(&db, &entry);
+        assert!(
+            diagnostics.is_empty(),
+            "expected `{exports}` to be accepted\n{}",
+            render_diagnostics(&db, &diagnostics)
+        );
+    }
+}
+
+#[test]
+fn the_same_wildcard_twice_in_one_export_list_is_refused() {
+    let m = "pragma solcore; export { f }; function f() returns (word) { return 1; }";
+    for (exports, name) in [
+        ("export { *, * };", "*"),
+        ("export { m.*, m.* };", "m.*"),
+        ("export m.{ *, * };", "*"),
+    ] {
+        let main = format!(
+            "pragma solcore; import lib.m; {exports} function h() returns (word) {{ return 0; }} function main() {{}}"
+        );
+        let (db, entry) = load_sources([(vec!["main"], main.as_str()), (vec!["m"], m)]);
+        let (_, diagnostics) = run(&db, &entry);
+        assert_eq!(diagnostic_codes(&diagnostics), ["SC0124"], "`{exports}`");
+        assert_eq!(
+            diagnostics[0].message,
+            format!("duplicate name `{name}` in export list"),
+            "`{exports}`"
+        );
+    }
 }
 
 #[test]

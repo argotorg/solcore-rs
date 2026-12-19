@@ -1078,6 +1078,7 @@ fn compound_assignments_lower_through_binary_operator_calls() {
            x %= y;\n\
            x <<= y;\n\
            x >>= y;\n\
+           x = x + y;\n\
            x ~=;\n\
          }",
     );
@@ -1107,6 +1108,7 @@ fn compound_assignments_lower_through_binary_operator_calls() {
         let StmtKind::Assign {
             op: AssignOp::Plain,
             rhs,
+            compound_read: Some(read),
             ..
         } = &stmt.kind
         else {
@@ -1114,16 +1116,24 @@ fn compound_assignments_lower_through_binary_operator_calls() {
         };
         assert!(matches!(
             &body.exprs(&db).get(*rhs).kind,
-            ExprKind::BinOp { op, .. } if *op.atom() == expected_op
+            ExprKind::BinOp { op, lhs, .. } if *op.atom() == expected_op && lhs == read
         ));
     }
 
+    assert!(matches!(
+        body.stmts(&db).get(stmts[expected.len()]).kind,
+        StmtKind::Assign {
+            compound_read: None,
+            ..
+        }
+    ));
     let stmt = body
         .stmts(&db)
         .get(*stmts.last().expect("bit-not assignment"));
     let StmtKind::Assign {
         op: AssignOp::Plain,
         rhs,
+        compound_read: Some(read),
         ..
     } = &stmt.kind
     else {
@@ -1131,7 +1141,7 @@ fn compound_assignments_lower_through_binary_operator_calls() {
     };
     assert!(matches!(
         &body.exprs(&db).get(*rhs).kind,
-        ExprKind::UnaryOp { op, .. } if *op.atom() == hir::ast::function::UnOp::BitNot
+        ExprKind::UnaryOp { op, expr } if *op.atom() == hir::ast::function::UnOp::BitNot && expr == read
     ));
 }
 

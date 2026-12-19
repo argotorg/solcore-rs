@@ -126,3 +126,51 @@ contract C {
     assert_eq!(output.diagnostics, Vec::new());
     assert_eq!(main_return_number(&output).as_deref(), Some("42"));
 }
+
+#[test]
+fn fixed_width_word_conversions_fold_only_canonical_inputs() {
+    for (ty, raw, succeeds) in [
+        ("uint8", "255", true),
+        ("uint8", "256", false),
+        ("int8", "127", true),
+        ("int8", "128", false),
+        (
+            "int8",
+            "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80",
+            true,
+        ),
+    ] {
+        let output = specialize_src_with_std(&format!(
+            r#"
+pragma solcore;
+import * from std;
+import * from std.signed;
+import * from std.unsigned;
+contract C {{
+    function main() public returns (word) {{
+        let a: comptime<{ty}> = {ty}({raw});
+        let b: comptime<{ty}> = Typedef.abs({raw});
+        return Typedef.rep(a) == {raw} && Typedef.rep(b) == {raw} ? 1 : 0;
+    }}
+}}
+"#
+        ));
+        if succeeds {
+            assert_eq!(output.diagnostics, Vec::new(), "{ty}({raw})");
+            assert_eq!(
+                main_return_number(&output).as_deref(),
+                Some("1"),
+                "{ty}({raw})"
+            );
+        } else {
+            assert!(
+                output.diagnostics.iter().any(|diagnostic| matches!(
+                    diagnostic.kind,
+                    SpecializeDiagnosticKind::ComptimeEvaluationFailed { .. }
+                )),
+                "{ty}({raw}): {:?}",
+                output.diagnostics
+            );
+        }
+    }
+}

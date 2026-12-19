@@ -8,6 +8,7 @@
 use crate::{
     Db,
     ast::Ident,
+    sema::ty::Ty,
     span::{Span, Spanned, SpannedElem},
 };
 
@@ -58,6 +59,8 @@ pub struct TypeRefShape<'db> {
 /// Span-free shape of an unresolved type reference.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, salsa::SalsaValue)]
 pub enum TypeRefShapeKind<'db> {
+    /// A type already resolved in the declaring module by a generated overlay.
+    Resolved(Ty<'db>),
     /// Named type constructor with optional qualifier and type arguments.
     Named {
         /// Qualifier path collapsed into a dotted identifier, if present.
@@ -107,6 +110,9 @@ struct TypeRefOccurrence<'db> {
 /// are emitted elsewhere.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, salsa::SalsaValue)]
 pub enum TypeRefKind<'db> {
+    /// A compiler-generated annotation whose types may only be visible through
+    /// an imported alias. The source parser never constructs this form.
+    Resolved { ty: Ty<'db>, span: Span<'db> },
     /// Named type constructor with optional qualifier and type arguments.
     Named {
         /// Qualifier path collapsed into a dotted identifier, if present.
@@ -168,7 +174,7 @@ impl<'db> Spanned<'db> for TypeRefKind<'db> {
             Self::Comptime { kw, inner } => *kw + inner.span(db),
             Self::Tuple { elems } => elems.span(db),
             Self::Array { elem, brackets } => elem.span(db) + *brackets,
-            Self::Error { span } => *span,
+            Self::Resolved { span, .. } | Self::Error { span } => *span,
         }
     }
 }
@@ -205,6 +211,7 @@ fn type_shape_from_occurrence<'db>(kind: &TypeRefKind<'db>) -> TypeRefShapeKind<
         TypeRefKind::Array { elem, .. } => TypeRefShapeKind::Array {
             elem: elem.semantic_shape(),
         },
+        TypeRefKind::Resolved { ty, .. } => TypeRefShapeKind::Resolved(*ty),
         TypeRefKind::Error { .. } => TypeRefShapeKind::Error,
     }
 }

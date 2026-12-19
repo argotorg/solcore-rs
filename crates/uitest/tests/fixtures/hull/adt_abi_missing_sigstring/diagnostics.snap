@@ -25,7 +25,7 @@ error[SC0406]: missing evidence: encodeInto
    |
 ---
 
-error[SC0407]: unsupported evidence: cannot generate ABIEncode.encodeInto: import std.dispatch in the ADT's defining module to make SigString visible
+error[SC0407]: unsupported evidence: cannot generate ABIEncode.encodeInto: import std.dispatch in the ADT's defining module, whose SigString impls spell the constructors' tags
   --> /main/main.sol:14:12
    |
 13 | function main() returns (word) {

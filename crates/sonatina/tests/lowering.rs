@@ -1190,7 +1190,7 @@ function main() returns () {
 }
 
 #[test]
-fn literal_revert_enforces_one_word_message_boundary() {
+fn literal_revert_writes_padded_words_and_uses_the_byte_length() {
     let db = TestDb::default();
     let span = test_span(&db);
     let program = |message: &str| Program {
@@ -1217,14 +1217,11 @@ fn literal_revert_enforces_one_word_message_boundary() {
         .expect("32-byte revert payload");
     assert!(full.contains("evm_revert 0.i256 32.i256"), "{full}");
 
-    let error = render_hull_program(&db, &program("123456789012345678901234567890123"))
-        .expect_err("33-byte revert payload must be rejected");
-    assert!(
-        error
-            .to_string()
-            .contains("literal revert message exceeds one EVM word"),
-        "{error}"
-    );
+    // Split a UTF-8 character across the word boundary.
+    let split = render_hull_program(&db, &program(&format!("{}é", "a".repeat(31))))
+        .expect("33-byte revert payload");
+    assert!(split.contains("evm_mstore 32.i256 "), "{split}");
+    assert!(split.contains("evm_revert 0.i256 33.i256"), "{split}");
 }
 
 fn yul_ident<'db>(db: &'db TestDb, span: Span<'db>, name: &str) -> SpannedElem<'db, Ident<'db>> {

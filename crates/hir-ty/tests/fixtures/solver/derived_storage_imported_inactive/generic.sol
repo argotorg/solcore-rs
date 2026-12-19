@@ -1,5 +1,5 @@
 pragma solcore;
 
-export { Generic };
+import { Generic } from std.Generic;
 
-trait Generic<a, rep> {}
+export { Generic };

@@ -16,8 +16,8 @@ use parser::parse_file_to_hir;
 use rustc_hash::FxHashMap;
 use salsa::Setter;
 use solcore_hir_ty::{
-    contract_dispatch_surface, infer::module_typeck_diagnostics, instance_soundness_diagnostics,
-    trait_env_from_module_resolution,
+    ClauseOrigin, DerivedClauseKind, contract_dispatch_surface, infer::module_typeck_diagnostics,
+    instance_soundness_diagnostics, trait_env_from_module_resolution,
 };
 
 #[salsa::db]
@@ -254,14 +254,35 @@ fn instance_soundness_reuses_scope_resolution_for_many_instances(fixture: dir_te
 fn generic_lookup_does_not_reresolve_all_item_types(fixture: dir_test::Fixture<&str>) {
     let source = fixture.content();
 
-    let (db, file, _key) = db_with_main(source);
+    // The program is std's module `Generic`: the trait it declares is the one the compiler derives
+    // representations for, found in the module's own item scope.
+    let (mut db, _main, _key) = db_with_main("pragma solcore;\n");
+    let file = SourceFile::new(
+        &db,
+        "memory:///std/Generic.sol".parse().expect("valid URL"),
+        Some(source.to_string()),
+    );
+    db.insert_module_file(
+        ModuleKey {
+            library: LibraryId::Std,
+            logical_path: vec!["Generic".to_owned()],
+        },
+        file,
+    );
     let module = parse_file_to_hir(&db, file).module(&db);
     let resolution = hir::nameres::resolve_module(&db, module);
     assert!(resolution.diagnostics.is_empty(), "{resolution:#?}");
 
     let _ = db.take_executed();
-    let _env = trait_env_from_module_resolution(&db, module, &resolution);
+    let env = trait_env_from_module_resolution(&db, module, &resolution);
     let executed = db.take_executed();
+    assert!(
+        env.clauses(&db).iter().any(|clause| matches!(
+            clause.origin,
+            ClauseOrigin::Derived(DerivedClauseKind::Generic { .. })
+        )),
+        "the environment derives Box's Generic instance"
+    );
     assert_eq!(
         query_executions(&executed, "resolve_item_type_facts"),
         0,

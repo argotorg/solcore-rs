@@ -1,0 +1,25 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/constructor_initializer_user_errors/main.sol
+---
+error[SC0250]: local `x` may be read before it is assigned
+  --> /main/main.sol:10:17
+   |
+ 8 |     constructor(seed: word) {
+ 9 |         let x: word;
+   |             - declared without an initializer
+10 |         value = x;
+   |                 ^ read here
+11 |         assembly {
+   |
+---
+
+error[SC0211]: unknown Yul identifier or function: unknown
+  --> /main/main.sol:12:13
+   |
+11 |         assembly {
+12 |             unknown := seed
+   |             ^^^^^^^ unknown Yul name
+13 |         }
+   |

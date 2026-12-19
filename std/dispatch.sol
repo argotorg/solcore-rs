@@ -12,12 +12,15 @@ export {
     Fallback(*),
     Method(*),
     MethodLevelCallvalueCheck,
+    MethodFields,
+    MethodElement,
     NonPayable,
     Payable,
     RunContract,
     RunDispatch,
     Selector,
     SigString,
+    TupleValue(*),
     do_exec,
     fallback_default_implementation,
     selector_matches,
@@ -101,15 +104,16 @@ impl SigString<()> {
     }
 }
 
-impl<a, b> SigString<(a, b)> where a: SigString, b: SigString {
+// SigString describes a comma-separated product (method arguments and generic
+// fields). A type used within another type, such as an array element or the
+// head of a pair, needs tuple parentheses so `(A,B)[]` cannot collapse into
+// `A,B[]` and `((A,B),C)` cannot collapse into `A,B,C`.
+impl<a, b> SigString<(a, b)> where a: ABITypeString, b: SigString {
     function sigStr(x: Proxy<(a, b)>) returns (string) {
-        return SigString.sigStr(@a) + "," + SigString.sigStr(@b);
+        return ABITypeString.typeStr(@a) + "," + SigString.sigStr(@b);
     }
 }
 
-// SigString describes a comma-separated product (method arguments and generic
-// fields). A type used within another type, such as an array element, needs
-// tuple parentheses so `(A,B)[]` cannot collapse into `A,B[]`.
 trait ABITypeString<t> {
     function typeStr(x: Proxy<t>) returns (string);
 }
@@ -128,9 +132,49 @@ impl ABITypeString<()> {
     }
 }
 
-impl<a, b> ABITypeString<(a, b)> where a: SigString, b: SigString {
+impl<a, b> ABITypeString<(a, b)> where(a, b): SigString {
     function typeStr(x: Proxy<(a, b)>) returns (string) {
         return "(" + SigString.sigStr(x) + ")";
+    }
+}
+
+// A tuple used as an ABI value. Decoding retains the boundary for callbacks
+// and for lazy array elements. ABITuple is the underlying wire descriptor.
+enum TupleValue<t> {
+    TupleValue(t)
+}
+
+impl<t> SigString<TupleValue<t>> where t: SigString {
+    function sigStr(p: Proxy<TupleValue<t>>) returns (string) {
+        return "(" + sigStr(@t) + ")";
+    }
+}
+
+impl<t> ABIAttribs<TupleValue<t>> where t: ABIAttribs {
+    function headSize(p: Proxy<TupleValue<t>>) returns (word) {
+        return ABIAttribs.headSize(@ABITuple<t>);
+    }
+    function isStatic(p: Proxy<TupleValue<t>>) returns (bool) {
+        return ABIAttribs.isStatic(@t);
+    }
+}
+
+impl<t> ABIEncode<TupleValue<t>> where t: ABIAttribs, t: ABIEncode {
+    function encodeInto(x: TupleValue<t>, base: word, offset: word, tail: word) returns (word) {
+        match (x) {
+            case TupleValue(v) {
+                return ABIEncode.encodeInto(ABITuple(v), base, offset, tail);
+            }
+        }
+    }
+}
+
+impl<t, reader> ABIDecode<ABIDecoder<TupleValue<t>, reader>, TupleValue<t>>
+where reader: WordReader, t: ABIAttribs, ABIDecoder<t, reader>: ABIDecode<t> {
+    function decode(d: ABIDecoder<TupleValue<t>, reader>, offset: word) returns (TupleValue<t>) {
+        let inner: ABIDecoder<ABITuple<t>, reader> = ABIDecoder(getReader(d));
+        let value: t = ABIDecode.decode(inner, offset);
+        return TupleValue(value);
     }
 }
 
@@ -175,9 +219,74 @@ default impl<a, rep> SigString<a> where a: Generic<rep>, rep: SigString {
     }
 }
 
-impl<name, f, args, rets, payability> SigString<Method<name, payability, args, rets, f>> where f: invokable<args, rets>, name: SigString, args: SigString, rets: SigString {
+// Method argument spelling has access to constructor field lists. Variant
+// tag hashing continues to use SigString over the original Generic values.
+trait MethodFields<t> {
+    function methodFields(p: Proxy<t>) returns (string);
+}
+
+default impl<t> MethodFields<t> where t: SigString {
+    function methodFields(p: Proxy<t>) returns (string) {
+        return SigString.sigStr(p);
+    }
+}
+
+// The head of a pair is one field: a pair there is a nested tuple.
+impl<a, b> MethodFields<(a, b)> where a: MethodElement, b: MethodFields {
+    function methodFields(p: Proxy<(a, b)>) returns (string) {
+        return MethodElement.methodElement(@a) + "," + MethodFields.methodFields(@b);
+    }
+}
+
+impl<a, b> MethodFields<sum<a, b>> where a: MethodFields, b: MethodFields {
+    function methodFields(p: Proxy<sum<a, b>>) returns (string) {
+        return "sum(" + MethodFields.methodFields(@a) + "," + MethodFields.methodFields(@b) + ")";
+    }
+}
+
+impl<t> MethodFields<TupleValue<t>> where t: MethodFields {
+    function methodFields(p: Proxy<TupleValue<t>>) returns (string) {
+        return "(" + MethodFields.methodFields(@t) + ")";
+    }
+}
+
+trait MethodElement<t> {
+    function methodElement(p: Proxy<t>) returns (string);
+}
+
+default impl<t> MethodElement<t> where t: MethodFields {
+    function methodElement(p: Proxy<t>) returns (string) {
+        return MethodFields.methodFields(p);
+    }
+}
+
+impl MethodElement<()> {
+    function methodElement(p: Proxy<()>) returns (string) {
+        return "()";
+    }
+}
+
+impl<a, b> MethodElement<(a, b)> where(a, b): MethodFields {
+    function methodElement(p: Proxy<(a, b)>) returns (string) {
+        return "(" + MethodFields.methodFields(p) + ")";
+    }
+}
+
+impl<t> MethodFields<calldata<array<t>>> where t: MethodElement {
+    function methodFields(p: Proxy<calldata<array<t>>>) returns (string) {
+        return MethodElement.methodElement(@t) + "[]";
+    }
+}
+
+impl<t> MethodFields<memory<DynArray<t>>> where t: MethodElement {
+    function methodFields(p: Proxy<memory<DynArray<t>>>) returns (string) {
+        return MethodElement.methodElement(@t) + "[]";
+    }
+}
+
+impl<name, f, args, rets, payability> SigString<Method<name, payability, args, rets, f>> where f: invokable<args, rets>, name: SigString, args: MethodFields, rets: SigString {
     function sigStr(x: Proxy<Method<name, payability, args, rets, f>>) returns (string) {
-        return sigStr(@name) + "(" + sigStr(@args) + ")";
+        return sigStr(@name) + "(" + MethodFields.methodFields(@args) + ")";
     }
 }
 
@@ -188,11 +297,11 @@ trait Selector<ty> {
 // Computes the selector hash for a given method
 // this is a class with a single instance since it made some of the downstream definitions a bit cleaner to define
 // NOTE: for efficiency purposes this leaves dirty data past the end of the free memory pointer
-impl<name, payability, args, rets, fn> Selector<Method<name, payability, args, rets, fn>> where name: SigString, args: SigString {
+impl<name, payability, args, rets, fn> Selector<Method<name, payability, args, rets, fn>> where name: SigString, args: MethodFields {
     function compute(prx: Proxy<Method<name, payability, args, rets, fn>>) returns (bytes4) {
         // let hash : word = keccakLit(sigStr(prx));
-        let hash = keccakLit(sigStr(@name) + "(" + sigStr(@args) + ")");
-        return bytes4(shr(224, hash));
+        let hash = keccakLit(sigStr(@name) + "(" + MethodFields.methodFields(@args) + ")");
+        return firstBytes4(hash);
     }
 }
 

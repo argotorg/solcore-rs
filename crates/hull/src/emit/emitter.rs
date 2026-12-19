@@ -19,7 +19,6 @@ impl<'db> Emitter<'db> {
             scopes: ScopeStack::new_root(BTreeMap::new()),
             function_names: BTreeSet::new(),
             layout_stack: Vec::new(),
-            layout_finiteness: layout_finiteness::LayoutFiniteness::default(),
             predeclared_lets: Vec::new(),
             string_literals: BTreeMap::new(),
             next_string_literal: 0,
@@ -1345,19 +1344,8 @@ fn revert_literal_call(expr: &MonoExpr<'_>) -> Option<String> {
 /// Returns the right-padded, big-endian EVM words holding the string bytes and
 /// the total allocation size (one length word plus the payload words).
 fn string_literal_layout(bytes: &[u8]) -> (Vec<String>, usize) {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let words = bytes
-        .chunks(32)
-        .map(|chunk| {
-            let mut word = String::with_capacity(66);
-            word.push_str("0x");
-            for index in 0..32 {
-                let byte = chunk.get(index).copied().unwrap_or(0);
-                word.push(HEX[(byte >> 4) as usize] as char);
-                word.push(HEX[(byte & 0x0f) as usize] as char);
-            }
-            word
-        })
+    let words = crate::word::literal_words(bytes)
+        .map(|word| format!("0x{}", crate::hex_bytes(&word)))
         .collect::<Vec<_>>();
     let total = 32 * (1 + words.len());
     (words, total)

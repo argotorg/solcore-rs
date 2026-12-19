@@ -3,11 +3,11 @@ source: crates/test-utils/src/lib.rs
 expression: rendered
 input_file: crates/uitest/tests/fixtures/specialize/comptime_return_evaluation_failed/main.sol
 ---
-error[SC0409]: comptime evaluation failed: function annotated '-> comptime' returns a runtime expression
-  --> /main/main.sol:12:5
+error[SC0242]: leak: function with a comptime result returns a runtime expression
+  --> /main/main.sol:12:12
    |
 11 | function leak(comptime x: word) returns (comptime<word>) {
 12 |     return sloadWord();
-   |     ^^^^^^^^^^^^^^^^^^^ comptime evaluation failed here
+   |            ^^^^^^^^^^^ runtime return expression
 13 | }
    |

@@ -7,7 +7,7 @@ enum Tiny {
 }
 
 contract C {
-    function pick(t: Tiny) public returns (word) {
+    function pick(t: Tiny) returns (word) {
         assembly {
             mstore(0, 0)
         }

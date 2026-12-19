@@ -1,0 +1,73 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/contract_generated_decoder_missing/main.sol
+---
+error[SC0101]: undefined name: Proxy
+ --> /main/main.sol:4:5
+  |
+3 | contract C {
+4 |     constructor(x: word) {}
+  |     ^^^^^^^^^^^^^^^^^^^^^^^ unknown name
+5 |     function main() {}
+  |
+---
+
+error[SC0101]: undefined name: abi_decode
+ --> /main/main.sol:4:5
+  |
+3 | contract C {
+4 |     constructor(x: word) {}
+  |     ^^^^^^^^^^^^^^^^^^^^^^^ unknown name
+5 |     function main() {}
+  |
+---
+
+error[SC0101]: undefined name: memory
+ --> /main/main.sol:4:5
+  |
+3 | contract C {
+4 |     constructor(x: word) {}
+  |     ^^^^^^^^^^^^^^^^^^^^^^^ unknown name
+5 |     function main() {}
+  |
+---
+
+error[SC0103]: undefined type constructor: MemoryWordReader
+ --> /main/main.sol:4:5
+  |
+3 | contract C {
+4 |     constructor(x: word) {}
+  |     ^^^^^^^^^^^^^^^^^^^^^^^ undefined type constructor
+5 |     function main() {}
+  |
+---
+
+error[SC0103]: undefined type constructor: Proxy
+ --> /main/main.sol:4:5
+  |
+3 | contract C {
+4 |     constructor(x: word) {}
+  |     ^^^^^^^^^^^^^^^^^^^^^^^ undefined type constructor
+5 |     function main() {}
+  |
+---
+
+error[SC0103]: undefined type constructor: bytes
+ --> /main/main.sol:4:5
+  |
+3 | contract C {
+4 |     constructor(x: word) {}
+  |     ^^^^^^^^^^^^^^^^^^^^^^^ undefined type constructor
+5 |     function main() {}
+  |
+---
+
+error[SC0103]: undefined type constructor: memory
+ --> /main/main.sol:4:5
+  |
+3 | contract C {
+4 |     constructor(x: word) {}
+  |     ^^^^^^^^^^^^^^^^^^^^^^^ undefined type constructor
+5 |     function main() {}
+  |

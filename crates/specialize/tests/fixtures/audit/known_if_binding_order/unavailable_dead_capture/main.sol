@@ -1,7 +1,7 @@
 pragma solcore;
 
 //~ specialize: loader fixture
-//~ specialize: frontend clean
+//~ specialize: frontend SC0250
 //~ specialize: no-closure-dispatch
 //~ specialize: return 7
 

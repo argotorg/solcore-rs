@@ -6,7 +6,7 @@ contract C {
         On
     }
 
-    function pick(x: Flag) public returns (word) {
+    function pick(x: Flag) returns (word) {
         match (x) {
             case Flag.Off {
                 return 0;

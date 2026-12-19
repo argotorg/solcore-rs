@@ -19,7 +19,7 @@ impl Invokable<IdToken<a>, a, a> {
 }
 
 contract InvokeId {
-    function id<a>(x: a) public returns (a) {
+    function id<a>(x: a) returns (a) {
         return x;
     }
 
@@ -29,7 +29,7 @@ contract InvokeId {
   }
   */
 
-    function nidimpl<a>() public returns (IdToken<a>) {
+    function nidimpl<a>() returns (IdToken<a>) {
         return IdToken;
     }
 

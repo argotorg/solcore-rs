@@ -11,7 +11,14 @@
 ```
 
 The parameter `comptime value: uint256` requires a value known while compiling.
-The result type `comptime<uint256>` also describes a compile-time value.
+The result type `comptime<uint256>` also describes a compile-time value; every argument of a function with such a result is read while compiling, so a runtime argument to any of its parameters is `SC0240`.
+A call in such a position is known while compiling only when its arguments are and the compiler can evaluate the function called: its body has no loop, does not touch contract storage, uses only the arithmetic assembly the compiler runs, and calls only functions it can evaluate in turn; otherwise the call is a runtime value (`SC0240`, `SC0241`).
+A local declared with a `comptime<T>` type needs an initializer at its declaration, even if it is never read.
+Such a local, or a `comptime` parameter, cannot be assigned afterwards, nor can any of its fields, also from an `assembly` block: the compiler reports `SC0257` at the assignment.
+The same holds for a `let` without annotation whose initializer has a `comptime<T>` type, for a local or parameter of type `integer` or `string`, and for a name bound by a pattern over a `comptime<T>` value.
+Bind a new value with a new `let` instead, or copy the value into a runtime local with an annotation: `let q: uint256 = p;`.
+A field of a compile-time struct value is itself known while compiling: for `p: comptime<P>`, `p.x` has the type `comptime<F>`, where `F` is the type of the field `x`; a pattern `case (P(x, y))` over `p` binds `x` with that type.
+A struct field or constructor argument cannot itself be declared `comptime<T>` (`SC0258`): mark the whole value instead.
 Here `uint256(21)` is known, so the compiler evaluates `21 + 21`.
 The `return result` in `answer()` uses the resulting `42` as an ordinary `uint256` return value.
 

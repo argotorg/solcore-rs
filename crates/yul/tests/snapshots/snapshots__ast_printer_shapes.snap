@@ -13,8 +13,8 @@ object "PrinterShapes" {
         mstore(0, 0x2a)
       }
     }
-    mstore(32, "done")
+    mstore(32, hex"646f6e65")
   }
   data "blob" hex"60016002"
-  data "label" "hello"
+  data "label" hex"68656c6c6f"
 }

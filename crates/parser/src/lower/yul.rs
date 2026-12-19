@@ -103,6 +103,7 @@ pub(super) fn lower_parsed_yul_stmt<'db>(
             cases: cases
                 .into_iter()
                 .map(|case| function::YulCase {
+                    lit_span: span_from_absolute(anchor, case.lit_span, base_start),
                     span: span_from_absolute(anchor, case.span, base_start),
                     lit: lower_parsed_yul_lit(case.lit),
                     body: case

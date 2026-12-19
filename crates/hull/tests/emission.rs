@@ -379,13 +379,18 @@ fn regressions_dispatch_std_address_dispatch(fixture: Fixture<&str>) {
             assert_emission_diagnostics(&emitted, false);
             assert_check_diagnostics(db, &emitted.program, false);
             let hull = pretty_program(db, &emitted.program);
-            assert!(hull.contains("ABIDecode_decode_d"), "{hull}");
-            assert!(hull.contains("$ABIDecoder_"), "{hull}");
-            assert!(hull.contains("address_"), "{hull}");
-            assert!(hull.contains("(160, raw)"), "{hull}");
+            let decoder = hull_function(&hull, "ABIDecode_decode_d");
+            assert_contains_in_order(
+                decoder,
+                &["$ABIDecoder_", "address_", "return std_address_", "(raw)"],
+            );
+            assert!(!decoder.contains("opcodes_shr_"), "{decoder}");
+            let conversion = hull_function(&hull, "std_address_");
+            assert_contains_in_order(conversion, &["std_require_", "opcodes_shr_", "(160, w)"]);
             assert!(
-                hull.contains("0x7cc04fa7") || hull.contains(&0x7cc04fa7_u32.to_string()),
-                "{hull}"
+                conversion.contains("0x7cc04fa7")
+                    || conversion.contains(&0x7cc04fa7_u32.to_string()),
+                "{conversion}"
             );
         },
     );
@@ -920,7 +925,7 @@ fn regressions_storage_storage_index_compound(fixture: Fixture<&str>) {
             function0,
             &[
                 ":= __solcore_storage_hash2(1, main_StorageIndexCompound_next_",
-                "CanStore_store_",
+                "CanWrite_write_",
                 "($storage_index_slot_",
                 ", Add_add_",
                 "(CanStore_load_",
@@ -982,7 +987,7 @@ fn regressions_storage_storage_index_order(fixture: Fixture<&str>) {
             &[
                 "$storage_index_slot_",
                 ":= __solcore_storage_hash2(1, main_StorageIndexOrder_next_",
-                "CanStore_store_",
+                "CanWrite_write_",
                 "($storage_index_slot_",
                 ", main_StorageIndexOrder_next_",
             ],

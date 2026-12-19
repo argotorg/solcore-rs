@@ -1,0 +1,36 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/recursive_data_self/main.sol
+---
+error[SC0261]: data type `List` contains itself
+ --> /main/main.sol:8:16
+  |
+7 |     Nil,
+8 |     Cons(word, List)
+  |                ^^^^ this field contains `List`
+9 | }
+  |
+  = help: hold `List` behind a type that does not store its parameter, such as `memory`
+---
+
+error[SC0261]: data type `Node` contains itself
+  --> /main/main.sol:13:11
+   |
+12 |     value: word;
+13 |     next: Node;
+   |           ^^^^ this field contains `Node`
+14 | }
+   |
+   = help: hold `Node` behind a type that does not store its parameter, such as `memory`
+---
+
+error[SC0261]: data type `Chain` contains itself
+  --> /main/main.sol:24:20
+   |
+23 |         End,
+24 |         Link(word, Chain)
+   |                    ^^^^^ this field contains `Chain`
+25 |     }
+   |
+   = help: hold `Chain` behind a type that does not store its parameter, such as `memory`

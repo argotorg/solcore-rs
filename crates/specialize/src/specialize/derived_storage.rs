@@ -17,6 +17,7 @@ impl<'db> Driver<'db> {
         let family = match key.family {
             DerivedStorageFamily::Size => "StorageSize",
             DerivedStorageFamily::CanStore => "CanStore",
+            DerivedStorageFamily::CanWrite => "CanWrite",
         };
         let PredKind::InClass {
             class: ClassId::User(class),
@@ -43,8 +44,8 @@ impl<'db> Driver<'db> {
             DerivedStorageFamily::Size => {
                 self.build_derived_storage_size_function(&key, &name, span, depth)
             }
-            DerivedStorageFamily::CanStore => {
-                self.build_derived_can_store_function(&key, &name, span, depth)
+            DerivedStorageFamily::CanStore | DerivedStorageFamily::CanWrite => {
+                self.build_derived_storage_access(&key, &name, span, depth)
             }
         };
         let Some(fun) = fun else {
@@ -173,7 +174,7 @@ impl<'db> Driver<'db> {
         })
     }
 
-    fn build_derived_can_store_function(
+    fn build_derived_storage_access(
         &mut self,
         key: &DerivedStorageKey<'db>,
         name: &str,
@@ -248,7 +249,7 @@ impl<'db> Driver<'db> {
             return None;
         };
         let (delegated_params, result_from_rep) = match key.method.as_str() {
-            "store" => {
+            "write" | "store" => {
                 let [slot, value] = params.as_slice() else {
                     return None;
                 };
@@ -423,7 +424,7 @@ impl<'db> Driver<'db> {
         Some(MonoFunction {
             origin: MonoFunctionOrigin::DerivedGeneric {
                 adt: key.adt,
-                method: format!("CanStore.{}", key.method),
+                method: format!("{}.{}", class.name(self.db)?, key.method),
             },
             source: None,
             shadowed_top_level: None,

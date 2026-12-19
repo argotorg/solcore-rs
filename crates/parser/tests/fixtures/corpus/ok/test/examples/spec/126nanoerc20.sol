@@ -49,13 +49,13 @@ contract Uint {
     totalSupply: uint256;
     balances: mapping(address => uint256);
 
-    function mint(amount: uint256) public {
+    function mint(amount: uint256) {
         balances[owner] = Num.add(balances[owner], amount);
         totalSupply = Num.add(totalSupply, amount);
     }
 
     //     function transferFrom(address src, address dst, uint256 amt) public returns (bool) 
-    function transferFrom(src: address, dst: address, amt: uint256) public returns (bool) {
+    function transferFrom(src: address, dst: address, amt: uint256) returns (bool) {
         require1(ge(balances[src], amt));
 
         /*
@@ -67,15 +67,15 @@ contract Uint {
         return true;
     }
 
-    function withdraw(src: address, amt: uint256) public {
+    function withdraw(src: address, amt: uint256) {
         balances[src] = Num.sub(balances[src], amt);
     }
 
-    function deposit(dst: address, amt: uint256) public {
+    function deposit(dst: address, amt: uint256) {
         balances[dst] = Num.add(balances[dst], amt);
     }
 
-    function init() public {
+    function init() {
         owner = address(0x123456789abcdef);
         msg_sender = caller();
         decimals = uint256(18);

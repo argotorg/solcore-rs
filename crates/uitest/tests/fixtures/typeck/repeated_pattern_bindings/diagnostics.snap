@@ -1,0 +1,87 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/repeated_pattern_bindings/main.sol
+---
+error[SC0123]: duplicate pattern binding `value`
+  --> /main/main.sol:14:26
+   |
+13 |         match (known, true) {
+14 |             case (value, value) {
+   |                   -----  ^^^^^ bound again here
+   |                   |
+   |                   first bound here
+15 |                 value = flag;
+   |
+---
+
+error[SC0123]: duplicate pattern binding `value`
+  --> /main/main.sol:24:31
+   |
+23 |         match (Box((known, true))) {
+24 |             case (Box((value, value))) {
+   |                        -----  ^^^^^ bound again here
+   |                        |
+   |                        first bound here
+25 |                 value = flag;
+   |
+---
+
+error[SC0123]: duplicate pattern binding `value`
+  --> /main/main.sol:34:26
+   |
+33 |         match (known, flag) {
+34 |             case (value, value) {
+   |                   -----  ^^^^^ bound again here
+   |                   |
+   |                   first bound here
+35 |                 value = flag;
+   |
+---
+
+error[SC0123]: duplicate pattern binding `value`
+  --> /main/main.sol:43:26
+   |
+42 |         match (Typedef.rep(input), flag) {
+43 |             case (value, value) {
+   |                   -----  ^^^^^ bound again here
+   |                   |
+   |                   first bound here
+44 |                 value = flag;
+   |
+---
+
+error[SC0123]: duplicate pattern binding `value`
+  --> /main/main.sol:54:26
+   |
+53 |         match (known, true) {
+54 |             case (value, value) {
+   |                   -----  ^^^^^ bound again here
+   |                   |
+   |                   first bound here
+55 |                 value = flag;
+   |
+---
+
+error[SC0123]: duplicate pattern binding `value`
+  --> /main/main.sol:64:26
+   |
+63 |         match (known, Typedef.rep(input)) {
+64 |             case (value, value) {
+   |                   -----  ^^^^^ bound again here
+   |                   |
+   |                   first bound here
+65 |                 return uint256(value);
+   |
+---
+
+error[SC0123]: duplicate pattern binding `value`
+  --> /main/main.sol:73:26
+   |
+72 |         match (Typedef.rep(input), known) {
+73 |             case (value, value) {
+   |                   -----  ^^^^^ bound again here
+   |                   |
+   |                   first bound here
+74 |                 return uint256(value);
+   |

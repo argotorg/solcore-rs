@@ -2,7 +2,7 @@ pragma solcore;
 
 contract Pair {
 
-    function fst(p: (word, word)) public returns (word) {
+    function fst(p: (word, word)) returns (word) {
         match (p) {
             case (a, b) {
                 return a;

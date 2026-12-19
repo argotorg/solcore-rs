@@ -464,7 +464,7 @@ fn abi_shape(param: &AbiParam) -> AbiShape {
         AbiType::Uint256 => AbiShape::Word,
         AbiType::Bool => AbiShape::Bool,
         AbiType::Unit => AbiShape::Unit,
-        AbiType::Tuple => AbiShape::Tuple(abi_shapes(&param.components)),
+        AbiType::Tuple | AbiType::Struct(_) => AbiShape::Tuple(abi_shapes(&param.components)),
         AbiType::Named(name) => match name.as_str() {
             "uint" | "uint256" | "word" => AbiShape::Word,
             "bool" => AbiShape::Bool,

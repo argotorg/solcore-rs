@@ -92,6 +92,18 @@ pub enum ModuleDiagnostic<'db> {
         /// Span of the duplicate occurrence.
         second: LabelSpan,
     },
+    /// `SC0124`: one export list names an item twice, or one exported item's
+    /// constructor list names a constructor twice.
+    DuplicateExportListName {
+        /// Repeated name.
+        name: String,
+        /// The syntactic list containing both occurrences.
+        list: &'static str,
+        /// Span of the first occurrence.
+        first: LabelSpan,
+        /// Span of the repeated occurrence.
+        second: LabelSpan,
+    },
     /// `SC0118`: an external-library path has no configured root.
     MissingExternalRoot {
         /// External library name.
@@ -118,6 +130,21 @@ pub enum ModuleDiagnostic<'db> {
         import_span: LabelSpan,
         /// Span of the local binding with the same name.
         local_span: LabelSpan,
+    },
+    /// `SC0128`: a module declares a contract, a trait or a data type named
+    /// like one of its child modules that the program loads.
+    ItemNamedLikeChildModule {
+        /// `contract`, `trait` or `type`.
+        kind: String,
+        /// The item's name, the child module's last segment.
+        name: String,
+        /// Display form of the child module's path.
+        child: String,
+        /// Span of the item's name.
+        item_span: LabelSpan,
+        /// Span of a module path that loads the child module, absent when the
+        /// child module is the program's entry.
+        load_span: Option<LabelSpan>,
     },
 }
 
@@ -256,6 +283,15 @@ impl<'db> ModuleDiagnostic<'db> {
                     Some("first selected import with this name"),
                 )
                 .with_note("list each selected or hidden name only once"),
+            ModuleDiagnostic::DuplicateExportListName {
+                name,
+                list,
+                first,
+                second,
+            } => Diagnostic::error(format!("duplicate name `{name}` in {list}"))
+                .with_code(DiagnosticCode::NAMERES_DUPLICATE_LIST_NAME)
+                .with_primary_label_span(second.clone(), Some("repeated here"))
+                .with_secondary_label_span(first.clone(), Some("first occurrence")),
             ModuleDiagnostic::MissingExternalRoot { name, span } => {
                 Diagnostic::error(format!("external library root is not configured: @{name}"))
                     .with_code(DiagnosticCode::MODULE_MISSING_EXTERNAL_ROOT)
@@ -290,6 +326,31 @@ impl<'db> ModuleDiagnostic<'db> {
                 .with_primary_label_span(import_span.clone(), Some("conflicting imported name"))
                 .with_secondary_label_span(local_span.clone(), Some("local binding with this name"))
                 .with_note("rename the local binding or use an import alias"),
+            ModuleDiagnostic::ItemNamedLikeChildModule {
+                kind,
+                name,
+                child,
+                item_span,
+                load_span,
+            } => {
+                let mut diagnostic = Diagnostic::error(format!(
+                    "{kind} `{name}` is named like the module `{child}`, which the program loads"
+                ))
+                .with_code(DiagnosticCode::MODULE_ITEM_NAMED_LIKE_CHILD_MODULE)
+                .with_primary_label_span(item_span.clone(), Some(format!("{kind} `{name}`")));
+                if let Some(load_span) = load_span {
+                    diagnostic = diagnostic.with_secondary_label_span(
+                        load_span.clone(),
+                        Some(format!("the program loads `{child}` here")),
+                    );
+                }
+                diagnostic
+                    .with_note(format!(
+                        "a name under `{name}` would name both a member of the {kind} and an item \
+                         of the module `{child}`"
+                    ))
+                    .with_help(format!("rename the {kind} or the module"))
+            }
         }
     }
 }
@@ -327,6 +388,22 @@ fn module_list_display<'db>(db: &'db dyn Db, modules: &[ModuleId<'db>]) -> Strin
 )]
 pub fn module_diagnostics<'db>(db: &'db dyn Db, module: ModuleId<'db>) -> Vec<AnyDiagnostic> {
     record_module_field(db, module);
+    collect_module_diagnostics(db, module, !matches!(module.library(db), LibraryId::Std))
+}
+
+/// Check local names and bodies even for a library normally trusted on import.
+pub fn module_diagnostics_with_bodies<'db>(
+    db: &'db dyn Db,
+    module: ModuleId<'db>,
+) -> Vec<AnyDiagnostic> {
+    collect_module_diagnostics(db, module, true)
+}
+
+fn collect_module_diagnostics<'db>(
+    db: &'db dyn Db,
+    module: ModuleId<'db>,
+    check_bodies: bool,
+) -> Vec<AnyDiagnostic> {
     let Some(file) = db.module_file(module) else {
         return Vec::new();
     };
@@ -351,7 +428,7 @@ pub fn module_diagnostics<'db>(db: &'db dyn Db, module: ModuleId<'db>) -> Vec<An
             .map(|diagnostic| AnyDiagnostic::Module(diagnostic.lower(db))),
     );
 
-    if !matches!(module.library(db), LibraryId::Std) {
+    if check_bodies {
         let hir_module = parse_file_to_hir(db, file).module(db);
         if let Some(item_scope) = env.item_scope.clone() {
             diagnostics.extend(
@@ -566,8 +643,81 @@ pub fn reachable_diagnostics<'db>(db: &'db dyn Db, entry: ModuleId<'db>) -> Vec<
     for module in reachable_modules(db, entry) {
         diagnostics.extend(module_diagnostics(db, module).iter().cloned());
     }
+    diagnostics.extend(
+        child_module_name_diagnostics(db, entry)
+            .iter()
+            .map(|diagnostic| AnyDiagnostic::Module(diagnostic.lower(db))),
+    );
     sort_dedup_query_diagnostics(db, &mut diagnostics);
     diagnostics
+}
+
+/// Refuses each contract, trait or data type `X` of a module `M` when the
+/// program loads the module `M.X`. The module names its items under `M.X`, and
+/// so does the item its members: a contract its methods and local types, in
+/// SAIL documents as `M.X.f`; a trait its methods and a data type its
+/// constructors, in qualified names as `X.f`. A name under `M.X` would name
+/// both. This holds however `M.X` is loaded, by `M` or by another module, with
+/// all its names or with selected ones.
+fn child_module_name_diagnostics<'db>(
+    db: &'db dyn Db,
+    entry: ModuleId<'db>,
+) -> Vec<ModuleDiagnostic<'db>> {
+    let modules = reachable_modules(db, entry);
+    let loaded = modules.iter().copied().collect::<FxHashSet<_>>();
+    let mut diagnostics = Vec::new();
+    for &module in &modules {
+        let Some(file) = db.module_file(module) else {
+            continue;
+        };
+        for item in parse_file_to_hir(db, file).module(db).items(db) {
+            let (kind, name) = match item {
+                Item::ContractDef(def) => ("contract", def.name(db)),
+                Item::ClassDef(def) => ("trait", def.head(db).kind(db).class),
+                Item::AdtDef(def) => ("type", def.name(db)),
+                _ => continue,
+            };
+            let text = spanned_name_text(db, &name);
+            let mut path = module.logical_path(db).clone();
+            path.push(text.clone());
+            let child = ModuleId::new(db, module.library(db).clone(), path);
+            if !loaded.contains(&child) {
+                continue;
+            }
+            diagnostics.push(ModuleDiagnostic::ItemNamedLikeChildModule {
+                kind: kind.to_owned(),
+                name: text,
+                child: child.display(db).to_string(),
+                item_span: LabelSpan::from_span(db, name.span(db)),
+                load_span: child_module_load_span(db, &modules, module, child)
+                    .map(|span| LabelSpan::from_span(db, span)),
+            });
+        }
+    }
+    diagnostics
+}
+
+/// A module path that loads `child`: one in `parent` when `parent` has one,
+/// else the first in the order of `modules`.
+fn child_module_load_span<'db>(
+    db: &'db dyn Db,
+    modules: &[ModuleId<'db>],
+    parent: ModuleId<'db>,
+    child: ModuleId<'db>,
+) -> Option<Span<'db>> {
+    std::iter::once(parent)
+        .chain(modules.iter().copied().filter(|&module| module != parent))
+        .find_map(|module| {
+            let refs = module_imports(db, db.module_file(module)?);
+            refs.import_refs
+                .into_iter()
+                .chain(refs.export_refs)
+                .find(|path| {
+                    resolve_module_path(db, module, path.clone())
+                        .is_ok_and(|target| target == child)
+                })
+                .map(|path| path.span)
+        })
 }
 
 fn collect_module_validation_diagnostics<'db>(
@@ -591,6 +741,7 @@ fn collect_module_validation_diagnostics<'db>(
     }
 
     validate_imports(db, module, &mut diagnostics);
+    validate_export_lists(db, module, &mut diagnostics);
     let _ = public_interface(db, module);
     let raw = expand_module_exports(db, module, ExportResolutionMode::Strict, &mut diagnostics);
     validate_duplicate_exports(db, module, &raw, &mut diagnostics);
@@ -691,6 +842,21 @@ pub(super) fn duplicate_selector_diag<'db>(
 ) -> ModuleDiagnostic<'db> {
     ModuleDiagnostic::DuplicateImportSelector {
         name: name.to_owned(),
+        first: LabelSpan::from_span(db, first),
+        second: LabelSpan::from_span(db, second),
+    }
+}
+
+pub(super) fn duplicate_export_list_name_diag<'db>(
+    db: &'db dyn Db,
+    list: &'static str,
+    first: Span<'db>,
+    second: Span<'db>,
+    name: &str,
+) -> ModuleDiagnostic<'db> {
+    ModuleDiagnostic::DuplicateExportListName {
+        name: name.to_owned(),
+        list,
         first: LabelSpan::from_span(db, first),
         second: LabelSpan::from_span(db, second),
     }

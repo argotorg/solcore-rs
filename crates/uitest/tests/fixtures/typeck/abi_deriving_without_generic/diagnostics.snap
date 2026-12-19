@@ -1,0 +1,25 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/abi_deriving_without_generic/main.sol
+---
+error[SC0207]: cannot satisfy trait constraint: Contract<Method<DispatchNameTy_C_get, NonPayable, (), Row, function() returns (Row)>, Fallback<NonPayable, (), (), function() returns (())>>: RunContract
+  --> /main/main.sol:11:10
+   |
+10 |
+11 | contract C {
+   |          ^ constraint originates here
+12 |     function get() public returns (Row) {
+   |
+   = note: no visible impl matches `Contract<Method<DispatchNameTy_C_get, NonPayable, (), Row, function() returns (Row)>, Fallback<NonPayable, (), (), function() returns (())>>: RunContract`
+   = help: add a matching impl or strengthen the surrounding type context
+---
+
+error[SC0231]: ABI output cannot be represented in the ABI: Row (its defining module must import `Generic` from std.Generic)
+  --> /main/main.sol:12:5
+   |
+11 | contract C {
+12 |     function get() public returns (Row) {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsupported ABI type
+13 |         return Row(7);
+   |

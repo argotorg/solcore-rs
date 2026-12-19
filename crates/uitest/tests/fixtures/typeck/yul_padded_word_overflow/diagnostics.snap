@@ -1,0 +1,23 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/yul_padded_word_overflow/main.sol
+---
+error[SC0255]: Yul numeric literal exceeds 256 bits
+ --> /main/main.sol:5:13
+  |
+4 |     assembly {
+5 |         pop(000115792089237316195423570985008687907853269984665640564039457584007913129639936)
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ outside the word range
+6 |         pop(0x00010000000000000000000000000000000000000000000000000000000000000000)
+  |
+---
+
+error[SC0255]: Yul numeric literal exceeds 256 bits
+ --> /main/main.sol:6:13
+  |
+5 |         pop(000115792089237316195423570985008687907853269984665640564039457584007913129639936)
+6 |         pop(0x00010000000000000000000000000000000000000000000000000000000000000000)
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ outside the word range
+7 |     }
+  |

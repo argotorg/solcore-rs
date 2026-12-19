@@ -138,7 +138,18 @@ impl<'db> ItemScopeBuilder<'db> {
             Item::TypeAlias(def) => self.add_alias(def, None),
             Item::AdtDef(def) => self.add_adt(def, None),
             Item::ClassDef(def) => self.add_class(def),
-            Item::InstanceDef(def) => self.instances.push(def),
+            Item::InstanceDef(def) => {
+                diagnostic::check_member_names(
+                    self.db,
+                    def.methods(self.db)
+                        .iter()
+                        .map(|method| method.sig(self.db).name),
+                    Namespace::Term,
+                    "impl methods",
+                    &mut self.diagnostics,
+                );
+                self.instances.push(def);
+            }
             Item::ContractDef(def) => self.add_contract(def),
             Item::Import(def) => {
                 self.add_import_modules(def.path_elems(self.db), def.alias_elem(self.db))
@@ -293,6 +304,13 @@ impl<'db> ItemScopeBuilder<'db> {
         let head = def.head(self.db);
         let class_name = head.kind(self.db).class;
         let class_text = ident_text_str(self.db, &class_name).to_owned();
+        diagnostic::check_member_names(
+            self.db,
+            def.methods(self.db).iter().map(|method| method.name),
+            Namespace::Term,
+            "trait methods",
+            &mut self.diagnostics,
+        );
         self.add_type(
             class_name,
             Resolution::Def {
@@ -327,6 +345,13 @@ impl<'db> ItemScopeBuilder<'db> {
         );
         let mut contract =
             ContractScopeBuilder::new(self.db, def.def_id_value(self.db), contract_name);
+        diagnostic::check_member_names(
+            self.db,
+            def.fields(self.db).iter().map(|field| *field.name()),
+            Namespace::Field,
+            &contract.context,
+            &mut self.diagnostics,
+        );
         for (index, field) in def.fields(self.db).iter().enumerate() {
             contract.add_field(field, index as u32);
         }

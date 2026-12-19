@@ -60,7 +60,7 @@ function makeWord() returns (word) {
     return 0;
 }
 function invalidSource() returns (memory<string>) {
-    let value;
+    let value = makeWord();
     let result: memory<string> = Str.fromString(value);
     value = makeWord();
     return result;

@@ -7,11 +7,11 @@ contract Id1 {
         True
     }
 
-    function id(x: word) public returns (word) {
+    function id(x: word) returns (word) {
         return x;
     }
 
-    function const(x: word, y: Bool) public returns (word) {
+    function const(x: word, y: Bool) returns (word) {
         return x;
     }
 

@@ -1,0 +1,123 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/repeated_type_parameters/main.sol
+---
+error[SC0124]: duplicate name `T` in type parameter list
+ --> /main/main.sol:3:18
+  |
+2 |
+3 | function free<T, T>() {}
+  |               -  ^ repeated here
+  |               |
+  |               first occurrence
+4 | type Alias(T, T) = T;
+  |
+---
+
+error[SC0124]: duplicate name `T` in type parameter list
+ --> /main/main.sol:4:15
+  |
+3 | function free<T, T>() {}
+4 | type Alias(T, T) = T;
+  |            -  ^ repeated here
+  |            |
+  |            first occurrence
+5 | struct S<T, T> {
+  |
+---
+
+error[SC0124]: duplicate name `T` in type parameter list
+ --> /main/main.sol:5:13
+  |
+4 | type Alias(T, T) = T;
+5 | struct S<T, T> {
+  |          -  ^ repeated here
+  |          |
+  |          first occurrence
+6 |     value: T;
+  |
+---
+
+error[SC0124]: duplicate name `T` in type parameter list
+ --> /main/main.sol:8:11
+  |
+7 | }
+8 | enum E<T, T> {
+  |        -  ^ repeated here
+  |        |
+  |        first occurrence
+9 |     Some(T)
+  |
+---
+
+error[SC0124]: duplicate name `T` in type parameter list
+  --> /main/main.sol:11:15
+   |
+10 | }
+11 | contract C<T, T> {
+   |            -  ^ repeated here
+   |            |
+   |            first occurrence
+12 |     function method<U, U>() {}
+   |
+---
+
+error[SC0124]: duplicate name `U` in type parameter list
+  --> /main/main.sol:12:24
+   |
+11 | contract C<T, T> {
+12 |     function method<U, U>() {}
+   |                     -  ^ repeated here
+   |                     |
+   |                     first occurrence
+13 |     function main() {}
+   |
+---
+
+error[SC0124]: duplicate name `T` in type parameter list
+  --> /main/main.sol:15:19
+   |
+14 | }
+15 | trait Repeated<T, T> {}
+   |                -  ^ repeated here
+   |                |
+   |                first occurrence
+16 | trait P<T> {
+   |
+---
+
+error[SC0124]: duplicate name `U` in type parameter list
+  --> /main/main.sol:17:24
+   |
+16 | trait P<T> {
+17 |     function method<U, U>(x: T);
+   |                     -  ^ repeated here
+   |                     |
+   |                     first occurrence
+18 | }
+   |
+---
+
+error[SC0124]: duplicate name `T` in type parameter list
+  --> /main/main.sol:19:9
+   |
+18 | }
+19 | impl<T, T> P<T> {
+   |      -  ^ repeated here
+   |      |
+   |      first occurrence
+20 |     function method<V, V>(x: T) {}
+   |
+---
+
+error[SC0124]: duplicate name `V` in type parameter list
+  --> /main/main.sol:20:24
+   |
+19 | impl<T, T> P<T> {
+20 |     function method<V, V>(x: T) {}
+   |                     -  ^ repeated here
+   |                     |
+   |                     first occurrence
+21 | }
+   |

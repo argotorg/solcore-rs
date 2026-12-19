@@ -10,7 +10,7 @@ contract EitherModule {
         Cons(a, List<a>)
     }
 
-    function lefts(xs: List<Either<word, word>>) public returns (List<word>) {
+    function lefts(xs: List<Either<word, word>>) returns (List<word>) {
         match (xs) {
             case List.Nil {
                 return List.Nil;

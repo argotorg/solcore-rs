@@ -3,11 +3,11 @@ source: crates/test-utils/src/lib.rs
 expression: rendered
 input_file: crates/uitest/tests/fixtures/comptime/ct_runtime_arg/main.sol
 ---
-error[SC0409]: comptime evaluation failed: runtime value passed to comptime parameter 'x' of 'double'
-  --> /main/main.sol:22:16
+error[SC0240]: runtime value passed to comptime parameter 'x' of 'double'
+  --> /main/main.sol:22:23
    |
 21 |     function main() returns (word) {
 22 |         return double(sloadWord());
-   |                ^^^^^^^^^^^^^^^^^^^ comptime evaluation failed here
+   |                       ^^^^^^^^^^^ runtime value passed here
 23 |     }
    |

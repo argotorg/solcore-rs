@@ -8,7 +8,7 @@ pragma no-bounded-variable-condition;
 contract Simple {
     myval: word;
 
-    function getVal() public returns (word) {
+    function getVal() returns (word) {
         return myval;
     }
 

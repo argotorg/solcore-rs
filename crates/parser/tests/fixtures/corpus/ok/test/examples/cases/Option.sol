@@ -6,7 +6,7 @@ contract Option {
         Some(a)
     }
 
-    function join(mmx: Option<Option<word>>) public returns (Option<word>) {
+    function join(mmx: Option<Option<word>>) returns (Option<word>) {
         match (mmx) {
             case Option.None {
                 return Option.None;

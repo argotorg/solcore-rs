@@ -93,7 +93,7 @@ contract BatchDecoder {
     // The payload bytes carried by an Execute element.
     function execPayload(items: calldata<array<Batch>>, i: uint256) public returns (memory<bytes>) {
         let b: Batch = items[i];
-        let out: memory<bytes>;
+        let out: memory<bytes> = memory(0);
         match (b) {
             case Batch.Execute(_, payload) {
                 out = payload;

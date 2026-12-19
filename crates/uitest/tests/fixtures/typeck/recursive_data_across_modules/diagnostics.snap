@@ -1,0 +1,27 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/recursive_data_across_modules/main.sol
+---
+error[SC0261]: data type `Forest` contains itself
+ --> /main/forest.sol:8:11
+  |
+7 |     Empty,
+8 |     Trees(Tree)
+  |           ^^^^ this field contains `Tree`
+9 | }
+  |
+  = note: `Forest` contains `Tree`, and `Tree` contains `Forest`
+  = help: hold `Tree` behind a type that does not store its parameter, such as `memory`
+---
+
+error[SC0261]: data type `Tree` contains itself
+ --> /main/main.sol:8:16
+  |
+7 |     Leaf,
+8 |     Node(word, Forest)
+  |                ^^^^^^ this field contains `Forest`
+9 | }
+  |
+  = note: `Tree` contains `Forest`, and `Forest` contains `Tree`
+  = help: hold `Forest` behind a type that does not store its parameter, such as `memory`

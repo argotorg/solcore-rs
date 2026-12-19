@@ -8,7 +8,7 @@ enum DynArray<t> {
 
 contract Fake {
     function get() public returns (memory<DynArray<address>>) {
-        let value: memory<DynArray<address>>;
+        let value: memory<DynArray<address>> = memory(0);
         return value;
     }
 }

@@ -33,7 +33,7 @@ contract C {
         return 1 && 2;
     }
 
-    function other() public returns (bool) {
+    function other() returns (bool) {
         return 1 || 2;
     }
 }

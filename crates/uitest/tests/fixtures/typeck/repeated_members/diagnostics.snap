@@ -1,0 +1,56 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/repeated_members/main.sol
+---
+error[SC0108]: duplicate declaration `x` in field namespace
+ --> /main/main.sol:5:5
+  |
+3 | contract C {
+4 |     x: word;
+  |     - previous declaration
+5 |     x: word;
+  |     ^ duplicate declaration
+6 |     x: bool;
+  |
+  = note: context: contract C
+---
+
+error[SC0108]: duplicate declaration `x` in field namespace
+ --> /main/main.sol:6:5
+  |
+3 | contract C {
+4 |     x: word;
+  |     - previous declaration
+5 |     x: word;
+6 |     x: bool;
+  |     ^ duplicate declaration
+7 |     function main() {}
+  |
+  = note: context: contract C
+---
+
+error[SC0108]: duplicate declaration `f` in term namespace
+  --> /main/main.sol:11:14
+   |
+ 9 | trait Repeated<T> {
+10 |     function f(x: T);
+   |              - previous declaration
+11 |     function f(x: word);
+   |              ^ duplicate declaration
+12 | }
+   |
+   = note: context: trait methods
+---
+
+error[SC0108]: duplicate declaration `use` in term namespace
+  --> /main/main.sol:18:14
+   |
+16 | impl P<word> {
+17 |     function use(x: word) {}
+   |              --- previous declaration
+18 |     function use(x: word) {}
+   |              ^^^ duplicate declaration
+19 | }
+   |
+   = note: context: impl methods

@@ -1,0 +1,147 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/binding_lists/main.sol
+---
+error[SC0124]: duplicate name `a` in parameter list
+ --> /main/main.sol:5:24
+  |
+4 |
+5 | function free(a: word, a: word) returns (word) {
+  |               -        ^ repeated here
+  |               |
+  |               first occurrence
+6 |     return a;
+  |
+---
+
+error[SC0124]: duplicate name `a` in parameter list
+  --> /main/main.sol:10:22
+   |
+ 9 | trait T<A> {
+10 |     function m(a: A, a: A);
+   |                -     ^ repeated here
+   |                |
+   |                first occurrence
+11 | }
+   |
+---
+
+error[SC0124]: duplicate name `p` in parameter list
+  --> /main/main.sol:14:25
+   |
+13 | impl T<word> {
+14 |     function m(p: word, p: word) {}
+   |                -        ^ repeated here
+   |                |
+   |                first occurrence
+15 | }
+   |
+---
+
+error[SC0124]: duplicate name `c` in parameter list
+  --> /main/main.sol:18:26
+   |
+17 | contract C {
+18 |     constructor(c: word, c: word) {}
+   |                 -        ^ repeated here
+   |                 |
+   |                 first occurrence
+19 |     function main() {}
+   |
+---
+
+error[SC0124]: duplicate name `v` in parameter list
+  --> /main/main.sol:20:30
+   |
+19 |     function main() {}
+20 |     function method(v: word, v: word) {}
+   |                     -        ^ repeated here
+   |                     |
+   |                     first occurrence
+21 | }
+   |
+---
+
+error[SC0124]: duplicate name `x` in parameter list
+  --> /main/main.sol:24:27
+   |
+23 | function closure() {
+24 |     let f = lam (x: word, x: word) -> word {
+   |                  -        ^ repeated here
+   |                  |
+   |                  first occurrence
+25 |         return x;
+   |
+---
+
+error[SC0124]: duplicate name `a` in Yul function parameters and results
+  --> /main/main.sol:31:28
+   |
+30 |     assembly {
+31 |         function params(a, a) {}
+   |                         -  ^ repeated here
+   |                         |
+   |                         first occurrence
+32 |         function results() -> b, b {}
+   |
+---
+
+error[SC0124]: duplicate name `b` in Yul function parameters and results
+  --> /main/main.sol:32:34
+   |
+31 |         function params(a, a) {}
+32 |         function results() -> b, b {}
+   |                               -  ^ repeated here
+   |                               |
+   |                               first occurrence
+33 |         function both(c) -> c {}
+   |
+---
+
+error[SC0124]: duplicate name `c` in Yul function parameters and results
+  --> /main/main.sol:33:29
+   |
+32 |         function results() -> b, b {}
+33 |         function both(c) -> c {}
+   |                       -     ^ repeated here
+   |                       |
+   |                       first occurrence
+34 |         function pair() -> p, q {}
+   |
+---
+
+error[SC0124]: duplicate name `d` in Yul let
+  --> /main/main.sol:35:16
+   |
+34 |         function pair() -> p, q {}
+35 |         let d, d := pair()
+   |             -  ^ repeated here
+   |             |
+   |             first occurrence
+36 |         let e
+   |
+---
+
+error[SC0124]: duplicate name `e` in Yul assignment
+  --> /main/main.sol:37:12
+   |
+36 |         let e
+37 |         e, e := pair()
+   |         -  ^ repeated here
+   |         |
+   |         first occurrence
+38 |         function unders(_, _) {}
+   |
+---
+
+error[SC0124]: duplicate name `_` in Yul function parameters and results
+  --> /main/main.sol:38:28
+   |
+37 |         e, e := pair()
+38 |         function unders(_, _) {}
+   |                         -  ^ repeated here
+   |                         |
+   |                         first occurrence
+39 |     }
+   |

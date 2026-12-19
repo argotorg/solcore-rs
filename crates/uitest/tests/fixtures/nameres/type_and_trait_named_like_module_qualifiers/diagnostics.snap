@@ -1,0 +1,34 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/nameres/type_and_trait_named_like_module_qualifiers/main.sol
+---
+error[SC0121]: conflicting unqualified name `X`
+ --> /main/main.sol:3:1
+  |
+2 |
+3 | import other.X;
+  | ^^^^^^^^^^^^^^^ conflicting imported name
+4 | import * as Reader from other.T;
+5 |
+6 | enum X {
+  |      - local binding with this name
+7 |     A(word)
+  |
+  = note: rename the local binding or use an import alias
+---
+
+error[SC0121]: conflicting unqualified name `Reader`
+  --> /main/main.sol:4:1
+   |
+ 3 | import other.X;
+ 4 | import * as Reader from other.T;
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ conflicting imported name
+ 5 |
+...
+ 9 |
+10 | trait Reader<a> {
+   |       ------ local binding with this name
+11 |     function f(x: a) returns (word);
+   |
+   = note: rename the local binding or use an import alias

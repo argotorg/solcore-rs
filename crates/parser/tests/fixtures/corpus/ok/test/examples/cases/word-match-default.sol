@@ -1,7 +1,7 @@
 pragma solcore;
 
 contract WordMatchDefault {
-    function f(n: word) public returns (word) {
+    function f(n: word) returns (word) {
         let result: word;
         match (n) {
             case 0 {

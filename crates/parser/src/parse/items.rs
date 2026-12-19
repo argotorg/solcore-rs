@@ -192,12 +192,9 @@ where
         .allow_trailing()
         .collect::<Vec<_>>()
         .delimited_by(just(Token::LParen), just(Token::RParen))
-        .map_with(|elems, e| match <[_; 1]>::try_from(elems) {
-            Ok([elem]) => elem,
-            Err(elems) => ParsedTy {
-                span: e.span(),
-                kind: ParsedTyKind::Tuple { elems },
-            },
+        .map_with(|elems, e| ParsedTy {
+            span: e.span(),
+            kind: ParsedTyKind::Tuple { elems },
         })
 }
 
@@ -317,10 +314,20 @@ where
         .then(where_clause_parser())
         .map_with(
             |(((((name, (type_vars, _)), (params, params_span)), modifiers), ret), preds), e| {
-                let ret = Some(ret.unwrap_or_else(|| ParsedTy {
+                let ret = ret.unwrap_or_else(|| ParsedTy {
                     span: e.span(),
                     kind: ParsedTyKind::Tuple { elems: Vec::new() },
-                }));
+                });
+                // The outer list determines the public ABI output arity. Other
+                // signatures only need the native result type.
+                let ret = match ret.kind {
+                    ParsedTyKind::Tuple { elems }
+                        if modifiers.public.is_none() && elems.len() == 1 =>
+                    {
+                        elems.into_iter().next().expect("one result")
+                    }
+                    _ => ret,
+                };
                 ParsedFuncSig {
                     span: e.span(),
                     type_vars,
@@ -330,7 +337,7 @@ where
                     name,
                     params,
                     params_span,
-                    ret,
+                    ret: Some(ret),
                 }
             },
         )

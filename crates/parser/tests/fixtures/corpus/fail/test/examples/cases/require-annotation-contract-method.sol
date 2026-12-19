@@ -2,7 +2,7 @@ pragma solcore;
 
 // Error: contract method missing return type annotation
 contract Doubler {
-    function double(x: word) public {
+    function double(x: word) {
         return x;
     }
 

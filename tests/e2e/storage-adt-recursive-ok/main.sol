@@ -6,22 +6,22 @@ import * from std.Generic;
 import * from std.StorageGeneric;
 
 // The counterpart of storage-adt-recursive-fail.sol: skipping storage
-// derivation for a recursive type is a SKIP, not a hard error. The type still
-// gets its Generic instance. Recursive runtime values are unsupported by the
-// backends, so this fixture only uses the non-recursive Point at runtime.
+// derivation for a type that names itself, here through `memory`, is a SKIP,
+// not a hard error. The type still gets its Generic instance. This fixture uses
+// only the non-recursive Point at runtime.
 
 enum IntList {
     Nil,
-    Cons(uint256, IntList)
+    Cons(uint256, memory<IntList>)
 }
 
-function len(xs: IntList) returns (uint256) {
+function first(xs: IntList) returns (uint256) {
     match (xs) {
         case IntList.Nil {
             return uint256(0);
         }
-        case IntList.Cons(_, r) {
-            return uint256(1) + len(r);
+        case IntList.Cons(x, _) {
+            return x;
         }
     }
 }

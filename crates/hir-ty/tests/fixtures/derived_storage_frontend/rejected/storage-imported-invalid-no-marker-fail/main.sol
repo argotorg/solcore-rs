@@ -4,8 +4,8 @@ import * from std;
 import * from std.dispatch;
 import { Wrapper } from types;
 
-// Selecting Wrapper's derived instance must validate its structural body in
-// the definition module even though this consumer does not import the marker.
+// Wrapper's module cannot derive storage access for a whole mapping.
+// This field needs the missing reader even without the derivation marker.
 contract C {
     value: Wrapper;
 

@@ -1,11 +1,8 @@
 pragma solcore;
 
-export { Generic, CloneLike, Marker };
+import { Generic } from std.Generic;
 
-trait Generic<a, rep> {
-    function from(value: a) returns (rep);
-    function to(value: rep) returns (a);
-}
+export { Generic, CloneLike, Marker };
 
 trait CloneLike<a> {
     function clone(value: a) returns (a);

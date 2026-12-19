@@ -59,12 +59,12 @@ error[SC0201]: argument type mismatch in call to `add`
     |                          ^ argument has mismatched type
  25 | }
     |
-   ::: /std/std.sol:569
+   ::: /std/std.sol:572
     |
-569 | trait Add<t> {
-570 |     function add(l: t, r: t) returns (t);
+572 | trait Add<t> {
+573 |     function add(l: t, r: t) returns (t);
     |                  - parameter `l` defined here
-571 | }
+574 | }
     |
     = note: expected `t` because parameter `l` of `add` has type `t`
     = note: found type: word

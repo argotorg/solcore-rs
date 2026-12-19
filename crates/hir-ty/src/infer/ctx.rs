@@ -19,16 +19,22 @@ pub(super) struct InferCtx<'db> {
     pub(super) type_var_names: Vec<String>,
     pub(super) expr_resolutions:
         FxHashMap<(FuncBody<'db>, Id<Expr<'db>>), hir_nameres::Resolution<'db>>,
+    pub(super) assembly_resolutions: Vec<hir_nameres::BodyAssemblyResolution<'db>>,
     pub(super) pat_resolutions:
         FxHashMap<(FuncBody<'db>, Id<Pat<'db>>), hir_nameres::Resolution<'db>>,
     pub(super) param_tys: FxHashMap<(FuncBody<'db>, u32), InferTy<'db>>,
     pub(super) let_tys: FxHashMap<(FuncBody<'db>, Id<Stmt<'db>>), InferTy<'db>>,
     pub(super) pat_tys_for_locals: FxHashMap<(FuncBody<'db>, Id<Pat<'db>>), InferTy<'db>>,
     pub(super) sail_scopes: Vec<FxHashMap<String, InferTy<'db>>>,
+    pub(super) source_loop_body: Option<FuncBody<'db>>,
     pub(super) return_stack: Vec<InferTy<'db>>,
     pub(super) return_display_stack: Vec<Option<String>>,
     pub(super) expected_expr_displays: FxHashMap<(FuncBody<'db>, Id<Expr<'db>>), String>,
     pub(super) expr_tys: Vec<(FuncBody<'db>, Id<Expr<'db>>, InferTy<'db>)>,
+    pub(super) requested_members: member_write::MemberSelections<'db>,
+    pub(super) member_writes: Vec<MemberWrite<'db, InferTy<'db>>>,
+    pub(super) function_instantiations:
+        Vec<(FuncBody<'db>, Id<Expr<'db>>, DefId<'db>, Vec<InferTy<'db>>)>,
     pub(super) pat_tys: Vec<(FuncBody<'db>, Id<Pat<'db>>, InferTy<'db>)>,
     pub(super) inferred_expr_resolutions: Vec<hir_nameres::BodyExprResolution<'db>>,
     pub(super) inferred_pat_resolutions: Vec<hir_nameres::BodyPatResolution<'db>>,
@@ -42,6 +48,9 @@ pub(super) struct InferCtx<'db> {
     pub(super) phantom_constructor_results:
         FxHashMap<(FuncBody<'db>, Id<Expr<'db>>), (InferTy<'db>, Vec<TyVid<'db>>)>,
     pub(super) reported_ambiguous_constraint: bool,
+    /// Set by coverage analysis when a match has a literal label: a numeric
+    /// pattern whose value only the specializer knows.
+    pub(super) coverage_saw_label: bool,
     pub(super) poisoned_exprs: FxHashSet<(FuncBody<'db>, Id<Expr<'db>>)>,
     pub(super) poisoned_pats: FxHashSet<(FuncBody<'db>, Id<Pat<'db>>)>,
     pub(super) diagnostics: Vec<TypeckDiagnostic>,
@@ -98,15 +107,20 @@ impl<'db> InferCtx<'db> {
             type_vars,
             type_var_names,
             expr_resolutions,
+            assembly_resolutions: ctx.name_resolution.assembly,
             pat_resolutions,
             param_tys,
             let_tys: FxHashMap::default(),
             pat_tys_for_locals: FxHashMap::default(),
             sail_scopes: vec![root_scope],
+            source_loop_body: None,
             return_stack: vec![ret_ty],
             return_display_stack: vec![ctx.ret_display],
             expected_expr_displays: FxHashMap::default(),
             expr_tys: Vec::new(),
+            function_instantiations: Vec::new(),
+            requested_members: FxHashMap::default(),
+            member_writes: Vec::new(),
             pat_tys: Vec::new(),
             inferred_expr_resolutions: Vec::new(),
             inferred_pat_resolutions: Vec::new(),
@@ -119,6 +133,7 @@ impl<'db> InferCtx<'db> {
             closure_sigs: FxHashMap::default(),
             phantom_constructor_results: FxHashMap::default(),
             reported_ambiguous_constraint: false,
+            coverage_saw_label: false,
             poisoned_exprs: FxHashSet::default(),
             poisoned_pats: FxHashSet::default(),
             diagnostics: Vec::new(),
@@ -142,6 +157,7 @@ impl<'db> InferCtx<'db> {
             self.check_ambiguous_integer_literals();
         }
         self.default_root_integer_literals();
+        self.check_definite_assignment();
         let poisoned_exprs = self.poisoned_exprs.clone();
         let poisoned_pats = self.poisoned_pats.clone();
         let root_scheme = self.inferred_root_scheme();
@@ -173,6 +189,19 @@ impl<'db> InferCtx<'db> {
                     } else {
                         ty
                     }),
+            })
+            .collect();
+        let function_instantiations = self
+            .function_instantiations
+            .into_iter()
+            .map(|(body, expr, function, args)| FunctionInstantiation {
+                body,
+                expr,
+                function,
+                type_args: args
+                    .into_iter()
+                    .map(|ty| self.engine.ground_ty(ty))
+                    .collect(),
             })
             .collect();
         let pat_tys = self
@@ -231,6 +260,32 @@ impl<'db> InferCtx<'db> {
         let mut result = InferenceResult {
             root_scheme,
             expr_tys,
+            function_instantiations,
+            member_writes: self
+                .member_writes
+                .into_iter()
+                .map(|write| MemberWrite {
+                    projections: write
+                        .projections
+                        .into_iter()
+                        .map(|field| MemberProjection {
+                            adt: field.adt,
+                            field: field.field,
+                            receiver_ty: self.engine.ground_ty(field.receiver_ty),
+                            field_tys: field
+                                .field_tys
+                                .into_iter()
+                                .map(|ty| self.engine.ground_ty(ty))
+                                .collect(),
+                        })
+                        .collect(),
+                    body: write.body,
+                    target: write.target,
+                    root: write.root,
+                    binder: write.binder,
+                    value: write.value,
+                })
+                .collect(),
             closure_tys,
             pat_tys,
             inferred_expr_resolutions: self.inferred_expr_resolutions,
@@ -499,6 +554,9 @@ impl<'db> InferCtx<'db> {
             | ObligationSource::StringCoercion { body, expr }
             | ObligationSource::FunctionValue { body, expr, .. }
             | ObligationSource::ClassMethod { body, expr } => self.expr_label_span(*body, *expr),
+            ObligationSource::StorageWrite { body, place, .. } => {
+                self.expr_label_span(*body, *place)
+            }
             ObligationSource::CallSite {
                 body, call_expr, ..
             } => self.expr_label_span(*body, *call_expr),

@@ -172,7 +172,10 @@ fn render_abi_param(out: &mut String, ind: usize, param: &AbiParam) -> Result<()
     line(
         out,
         ind + 1,
-        &format!("\"internalType\": {},", json_string(&ty)),
+        &format!(
+            "\"internalType\": {},",
+            json_string(&param.ty.internal_type())
+        ),
     );
     line(
         out,

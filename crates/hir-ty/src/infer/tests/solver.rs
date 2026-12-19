@@ -639,6 +639,72 @@ fn default_instance_is_blocked_by_unifying_normal_head(fixture: Fixture<&str>) {
     assert!(matches!(solution, Solution::NoSolution));
 }
 
+// Standalone resolution has no imports. Include the std declarations in the
+// HIR scope with their original definition IDs, keeping the module unrooted.
+#[salsa::tracked(returns(copy))]
+fn with_std_derivation_traits<'db>(db: &'db dyn Db, module: Module<'db>) -> Module<'db> {
+    let mut items = module.items(db).clone();
+    for name in ["Generic", "ABIGeneric"] {
+        let id = ModuleId::new(db, LibraryId::Std, vec![name.to_owned()]);
+        let file = db.module_file(id).expect("std derivation module");
+        let traits = parse_file_to_hir(db, file).module(db);
+        items.extend(
+            traits
+                .items(db)
+                .iter()
+                .filter(|item| matches!(item, Item::ClassDef(_))),
+        );
+    }
+    Module::new(db, module.def_id_value(db), module.span(db), items)
+}
+
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/derived_abi_solver/derives_parameterized_abi_evidence_once", glob: "main.sol")]
+fn abi_derivation_agrees_with_the_solver_without_a_module_id(fixture: Fixture<&str>) {
+    use crate::solver::{MissingAbiDerivation, definition_abi_derivation};
+
+    for load_codecs in [true, false] {
+        let mut db = TestDb::default();
+        for (name, src) in solcore_test_utils::SMALL_STD_ABI {
+            if name == "std" && !load_codecs {
+                continue;
+            }
+            let file = source_file(&db, &format!("std/{name}"), src);
+            db.insert_module_file(
+                ModuleKey {
+                    library: LibraryId::Std,
+                    logical_path: vec![name.to_owned()],
+                },
+                file,
+            );
+        }
+        let source = parse_module(&db, fixture.content());
+        assert!(matches!(
+            definition_abi_derivation(&db, source),
+            Err(MissingAbiDerivation::Marker)
+        ));
+        let module = with_std_derivation_traits(&db, source);
+        assert!(
+            nameres::module_id_for_source_file(&db, module.def_id_value(&db).file(&db)).is_none()
+        );
+        let resolution = hir_nameres::resolve_module(&db, module);
+        let env = trait_env(&db, module, &resolution);
+        let boxed = adt_def(&db, module, "Box");
+        let has_decoder = env.clauses(&db).iter().any(|clause| {
+            matches!(clause.origin, ClauseOrigin::Derived(DerivedClauseKind::AbiDecode { adt, .. }) if adt == boxed)
+        });
+        assert_eq!(has_decoder, load_codecs);
+        let abi = definition_abi_derivation(&db, module);
+        if has_decoder {
+            assert!(abi.is_ok());
+        } else {
+            assert!(matches!(
+                abi,
+                Err(MissingAbiDerivation::StdItem("ABIAttribs"))
+            ));
+        }
+    }
+}
+
 #[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/solver/imported_class_origin_contributes_superclass_clauses", glob: "main.sol")]
 fn imported_class_origin_contributes_superclass_clauses(fixture: Fixture<&str>) {
     let mut db = TestDb::default();

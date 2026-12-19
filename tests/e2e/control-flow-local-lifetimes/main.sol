@@ -151,7 +151,7 @@ contract ControlFlowLocalLifetimes {
     function loopDefaultInitialization(count: uint256) public returns (uint256) {
         let result: word = 0;
         for (let i: uint256 = uint256(0); i < count; i = i + uint256(1)) {
-            let x: word;
+            let x: word = 0;
             assembly {
                 x := add(x, 1)
             }
@@ -166,7 +166,7 @@ contract ControlFlowLocalLifetimes {
         let result: word = 0;
         for (let i: uint256 = uint256(0); i < count; i = i + uint256(1)) {
             if (i < count) {
-                let x: word;
+                let x: word = 0;
                 assembly {
                     x := add(x, 1)
                 }
@@ -181,7 +181,7 @@ contract ControlFlowLocalLifetimes {
     function loopCompositeDefault(count: uint256) public returns (uint256) {
         let result: word = 0;
         for (let i: uint256 = uint256(0); i < count; i = i + uint256(1)) {
-            let value: (word, word);
+            let value: (word, word) = (0, 0);
             match (value) {
                 case ((a, b)) {
                     result = primAddWord(a, b);
@@ -225,10 +225,10 @@ contract ControlFlowLocalLifetimes {
                 let x := 4
                 result := add(result, x)
             }
-            function x(value) -> result {
+            function addTwo(value) -> result {
                 result := add(value, 2)
             }
-            result := add(result, x(6))
+            result := add(result, addTwo(6))
             x := add(x, 1)
         }
         return uint256(result);

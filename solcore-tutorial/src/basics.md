@@ -32,6 +32,13 @@ You will learn how to write them in the [next chapter](tests.md).
 `let result: uint256 = value;` introduces a local binding with an explicit type.
 It exists only during the call and can be reassigned.
 
+A local, a parameter, or a name bound by a pattern can hold a struct value. For example, `p.inner.x = v;` replaces that field in `p` and preserves its siblings. The root must already be assigned. A compound update such as `p.x += f();` reads the old field first and calls `f` once, using the same operator as `+=` on a whole local. Earlier copies, the caller’s argument, and a lambda’s captured copy keep their own values.
+
+A local declared without an initializer must be assigned on every path to a read, including a read that captures it in a lambda.
+An assignment in an assembly block counts, and a compound assignment reads the old value first.
+A local of type `()` or of a data type with exactly one fieldless constructor, such as `Proxy<T>`, counts as assigned at declaration, including through a type alias.
+In assembly, match bindings to result counts, use one value per operand or condition and zero for a standalone statement, and keep `leave` inside a Yul function and `break` or `continue` inside a Yul `for` body without crossing a function or assembly-block boundary.
+
 `double` is a top-level helper.
 Its parameter and return types are part of its declaration, and the contract calls it by name.
 It is not a public contract method.
