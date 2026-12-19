@@ -84,9 +84,9 @@ by them, as `call_dynArrayState` in [`std/proofs/StdProofs/ABI/Arrays.lean`](../
 `:= rfl` at the whole function, or at the state a run reached, makes the kernel compare whole
 states and fail by deep recursion; so did `cases` on its flags with `simp only` by the same lemmas.
 
-`solcore prove` supplies the absolute path of [the Lean package](../../../) beside
-[std](../../../../std/) to Lake through `SOLCORE_LEAN`. If `lake-manifest.json` retains an old
-path, remove that generated manifest and run `solcore prove` again.
+`solcore prove` uses [the Lean package](../../../) beside [std](../../../../std/).
+If `lake-manifest.json` retains an old path, remove that generated manifest and run
+`solcore prove` again.
 
 ## A body at type variables
 

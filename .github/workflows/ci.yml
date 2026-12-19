@@ -366,9 +366,9 @@ jobs:
         working-directory: lean
         run: node scripts/check-kernel.mjs --source-only
 
-      - name: Compare the Lean frontend's copy of std with std
+      - name: Check the Lean frontend's std tables
         working-directory: lean
-        run: python3 -B scripts/standard-workspace.py --check
+        run: python3 -B scripts/standard-modules.py --check
 
       - name: Test the producer comparison's structure checks
         working-directory: lean

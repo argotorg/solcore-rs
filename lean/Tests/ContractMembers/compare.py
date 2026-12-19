@@ -1,6 +1,6 @@
 """Compare independent native member bodies and whole-state runs with the SAIL writer.
 
-SOLCORE_RS defaults to the parent of lean/. SOLCORE overrides its target/debug/solcore.
+Set SOLCORE to override target/debug/solcore in the repository root.
 """
 
 import argparse
@@ -17,10 +17,13 @@ import sys
 import tempfile
 
 sys.dont_write_bytecode = True
-from corpus import cases, HERE, ROOT, RS
+from corpus import cases, HERE, ROOT
 sys.path.insert(0, str(ROOT / "scripts/producer-comparison"))
-from run import full_input, verdict
+from run import full_input, standard_inventory, verdict
 from structure import body_diff, canonical, index, payload, tag, translate
+
+
+STD = ROOT.parent / "std"
 
 
 def run(cmd, **opts):
@@ -44,17 +47,16 @@ def get_rows(binary, docs, request):
 
 
 def sail_cases(tmp, binary):
-    selected = os.environ.get("SOLCORE") or str(RS / "target/debug/solcore")
+    selected = os.environ.get("SOLCORE") or str(ROOT.parent / "target/debug/solcore")
     compiler = Path(shutil.which(selected) or selected).resolve()
-    # Every document is written here from SolcoreSource/std, so that std's document and the
-    # contract's agree on std's hash.
+    # Write every document from the same std so their dependency hashes agree.
     for name, path, _, inputs in cases():
         if name in ("missing", "mapping-alias", "whole-mapping", "constructor-capture"):
             continue
         work = tmp / name
         work.mkdir(exist_ok=True)
         (work / "main.sol").write_bytes(path.read_bytes())
-        command = [compiler, "--std-root", ROOT / "SolcoreSource/std", "--emit-sail", "-o", "docs", "main.sol"]
+        command = [compiler, "--std-root", STD, "--emit-sail", "-o", "docs", "main.sol"]
         if name in ("private-main", "public-main"):
             # The writer refuses a runtime `main` beside a public method or a fallback, at the
             # same members as the native side.
@@ -210,8 +212,7 @@ def check_word_storage(tmp, binary, requests):
 
 def results(tmp, native, strict=False):
     corpus = {c[0]: c for c in cases()}
-    sources = {("std", str(f.relative_to(ROOT / "SolcoreSource/std"))): f.read_bytes()
-               for f in (ROOT / "SolcoreSource/std").rglob("*.sol")}
+    sources = {("std", name): text.encode() for name, text in standard_inventory(STD).items()}
     errors = []
     visited = set()
     contracts = set()
@@ -380,7 +381,7 @@ def main():
                     for n, path, _, inputs in cases()]
         write_json(request, requests)
         with (tmp / "native.jsonl").open("w") as out:
-            run([native, ROOT / "SolcoreSource/std", request], stdout=out)
+            run([native, STD, request], stdout=out)
         sail_cases(tmp, sail)
         check_word_storage(tmp, native, requests)
         results(tmp, tmp / "native.jsonl", opts.require_agreement)

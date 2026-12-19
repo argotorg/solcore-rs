@@ -8,6 +8,8 @@ import subprocess
 import tempfile
 from time import monotonic
 
+from standard_sources import standard_paths
+
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "Tests/SourceWorkspace"
 TEMPLATE = ROOT / "templates/source-project"
@@ -55,10 +57,10 @@ def check(tmp):
     src = proofs.parent / "src"
     sol = proofs / "Sol"
     shutil.copyfile(FIXTURES / "Imports.lean", sol / "Main.lean")
-    build(proofs, "shipped std and project import scopes")
+    build(proofs, "std and project import scopes")
     shutil.copyfile(TEMPLATE / "proofs/Sol/Main.lean", sol / "Main.lean")
     shutil.copyfile(FIXTURES / "Checked.lean", proofs / "Main.lean")
-    build(proofs, "shipped std checked project")
+    build(proofs, "checked project with std")
     observe(proofs, "main.identity")
     std = ROOT / ".lake/build/lib/lean/SolcoreSource/Std.olean"
     std_stamp = std.stat().st_mtime_ns
@@ -69,10 +71,10 @@ def check(tmp):
     entry = src / "main.sol"
     shipped = entry.read_text()
     entry.write_text(shipped + "\nfunction shipped() returns (word) { return 2; }\n")
-    build(proofs, "shipped std edit")
-    assert proof.stat().st_mtime_ns != stamp, "shipped std edit: stale downstream olean"
-    assert checked.stat().st_mtime_ns == checked_stamp, "shipped std edit: checked std again"
-    assert std.stat().st_mtime_ns == std_stamp, "shipped std edit: rebuilt shipped std"
+    build(proofs, "project edit")
+    assert proof.stat().st_mtime_ns != stamp, "project edit: stale downstream olean"
+    assert checked.stat().st_mtime_ns == checked_stamp, "project edit: checked std again"
+    assert std.stat().st_mtime_ns == std_stamp, "project edit: rebuilt std"
     observe(proofs, "main.identity,main.shipped")
     entry.write_text(shipped)
     # std is checked once, in SolcoreSource.Checked; an edit of the project forms and checks only
@@ -103,7 +105,7 @@ def check(tmp):
         nonlocal stamp
         build(proofs, stage)
         assert proof.stat().st_mtime_ns != stamp, f"{stage}: stale downstream olean"
-        assert std.stat().st_mtime_ns == std_stamp, f"{stage}: rebuilt shipped std"
+        assert std.stat().st_mtime_ns == std_stamp, f"{stage}: rebuilt std"
         assert local_std.stat().st_mtime_ns == local_stamp, f"{stage}: rebuilt project std loader"
         stamp = proof.stat().st_mtime_ns
         observe(proofs, names)
@@ -128,18 +130,40 @@ def check(tmp):
     entry.write_text(entry.read_text().replace("return id(x);", "return missing(x);"))
     build(proofs, "bad body", expected_error="missing")
 
-    # Use a copy so the supplied external std can be changed without touching the pin.
+    # Mutate only a temporary std. Build just the parser after the first project import.
     external = tmp / "external-std"
-    shutil.copytree(ROOT / "SolcoreSource/std", external)
+    root = ROOT.parent / "std"
+    for name in standard_paths(root):
+        (external / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(root / name, external / name)
     shutil.copyfile(TEMPLATE / "proofs/Sol/Std.lean", sol / "Std.lean")
     build(proofs, "explicit std root", "Sol.Std", std_root=external)
+
+    def rebuild(stage, expected=True):
+        before = std.stat().st_mtime_ns
+        build(ROOT, stage, "SolcoreSource", std_root=external)
+        assert (std.stat().st_mtime_ns != before) == expected, stage
+
+    build(ROOT, "explicit std parser", "SolcoreSource", std_root=external)
+    for directory in ("proofs", ".lake", "unchecked/.hidden"):
+        ignored = external / directory
+        ignored.mkdir(parents=True)
+        (ignored / "bad.sol").write_bytes(b"\xff")
+    (external / "README.md").write_bytes(b"\xff")
+    rebuild("non-source inputs", False)
     f = external / "std.sol"
     f.write_bytes(f.read_bytes() + b"\n")
-    build(proofs, "explicit std digest mismatch", "Sol.Std", "expected std SHA-256", external)
-    shutil.copyfile(ROOT / "SolcoreSource/std/std.sol", f)
-    f = external / "unchecked/unsigned.sol"
-    f.rename(f.with_name("UnsignedRenamed.sol"))
-    build(proofs, "explicit std path mismatch", "Sol.Std", "std source set differs", external)
+    rebuild("std whitespace edit")
+    extra = external / "z.sol"
+    extra.write_text("pragma solcore;\n")
+    rebuild("std module added")
+    renamed = extra.with_name("zz.sol")
+    extra.rename(renamed)
+    rebuild("std module renamed")
+    renamed.unlink()
+    rebuild("std module deleted")
+    (external / "unchecked/unsigned.sol").write_bytes(b"\xff")
+    build(ROOT, "invalid std text", "SolcoreSource", "unchecked/unsigned.sol: invalid UTF-8", external)
 
 
 if __name__ == "__main__":
@@ -148,4 +172,4 @@ if __name__ == "__main__":
         try:
             check(Path(scratch))
         finally:
-            build(ROOT, "shipped std", "SolcoreSource")
+            build(ROOT, "default std", "SolcoreSource")

@@ -9,7 +9,7 @@ import subprocess
 
 import json
 
-from corpus import ROOT, WORK, checkout, compiler
+from corpus import ROOT, WORK, compiler
 
 TOKEN = re.compile(r'//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|[\w$]+|[^\s]')
 DIRECTIVE = re.compile(r"^(?://|/\*)\s*#\[")
@@ -43,8 +43,8 @@ def groups(source):
 def build_resolver():
     dest = WORK / "resolver"
     dest.mkdir(parents=True, exist_ok=True)
-    # This upstream crate uses only std. Its sources and all compiler artifacts stay read-only.
-    src = checkout() / "crates/test-directives/src/lib.rs"
+    # The test-directives crate uses only std. Its sources and all compiler artifacts stay read-only.
+    src = ROOT.parent / "crates/test-directives/src/lib.rs"
     with tempfile.TemporaryDirectory(dir=dest) as tmp:
         lib = Path(tmp) / "libdirectives.rlib"
         exe = Path(tmp) / "vectors"
@@ -89,7 +89,7 @@ def compile_case(source):
     info, = [c for c in main["contracts"] if c["name"].split(".")[-1] == contract]
     with tempfile.TemporaryDirectory(dir=dest) as tmp:
         yul = Path(tmp) / "contract.yul"
-        subprocess.run([compiler(), source, "--std-root", checkout() / "std", "--abi", "--emit-yul-object", contract + "Deploy",
+        subprocess.run([compiler(), source, "--std-root", ROOT.parent / "std", "--abi", "--emit-yul-object", contract + "Deploy",
                         "--emit-yul=contract.yul", "-o", tmp], capture_output=True, check=True)
         solc = shutil.which("solc") or "/opt/homebrew/bin/solc"
         out = subprocess.run([solc, "--strict-assembly", "--optimize", "--evm-version", "osaka", "--bin", yul],

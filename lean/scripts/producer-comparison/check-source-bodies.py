@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check written-body diagnostics and survey the pinned std with the native full-source checker."""
+"""Check written-body diagnostics and survey std with the native full-source checker."""
 import argparse
 from collections import Counter, defaultdict
 import json
@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
-from run import CORPUS, PKG, ROOT, WORK, checkout, inventory, worker
+from run import CORPUS, PKG, ROOT, WORK, standard_inventory, worker
 
 FIXTURES = CORPUS / "source-checks"
 
@@ -35,7 +35,7 @@ def run(standard, fixtures, std):
 
 
 def check_pin(directory, expected):
-    compiler = Path(os.environ.get("SOLCORE") or checkout() / "target/debug/solcore").resolve()
+    compiler = Path(os.environ.get("SOLCORE") or ROOT.parent / "target/debug/solcore").resolve()
     for name, spec in expected.items():
         source = (directory / name / "main.sol").read_text()
         request = {"language": "Solcore", "sources": {"main.sol": {"content": source}},
@@ -92,8 +92,8 @@ def std_test(rows):
             raise ValueError(f"std body requires attention: {row}")
         reason = row["reason"].removeprefix("Solcore.Frontend.SourceInference.Error.").splitlines()
         classes[reason[0] if reason else row["status"]] += 1
-    pinned = set(inventory(ROOT / "SolcoreSource/std"))
-    if set(header["files"]) != pinned or observed_files - pinned:
+    modules = set(standard_inventory(ROOT.parent / "std"))
+    if set(header["files"]) != modules or observed_files - modules:
         raise ValueError(f"standard module inventory differs: {header['files']}, {observed_files}")
     if sum(row["status"] != "missingHeader" for row in bodies) != header["formable"]:
         raise ValueError("formable body inventory differs from the header catalog")
@@ -146,7 +146,7 @@ def main():
     subprocess.run(["lake", "--no-cache", "-R", "-Kproducer=native", "build", "--wfail", "compareNative"],
                    cwd=PKG, check=True, stdout=sys.stderr)
     expected = json.loads((FIXTURES / "diagnostics.json").read_bytes())
-    rows = run(inventory(ROOT / "SolcoreSource/std"), expected, args.std)
+    rows = run(standard_inventory(ROOT.parent / "std"), expected, args.std)
     WORK.mkdir(exist_ok=True, parents=True)
     ledger = WORK / ("std-source-checks.jsonl" if args.std else "source-checks.jsonl")
     ledger.write_text("".join(json.dumps(row, sort_keys=True) + "\n" for row in rows))

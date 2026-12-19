@@ -25,8 +25,8 @@ the identity of every tool, script and corpus a run reads, and a run whose ident
 runs does not pass.
 
 With `--std-root`, std mode, the native tool reads std's integer modules from the root, checks them
-against their digests at the pin and loads them as source; a root that is not std at the pin stops
-the run, as it is no program's verdict. `--batch N` runs N programs in one native tool process, std
+against the digests generated from `std/` and loads them as source. If verification fails,
+the run stops without a program verdict. `--batch N` runs N programs in one native tool process, std
 read, checked and parsed once: a profile's programs go in one batch in std mode by default, and the
 builtin mode runs one program per process unless asked. A batch that times out, crashes or does not
 give each program a result runs again one program per process, so that a failure stays its own
@@ -66,7 +66,7 @@ REQUEST_SCHEMA = "solcore-lean.semantic-native-request.v1"
 RESULT_SCHEMA = "solcore-lean.semantic-native-result.v1"
 BATCH_REQUEST_SCHEMA = "solcore-lean.semantic-native-batch-request.v1"
 BATCH_RESULT_SCHEMA = "solcore-lean.semantic-native-batch-result.v1"
-# Std's integer modules under a std root, which the native tool checks against their digests at the pin.
+# Std's integer modules under a std root, which the native tool checks against the generated digests.
 STANDARD_MODULES = ("std.sol", "unsigned.sol", "signed.sol", "unchecked/unsigned.sol", "unchecked/signed.sol")
 # A batch's allowance beyond its programs': reading, checking and parsing std once.
 STANDARD_SECONDS = 60.0
@@ -102,7 +102,7 @@ EMITTERS = frozenset((
 FIXED_TYPES = {f"{sign}int{width}": (sign == "u", width) for sign in ("u", "") for width in (8, 16, 32, 64, 128, 256)}
 # A call of std's `tobool(x: word) returns (bool)`, which the G0-derived emitters wrap around `sgt`'s word: std is not
 # a module of the native load, so where a source calls it and does not define it, the adapter adds std's own
-# definition, as `std/std.sol` has it at the pin (`d1b5ac28`).
+# definition, as written in `std/std.sol`.
 TOBOOL_CALL = re.compile(r"\btobool\s*\(")
 TOBOOL_DEFINITION = re.compile(r"\bfunction\s+tobool\b")
 STD_TOBOOL = ("function tobool(x: word) returns (bool) {\n    match (x) {\n        case 0 {\n"
@@ -485,7 +485,7 @@ def compare(core: dict, observation: dict) -> dict:
 
 
 class StandardRejected(ValueError):
-    """A std root that is not std at the pin, which stops the run: it is no program's verdict."""
+    """A failed std check stops the run before any program receives a verdict."""
 
 
 def inputs_of(group: dict) -> list[list[str]]:
@@ -508,7 +508,7 @@ def valid_result(result: dict, inputs: list[list[str]]) -> bool:
 def run_tool(tool: Path, program: dict, inputs: list[list[str]], work: Path, timeout: float,
              std_root: Path | None = None) -> dict:
     """One native tool run of a program with all of its inputs: the tool's result, or a timeout or crash; a std
-    root that is not std at the pin raises `StandardRejected`."""
+    root that fails verification raises `StandardRejected`."""
     request = program_request(program, inputs, std_root)
     path = work / "request.json"
     path.write_text(json.dumps(request))
@@ -552,7 +552,7 @@ def run_batch(tool: Path, programs: list[tuple[dict, list[list[str]]]], work: Pa
     """One native tool run of several programs within `timeout`, std read, checked and parsed once: each
     program's result as `run_tool` gives it, its seconds its own stages', and its request the one that replays it
     alone; none where the batch times out, crashes, refuses std or does not give each program a result, so that
-    its programs run again one per request. A std root that is not std at the pin raises `StandardRejected`."""
+    its programs run again one per request. A std root that fails verification raises `StandardRejected`."""
     request = {"schema": BATCH_REQUEST_SCHEMA,
                "programs": [{key: value for key, value in program_request(program, inputs).items() if key != "schema"}
                             for program, inputs in programs]}
@@ -736,7 +736,7 @@ class NativeRun:
         return min(each * programs, max(self.deadline - time.monotonic(), 0.0) + each) + STANDARD_SECONDS
 
     def reject_standard(self, profile: str, error: StandardRejected) -> None:
-        self.errors.append({"profile": profile, "detail": f"the std root is not std at the pin: {error}"})
+        self.errors.append({"profile": profile, "detail": f"std verification failed: {error}"})
         self.stopped = True
 
     def run_program(self, profile: str, group: dict, totals: dict, work: Path) -> None:
@@ -833,7 +833,7 @@ def parse_args(argv=None):
     parser.add_argument("--program-seconds", type=float, default=120,
                         help="wall time of one native tool run, and of each program in a batch")
     parser.add_argument("--std-root", type=Path, help="std mode: std's root, whose integer modules the native tool "
-                                                      "checks against the pin and loads as source")
+                                                      "checks against the generated digests and loads as source")
     parser.add_argument("--batch", type=int, default=0,
                         help="programs per native tool run, std read and parsed once per run; 0, the default, is "
                              "one program per run in the builtin mode and a profile's programs in std mode")

@@ -1,12 +1,16 @@
 import Solcore.Frontend.Prepared
 import Solcore.Frontend.Prepared.Checking
-import Lean.Data.Json
+import Lean
 
 /-! Native preparation observations for the SAIL comparison in compare.py. -/
 
 open Solcore Solcore.Syntax Solcore.Frontend Solcore.Frontend.Prepared
 open TypeSystem
 open Lean (Json toJson)
+
+private def preparedDir : System.FilePath :=
+  let file := System.FilePath.mk (by_elab return Lean.mkStrLit (← Lean.getFileName))
+  file.parent.getD "."
 
 namespace PreparedTest
 
@@ -167,7 +171,7 @@ def emitGeneric (m : Prepared.Module) (env : ProgramEnvironment) : IO Unit := do
     | _ => pure ()
 
 def fixture (name : String) : IO String :=
-  IO.FS.readFile ("Tests/Prepared/fixtures/" ++ name ++ ".sol")
+  IO.FS.readFile (preparedDir / "fixtures" / (name ++ ".sol"))
 
 def testMembers : IO Unit := do
   for (name, member) in [("invalid-member", "f"), ("forward-member", "first")] do
@@ -430,18 +434,18 @@ def testGeneric (stdRoot : System.FilePath) : IO Unit := do
 
 end PreparedTest
 
-def main (args : List String) : IO Unit := do
-  let [rs, stdRoot] := args | throw (IO.userError "expected a solcore-rs checkout path and a std root")
-  let rs := System.FilePath.mk rs
+def main : IO Unit := do
+  let pkg := preparedDir / "../.."
+  let repo := pkg / ".."
   PreparedTest.testMembers
   PreparedTest.testInitializers
   PreparedTest.testRuntimeMain
-  PreparedTest.testGeneric stdRoot
-  for (name, path) in [("ownable", rs / "tests/e2e/ownable/main.sol"),
+  PreparedTest.testGeneric (repo / "std")
+  for (name, path) in [("ownable", repo / "tests/e2e/ownable/main.sol"),
       -- Copies of examples that solcore-rs keeps (`Tests/Fixtures/MiniERC20/README.md`).
-      ("erc20", "Tests/Fixtures/MiniERC20/erc20/main.sol"),
-      ("public", "Tests/Fixtures/MiniERC20/erc20-public/main.sol"),
-      ("returning", "Solcore/Prove/Load/Test/fixtures/returning/main.sol")] do
+      ("erc20", pkg / "Tests/Fixtures/MiniERC20/erc20/main.sol"),
+      ("public", pkg / "Tests/Fixtures/MiniERC20/erc20-public/main.sol"),
+      ("returning", pkg / "Solcore/Prove/Load/Test/fixtures/returning/main.sol")] do
     PreparedTest.observeContract name path
   for name in ["asm-scope", "asm-string-escapes", "ignored-call-effects", "proxy-variant"] do
-    PreparedTest.observeContract name (rs / "tests/e2e" / name / "main.sol")
+    PreparedTest.observeContract name (repo / "tests/e2e" / name / "main.sol")

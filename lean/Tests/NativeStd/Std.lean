@@ -2,7 +2,7 @@ import SolcoreSource.Checked
 import Solcore.Prove.Load.SourcePrelude
 import Solcore.Prove.Load.SourcePrelude.Native
 
-/-! `SolcoreSource/std` as `SolcoreSource.Checked` checked it, published as `Sol.Std` over the
+/-! `../std` as `SolcoreSource.Checked` checked it, published as `Sol.Std` over the
 source prelude under another name, `Sol.NativePrelude`, for comparisons that also load the SAIL
 prelude. std's bodies are not checked again. A project on the native route imports
 `SolcoreSource.Published` instead.

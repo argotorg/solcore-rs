@@ -4,7 +4,7 @@ import Solcore.Frontend.ProgramImports
 /-! Upstream's import rules at the whole-program load: a selected or wildcard import beside a
 declaration of the importing module (`SC0108`), an unknown selected or hidden item (`SC0110`) and
 an unknown module are refused where they are; an import of one of upstream's std modules is not,
-and the rules count the names it exports with their namespaces (`upstreamStandardModuleExports`);
+and the rules count the names it exports with their namespaces (`standardModuleExports`);
 of two import declarations that bind one name from one module, the first is kept; a name listed
 twice in one import (`SC0117`), a name brought from two modules (`SC0120`) and a qualifier beside a
 function, data type or trait (`SC0121`) are refused, and so are two imports under one qualifier (`SC0116`); the export
@@ -17,8 +17,8 @@ through its importers, `std.opcodes`' functions to their builtins; two functions
 module are refused (`SC0108`), used or not, and a function and a type of one name are not; and a
 module that no import or re-export reaches from the entry is not checked, as upstream validates only
 the reachable ones; and a struct's field reads only where its constructor is visible (`SC0205`).
-Each case is a source that upstream's pinned checker was probed with, and gives upstream's
-answer. -/
+The cases include examples checked with the Rust compiler and examples derived from std's
+export tables. -/
 
 set_option autoImplicit false
 
@@ -370,8 +370,13 @@ private def testStandardModules : IO Unit := do
       "import * from std.opcodes hiding { addmod, address, and, byte, gt, " ++
         "log1, lt, mulmod, not, or };"]
     []
-  expectRefused "std wildcard, a selected std.opcodes type-named function"
+  expectRefused "std wildcard, a selected std.opcodes function also exported by std"
     ["import * from std;", "import { address } from std.opcodes;"] [] ["ambiguous address"]
+  expectRefused "a conversion imported beside a local function" ["import { uint8 } from std.unsigned;"]
+    ["function uint8(x: word) returns (word) { return x; }"] ["value uint8"]
+  expectLoaded "std encoding and dispatch traits"
+    ["import { ABIElementEncode, CanWrite, firstBytes4 } from std;",
+      "import { MethodFields, MethodElement } from std.dispatch;"] []
   expectRefused "one function from std and std.opcodes"
     ["import { lt } from std;", "import { lt } from std.opcodes;"] [] ["ambiguous lt"]
   expectLoaded "std hiding not, not from std.opcodes"
@@ -651,6 +656,11 @@ private def testStandardConstructors : IO Unit := do
     ["export std.{ DynArray(Nope) };"] ["constructor DynArray.Nope"]
   expectLoaded "re-exports of std types' constructors" []
     ["export std.{ Error(Error) };", "export std.{ DynArray(*) };"]
+  expectLoaded "the constructor shown by TupleValue(*)" []
+    ["export std.dispatch.{ TupleValue(TupleValue) };"]
+  expectRefused "conversion functions do not expose constructors" []
+    ["export std.{ address(address), bytes4(bytes4) };"]
+    ["constructor address.address", "constructor bytes4.bytes4"]
   expectRefused "a submodule's opaque type with a constructor" []
     ["export std.unsigned.{ uint8(uint8) };"] ["constructor uint8.uint8"]
 

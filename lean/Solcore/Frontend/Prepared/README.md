@@ -37,5 +37,5 @@ each public method or fallback beside the runtime is diagnosed at its source.
 
 From `lean/`, run `bash scripts/check-prepared.sh` for declaration plans.
 `python3 Tests/ContractMembers/compare.py` compares member bodies and whole-state observations
-and prints any remaining refusals. Both commands use `target/debug/solcore` under `SOLCORE_RS`
-(default `..`). Set `SOLCORE` to select a different executable.
+and prints any remaining refusals. Both commands use `../target/debug/solcore`.
+Set `SOLCORE` to select a different executable.

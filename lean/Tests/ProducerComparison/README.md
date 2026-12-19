@@ -1,7 +1,7 @@
 # Comparing source programs
 
-Run these commands from `lean/`. `SOLCORE_RS` defaults to the [repository root](../../../).
-`SOLCORE` overrides that directory's `target/debug/solcore`. The SAIL writer uses `std/` there
+Run these commands from `lean/`. Set `SOLCORE` to override `../target/debug/solcore`.
+The SAIL writer uses [std](../../../std/)
 unless `--std-root` selects another directory. The std survey and native profiles that load
 std sources use the same snapshot. The default `compiler` profile uses builtins.
 `--replay` uses the recorded snapshot regardless of `--std-root`.

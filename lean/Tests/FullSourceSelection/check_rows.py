@@ -8,8 +8,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-RS = Path(os.environ.get("SOLCORE_RS") or ROOT.parent).resolve()
-COMPILER = Path(os.environ.get("SOLCORE") or RS / "target/debug/solcore").resolve()
+COMPILER = Path(os.environ.get("SOLCORE") or ROOT.parent / "target/debug/solcore").resolve()
 
 
 def check(case, doc):
@@ -84,7 +83,7 @@ def main():
                 "unused": "SC0126", "superclass-default": "SC0248"}
     for source in sorted((HERE / "fixtures").iterdir()):
         with tempfile.TemporaryDirectory() as docs:
-            writer = subprocess.run([COMPILER, "--std-root", ROOT / "SolcoreSource/std", "--emit-sail",
+            writer = subprocess.run([COMPILER, "--std-root", ROOT.parent / "std", "--emit-sail",
                                      "-o", docs, source / "main.sol"], cwd=source, capture_output=True, text=True)
             if source.name in refusals:
                 assert writer.returncode != 0 and refusals[source.name] in writer.stderr, writer.stderr

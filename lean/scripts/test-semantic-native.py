@@ -529,7 +529,7 @@ class RunTests(unittest.TestCase):
         run.deadline = native.time.monotonic() - 100
         self.assertAlmostEqual(run.batch_seconds(3), 2 + native.STANDARD_SECONDS, delta=0.5)
 
-    def test_a_root_that_is_not_std_at_the_pin_stops_the_run_with_no_verdict(self):
+    def test_a_failed_std_check_stops_the_run_with_no_verdict(self):
         cases = [make_case(source=variant(tag)) for tag in "abc"]
         for extra, requests in (((), [native.BATCH_REQUEST_SCHEMA]), (("--batch", "1"), [native.REQUEST_SCHEMA])):
             before = len(self.calls())
@@ -537,8 +537,8 @@ class RunTests(unittest.TestCase):
             self.assertEqual([call["schema"] for call in self.calls()[before:]], requests)
             counts = run.profiles["runtime-functions"]["counts"]
             self.assertEqual((counts["unexecuted"], counts["agree"], counts["rejected"], run.findings), (3, 0, 0, {}))
-            self.assertEqual(run.errors, [{"profile": "runtime-functions", "detail": "the std root is not std at the "
-                                           "pin: Solcore.Frontend.StandardSources.Error.missing \"std.sol\""}])
+            self.assertEqual(run.errors, [{"profile": "runtime-functions", "detail": "std verification failed: "
+                                           "Solcore.Frontend.StandardSources.Error.missing \"std.sol\""}])
             report = run.report({"a": 1}, {"a": 1}, 0.0)
             self.assertEqual((report["status"], report["stopped"]), ("failed", True))
 

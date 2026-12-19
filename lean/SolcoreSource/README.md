@@ -1,14 +1,11 @@
 # Full-source workspace
 
-`SolcoreSource.Std` reads `std/` against `StandardWorkspace.manifest`. Its
-`.olean` caches the parsed modules and their resolved export interfaces. To
-use an external copy, set `SOLCORE_SOURCE_STD_ROOT` when running Lake. Paths are
-absolute or relative to the solcore-lean package root. The same manifest authenticates both copies.
-
-The `.sol` files in `std/` are a snapshot of [the compiler's std](../../std/). From `lean/`,
-`python3 scripts/standard-workspace.py --check` compares both the snapshot and its manifest
-with the compiler's working tree. Even a comment edit changes a file's digest.
-Use `--write` to refresh them together, or `--commit REV` to read a committed version.
+`SolcoreSource.Std` reads [std](../../std/) from `../std` relative to `lean/`.
+Set `SOLCORE_SOURCE_STD_ROOT` to an absolute path or a path relative to `lean/`
+to load another std. Lake tracks each `.sol` file by relative path and contents.
+Both the loader and Lake skip `proofs/` and directories whose names start with a dot.
+The loader reads files in path order and caches parsed modules and resolved export
+interfaces in `SolcoreSource.Std`'s `.olean`.
 
 `SolcoreSource.Checked` checks that std on its own in the full-source profile,
 entered at its root module `std` (`FullSourceChecking.checkEnvironment`), and keeps

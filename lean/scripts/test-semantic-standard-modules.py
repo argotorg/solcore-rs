@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for standard-modules.py: how it reads export blocks, re-exports and declarations, and the generated Lean
-tables against the pinned upstream checkout, where that checkout is present."""
+tables against std/."""
 
 import importlib.util
 from pathlib import Path
@@ -36,6 +36,15 @@ impl C<word> { function method(x: word) returns (word) { return x; } }
 """)
         self.assertEqual(modules.exports("std"),
                          [("f", "function"), ("T", "type"), ("C", "trait"), ("E", "type"), ("P", "type")])
+
+    def test_a_conversion_and_its_opaque_type_share_a_name(self):
+        modules = library(std__std="""pragma solcore;
+export { T };
+struct T { x: word; }
+function T(x: word) returns (T) { return T.T(x); }
+""")
+        self.assertEqual(modules.exports("std"), [("T", "type"), ("T", "function")])
+        self.assertEqual(modules.details("std")["T"], ("std", "T", []))
 
     def test_nested_declarations_comments_and_strings_do_not_count(self):
         modules = library(std__std="""pragma solcore;
@@ -97,7 +106,7 @@ function g(x: word) returns (word) {
         modules = standard.Library(sources)
         self.assertEqual(modules.module("std").methods, {"L": ["length", "pop"], "E": [], "Hidden": ["h"]})
         text = standard.render(sources)
-        self.assertIn('def upstreamStandardTraitMethods :\n    List (List String × List (String × List String)) := [\n'
+        self.assertIn('def standardTraitMethodsByModule :\n    List (List String × List (String × List String)) := [\n'
                       '  (["std"], [\n      ("L", ["length", "pop"])])]', text)
 
     def test_a_constructor_a_type_does_not_show_fails(self):
@@ -121,12 +130,14 @@ function g(x: word) returns (word) {
 
     def test_rendering_keeps_the_opcodes_apart_and_every_line_within_one_hundred(self):
         text = standard.render({
+            "std/empty.sol": "pragma solcore;\n",
             "std/std.sol": "pragma solcore;\nexport { f };\nfunction f(x: word) returns (word) { return x; }\n",
             "std/opcodes.sol": "pragma solcore;\nexport { add, mload };\n"
                                "function add(x: word, y: word) returns (word) { return x; }\n"
                                "function mload(p: word) returns (word) { return p; }\n"})
         self.assertIn('def standardOpcodeNames : List String :=\n  ["add", "mload"]', text)
-        self.assertIn('(["std"], [\n      ("f", .function)])]', text)
+        self.assertIn('(["std"], [\n      ("f", .function)]),', text)
+        self.assertIn('(["std", "empty"], [])]', text)
         self.assertNotIn('"opcodes"], [', text)
         self.assertTrue(all(len(line) <= 100 for line in text.splitlines()))
 
@@ -145,24 +156,19 @@ class DigestTests(unittest.TestCase):
             standard.render_digests({"std/std.sol": b""})
 
 
-class CheckoutTests(unittest.TestCase):
-    def test_the_lean_tables_match_the_pinned_checkout(self):
-        if not (standard.UPSTREAM / ".git").exists():
-            self.skipTest("the pinned upstream checkout is absent")
-        expected = standard.render(standard.read_checkout(standard.UPSTREAM))
+class StandardTests(unittest.TestCase):
+    def test_the_lean_tables_match_std(self):
+        sources = standard.read_sources()
+        expected = standard.render({path: data.decode() for path, data in sources.items()})
         self.assertEqual(standard.TARGET.read_text(), expected,
-                         "StandardModules.lean differs from std at the pin; run standard-modules.py --write")
+                         "StandardModules.lean differs from std/. Run standard-modules.py --write")
 
-    def test_the_digests_match_the_pinned_checkout(self):
-        if not (standard.UPSTREAM / ".git").exists():
-            self.skipTest("the pinned upstream checkout is absent")
-        expected = standard.render_digests(standard.read_integer_modules(standard.UPSTREAM))
-        self.assertEqual(standard.DIGESTS.read_text(), expected,
-                         "StandardSourceDigests.lean differs from std at the pin; run standard-modules.py --write")
+    def test_the_digests_match_std(self):
+        contents = {path: (ROOT.parent / path).read_bytes() for path in standard.INTEGER_MODULES}
+        self.assertEqual(standard.DIGESTS.read_text(), standard.render_digests(contents),
+                         "StandardSourceDigests.lean differs from std/. Run standard-modules.py --write")
 
     def test_the_check_reports_a_match(self):
-        if not (standard.UPSTREAM / ".git").exists():
-            self.skipTest("the pinned upstream checkout is absent")
         self.assertEqual(standard.main(["--check"]), 0)
 
 

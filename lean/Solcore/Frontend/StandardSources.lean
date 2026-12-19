@@ -5,10 +5,10 @@ import Solcore.Workspace.Syntax
 /-!
 # Std's integer modules as source
 
-Std mode's input: std's integer modules, read from a std root and checked against their SHA-256 at
-the pin (`upstreamStandardSourceDigests`, which `scripts/standard-modules.py` generates), before std
-mode loads them (`StandardReach.loadProgramWith`). The digest is `RustHull.Sha256Semantics`'s
-compression over the message padded to whole blocks (FIPS 180-4, 5.1.1 and 6.2).
+Std mode checks the SHA-256 of each integer module against `standardSourceDigests`, generated
+from `std/` by `scripts/standard-modules.py`, before loading the sources
+(`StandardReach.loadProgramWith`). The digest is `RustHull.Sha256Semantics`'s compression
+over the message padded to whole blocks (FIPS 180-4, 5.1.1 and 6.2).
 -/
 
 set_option autoImplicit false
@@ -18,7 +18,7 @@ namespace Solcore.Frontend.StandardSources
 open Core
 
 /-- Std's integer modules, by path under the std root, in load order. -/
-def integerModulePaths : List String := upstreamStandardSourceDigests.map (·.1)
+def integerModulePaths : List String := standardSourceDigests.map (·.1)
 
 /-- The message padded to whole 64-byte blocks: the marker byte, then zeros until 56 bytes past a
 block boundary, then the 64-bit big-endian bit length. -/
@@ -50,20 +50,19 @@ def sha256 (bytes : ByteArray) : Word :=
 def hex (word : Word) : String :=
   String.ofList ((List.range 64).map fun index => Nat.digitChar (word.val / 16 ^ (63 - index) % 16))
 
-/-- Why a std root is not std at the pin. -/
+/-- Why std mode rejected a std root. -/
 inductive Error where
   /-- One of std's integer modules is not under the root. -/
   | missing (path : String)
-  /-- A module's SHA-256 is not the pin's. -/
+  /-- A module's SHA-256 differs from its generated digest. -/
   | digestMismatch (path expected actual : String)
   /-- A module is not UTF-8 text. -/
   | notUtf8 (path : String)
   deriving Repr, BEq
 
-/-- Std's integer modules, each read from a std root as bytes and checked against its digest at the
-pin, as the sources std mode loads, in load order. -/
+/-- Std's integer modules, read as bytes and checked against their generated digests, in load order. -/
 def verify (files : List (String × ByteArray)) : Except Error (List Workspace.RawSourceFile) :=
-  upstreamStandardSourceDigests.mapM fun (path, expected) => do
+  standardSourceDigests.mapM fun (path, expected) => do
     let some (_, bytes) := files.find? (·.1 == path) | throw (.missing path)
     let actual := hex (sha256 bytes)
     unless actual == expected do throw (.digestMismatch path expected actual)

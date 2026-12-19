@@ -1,14 +1,9 @@
-"""Native/SAIL contract entries, arguments and initial EVM states.
+"""Native/SAIL contract entries, arguments and initial EVM states."""
 
-SOLCORE_RS defaults to the parent of lean/. SOLCORE overrides its target/debug/solcore.
-"""
-
-import os
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-RS = Path(os.environ.get("SOLCORE_RS") or ROOT.parent).resolve()
 LOAD = ROOT / "Solcore/Prove/Load/Test/fixtures"
 # Copies of examples that solcore-rs keeps (Tests/Fixtures/MiniERC20/README.md).
 ERC20 = ROOT / "Tests/Fixtures/MiniERC20"
@@ -47,7 +42,7 @@ def erc20():
 
 def cases():
     cases = [
-        ("ownable", RS / "tests/e2e/ownable/main.sol", LOAD / "ownable.sail.json",
+        ("ownable", ROOT.parent / "tests/e2e/ownable/main.sol", LOAD / "ownable.sail.json",
          [invoke("Ownable.constructor"), invoke("Ownable.$solcore$constructor$start"), invoke("Ownable.owner.ref"), invoke("Ownable.getOwner", storage=[[0, 11]]),
           invoke("Ownable.changeOwner", nominal("address", 22), storage=[[0, 11]]),
           invoke("Ownable.changeOwner", nominal("address", 22), storage=[[0, 99]])]),

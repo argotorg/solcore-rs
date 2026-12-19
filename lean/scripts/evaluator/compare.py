@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 
-from corpus import ROOT, WORK, checkout, compiler, emit, inventory, sources
+from corpus import ROOT, WORK, compiler, emit, inventory, sources
 
 BASE = ROOT / "Tests/Prove/evaluator-record.json.gz"
 EXCEPTIONS = ROOT / "Tests/Prove/evaluator-exceptions.json"
@@ -78,7 +78,7 @@ def entries():
     for directory in sorted(p for p in ENTRIES.iterdir() if p.is_dir()):
         spec = json.loads((directory / "expected.json").read_bytes())
         with tempfile.TemporaryDirectory() as tmp:
-            proc = subprocess.run([compiler(), directory / "main.sol", "--std-root", checkout() / "std",
+            proc = subprocess.run([compiler(), directory / "main.sol", "--std-root", ROOT.parent / "std",
                                    "--emit-sail", "--color", "never", "-o", tmp], capture_output=True, text=True)
             if proc.returncode:
                 sys.exit(f"{directory.name}: the compiler refused it: {proc.stderr.strip()}")

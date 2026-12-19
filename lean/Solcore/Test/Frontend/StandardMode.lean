@@ -11,11 +11,9 @@ the load is the ordinary one (`loadProgramWith_nil`). A small std of the same sh
 here: a declaration that does not check refuses no program that does not reach it, and refuses one
 that does (`testReach`); an implementation is kept when its trait and its subject are reached,
 `std.X` names a loaded module, and a selected import keeps the name it selects
-(`testImplementations`). The root's check is SHA-256 against the pin's digests
+(`testImplementations`). The root's check is SHA-256 against the generated digests
 (`StandardSources.verify`), on the standard test vectors and on files that are not std
-(`testDigests`). A name collection that runs out of fuel is seen, and the pinned std's modules,
-where the pinned checkout is present, load within their fuel and beside a program
-(`testDepth`).
+(`testDigests`). `testDepth` checks that name collection reports exhausted fuel.
 -/
 
 set_option autoImplicit false
@@ -212,9 +210,6 @@ def testDigests : IO Unit := do
       (StandardSources.integerModulePaths.map fun path => (path, "pragma solcore;\n".toUTF8)) with
     | .error (.digestMismatch "std.sol" _ _) => true | _ => false) "a root that is not std"
 
-/-- Std at the pin, where the retained checkout is present. -/
-private def pinnedRoot : System.FilePath := ".upstream/solcore-rs-20261116/std"
-
 def testDepth : IO Unit := do
   let some path := Workspace.CanonicalSourcePath.parse "deep.solc"
     | throw (IO.userError "deep.solc is no source path")
@@ -225,31 +220,6 @@ def testDepth : IO Unit := do
     | .error error => throw (IO.userError s!"not parsed: {reprStr error}")
   assertTrue (StandardReach.depthExhausted? parsed (fun _ => 3)).isSome "a short fuel is seen"
   assertTrue (StandardReach.depthExhausted? parsed).isNone "the item's own fuel suffices"
-  if ← pinnedRoot.pathExists then
-    let files ← StandardSources.integerModulePaths.mapM fun (path : String) => do
-      return (path, ← IO.FS.readBinFile (pinnedRoot / System.FilePath.mk path))
-    let sources ← match StandardSources.verify files with
-      | .ok sources => pure sources
-      | .error error => throw (IO.userError s!"the pinned std: {reprStr error}")
-    let started ← IO.monoMsNow
-    let parsed ← match sources.mapM StandardReach.parseStandard with
-      | .ok parsed => pure parsed
-      | .error error => throw (IO.userError s!"the pinned std: {reprStr error}")
-    let parsedAt ← IO.monoMsNow
-    let first ← runLoaded (workspace std "a0") (StandardReach.loadProgramWithParsed · parsed)
-    let firstAt ← IO.monoMsNow
-    let later ← runLoaded (workspace "import { uint8 } from std.unsigned;" "a0")
-      (StandardReach.loadProgramWithParsed · parsed)
-    let laterAt ← IO.monoMsNow
-    assertTrue (match first, later with
-      | .ok results, .ok results' => results == [9, maximum] && results' == [9, maximum]
-      | _, _ => false)
-      s!"programs beside the pinned std: {(reprStr first).take 300} {(reprStr later).take 300}"
-    let parse := parsedAt - started
-    IO.println (s!"std mode's batch over the pinned std: parsed once in {parse} ms, " ++
-      s!"a first program in {firstAt - parsedAt} ms and a later one in {laterAt - firstAt} ms")
-  else
-    IO.println "std mode's depth: the pinned checkout is absent, so the pinned std is not loaded"
 
 def run : IO Unit := do
   testReach

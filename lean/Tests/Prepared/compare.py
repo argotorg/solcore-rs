@@ -1,7 +1,7 @@
 """Compare native declaration plans with the SAIL writer's documents.
 
-Both sides read the std in SolcoreSource/std; the compiler writes its std document from it.
-SOLCORE_RS defaults to the parent of lean/. SOLCORE overrides its target/debug/solcore.
+Both sides read std/ in the repository root.
+Set SOLCORE to override target/debug/solcore in the repository root.
 """
 
 import hashlib
@@ -10,13 +10,16 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 
 ROOT = Path(__file__).resolve().parents[2]
-RS = Path(os.environ.get("SOLCORE_RS") or ROOT.parent).resolve()
-SOLCORE = Path(os.environ.get("SOLCORE") or RS / "target/debug/solcore").resolve()
-STD = ROOT / "SolcoreSource/std"
+sys.path.insert(0, str(ROOT / "scripts"))
+from standard_sources import standard_paths
+
+SOLCORE = Path(os.environ.get("SOLCORE") or ROOT.parent / "target/debug/solcore").resolve()
+STD = ROOT.parent / "std"
 LOAD = ROOT / "Solcore/Prove/Load/Test/fixtures"
 RETURNING = ROOT / "Solcore/Prove/Load/Test/fixtures/returning"
 # Copies of examples that solcore-rs keeps (Tests/Fixtures/MiniERC20/README.md).
@@ -246,7 +249,7 @@ def check_local_data():
     }.items():
         kind = "hir-ty/tests/fixtures/ok/typeck" if name.startswith("nested") else "hull/tests/fixtures/layouts"
         source = corpus / name / "main.sol"
-        same(name, source.read_bytes(), (RS / "crates" / kind / name / "main.sol").read_bytes())
+        same(name, source.read_bytes(), (ROOT.parent / "crates" / kind / name / "main.sol").read_bytes())
         _, functions = applications(source, counts)
         if name == "contract_local_growing_behind_pointer":
             call = functions[prefix + "C.main"]["body"][0]["e"]
@@ -331,7 +334,7 @@ def check_source_rules():
 
 
 def main():
-    run = subprocess.run(["lake", "env", "lean", "--run", "Tests/Prepared/Main.lean", str(RS), str(STD)],
+    run = subprocess.run(["lake", "env", "lean", "--run", "Tests/Prepared/Main.lean"],
                          cwd=ROOT, text=True, stdout=subprocess.PIPE)
     if run.returncode:
         raise SystemExit(run.stdout or run.returncode)
@@ -339,7 +342,7 @@ def main():
     docs = {
         "erc20": (LOAD / "128minierc20.sail.json", ERC20 / "erc20/main.sol"),
         "public": (ERC20 / "erc20-public/main.sail.json", ERC20 / "erc20-public/main.sol"),
-        "ownable": (LOAD / "ownable.sail.json", RS / "tests/e2e/ownable/main.sol"),
+        "ownable": (LOAD / "ownable.sail.json", ROOT.parent / "tests/e2e/ownable/main.sol"),
         "returning": (RETURNING / "main.sail.json", RETURNING / "main.sol"),
     }
     for name, (doc, source) in docs.items():
@@ -347,7 +350,7 @@ def main():
         check_contract(row, json.loads(doc.read_bytes()), source)
         check_contract(row, emit_main(source), source)
     for name in ("asm-scope", "asm-string-escapes", "ignored-call-effects", "proxy-variant"):
-        source = RS / "tests/e2e" / name / "main.sol"
+        source = ROOT.parent / "tests/e2e" / name / "main.sol"
         doc = emit_main(source)
         same(f"{name} missing bodies", [f["name"] for f in doc["functions"] if "body" not in f], [])
         row, = [r for r in rows if r["case"] == name]
@@ -357,9 +360,8 @@ def main():
         subprocess.run([SOLCORE, "--std-root", STD, "--emit-sail", "-o", scratch, "main.sol"],
                        check=True, cwd=scratch)
         std = json.loads((Path(scratch) / "std.sail.json").read_bytes())
-    same("shipped std document", std["hash"], "68ed0b2f3e3d0fec930592f22a09354600498c84aa26ed7109a4ddf3dad7547c")
-    for name in ("dispatch.sol", "Generic.sol", "ABIGeneric.sol", "std.sol"):
-        source_hash(std, STD / name)
+    same("std sources", sorted((s["path"], s["hash"]) for s in std["sources"]),
+         [(name, hashlib.sha256((STD / name).read_bytes()).hexdigest()) for name in standard_paths(STD)])
     unit_size = next(f for f in std["functions"] if f["name"] == "std:std.impl#StorageSize<()>.size")
     same("first field slot", unit_size["body"],
          [{"k": "return", "value": {"k": "lit", "int": "0", "ty": {"builtin": "word"}}}])

@@ -207,19 +207,24 @@ target sourceChecker pkg : Dynlib := do
 
 -- A content-only directory trace misses a rename that preserves sort order.
 target standardSources pkg : Array System.FilePath := do
-  let choice := (← IO.getEnv "SOLCORE_SOURCE_STD_ROOT").getD "SolcoreSource/std"
-  let root := pkg.dir / choice
-  (← inputDir root false (·.extension == some "sol")).mapM fun files => do
+  let choice := (← IO.getEnv "SOLCORE_SOURCE_STD_ROOT").getD "../std"
+  let root ← IO.FS.realPath (pkg.dir / choice)
+  -- Match StandardWorkspace.readStandard, pruning directories before walking them.
+  let entries ← root.walkDir fun dir => do
+    let name := dir.fileName.getD ""
+    return dir == root || (name != "proofs" && !name.startsWith ".")
+  let paths ← entries.filterM fun p => do
+    return p.extension == some "sol" && !(← p.isDir)
+  let relative := fun p => mkRelPathString (relPathFrom root p)
+  let jobs ← (paths.qsort (relative · < relative ·)).mapM (inputFile · false)
+  (Job.collectArray jobs).mapM fun files => do
     addPureTrace choice "std source root"
-    addPureTrace (files.map fun p => mkRelPathString (relPathFrom root p)) "std module paths"
+    addPureTrace (files.map relative) "std module paths"
     return files
-
-input_file standardManifest where
-  path := "Solcore/Frontend/StandardWorkspace/Manifest.lean"
 
 lean_lib SolcoreSource where
   roots := #[`SolcoreSource.Std]
-  needs := #[standardSources, standardManifest]
+  needs := #[standardSources]
   plugins := #[sourceChecker]
 
 -- std checked alone. It reads std only through `SolcoreSource.Std`, so a std that `SolcoreSource.Std`

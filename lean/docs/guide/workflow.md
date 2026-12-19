@@ -64,21 +64,18 @@ From `lean/`, run `lake build` and `scripts/check-std-proofs.sh`. This runs the
 the ERC20 examples, the tutorial and the proof tests. Set `SOLCORE` to use another binary.
 The wrapper uses this tree's std and Lean package. Pass `--clean` to require a clean checkout.
 When changing the proof interface, adapt the callers in the same change.
-Use `python3 scripts/standard-workspace.py --check` to compare the full-source std copy and its manifest.
+The [full-source loader](../../SolcoreSource/README.md) reads `../std` directly.
 
 ## Proofs in a contract project
 
 After a successful build, `solcore prove` runs
 [`scripts/check-project-proofs.lean`](../../scripts/check-project-proofs.lean) from the
-package Lake resolved. The driver supplies the absolute path of `lean/` beside the selected
-std as `SOLCORE_LEAN`. To select a different package, set that variable and pass
-`--allow-unpinned-solcore-lean`. The manifest must still agree and the checker must pass.
-To repeat just this check after building the unmodified [template](../../../examples/template/),
-run the following command from its `proofs/` directory. First export `SOLCORE_LEAN` as the
-absolute path printed by the driver.
+[Lean package](../../../lean/) in this tree. The project's `lake-manifest.json` must
+resolve to that package. To repeat the check after building the
+[template](../../../examples/template/), run this from its `proofs/` directory.
 
 ```sh
-lake env lean -j1 --run "$SOLCORE_LEAN/scripts/check-project-proofs.lean" v1 Main.lean .solcore/Sol/Main.lean
+lake env lean -j1 --run ../../../lean/scripts/check-project-proofs.lean v1 Main.lean .solcore/Sol/Main.lean
 ```
 
 Build and pass every project proof file and generated loader by path, including files that

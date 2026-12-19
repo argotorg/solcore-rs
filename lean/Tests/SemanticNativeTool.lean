@@ -12,8 +12,8 @@ An input's observation is the function's Word result, a language failure, out of
 stage that refused the run. A language failure is decoded by the session's own diagnostic:
 `Panic(code)` and upstream's `DirtyHigherBitsForInteger()` carry upstream's revert data, and any
 other failure names its runtime error. With a std root (`stdRoot`, std mode), std's integer modules
-are read from it, checked against their SHA-256 at the pin and loaded as source, and a root that is
-not std at the pin is refused at the stage `standard`. A batch
+are checked against the digests generated from `std/` and loaded as source. A failed check
+rejects the root at the stage `standard`. A batch
 (`solcore-lean.semantic-native-batch-request.v1`) runs several programs in one process, with std
 read, checked and parsed once, and gives one of these results per program. The tool compares
 nothing; `scripts/semantic-native.py` compares the observations with each case's direct Core
@@ -52,8 +52,8 @@ structure Request where
   /-- The fuel of each comptime local's run while compiling (`SourceCompiler.Options.stagingFuel`),
   the compiler's default when absent. -/
   stagingFuel : Option Nat := none
-  /-- Std mode's std root: std's integer modules are read from it, checked against their digests at
-  the pin (`StandardSources.verify`) and loaded as source (`StandardReach.loadProgramWith`). With
+  /-- Std mode reads the integer modules from this root, checks their generated digests
+  (`StandardSources.verify`) and loads them as source (`StandardReach.loadProgramWith`). With
   none, the builtin mode. -/
   stdRoot : Option String := none
   deriving FromJson
@@ -202,7 +202,7 @@ private def result (status stage detail : String) (times : List (String × Nat))
     ("milliseconds", Json.mkObj (times.map fun (name, value) => (name, toJson value))),
     ("observations", toJson observations)]
 
-/-- Std's integer modules, read from a std root and checked against their digests at the pin. -/
+/-- Std's integer modules, read from a std root and checked against their generated digests. -/
 def readStandard (root : String) :
     IO (Except StandardSources.Error (List Workspace.RawSourceFile)) := do
   let files ← StandardSources.integerModulePaths.filterMapM fun (path : String) => do

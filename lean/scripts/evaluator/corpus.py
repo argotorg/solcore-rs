@@ -1,6 +1,6 @@
 """Read the compiler's e2e sources and write generated files under lean/.lake/evaluator-parity/.
 
-SOLCORE_RS defaults to the parent of lean/. SOLCORE overrides its target/debug/solcore.
+Set SOLCORE to override target/debug/solcore in the repository root.
 """
 import concurrent.futures
 import hashlib
@@ -15,15 +15,11 @@ WORK = ROOT / ".lake" / "evaluator-parity"
 
 
 def compiler():
-    return Path(os.environ.get("SOLCORE") or checkout() / "target/debug/solcore").resolve(strict=True)
-
-
-def checkout():
-    return Path(os.environ.get("SOLCORE_RS") or ROOT.parent).resolve()
+    return Path(os.environ.get("SOLCORE") or ROOT.parent / "target/debug/solcore").resolve(strict=True)
 
 
 def sources():
-    directory = checkout() / "tests/e2e"
+    directory = ROOT.parent / "tests/e2e"
     files = sorted(directory.glob("*/main.sol"))
     if not files:
         raise ValueError(f"no e2e inputs in {directory}")
@@ -60,11 +56,11 @@ def emit(source):
     dest = WORK / source.parent.name
     dest.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest) as tmp:
-        proc = subprocess.run([compiler(), source, "--std-root", checkout() / "std", "--emit-sail", "--color", "never", "-o", tmp],
+        proc = subprocess.run([compiler(), source, "--std-root", ROOT.parent / "std", "--emit-sail", "--color", "never", "-o", tmp],
                               capture_output=True, text=True)
         if proc.returncode:
             diagnostic = proc.stderr.strip() or proc.stdout.strip()
-            return {"source": source_digest(source), "writerError": diagnostic.replace(str(source.parent), ".").replace(str(checkout()), "<rs>")}
+            return {"source": source_digest(source), "writerError": diagnostic.replace(str(source.parent), ".").replace(str(ROOT.parent), "<rs>")}
         docs = {}
         for path in sorted(Path(tmp).glob("*.sail.json"), reverse=True):
             docs[path.name] = json.loads(path.read_bytes())

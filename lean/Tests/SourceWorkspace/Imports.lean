@@ -8,7 +8,10 @@ run_cmd do
   let loaded ← loadProject "../../src/main.sol"
   let env := loaded.environment
   let paths := standard.files.map (·.source.path)
-  unless paths == manifest.map Prod.fst ++ [builtinSumPath ++ ".solc"] &&
+  let sources := standard.sources.map (·.path)
+  let expected := (standardModulePaths.filterMap StandardReach.standardPath?).map fun parts =>
+    "/".intercalate parts ++ ".sol"
+  unless sources == expected.mergeSort && paths == sources ++ [builtinSumPath ++ ".solc"] &&
       standard.files.all (·.source.origin == .standard) do
     throwError "wrong std source identities"
   let ids := standard.files.filterMap (workspaceModuleOfSyntaxSource? ·.source)

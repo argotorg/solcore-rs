@@ -1311,11 +1311,11 @@ module of the program resolves at the path. -/
 def isStandardOpcodesPath (path : Syntax.ModulePath) : Bool :=
   path.value.externalMarker.isNone && programModulePathComponents path == ["std", "opcodes"]
 
-/-- Whether an import's path names one of upstream's std modules (`upstreamStandardModulePaths`).
+/-- Whether an import's path names a std module (`standardModulePaths`).
 It stands for that module where no module of the program resolves at the path. -/
 def isUpstreamStandardPath (path : Syntax.ModulePath) : Bool :=
   path.value.externalMarker.isNone &&
-    upstreamStandardModulePaths.contains (programModulePathComponents path)
+    standardModulePaths.contains (programModulePathComponents path)
 
 private def publicAsVisible
     (interface : ProgramInterface) (hidden : List String) :
@@ -1440,14 +1440,14 @@ def standardOpcodeBindings (declaration : Syntax.ImportDecl) : List (String × S
   | _ => []
 
 /-- The names that one of upstream's std modules other than `std.opcodes` exports, with their
-namespaces (`upstreamStandardModuleExports`), where an import names it and no module of the program
+namespaces (`standardModuleExports`), where an import names it and no module of the program
 resolves at its path. Lean has none of its declarations. -/
 def standardModuleImportExports? (environment : ProgramEnvironment) (owner : Workspace.ModuleId)
     (declaration : Syntax.ImportDecl) : Option (List (String × StandardExportNamespace)) :=
   let path := importPath declaration
   if environment.profile == .compiler && path.value.externalMarker.isNone &&
       (resolveProgramModulePath? environment owner path).isNone then
-    (upstreamStandardModuleExports.find? (·.1 == programModulePathComponents path)).map (·.2)
+    (standardModuleExports.find? (·.1 == programModulePathComponents path)).map (·.2)
   else none
 
 /-- The identity that stands for one of upstream's std modules: the standard library's module at
@@ -1490,18 +1490,18 @@ def standardModuleBindings (exports : List (String × StandardExportNamespace))
   | _ => []
 
 /-- The std item that a std module's export of a name is: the module that declares it, by path
-components, and its name there (`upstreamStandardExportOrigins`), or the module's own declaration of
+components, and its name there (`standardExportOrigins`), or the module's own declaration of
 the name. -/
 def standardExportOrigin (module : List String) (name : String) : List String × String :=
-  match (upstreamStandardExportOrigins.find? (·.1 == module)).bind fun entry =>
+  match (standardExportOrigins.find? (·.1 == module)).bind fun entry =>
       entry.2.find? (·.1 == name) with
   | some (_, origin, source) => (origin, source)
   | none => (module, name)
 
 /-- The constructors that a std module's export of a type shows
-(`upstreamStandardExportConstructors`): none for an opaque type and for any other name. -/
+(`standardExportConstructorsByModule`): none for an opaque type and for any other name. -/
 def standardExportConstructors (module : List String) (name : String) : List String :=
-  (((upstreamStandardExportConstructors.find? (·.1 == module)).bind fun entry =>
+  (((standardExportConstructorsByModule.find? (·.1 == module)).bind fun entry =>
     entry.2.find? (·.1 == name)).map (·.2)).getD []
 
 /-- The std names that a std module's export of `name` gives under `publicName`: one per namespace
@@ -1597,12 +1597,12 @@ def standardFunctionBound (environment : ProgramEnvironment) (moduleId : Workspa
   | none => false
 
 /-- The names one of upstream's std modules exports, with their namespaces, where an export names
-its path: `std.opcodes`' functions, or the module's exports (`upstreamStandardModuleExports`). -/
+its path: `std.opcodes`' functions, or the module's exports (`standardModuleExports`). -/
 private def standardExportsAt? (profile : SourceProfile) (components : List String) :
     Option (List (String × StandardExportNamespace)) :=
   if profile == .fullSource then none
   else if components == ["std", "opcodes"] then some (standardOpcodeNames.map (·, .function))
-  else (upstreamStandardModuleExports.find? (·.1 == components)).map (·.2)
+  else (standardModuleExports.find? (·.1 == components)).map (·.2)
 
 /-- A local name an earlier import declaration bound, with its import group and the module
 it came from. -/
@@ -1651,9 +1651,9 @@ private def importedVisibility
   result.1
 
 /-- The methods a std trait declares, by the std module that declares it and its name there
-(`upstreamStandardTraitMethods`): none for a trait without methods and for any other name. -/
+(`standardTraitMethodsByModule`): none for a trait without methods and for any other name. -/
 def standardTraitMethods (module : List String) (name : String) : List String :=
-  (((upstreamStandardTraitMethods.find? (·.1 == module)).bind fun entry =>
+  (((standardTraitMethodsByModule.find? (·.1 == module)).bind fun entry =>
       entry.2.find? (·.1 == name)).map (·.2)).getD []
 
 /-- The std traits a module's imports show, each by the std module that declares it and its name
@@ -2303,7 +2303,7 @@ checks: an unknown export or re-export (`SC0113`, `SC0115`), a constructor its t
 (`SC0114`, or `SC0115` for a re-export), one public name for items of two origins (`SC0111`), and
 one public name for two modules (`SC0112`). -/
 def ProgramInterfaceError.reportedAtLoad : ProgramInterfaceError → Bool
-  | .unknownModule _ components => !upstreamStandardModulePaths.contains components
+  | .unknownModule _ components => !standardModulePaths.contains components
   | .unknownImportName _ _ _ | .importedNameConflict _ _ _ | .duplicateImportName _ _
   | .itemNamedLikeChild ..
   | .ambiguousImport _ _ _ | .importQualifierConflict _ _ _ _ | .unknownExportName _ _
@@ -2625,7 +2625,7 @@ private def importQualifierConflicts (environment : ProgramEnvironment)
   let qualifiers := (importsIn module).flatMap fun decl =>
     let path := importPath decl
     let target := resolveProgramModulePath? environment module.id path
-    if target.isSome || upstreamStandardModulePaths.contains (programModulePathComponents path) then
+    if target.isSome || standardModulePaths.contains (programModulePathComponents path) then
       (importQualifiers decl).map fun name => (name, decl.span, target)
     else []
   let selected := (importsIn module).flatMap fun decl =>

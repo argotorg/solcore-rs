@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Compare the native checker and SAIL reader on identical source snapshots.
 
-SOLCORE_RS defaults to the parent of lean/. SOLCORE overrides its target/debug/solcore.
-The SAIL writer uses std/ there unless --std-root selects another directory.
+Set SOLCORE to override target/debug/solcore in the repository root.
+The SAIL writer uses std/ in that directory unless --std-root selects another directory.
 The native std survey and source-based std profiles share those files. The default
 compiler profile uses builtins. Replays use the recorded snapshot.
 """
@@ -23,6 +23,9 @@ sys.dont_write_bytecode = True
 from structure import compare, first, index, translate
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+from standard_sources import standard_paths
+
 PKG = ROOT / "Tests/ProducerComparison"
 BINS = {"compareNative": PKG / ".lake/native/bin/compareNative",
         "compareSail": PKG / ".lake/sail/bin/compareSail"}
@@ -45,6 +48,10 @@ def inventory(root):
     return {p.relative_to(root).as_posix(): p.read_bytes().decode() for p in sorted(root.rglob("*.sol"))}
 
 
+def standard_inventory(root):
+    return {name: (root / name).read_bytes().decode() for name in standard_paths(root)}
+
+
 def hashes(files):
     return {p: hashlib.sha256(s.encode()).hexdigest() for p, s in sorted(files.items())}
 
@@ -65,10 +72,6 @@ def write_sources(root, files):
             raise ValueError(f"source escapes snapshot directory: {name}")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(text.encode())
-
-
-def checkout():
-    return Path(os.environ.get("SOLCORE_RS") or ROOT.parent).resolve()
 
 
 def build_checked_std():
@@ -404,7 +407,7 @@ def main():
     ap.add_argument("--keep-going", action="store_true",
                     help="run every case, print each unexpected result and fail at the end")
     args = ap.parse_args()
-    compiler = Path(os.environ.get("SOLCORE") or checkout() / "target/debug/solcore").resolve()
+    compiler = Path(os.environ.get("SOLCORE") or ROOT.parent / "target/debug/solcore").resolve()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     # The producers share the immutable base dependency. Each writes its own object and binary tree.
@@ -434,7 +437,7 @@ def main():
                 raise ValueError(f"replay changed: {first(data['result'], actual)}")
             print(dump({"replayed": data["case"]["id"], **actual["verdict"]}))
             return
-        std = inventory(args.std_root or checkout() / "std")
+        std = standard_inventory(args.std_root or ROOT.parent / "std")
         if not std:
             raise ValueError("empty std source directory")
         if args.structure_std or args.project:

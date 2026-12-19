@@ -171,7 +171,7 @@ def validate(case: dict, directory: Path, args: argparse.Namespace, *, replay: b
     result = shared.run([sys.executable, str(ROOT / "scripts/semantic-call-differential.py"),
         *selection, "--output", str(output), "--case-tool", str(args.case_tool),
         "--core-runner", str(args.core_runner), "--anvil", str(args.anvil),
-        "--upstream", str(args.upstream), "--target-dir", str(args.target_dir),
+        "--target-dir", str(args.target_dir),
         "--direct-fuel", str(args.fuel), "--core-fuel", str(args.core_fuel),
         "--gas", str(args.gas), "--timeout", str(args.timeout),
         "--total-timeout", str(args.total_timeout)], args.total_timeout + 20)
@@ -234,7 +234,6 @@ def main() -> int:
     parser.add_argument("--case-tool", type=Path, default=ROOT / ".lake/build/bin/semantic-call-tool")
     parser.add_argument("--core-runner", type=Path, default=ROOT / ".lake/build/bin/rust-hull-call-scenario")
     parser.add_argument("--anvil", type=Path, default=Path(shutil.which("anvil") or "anvil"))
-    parser.add_argument("--upstream", type=Path, default=ROOT / ".upstream/solcore-rs-20261116")
     parser.add_argument("--target-dir", type=Path, default=ROOT / ".upstream/rust-parity-target")
     parser.add_argument("--fuel", type=int, default=1000000)
     parser.add_argument("--core-fuel", type=int, default=10000000)
@@ -247,7 +246,7 @@ def main() -> int:
         value = getattr(args, key)
         if not 0 < value <= 10**9 or not math.isfinite(value) or (key == "fuel" and value > 10000000):
             parser.error(f"invalid bounded {key}")
-    for key in ("case_tool", "core_runner", "anvil", "upstream", "target_dir"):
+    for key in ("case_tool", "core_runner", "anvil", "target_dir"):
         setattr(args, key, getattr(args, key).resolve())
     for executable in (args.case_tool, args.core_runner, args.anvil):
         if not executable.is_file():

@@ -101,7 +101,6 @@ def main() -> int:
     parser.add_argument("--case-tool", type=Path, default=ROOT / ".lake/build/bin/semantic-case-tool")
     parser.add_argument("--core-runner", type=Path, default=ROOT / ".lake/build/bin/rust-hull-scenario")
     parser.add_argument("--anvil", type=Path, default=Path(shutil.which("anvil") or "anvil"))
-    parser.add_argument("--upstream", type=Path, default=ROOT / ".upstream/solcore-rs-20261116")
     parser.add_argument("--target-dir", type=Path, default=ROOT / ".upstream/rust-parity-target")
     parser.add_argument("--fuel", type=int, default=1000000)
     parser.add_argument("--core-fuel", type=int, default=10000000)
@@ -114,7 +113,7 @@ def main() -> int:
         value = getattr(args, key)
         if not 0 < value <= 10**9 or not math.isfinite(value):
             parser.error(f"{key} must be finite, positive and at most 1000000000")
-    for key in ("case_tool", "core_runner", "anvil", "upstream", "target_dir"):
+    for key in ("case_tool", "core_runner", "anvil", "target_dir"):
         setattr(args, key, getattr(args, key).resolve())
     for executable in (args.case_tool, args.core_runner, args.anvil):
         if not executable.is_file():

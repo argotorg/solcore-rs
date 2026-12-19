@@ -51,11 +51,11 @@ private def fromLoader (path : FilePath) : CommandElabM FilePath := do
   let file := FilePath.mk (← getFileName)
   return file.parent.getD "." / path
 
-/-- Read an explicitly located std against the same pin as the shipped module. -/
+/-- Read std from the package-relative or absolute root traced by `standardSources`. -/
 elab "solcore_source_std" : command => do
   unless (standardLibraries.getState (← getEnv)).isEmpty do
     throwError "a full-source std is already imported"
-  let choice := (← IO.getEnv "SOLCORE_SOURCE_STD_ROOT").getD "SolcoreSource/std"
+  let choice := (← IO.getEnv "SOLCORE_SOURCE_STD_ROOT").getD "../std"
   let root := (← fromLoader "..") / choice
   let sources ← readStandard root
   let standard ← IO.ofExcept ((prepareStandard sources).mapError reprStr)

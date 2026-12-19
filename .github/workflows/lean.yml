@@ -1,18 +1,20 @@
 name: Lean
 
 # The Lean library is built from scratch, which takes hours on a hosted runner.
-# Only changes under `lean/` and manual runs start it; the checks that need no
-# build run on every pull request in `ci.yml`.
+# Changes to Lean or std sources and manual runs start it. The checks that
+# need no build run on every pull request in `ci.yml`.
 on:
   pull_request:
     paths:
       - "lean/**"
+      - "std/**/*.sol"
       - ".github/workflows/lean.yml"
   push:
     branches:
       - main
     paths:
       - "lean/**"
+      - "std/**/*.sol"
       - ".github/workflows/lean.yml"
   workflow_dispatch:
 

@@ -1,6 +1,4 @@
 import Solcore.Frontend.StandardReach
-import Solcore.Frontend.StandardSources
-import Solcore.Frontend.StandardWorkspace.Manifest
 
 /-! Full-source input to the native checker. Logical paths are relative to the
 library root. Std and the application have distinct library identities. -/
@@ -22,24 +20,21 @@ private def relativePath (root path : FilePath) : IO String := do
     throw <| IO.userError s!"{path} is outside the source root {root}"
   return "/".intercalate (path.components.drop root.components.length)
 
-private def modulePaths (root : FilePath) : IO (List String) := do
-  let paths ← (← root.walkDir).toList.filterM fun p => do
+private def modulePaths (root : FilePath) (isStd := false) : IO (List String) := do
+  -- Keep the std traversal in sync with `standardSources` in lakefile.lean.
+  let entries ← root.walkDir fun dir => do
+    let name := dir.fileName.getD ""
+    return !isStd || dir == root || (name != "proofs" && !name.startsWith ".")
+  let paths ← entries.toList.filterM fun p => do
     return p.extension == some "sol" && !(← p.isDir)
   return (← paths.mapM (relativePath root)).mergeSort
 
-/-- Authenticate the complete path set and the bytes actually passed to the parser. -/
+/-- Read std's modules in order of their slash-separated paths under the root. -/
 def readStandard (root : FilePath) : IO (List Workspace.RawSourceFile) := do
   let root ← IO.FS.realPath root
-  let paths ← modulePaths root
-  let expected := manifest.map Prod.fst
-  unless paths == expected do
-    throw <| IO.userError s!"std source set differs from the manifest at {root}: missing \
-      {expected.filter (!paths.contains ·)}, unexpected {paths.filter (!expected.contains ·)}"
-  manifest.mapM fun (path, digest) => do
+  let paths ← modulePaths root (isStd := true)
+  paths.mapM fun (path : String) => do
     let bytes ← IO.FS.readBinFile (root / path)
-    let actual := StandardSources.hex (StandardSources.sha256 bytes)
-    unless actual == digest do
-      throw <| IO.userError s!"{path}: expected std SHA-256 {digest}, read {actual}"
     let some content := String.fromUTF8? bytes | throw <| IO.userError s!"{path}: invalid UTF-8"
     return ⟨path, content⟩
 
@@ -49,7 +44,7 @@ private def parseStandard (source : Workspace.RawSourceFile) : Except ProgramLoa
     | throw (.workspace (.invalidExternalSourcePath "std" source.path))
   StandardReach.parseFile { id := ⟨.standard, path⟩, content := source.content }
 
-/-- Parse the pinned files, include the native builtin sum, and resolve all standard interfaces. -/
+/-- Parse the source files, include the native builtin sum, and resolve all standard interfaces. -/
 def prepareStandard (sources : List Workspace.RawSourceFile) : Except (List ProgramLoadError) Standard := do
   let sum : Workspace.RawSourceFile := ⟨builtinSumPath ++ ".solc", builtinSumSource⟩
   let files ← ((sources ++ [sum]).mapM parseStandard).mapError ([·])

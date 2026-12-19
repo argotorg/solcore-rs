@@ -1,4 +1,4 @@
-import Lean.Data.Json
+import Lean
 import Solcore.Frontend.FullSource.Selection
 import Solcore.Frontend.StandardWorkspace
 import Solcore.Frontend.SourceTypeIdentity
@@ -8,7 +8,8 @@ With `--ordinary`, use the ordinary body entry for comparison with the earlier s
 open Solcore Frontend Lean
 
 def main (args : List String) : IO Unit := do
-  let files ← StandardWorkspace.readStandard "SolcoreSource/std"
+  let file := System.FilePath.mk (by_elab return Lean.mkStrLit (← Lean.getFileName))
+  let files ← StandardWorkspace.readStandard (file.parent.getD "." / "../../../std")
   let std ← IO.ofExcept <| (StandardWorkspace.prepareStandard files).mapError reprStr
   let raw := Workspace.RawWorkspace.mk "client.sol" [⟨"client.sol", "pragma solcore; import * from std;"⟩] []
   let loaded ← IO.ofExcept <| (StandardWorkspace.load raw std).mapError reprStr

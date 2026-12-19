@@ -130,7 +130,7 @@ def validate(case: dict, directory: Path, args: argparse.Namespace) -> dict:
     source.write_text(case["source"])
     exported = directory / "hull.json"
     result = run([sys.executable, str(ROOT / "scripts/export-rust-hull.py"), str(source),
-                  "--upstream", str(args.upstream), "--output", str(exported)], args.timeout)
+                  "--output", str(exported)], args.timeout)
     if result.returncode:
         return {"status": "source-rejected", "exitCode": result.returncode,
                 "detail": result.stdout + result.stderr, "case": case}
@@ -154,7 +154,6 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case-tool", type=Path, default=ROOT / ".lake/build/bin/semantic-case-tool")
     parser.add_argument("--hull-runner", type=Path, default=ROOT / ".lake/build/bin/rust-hull-contract")
-    parser.add_argument("--upstream", type=Path, default=ROOT / ".upstream/solcore-rs-20261116")
     parser.add_argument("--generated", type=int, default=12)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--nodes", type=int, default=24)
@@ -167,7 +166,6 @@ def main() -> int:
         parser.error("budgets must be nonnegative and timeout must be positive")
     args.case_tool = args.case_tool.resolve()
     args.hull_runner = args.hull_runner.resolve()
-    args.upstream = args.upstream.resolve()
     for binary in [args.case_tool, args.hull_runner]:
         if not binary.is_file():
             raise ValueError(f"missing {binary}; build semanticCaseTool and rustHullContract first")

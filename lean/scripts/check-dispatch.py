@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Compare a native prepared dispatch fragment in the pinned execution context.
+"""Compare a native prepared dispatch fragment with the SAIL writer.
 
-SOLCORE_RS defaults to the parent of lean/. SOLCORE overrides its target/debug/solcore.
+Set SOLCORE to override target/debug/solcore in the repository root.
 """
 import json
 import os
@@ -14,10 +14,11 @@ import sys
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
+STD = ROOT.parent / "std"
 TEST = ROOT / "Tests/Dispatch"
 FIX = TEST / "fixtures"
 sys.path.insert(0, str(ROOT / "scripts/producer-comparison"))
-from run import checkout, full_input
+from run import full_input
 
 
 def words(values):
@@ -86,18 +87,18 @@ def scenarios(path, refused):
     return cases
 
 
-def source(compiler_root, label):
+def source(label):
     if label == "erc20":
         # Copies of examples that solcore-rs keeps (Tests/Fixtures/MiniERC20/README.md).
         return ROOT / "Tests/Fixtures/MiniERC20/erc20/main.sol"
     if label == "erc20-public":
         return ROOT / "Tests/Fixtures/MiniERC20/erc20-public/main.sol"
     if label == "ownable":
-        return compiler_root / "tests/e2e/ownable/main.sol"
+        return ROOT.parent / "tests/e2e/ownable/main.sol"
     if label == "returning":
         return ROOT / "Solcore/Prove/Load/Test/fixtures/returning/main.sol"
     if label == "abi_tuple_wire":
-        return compiler_root / "tests/proofs/std-e2e/src/abi_tuple_wire.sol"
+        return ROOT.parent / "tests/proofs/std-e2e/src/abi_tuple_wire.sol"
     return FIX / label / "main.sol"
 
 
@@ -124,40 +125,38 @@ def request(sources, cases, generated):
 
 
 def main():
-    compiler = shutil.which(os.environ.get("SOLCORE") or str(checkout() / "target/debug/solcore"))
+    compiler = shutil.which(os.environ.get("SOLCORE") or str(ROOT.parent / "target/debug/solcore"))
     if not compiler:
         raise SystemExit("Build target/debug/solcore or set SOLCORE")
-    compiler_root = checkout()
     env = dict(os.environ, LAKE_NO_CACHE="true")
     subprocess.run(["lake", "build", "--wfail", "dispatchComparison"], env=env, cwd=TEST, check=True)
     with tempfile.TemporaryDirectory(dir=ROOT / ".lake", prefix="dispatch-") as tmp:
         tmp = Path(tmp)
-        # Every document is written here from SolcoreSource/std, so that std's document and the
-        # contracts' agree on std's hash.
+        # Write every document from the same std so their dependency hashes agree.
         cases = json.loads((TEST / "cases.json").read_text())
         docs, sources = {}, {}
         for label in cases:
             out = tmp / label
             out.mkdir()
-            src = source(compiler_root, label)
+            src = source(label)
             if src.name != "main.sol":
                 # A module of a larger project, compiled alone as the main module, as the native
                 # side reads it.
                 (tmp / "sources" / label).mkdir(parents=True)
                 src = Path(shutil.copy(src, tmp / "sources" / label / "main.sol"))
             sources[label] = src
-            subprocess.run([compiler, "--std-root", str(ROOT / "SolcoreSource/std"), "--abi", "--emit-sail",
+            subprocess.run([compiler, "--std-root", STD, "--abi", "--emit-sail",
                             "-o", out, src], env=env, check=True)
             docs[label] = out / "main.sail.json"
         out = tmp / "tuple-abi"
         out.mkdir()
-        subprocess.run([compiler, "--std-root", str(ROOT / "SolcoreSource/std"), "--abi", "--emit-sail",
+        subprocess.run([compiler, "--std-root", STD, "--abi", "--emit-sail",
                         "-o", out, FIX / "tuple-abi/main.sol"], env=env, check=True)
         abis = tmp / "tuple-abi.json"
         abis.write_text(json.dumps({p.stem: json.loads(p.read_text()) for p in sorted(out.glob("*.abi"))}))
         manifest = tmp / "request.json"
         manifest.write_text(json.dumps(request(sources, cases, docs)))
-        subprocess.run([TEST / ".lake/build/bin/dispatchComparison", ROOT / "SolcoreSource/std",
+        subprocess.run([TEST / ".lake/build/bin/dispatchComparison", STD,
                         tmp / "manual/std.sail.json", manifest, FIX / "tuples/main.sol",
                         FIX / "tuple-abi/main.sol", abis],
                        cwd=ROOT, env=env, check=True)

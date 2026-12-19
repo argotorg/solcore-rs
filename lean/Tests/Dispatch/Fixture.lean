@@ -1,5 +1,6 @@
 import Comparison.Run
 import Solcore.Frontend.Prepared.Dispatch.Selection
+import Solcore.Frontend.StandardSources
 import Solcore.Frontend.StandardWorkspace
 import Solcore.Prove.Load.Canonical
 import Solcore.Prove.Load.Labels

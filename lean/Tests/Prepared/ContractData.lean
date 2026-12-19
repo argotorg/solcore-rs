@@ -5,8 +5,12 @@ import Solcore.Prove.Load.SourcePrelude.Native
 open Solcore Solcore.Frontend Solcore.Frontend.SourceInference Solcore.TypeSystem
 open Solcore.Prove.Load.SourcePrelude
 
+private def preparedDir : System.FilePath :=
+  let file := System.FilePath.mk (by_elab return Lean.mkStrLit (← Lean.getFileName))
+  file.parent.getD "."
+
 private def published (std : CheckedProgram) (fixture : String) : IO Contracts.Part := do
-  let root : System.FilePath := "Tests/Prepared/fixtures/contract-data"
+  let root := preparedDir / "fixtures/contract-data"
   let dir := root / fixture
   let raw ← StandardWorkspace.readProject dir (dir / "main.sol")
   let (ws, project) ← IO.ofExcept ((StandardWorkspace.loadOwn raw).mapError reprStr)
@@ -35,7 +39,7 @@ private def checkCalls (part : Contracts.Part) (caller callee : String)
   unless seen.size == 2 && seen[0]? == seen[1]? do throw (.userError s!"reference and call of {callee}")
 
 def main : IO Unit := do
-  let files ← StandardWorkspace.readStandard "SolcoreSource/std"
+  let files ← StandardWorkspace.readStandard (preparedDir / "../../../std")
   let lib ← IO.ofExcept ((StandardWorkspace.prepareStandard files).mapError reprStr)
   let (env, root) ← IO.ofExcept lib.environment
   let std ← IO.ofExcept ((FullSourceChecking.checkEnvironment env root).mapError reprStr)
