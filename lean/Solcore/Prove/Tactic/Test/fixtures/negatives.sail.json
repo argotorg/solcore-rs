@@ -1,0 +1,20 @@
+{
+ "format": "solcore.sail/1",
+ "library": "negatives",
+ "compiler": "solcore-rs 0.1.0-alpha",
+ "hash": "e4a73fefbc415fc5316ec2a6fdf03ac76a4e17d49cb8a79466ad924a0855b847",
+ "sources": [
+  {"module":["label"],"path":"label.sol","hash":"1f8554b2add862a4c2ee8a697e8afd9b64a8a26f00da940a95e8d61e957dcce6"}
+ ],
+ "depends": [
+  {"library":"std","hash":"e6ae694d296787f1955de8d1c653eed2bf6acfbacfb64cd664aaa656ecce8543"}
+ ],
+ "adts": [],
+ "traits": [],
+ "impls": [],
+ "functions": [
+  {"name":"negatives:label.sign","origin":{"source":{"module":["label"]}},"typeParams":[],"preds":[],"params":[{"name":"x","ty":{"adt":"std:std.int8","args":[]},"comptime":false}],"ret":{"builtin":"word"},"body":[{"k":"match","scrutinees":[{"k":"param","index":0,"name":"x","ty":{"adt":"std:std.int8","args":[]}}],"arms":[{"pats":[{"k":"lit","int":"-1","via":{"impl":"std:std.impl#Int<int8>","tyArgs":[],"sub":[]},"ty":{"adt":"std:std.int8","args":[]}}],"body":[{"k":"return","value":{"k":"lit","int":"1","ty":{"builtin":"word"}}}]},{"pats":[{"k":"lit","int":"-128","via":{"impl":"std:std.impl#Int<int8>","tyArgs":[],"sub":[]},"ty":{"adt":"std:std.int8","args":[]}}],"body":[{"k":"return","value":{"k":"lit","int":"2","ty":{"builtin":"word"}}}]},{"pats":[{"k":"lit","int":"0","via":{"impl":"std:std.impl#Int<int8>","tyArgs":[],"sub":[]},"ty":{"adt":"std:std.int8","args":[]}}],"body":[{"k":"return","value":{"k":"lit","int":"3","ty":{"builtin":"word"}}}]},{"pats":[{"k":"wild","ty":{"adt":"std:std.int8","args":[]}}],"body":[{"k":"return","value":{"k":"lit","int":"0","ty":{"builtin":"word"}}}]}]}]},
+  {"name":"negatives:label.allOnes","origin":{"source":{"module":["label"]}},"typeParams":[],"preds":[],"params":[{"name":"x","ty":{"builtin":"word"},"comptime":false}],"ret":{"builtin":"word"},"body":[{"k":"match","scrutinees":[{"k":"param","index":0,"name":"x","ty":{"builtin":"word"}}],"arms":[{"pats":[{"k":"lit","int":"-1","ty":{"builtin":"word"}}],"body":[{"k":"return","value":{"k":"lit","int":"1","ty":{"builtin":"word"}}}]},{"pats":[{"k":"wild","ty":{"builtin":"word"}}],"body":[{"k":"return","value":{"k":"lit","int":"0","ty":{"builtin":"word"}}}]}]}]}
+ ],
+ "contracts": []
+}

@@ -1,0 +1,2807 @@
+{
+ "schema": "solcore-lean.semantic-storage-corpus-manifest.v1",
+ "profile": "stateful-long-bytes",
+ "generatorVersion": "core-g0-v1/lcg64-v1",
+ "profileVersion": "stateful-long-bytes-v1/long-bytes-sequence-seed-v2",
+ "functionVersion": "core-long-bytes-contract-v1",
+ "templateVersion": "bytes-eight-chunks-tail-size-revert-odd-flags-v1",
+ "stepProfileVersion": "runtime-aggregates-v2/template-seed-v1",
+ "stepFunctionVersion": "core-aggregate-dag-v1",
+ "stepTemplateVersion": "word-aggregate-templates-v1",
+ "emitterVersion": "solcore-source-long-bytes-v2",
+ "wrapperVersion": "solcore-word-long-bytes-contract-v1",
+ "coverageKind": "step-core-ast-features",
+ "requiredFeatures": [
+  "binary:Solcore.Core.Wire.BinaryOp.wordAdd",
+  "binary:Solcore.Core.Wire.BinaryOp.wordAnd",
+  "binary:Solcore.Core.Wire.BinaryOp.wordByte",
+  "binary:Solcore.Core.Wire.BinaryOp.wordDiv",
+  "binary:Solcore.Core.Wire.BinaryOp.wordEq",
+  "binary:Solcore.Core.Wire.BinaryOp.wordGt",
+  "binary:Solcore.Core.Wire.BinaryOp.wordMod",
+  "binary:Solcore.Core.Wire.BinaryOp.wordSdiv",
+  "binary:Solcore.Core.Wire.BinaryOp.wordSgt",
+  "binary:Solcore.Core.Wire.BinaryOp.wordSub",
+  "binary:Solcore.Core.Wire.BinaryOp.wordXor",
+  "boolLiteral",
+  "case",
+  "first",
+  "functionCall",
+  "if",
+  "inLeft",
+  "inRight",
+  "let",
+  "loadCell",
+  "local",
+  "newCell",
+  "pair",
+  "second",
+  "storeCell",
+  "ternary:Solcore.Core.Wire.TernaryOp.wordAddMod",
+  "ternary:Solcore.Core.Wire.TernaryOp.wordMulMod",
+  "unary:Solcore.Core.Wire.UnaryOp.boolNot",
+  "unary:Solcore.Core.Wire.UnaryOp.wordClz",
+  "unary:Solcore.Core.Wire.UnaryOp.wordNot",
+  "wordLiteral"
+ ],
+ "requiredInputs": [
+  "0",
+  "1",
+  "3",
+  "7",
+  "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+  "57896044618658097711785492504343953926634992332820282019728792003956564819968"
+ ],
+ "requiredHelperCounts": [
+  1,
+  2,
+  3
+ ],
+ "requiredTransactionCounts": [
+  1,
+  2,
+  3
+ ],
+ "generationRecipeRequirements": {
+  "templates": [
+   0,
+   1,
+   2,
+   3
+  ]
+ },
+ "requiredOutcomes": [
+  "returned",
+  "reverted"
+ ],
+ "requiredCompletionPatterns": [
+  "returned,reverted,returned",
+  "reverted,returned,returned",
+  "returned,returned,reverted",
+  "returned,returned,returned",
+  "reverted",
+  "returned,reverted"
+ ],
+ "requiredPayloadLengths": [
+  0,
+  1,
+  64,
+  65,
+  96,
+  97,
+  128,
+  129,
+  192,
+  223,
+  255,
+  256
+ ],
+ "requiredRevertedPayloadLengths": [
+  0,
+  65,
+  97,
+  128,
+  223,
+  255,
+  256
+ ],
+ "cases": [
+  {
+   "id": "identity-chunk-boundaries",
+   "longBytesPlan": {
+    "schema": "solcore-lean.long-bytes-plan.v1",
+    "stepProgram": {
+     "schema": "solcore-semantic-core",
+     "dataDefinitions": [],
+     "resultType": {
+      "tag": "function",
+      "parameter": "word",
+      "result": "word"
+     },
+     "body": {
+      "tag": "let",
+      "initializer": {
+       "tag": "lambda",
+       "parameterType": "word",
+       "resultType": "word",
+       "body": {
+        "tag": "var",
+        "index": 0
+       }
+      },
+      "body": {
+       "tag": "lambda",
+       "parameterType": "word",
+       "resultType": "word",
+       "body": {
+        "tag": "apply",
+        "function": {
+         "tag": "var",
+         "index": 1
+        },
+        "argument": {
+         "tag": "var",
+         "index": 0
+        }
+       }
+      }
+     }
+    }
+   },
+   "transactions": [
+    {
+     "id": "tx-0",
+     "flags": "0",
+     "payload": "0x00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000003",
+     "calldata": "0x220eb9b600000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000040000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000003",
+     "value": "0"
+    },
+    {
+     "id": "tx-1",
+     "flags": "1",
+     "payload": "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+     "calldata": "0x220eb9b6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000041000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+     "value": "0"
+    },
+    {
+     "id": "tx-2",
+     "flags": "0",
+     "payload": "0x800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+     "calldata": "0x220eb9b6000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000060800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+     "value": "0"
+    }
+   ],
+   "expectedFeatures": [
+    "functionCall",
+    "local"
+   ],
+   "expectedHistory": [
+    {
+     "id": "tx-0",
+     "status": "returned",
+     "output": "0x00000000000000000000000000000000000000000000000000000000000000eb",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "4"
+      },
+      {
+       "slot": "1",
+       "value": "1"
+      },
+      {
+       "slot": "2",
+       "value": "4"
+      },
+      {
+       "slot": "3",
+       "value": "0"
+      },
+      {
+       "slot": "4",
+       "value": "0"
+      },
+      {
+       "slot": "5",
+       "value": "0"
+      },
+      {
+       "slot": "6",
+       "value": "0"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "64"
+      },
+      {
+       "slot": "10",
+       "value": "3"
+      }
+     ]
+    },
+    {
+     "id": "tx-1",
+     "status": "reverted",
+     "output": "0x0000000000000000000000000000000000000000000000000000000000000149",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "4"
+      },
+      {
+       "slot": "1",
+       "value": "1"
+      },
+      {
+       "slot": "2",
+       "value": "4"
+      },
+      {
+       "slot": "3",
+       "value": "0"
+      },
+      {
+       "slot": "4",
+       "value": "0"
+      },
+      {
+       "slot": "5",
+       "value": "0"
+      },
+      {
+       "slot": "6",
+       "value": "0"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "64"
+      },
+      {
+       "slot": "10",
+       "value": "3"
+      }
+     ]
+    },
+    {
+     "id": "tx-2",
+     "status": "returned",
+     "output": "0x8000000000000000000000000000000000000000000000000000000000000168",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "57896044618658097711785492504343953926634992332820282019728792003956564819972"
+      },
+      {
+       "slot": "1",
+       "value": "57896044618658097711785492504343953926634992332820282019728792003956564819972"
+      },
+      {
+       "slot": "2",
+       "value": "57896044618658097711785492504343953926634992332820282019728792003956564819972"
+      },
+      {
+       "slot": "3",
+       "value": "57896044618658097711785492504343953926634992332820282019728792003956564819972"
+      },
+      {
+       "slot": "4",
+       "value": "0"
+      },
+      {
+       "slot": "5",
+       "value": "0"
+      },
+      {
+       "slot": "6",
+       "value": "0"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "160"
+      },
+      {
+       "slot": "10",
+       "value": "0"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "increment-all-ones",
+   "longBytesPlan": {
+    "schema": "solcore-lean.long-bytes-plan.v1",
+    "stepProgram": {
+     "schema": "solcore-semantic-core",
+     "dataDefinitions": [],
+     "resultType": {
+      "tag": "function",
+      "parameter": "word",
+      "result": "word"
+     },
+     "body": {
+      "tag": "let",
+      "initializer": {
+       "tag": "lambda",
+       "parameterType": "word",
+       "resultType": "word",
+       "body": {
+        "tag": "binary",
+        "op": "wordAdd",
+        "left": {
+         "tag": "var",
+         "index": 0
+        },
+        "right": {
+         "tag": "word",
+         "value": "0x0000000000000000000000000000000000000000000000000000000000000001"
+        }
+       }
+      },
+      "body": {
+       "tag": "lambda",
+       "parameterType": "word",
+       "resultType": "word",
+       "body": {
+        "tag": "apply",
+        "function": {
+         "tag": "var",
+         "index": 1
+        },
+        "argument": {
+         "tag": "var",
+         "index": 0
+        }
+       }
+      }
+     }
+    }
+   },
+   "transactions": [
+    {
+     "id": "tx-0",
+     "flags": "0",
+     "payload": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+     "calldata": "0x220eb9b6000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000100ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+     "value": "0"
+    },
+    {
+     "id": "tx-1",
+     "flags": "1",
+     "payload": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+     "calldata": "0x220eb9b6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000080ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+     "value": "0"
+    },
+    {
+     "id": "tx-2",
+     "flags": "0",
+     "payload": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+     "calldata": "0x220eb9b6000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000061ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff00000000000000000000000000000000000000000000000000000000000000",
+     "value": "0"
+    }
+   ],
+   "expectedFeatures": [
+    "binary:Solcore.Core.Wire.BinaryOp.wordAdd",
+    "functionCall",
+    "local",
+    "wordLiteral"
+   ],
+   "expectedHistory": [
+    {
+     "id": "tx-0",
+     "status": "returned",
+     "output": "0x0000000000000000000000000000000000000000000000000000000000000363",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "0"
+      },
+      {
+       "slot": "1",
+       "value": "0"
+      },
+      {
+       "slot": "2",
+       "value": "0"
+      },
+      {
+       "slot": "3",
+       "value": "0"
+      },
+      {
+       "slot": "4",
+       "value": "0"
+      },
+      {
+       "slot": "5",
+       "value": "0"
+      },
+      {
+       "slot": "6",
+       "value": "0"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "256"
+      },
+      {
+       "slot": "10",
+       "value": "255"
+      }
+     ]
+    },
+    {
+     "id": "tx-1",
+     "status": "reverted",
+     "output": "0x0000000000000000000000000000000000000000000000000000000000000363",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "0"
+      },
+      {
+       "slot": "1",
+       "value": "0"
+      },
+      {
+       "slot": "2",
+       "value": "0"
+      },
+      {
+       "slot": "3",
+       "value": "0"
+      },
+      {
+       "slot": "4",
+       "value": "0"
+      },
+      {
+       "slot": "5",
+       "value": "0"
+      },
+      {
+       "slot": "6",
+       "value": "0"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "256"
+      },
+      {
+       "slot": "10",
+       "value": "255"
+      }
+     ]
+    },
+    {
+     "id": "tx-2",
+     "status": "returned",
+     "output": "0xff00000000000000000000000000000000000000000000000000000000000345",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "115339776388732929035197660848497720713218148788040405586178452820382218977281"
+      },
+      {
+       "slot": "1",
+       "value": "0"
+      },
+      {
+       "slot": "2",
+       "value": "0"
+      },
+      {
+       "slot": "3",
+       "value": "0"
+      },
+      {
+       "slot": "4",
+       "value": "115339776388732929035197660848497720713218148788040405586178452820382218977281"
+      },
+      {
+       "slot": "5",
+       "value": "0"
+      },
+      {
+       "slot": "6",
+       "value": "0"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "353"
+      },
+      {
+       "slot": "10",
+       "value": "255"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "constant-zero-empty-payloads",
+   "longBytesPlan": {
+    "schema": "solcore-lean.long-bytes-plan.v1",
+    "stepProgram": {
+     "schema": "solcore-semantic-core",
+     "dataDefinitions": [],
+     "resultType": {
+      "tag": "function",
+      "parameter": "word",
+      "result": "word"
+     },
+     "body": {
+      "tag": "let",
+      "initializer": {
+       "tag": "lambda",
+       "parameterType": "word",
+       "resultType": "word",
+       "body": {
+        "tag": "var",
+        "index": 0
+       }
+      },
+      "body": {
+       "tag": "lambda",
+       "parameterType": "word",
+       "resultType": "word",
+       "body": {
+        "tag": "word",
+        "value": "0x0000000000000000000000000000000000000000000000000000000000000000"
+       }
+      }
+     }
+    }
+   },
+   "transactions": [
+    {
+     "id": "tx-0",
+     "flags": "1",
+     "payload": "0x",
+     "calldata": "0x220eb9b6000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000000",
+     "value": "0"
+    },
+    {
+     "id": "tx-1",
+     "flags": "0",
+     "payload": "0x",
+     "calldata": "0x220eb9b6000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000000",
+     "value": "0"
+    },
+    {
+     "id": "tx-2",
+     "flags": "0",
+     "payload": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+     "calldata": "0x220eb9b60000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000ff0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00",
+     "value": "0"
+    }
+   ],
+   "expectedFeatures": [
+    "local",
+    "wordLiteral"
+   ],
+   "expectedHistory": [
+    {
+     "id": "tx-0",
+     "status": "reverted",
+     "output": "0x0000000000000000000000000000000000000000000000000000000000000064",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "0"
+      },
+      {
+       "slot": "1",
+       "value": "0"
+      },
+      {
+       "slot": "2",
+       "value": "0"
+      },
+      {
+       "slot": "3",
+       "value": "0"
+      },
+      {
+       "slot": "4",
+       "value": "0"
+      },
+      {
+       "slot": "5",
+       "value": "0"
+      },
+      {
+       "slot": "6",
+       "value": "0"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "0"
+      },
+      {
+       "slot": "10",
+       "value": "0"
+      }
+     ]
+    },
+    {
+     "id": "tx-1",
+     "status": "returned",
+     "output": "0x0000000000000000000000000000000000000000000000000000000000000064",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "0"
+      },
+      {
+       "slot": "1",
+       "value": "0"
+      },
+      {
+       "slot": "2",
+       "value": "0"
+      },
+      {
+       "slot": "3",
+       "value": "0"
+      },
+      {
+       "slot": "4",
+       "value": "0"
+      },
+      {
+       "slot": "5",
+       "value": "0"
+      },
+      {
+       "slot": "6",
+       "value": "0"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "0"
+      },
+      {
+       "slot": "10",
+       "value": "0"
+      }
+     ]
+    },
+    {
+     "id": "tx-2",
+     "status": "returned",
+     "output": "0x0000000000000000000000000000000000000000000000000000000000000362",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "0"
+      },
+      {
+       "slot": "1",
+       "value": "0"
+      },
+      {
+       "slot": "2",
+       "value": "0"
+      },
+      {
+       "slot": "3",
+       "value": "0"
+      },
+      {
+       "slot": "4",
+       "value": "0"
+      },
+      {
+       "slot": "5",
+       "value": "0"
+      },
+      {
+       "slot": "6",
+       "value": "0"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "255"
+      },
+      {
+       "slot": "10",
+       "value": "255"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fresh-cell-ramps",
+   "longBytesPlan": {
+    "schema": "solcore-lean.long-bytes-plan.v1",
+    "stepProgram": {
+     "schema": "solcore-semantic-core",
+     "dataDefinitions": [],
+     "resultType": {
+      "tag": "function",
+      "parameter": "word",
+      "result": "word"
+     },
+     "body": {
+      "tag": "let",
+      "initializer": {
+       "tag": "lambda",
+       "parameterType": "word",
+       "resultType": "word",
+       "body": {
+        "tag": "let",
+        "initializer": {
+         "tag": "newCell",
+         "elementType": "word",
+         "initializer": {
+          "tag": "word",
+          "value": "0x0000000000000000000000000000000000000000000000000000000000000000"
+         }
+        },
+        "body": {
+         "tag": "let",
+         "initializer": {
+          "tag": "storeCell",
+          "reference": {
+           "tag": "var",
+           "index": 0
+          },
+          "value": {
+           "tag": "binary",
+           "op": "wordAdd",
+           "left": {
+            "tag": "loadCell",
+            "reference": {
+             "tag": "var",
+             "index": 0
+            }
+           },
+           "right": {
+            "tag": "word",
+            "value": "0x0000000000000000000000000000000000000000000000000000000000000002"
+           }
+          }
+         },
+         "body": {
+          "tag": "binary",
+          "op": "wordAdd",
+          "left": {
+           "tag": "var",
+           "index": 2
+          },
+          "right": {
+           "tag": "loadCell",
+           "reference": {
+            "tag": "var",
+            "index": 1
+           }
+          }
+         }
+        }
+       }
+      },
+      "body": {
+       "tag": "lambda",
+       "parameterType": "word",
+       "resultType": "word",
+       "body": {
+        "tag": "binary",
+        "op": "wordSub",
+        "left": {
+         "tag": "apply",
+         "function": {
+          "tag": "var",
+          "index": 1
+         },
+         "argument": {
+          "tag": "var",
+          "index": 0
+         }
+        },
+        "right": {
+         "tag": "word",
+         "value": "0x0000000000000000000000000000000000000000000000000000000000000001"
+        }
+       }
+      }
+     }
+    }
+   },
+   "transactions": [
+    {
+     "id": "tx-0",
+     "flags": "0",
+     "payload": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081",
+     "calldata": "0x220eb9b60000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000810102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808100000000000000000000000000000000000000000000000000000000000000",
+     "value": "0"
+    },
+    {
+     "id": "tx-1",
+     "flags": "0",
+     "payload": "0x000000000000000000000000000000000000000000000000000000000000000700000000000000000000000000000000000000000000000000000000000000070000000000000000000000000000000000000000000000000000000000000007000000000000000000000000000000000000000000000000000000000000000700000000000000000000000000000000000000000000000000000000000000070000000000000000000000000000000000000000000000000000000000000007",
+     "calldata": "0x220eb9b60000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000c0000000000000000000000000000000000000000000000000000000000000000700000000000000000000000000000000000000000000000000000000000000070000000000000000000000000000000000000000000000000000000000000007000000000000000000000000000000000000000000000000000000000000000700000000000000000000000000000000000000000000000000000000000000070000000000000000000000000000000000000000000000000000000000000007",
+     "value": "0"
+    },
+    {
+     "id": "tx-2",
+     "flags": "1",
+     "payload": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+     "calldata": "0x220eb9b60000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000df0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf00",
+     "value": "0"
+    }
+   ],
+   "expectedFeatures": [
+    "binary:Solcore.Core.Wire.BinaryOp.wordAdd",
+    "binary:Solcore.Core.Wire.BinaryOp.wordSub",
+    "functionCall",
+    "let",
+    "loadCell",
+    "local",
+    "newCell",
+    "storeCell",
+    "wordLiteral"
+   ],
+   "expectedHistory": [
+    {
+     "id": "tx-0",
+     "status": "returned",
+     "output": "0x45c8ccd0d4d8dce0e4e8ecf0f4f8fd0105090d1115191d2125292d3135393f4b",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "31564369551540127723904588513581817775321448135743012964857496108626708348229"
+      },
+      {
+       "slot": "1",
+       "value": "455867356320691211509944977504407603390036387149619137164185182714736811809"
+      },
+      {
+       "slot": "2",
+       "value": "15442506695363414789899386112961807564837482614693348271436773064461709500002"
+      },
+      {
+       "slot": "3",
+       "value": "44959918017128170735168323406372199884342338682631187402817763645240918064579"
+      },
+      {
+       "slot": "4",
+       "value": "89008101321614959047316756857735584561904604590963136531307156925052362505540"
+      },
+      {
+       "slot": "5",
+       "value": "31564369551540127723904588513581817775321448135743012964857496108626708348229"
+      },
+      {
+       "slot": "6",
+       "value": "0"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "129"
+      },
+      {
+       "slot": "10",
+       "value": "129"
+      }
+     ]
+    },
+    {
+     "id": "tx-1",
+     "status": "returned",
+     "output": "0x45c8ccd0d4d8dce0e4e8ecf0f4f8fd0105090d1115191d2125292d3135393fe1",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "31564369551540127723904588513581817775321448135743012964857496108626708348277"
+      },
+      {
+       "slot": "1",
+       "value": "31564369551540127723904588513581817775321448135743012964857496108626708348237"
+      },
+      {
+       "slot": "2",
+       "value": "31564369551540127723904588513581817775321448135743012964857496108626708348245"
+      },
+      {
+       "slot": "3",
+       "value": "31564369551540127723904588513581817775321448135743012964857496108626708348253"
+      },
+      {
+       "slot": "4",
+       "value": "31564369551540127723904588513581817775321448135743012964857496108626708348261"
+      },
+      {
+       "slot": "5",
+       "value": "31564369551540127723904588513581817775321448135743012964857496108626708348269"
+      },
+      {
+       "slot": "6",
+       "value": "31564369551540127723904588513581817775321448135743012964857496108626708348277"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "321"
+      },
+      {
+       "slot": "10",
+       "value": "7"
+      }
+     ]
+    },
+    {
+     "id": "tx-2",
+     "status": "reverted",
+     "output": "0xef79848f9aa5b0bbc6d1dce7f2fe09141f2a35404b56616c77828d98a3aebd5f",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "31564369551540127723904588513581817775321448135743012964857496108626708348277"
+      },
+      {
+       "slot": "1",
+       "value": "31564369551540127723904588513581817775321448135743012964857496108626708348237"
+      },
+      {
+       "slot": "2",
+       "value": "31564369551540127723904588513581817775321448135743012964857496108626708348245"
+      },
+      {
+       "slot": "3",
+       "value": "31564369551540127723904588513581817775321448135743012964857496108626708348253"
+      },
+      {
+       "slot": "4",
+       "value": "31564369551540127723904588513581817775321448135743012964857496108626708348261"
+      },
+      {
+       "slot": "5",
+       "value": "31564369551540127723904588513581817775321448135743012964857496108626708348269"
+      },
+      {
+       "slot": "6",
+       "value": "31564369551540127723904588513581817775321448135743012964857496108626708348277"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "321"
+      },
+      {
+       "slot": "10",
+       "value": "7"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "aggregate-pair-full-words",
+   "longBytesPlan": {
+    "schema": "solcore-lean.long-bytes-plan.v1",
+    "stepProgram": {
+     "schema": "solcore-semantic-core",
+     "dataDefinitions": [],
+     "resultType": {
+      "tag": "function",
+      "parameter": "word",
+      "result": "word"
+     },
+     "body": {
+      "tag": "let",
+      "initializer": {
+       "tag": "lambda",
+       "parameterType": "word",
+       "resultType": "word",
+       "body": {
+        "tag": "binary",
+        "op": "wordAdd",
+        "left": {
+         "tag": "var",
+         "index": 0
+        },
+        "right": {
+         "tag": "word",
+         "value": "0x0000000000000000000000000000000000000000000000000000000000000001"
+        }
+       }
+      },
+      "body": {
+       "tag": "let",
+       "initializer": {
+        "tag": "lambda",
+        "parameterType": "word",
+        "resultType": "word",
+        "body": {
+         "tag": "let",
+         "initializer": {
+          "tag": "newCell",
+          "elementType": "word",
+          "initializer": {
+           "tag": "var",
+           "index": 0
+          }
+         },
+         "body": {
+          "tag": "let",
+          "initializer": {
+           "tag": "pair",
+           "left": {
+            "tag": "loadCell",
+            "reference": {
+             "tag": "var",
+             "index": 0
+            }
+           },
+           "right": {
+            "tag": "let",
+            "initializer": {
+             "tag": "storeCell",
+             "reference": {
+              "tag": "var",
+              "index": 0
+             },
+             "value": {
+              "tag": "word",
+              "value": "0x0000000000000000000000000000000000000000000000000000000000000002"
+             }
+            },
+            "body": {
+             "tag": "loadCell",
+             "reference": {
+              "tag": "var",
+              "index": 1
+             }
+            }
+           }
+          },
+          "body": {
+           "tag": "binary",
+           "op": "wordAdd",
+           "left": {
+            "tag": "first",
+            "operand": {
+             "tag": "var",
+             "index": 0
+            }
+           },
+           "right": {
+            "tag": "second",
+            "operand": {
+             "tag": "var",
+             "index": 0
+            }
+           }
+          }
+         }
+        }
+       },
+       "body": {
+        "tag": "lambda",
+        "parameterType": "word",
+        "resultType": "word",
+        "body": {
+         "tag": "apply",
+         "function": {
+          "tag": "var",
+          "index": 1
+         },
+         "argument": {
+          "tag": "apply",
+          "function": {
+           "tag": "var",
+           "index": 2
+          },
+          "argument": {
+           "tag": "var",
+           "index": 0
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "transactions": [
+    {
+     "id": "tx-0",
+     "flags": "0",
+     "payload": "0x0000000000000000000000000000000000000000000000000000000000000007ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+     "calldata": "0x220eb9b60000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000007ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+     "value": "0"
+    },
+    {
+     "id": "tx-1",
+     "flags": "1",
+     "payload": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00",
+     "calldata": "0x220eb9b60000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000001000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00",
+     "value": "0"
+    },
+    {
+     "id": "tx-2",
+     "flags": "0",
+     "payload": "0x01",
+     "calldata": "0x220eb9b60000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000010100000000000000000000000000000000000000000000000000000000000000",
+     "value": "0"
+    }
+   ],
+   "expectedFeatures": [
+    "binary:Solcore.Core.Wire.BinaryOp.wordAdd",
+    "first",
+    "functionCall",
+    "let",
+    "loadCell",
+    "local",
+    "newCell",
+    "pair",
+    "second",
+    "storeCell",
+    "wordLiteral"
+   ],
+   "expectedHistory": [
+    {
+     "id": "tx-0",
+     "status": "returned",
+     "output": "0x00000000000000000000000000000000000000000000000000000000000001ef",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "12"
+      },
+      {
+       "slot": "1",
+       "value": "10"
+      },
+      {
+       "slot": "2",
+       "value": "12"
+      },
+      {
+       "slot": "3",
+       "value": "0"
+      },
+      {
+       "slot": "4",
+       "value": "0"
+      },
+      {
+       "slot": "5",
+       "value": "0"
+      },
+      {
+       "slot": "6",
+       "value": "0"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "64"
+      },
+      {
+       "slot": "10",
+       "value": "255"
+      }
+     ]
+    },
+    {
+     "id": "tx-1",
+     "status": "reverted",
+     "output": "0x8b939ba3abb3bbc3cbd3dbe3ebf3fc040c141c242c343c444c545c646c747e48",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "12"
+      },
+      {
+       "slot": "1",
+       "value": "10"
+      },
+      {
+       "slot": "2",
+       "value": "12"
+      },
+      {
+       "slot": "3",
+       "value": "0"
+      },
+      {
+       "slot": "4",
+       "value": "0"
+      },
+      {
+       "slot": "5",
+       "value": "0"
+      },
+      {
+       "slot": "6",
+       "value": "0"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "64"
+      },
+      {
+       "slot": "10",
+       "value": "255"
+      }
+     ]
+    },
+    {
+     "id": "tx-2",
+     "status": "returned",
+     "output": "0x01000000000000000000000000000000000000000000000000000000000000d5",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "452312848583266388373324160190187140051835877600158453279131187530910662671"
+      },
+      {
+       "slot": "1",
+       "value": "452312848583266388373324160190187140051835877600158453279131187530910662671"
+      },
+      {
+       "slot": "2",
+       "value": "12"
+      },
+      {
+       "slot": "3",
+       "value": "0"
+      },
+      {
+       "slot": "4",
+       "value": "0"
+      },
+      {
+       "slot": "5",
+       "value": "0"
+      },
+      {
+       "slot": "6",
+       "value": "0"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "65"
+      },
+      {
+       "slot": "10",
+       "value": "1"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "three-helper-long-payloads",
+   "longBytesPlan": {
+    "schema": "solcore-lean.long-bytes-plan.v1",
+    "stepProgram": {
+     "schema": "solcore-semantic-core",
+     "dataDefinitions": [],
+     "resultType": {
+      "tag": "function",
+      "parameter": "word",
+      "result": "word"
+     },
+     "body": {
+      "tag": "let",
+      "initializer": {
+       "tag": "lambda",
+       "parameterType": "word",
+       "resultType": "word",
+       "body": {
+        "tag": "binary",
+        "op": "wordAdd",
+        "left": {
+         "tag": "var",
+         "index": 0
+        },
+        "right": {
+         "tag": "word",
+         "value": "0x0000000000000000000000000000000000000000000000000000000000000001"
+        }
+       }
+      },
+      "body": {
+       "tag": "let",
+       "initializer": {
+        "tag": "lambda",
+        "parameterType": "word",
+        "resultType": "word",
+        "body": {
+         "tag": "binary",
+         "op": "wordAdd",
+         "left": {
+          "tag": "apply",
+          "function": {
+           "tag": "var",
+           "index": 1
+          },
+          "argument": {
+           "tag": "var",
+           "index": 0
+          }
+         },
+         "right": {
+          "tag": "var",
+          "index": 0
+         }
+        }
+       },
+       "body": {
+        "tag": "let",
+        "initializer": {
+         "tag": "lambda",
+         "parameterType": "word",
+         "resultType": "word",
+         "body": {
+          "tag": "apply",
+          "function": {
+           "tag": "var",
+           "index": 1
+          },
+          "argument": {
+           "tag": "binary",
+           "op": "wordXor",
+           "left": {
+            "tag": "unary",
+            "op": "wordNot",
+            "operand": {
+             "tag": "var",
+             "index": 0
+            }
+           },
+           "right": {
+            "tag": "word",
+            "value": "0x00000000000000000000000000000000000000000000000000000000000000ff"
+           }
+          }
+         }
+        },
+        "body": {
+         "tag": "lambda",
+         "parameterType": "word",
+         "resultType": "word",
+         "body": {
+          "tag": "apply",
+          "function": {
+           "tag": "var",
+           "index": 1
+          },
+          "argument": {
+           "tag": "var",
+           "index": 0
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "transactions": [
+    {
+     "id": "tx-0",
+     "flags": "0",
+     "payload": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0",
+     "calldata": "0x220eb9b60000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000c00102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0",
+     "value": "0"
+    },
+    {
+     "id": "tx-1",
+     "flags": "0",
+     "payload": "0xff",
+     "calldata": "0x220eb9b6000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000001ff00000000000000000000000000000000000000000000000000000000000000",
+     "value": "0"
+    },
+    {
+     "id": "tx-2",
+     "flags": "0",
+     "payload": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+     "calldata": "0x220eb9b60000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000ff00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+     "value": "0"
+    }
+   ],
+   "expectedFeatures": [
+    "binary:Solcore.Core.Wire.BinaryOp.wordAdd",
+    "binary:Solcore.Core.Wire.BinaryOp.wordXor",
+    "functionCall",
+    "local",
+    "unary:Solcore.Core.Wire.UnaryOp.wordNot",
+    "wordLiteral"
+   ],
+   "expectedHistory": [
+    {
+     "id": "tx-0",
+     "status": "returned",
+     "output": "0xe8123c6690bae50f39638db7e20c36608ab4df09335d87b1dc06305a84af0ce3",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "104968800988421034550299713238094980457158105130111715931317281115178089253439"
+      },
+      {
+       "slot": "1",
+       "value": "114880354524674813000551095053679092646489911891341325765129213642483656015937"
+      },
+      {
+       "slot": "2",
+       "value": "87642279984513513112831882647790738343935237759151582319569148975278131511555"
+      },
+      {
+       "slot": "3",
+       "value": "113056885099392048154511315143661462232929766342742849216472472911624708767431"
+      },
+      {
+       "slot": "4",
+       "value": "33166130904190913337393457836014029738825889494772095428449019640867082502799"
+      },
+      {
+       "slot": "5",
+       "value": "48094006091832922814299195126715002157648838844284818970821536776404733639263"
+      },
+      {
+       "slot": "6",
+       "value": "104968800988421034550299713238094980457158105130111715931317281115178089253439"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "192"
+      },
+      {
+       "slot": "10",
+       "value": "192"
+      }
+     ]
+    },
+    {
+     "id": "tx-1",
+     "status": "returned",
+     "output": "0x31db8732de8a35e18d38e4903be7933eea9641ed9944f09c47f39f4af6a1ecc3",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "22551202194956854523289191861566229072327430826258013122838868160531902098047"
+      },
+      {
+       "slot": "1",
+       "value": "22551202194956854523289191861566229072327430826258013122838868160531902098047"
+      },
+      {
+       "slot": "2",
+       "value": "87642279984513513112831882647790738343935237759151582319569148975278131511555"
+      },
+      {
+       "slot": "3",
+       "value": "113056885099392048154511315143661462232929766342742849216472472911624708767431"
+      },
+      {
+       "slot": "4",
+       "value": "33166130904190913337393457836014029738825889494772095428449019640867082502799"
+      },
+      {
+       "slot": "5",
+       "value": "48094006091832922814299195126715002157648838844284818970821536776404733639263"
+      },
+      {
+       "slot": "6",
+       "value": "104968800988421034550299713238094980457158105130111715931317281115178089253439"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "193"
+      },
+      {
+       "slot": "10",
+       "value": "255"
+      }
+     ]
+    },
+    {
+     "id": "tx-2",
+     "status": "returned",
+     "output": "0xdb8732de8a35e18d38e4903be7933eea9641ed9944f09c47f39f4af6a1ead923",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "99295389280461182207054851135247157705593042905663721513328632708423584765439"
+      },
+      {
+       "slot": "1",
+       "value": "70689684847402486376992601285555449708615123013124537793779847686849325443839"
+      },
+      {
+       "slot": "2",
+       "value": "90204808779827418093156767446264916289309723305032052491355472642127608392703"
+      },
+      {
+       "slot": "3",
+       "value": "51174560914977554660828435124845983127920522721217023096204222731571042494975"
+      },
+      {
+       "slot": "4",
+       "value": "13442967407361086101914114758995941597428939223206517847049138544771044650495"
+      },
+      {
+       "slot": "5",
+       "value": "88906154422594023219742755490696024658412106219227528345359306918371040339455"
+      },
+      {
+       "slot": "6",
+       "value": "53771869629444344407656459035983766389715756892826071388196554179084178601471"
+      },
+      {
+       "slot": "7",
+       "value": "8248349978427506608258066936720375073838470879988421263064475649744772437503"
+      },
+      {
+       "slot": "8",
+       "value": "99295389280461182207054851135247157705593042905663721513328632708423584765439"
+      },
+      {
+       "slot": "9",
+       "value": "448"
+      },
+      {
+       "slot": "10",
+       "value": "0"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "branch-single-long-revert",
+   "longBytesPlan": {
+    "schema": "solcore-lean.long-bytes-plan.v1",
+    "stepProgram": {
+     "schema": "solcore-semantic-core",
+     "dataDefinitions": [],
+     "resultType": {
+      "tag": "function",
+      "parameter": "word",
+      "result": "word"
+     },
+     "body": {
+      "tag": "let",
+      "initializer": {
+       "tag": "lambda",
+       "parameterType": "word",
+       "resultType": "word",
+       "body": {
+        "tag": "if",
+        "condition": {
+         "tag": "binary",
+         "op": "wordGt",
+         "left": {
+          "tag": "var",
+          "index": 0
+         },
+         "right": {
+          "tag": "word",
+          "value": "0x7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+         }
+        },
+        "thenBranch": {
+         "tag": "binary",
+         "op": "wordSub",
+         "left": {
+          "tag": "var",
+          "index": 0
+         },
+         "right": {
+          "tag": "word",
+          "value": "0x8000000000000000000000000000000000000000000000000000000000000000"
+         }
+        },
+        "elseBranch": {
+         "tag": "binary",
+         "op": "wordXor",
+         "left": {
+          "tag": "unary",
+          "op": "wordNot",
+          "operand": {
+           "tag": "var",
+           "index": 0
+          }
+         },
+         "right": {
+          "tag": "word",
+          "value": "0x00000000000000000000000000000000000000000000000000000000000000ff"
+         }
+        }
+       }
+      },
+      "body": {
+       "tag": "lambda",
+       "parameterType": "word",
+       "resultType": "word",
+       "body": {
+        "tag": "apply",
+        "function": {
+         "tag": "var",
+         "index": 1
+        },
+        "argument": {
+         "tag": "var",
+         "index": 0
+        }
+       }
+      }
+     }
+    }
+   },
+   "transactions": [
+    {
+     "id": "tx-0",
+     "flags": "1",
+     "payload": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+     "calldata": "0x220eb9b60000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff00",
+     "value": "0"
+    }
+   ],
+   "expectedFeatures": [
+    "binary:Solcore.Core.Wire.BinaryOp.wordGt",
+    "binary:Solcore.Core.Wire.BinaryOp.wordSub",
+    "binary:Solcore.Core.Wire.BinaryOp.wordXor",
+    "functionCall",
+    "if",
+    "local",
+    "unary:Solcore.Core.Wire.UnaryOp.wordNot",
+    "wordLiteral"
+   ],
+   "expectedHistory": [
+    {
+     "id": "tx-0",
+     "status": "reverted",
+     "output": "0x800000000000000000000000000000000000000000000000000000000000035b",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "0"
+      },
+      {
+       "slot": "1",
+       "value": "0"
+      },
+      {
+       "slot": "2",
+       "value": "0"
+      },
+      {
+       "slot": "3",
+       "value": "0"
+      },
+      {
+       "slot": "4",
+       "value": "0"
+      },
+      {
+       "slot": "5",
+       "value": "0"
+      },
+      {
+       "slot": "6",
+       "value": "0"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "0"
+      },
+      {
+       "slot": "10",
+       "value": "0"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "branch-two-payloads",
+   "longBytesPlan": {
+    "schema": "solcore-lean.long-bytes-plan.v1",
+    "stepProgram": {
+     "schema": "solcore-semantic-core",
+     "dataDefinitions": [],
+     "resultType": {
+      "tag": "function",
+      "parameter": "word",
+      "result": "word"
+     },
+     "body": {
+      "tag": "let",
+      "initializer": {
+       "tag": "lambda",
+       "parameterType": "word",
+       "resultType": "word",
+       "body": {
+        "tag": "if",
+        "condition": {
+         "tag": "binary",
+         "op": "wordGt",
+         "left": {
+          "tag": "var",
+          "index": 0
+         },
+         "right": {
+          "tag": "word",
+          "value": "0x7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+         }
+        },
+        "thenBranch": {
+         "tag": "binary",
+         "op": "wordSub",
+         "left": {
+          "tag": "var",
+          "index": 0
+         },
+         "right": {
+          "tag": "word",
+          "value": "0x8000000000000000000000000000000000000000000000000000000000000000"
+         }
+        },
+        "elseBranch": {
+         "tag": "binary",
+         "op": "wordXor",
+         "left": {
+          "tag": "unary",
+          "op": "wordNot",
+          "operand": {
+           "tag": "var",
+           "index": 0
+          }
+         },
+         "right": {
+          "tag": "word",
+          "value": "0x00000000000000000000000000000000000000000000000000000000000000ff"
+         }
+        }
+       }
+      },
+      "body": {
+       "tag": "lambda",
+       "parameterType": "word",
+       "resultType": "word",
+       "body": {
+        "tag": "apply",
+        "function": {
+         "tag": "var",
+         "index": 1
+        },
+        "argument": {
+         "tag": "var",
+         "index": 0
+        }
+       }
+      }
+     }
+    }
+   },
+   "transactions": [
+    {
+     "id": "tx-0",
+     "flags": "0",
+     "payload": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+     "calldata": "0x220eb9b6000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000060000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+     "value": "0"
+    },
+    {
+     "id": "tx-1",
+     "flags": "1",
+     "payload": "0x0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061",
+     "calldata": "0x220eb9b60000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000610102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606100000000000000000000000000000000000000000000000000000000000000",
+     "value": "0"
+    }
+   ],
+   "expectedFeatures": [
+    "binary:Solcore.Core.Wire.BinaryOp.wordGt",
+    "binary:Solcore.Core.Wire.BinaryOp.wordSub",
+    "binary:Solcore.Core.Wire.BinaryOp.wordXor",
+    "functionCall",
+    "if",
+    "local",
+    "unary:Solcore.Core.Wire.UnaryOp.wordNot",
+    "wordLiteral"
+   ],
+   "expectedHistory": [
+    {
+     "id": "tx-0",
+     "status": "returned",
+     "output": "0x8000000000000000000000000000000000000000000000000000000000000124",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "57896044618658097711785492504343953926634992332820282019728792003956564819968"
+      },
+      {
+       "slot": "1",
+       "value": "115792089237316195423570985008687907853269984665640564039457584007913129639680"
+      },
+      {
+       "slot": "2",
+       "value": "57896044618658097711785492504343953926634992332820282019728792003956564819712"
+      },
+      {
+       "slot": "3",
+       "value": "57896044618658097711785492504343953926634992332820282019728792003956564819968"
+      },
+      {
+       "slot": "4",
+       "value": "0"
+      },
+      {
+       "slot": "5",
+       "value": "0"
+      },
+      {
+       "slot": "6",
+       "value": "0"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "96"
+      },
+      {
+       "slot": "10",
+       "value": "0"
+      }
+     ]
+    },
+    {
+     "id": "tx-1",
+     "status": "reverted",
+     "output": "0xbe1e1d1c1b1a191817161514131211100f0e0d0c0b0a090807060504030202c6",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "57896044618658097711785492504343953926634992332820282019728792003956564819968"
+      },
+      {
+       "slot": "1",
+       "value": "115792089237316195423570985008687907853269984665640564039457584007913129639680"
+      },
+      {
+       "slot": "2",
+       "value": "57896044618658097711785492504343953926634992332820282019728792003956564819712"
+      },
+      {
+       "slot": "3",
+       "value": "57896044618658097711785492504343953926634992332820282019728792003956564819968"
+      },
+      {
+       "slot": "4",
+       "value": "0"
+      },
+      {
+       "slot": "5",
+       "value": "0"
+      },
+      {
+       "slot": "6",
+       "value": "0"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "96"
+      },
+      {
+       "slot": "10",
+       "value": "0"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "generated-2",
+   "generation": {
+    "seed": "2",
+    "maxProgramNodes": 384
+   },
+   "expectedFeatures": [
+    "binary:Solcore.Core.Wire.BinaryOp.wordAdd",
+    "binary:Solcore.Core.Wire.BinaryOp.wordAnd",
+    "binary:Solcore.Core.Wire.BinaryOp.wordDiv",
+    "binary:Solcore.Core.Wire.BinaryOp.wordEq",
+    "binary:Solcore.Core.Wire.BinaryOp.wordGt",
+    "binary:Solcore.Core.Wire.BinaryOp.wordMod",
+    "binary:Solcore.Core.Wire.BinaryOp.wordXor",
+    "boolLiteral",
+    "case",
+    "first",
+    "functionCall",
+    "if",
+    "inLeft",
+    "inRight",
+    "let",
+    "loadCell",
+    "local",
+    "newCell",
+    "pair",
+    "second",
+    "storeCell",
+    "ternary:Solcore.Core.Wire.TernaryOp.wordAddMod",
+    "ternary:Solcore.Core.Wire.TernaryOp.wordMulMod",
+    "unary:Solcore.Core.Wire.UnaryOp.wordClz",
+    "unary:Solcore.Core.Wire.UnaryOp.wordNot",
+    "wordLiteral"
+   ],
+   "expectedHistory": [
+    {
+     "id": "tx-0",
+     "status": "returned",
+     "output": "0x00229ae18dabaa6c4c403843c827915615a4e73a4cec653c97279f652e68469c",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "61141750047523227279272811330523362641465421589187042299917529184133989416"
+      },
+      {
+       "slot": "1",
+       "value": "20059913177148086616306500136699102026759275818323949565625605573851311336731"
+      },
+      {
+       "slot": "2",
+       "value": "9319025970165921357222536718556175723232688847393580445404521089483853954821"
+      },
+      {
+       "slot": "3",
+       "value": "16129434569059782609622861978854290054399581683414464043866135254902524267255"
+      },
+      {
+       "slot": "4",
+       "value": "2675856332908770960371602786842086488938251120219301342985595319981415987321"
+      },
+      {
+       "slot": "5",
+       "value": "108725845938767829767742998105333545620605861223016696494063883168888370832098"
+      },
+      {
+       "slot": "6",
+       "value": "61141750047523227279272811330523362641465421589187042299917529184133989416"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "192"
+      },
+      {
+       "slot": "10",
+       "value": "144"
+      }
+     ]
+    },
+    {
+     "id": "tx-1",
+     "status": "returned",
+     "output": "0xde79e3aadbcf833cfed554d7cb1a317143f26594b2694472aa91a3ed43827d9d",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "100628812183083735224359848661717569363712575438809684254926249974106299726570"
+      },
+      {
+       "slot": "1",
+       "value": "114486594632909861000709345949382769284446030202920419512352468447165027772527"
+      },
+      {
+       "slot": "2",
+       "value": "15271580531966871499666014385278170339208352176869216388932645157752331511860"
+      },
+      {
+       "slot": "3",
+       "value": "100628812183083735224359848661717569363712575438809684254926249974106299726570"
+      },
+      {
+       "slot": "4",
+       "value": "2675856332908770960371602786842086488938251120219301342985595319981415987321"
+      },
+      {
+       "slot": "5",
+       "value": "108725845938767829767742998105333545620605861223016696494063883168888370832098"
+      },
+      {
+       "slot": "6",
+       "value": "61141750047523227279272811330523362641465421589187042299917529184133989416"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "257"
+      },
+      {
+       "slot": "10",
+       "value": "238"
+      }
+     ]
+    },
+    {
+     "id": "tx-2",
+     "status": "returned",
+     "output": "0x71c891b2afe1203024856ea19b77de206b032b79782b0b4de9978433175ef463",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "51465726873477832534225973883022449295439974930010541489460298208329334715100"
+      },
+      {
+       "slot": "1",
+       "value": "51465726873477832534225973883022449295439974930010541489460298208329334715100"
+      },
+      {
+       "slot": "2",
+       "value": "15271580531966871499666014385278170339208352176869216388932645157752331511860"
+      },
+      {
+       "slot": "3",
+       "value": "100628812183083735224359848661717569363712575438809684254926249974106299726570"
+      },
+      {
+       "slot": "4",
+       "value": "2675856332908770960371602786842086488938251120219301342985595319981415987321"
+      },
+      {
+       "slot": "5",
+       "value": "108725845938767829767742998105333545620605861223016696494063883168888370832098"
+      },
+      {
+       "slot": "6",
+       "value": "61141750047523227279272811330523362641465421589187042299917529184133989416"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "258"
+      },
+      {
+       "slot": "10",
+       "value": "1"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "generated-6",
+   "generation": {
+    "seed": "6",
+    "maxProgramNodes": 384
+   },
+   "expectedFeatures": [
+    "binary:Solcore.Core.Wire.BinaryOp.wordAdd",
+    "binary:Solcore.Core.Wire.BinaryOp.wordByte",
+    "binary:Solcore.Core.Wire.BinaryOp.wordGt",
+    "binary:Solcore.Core.Wire.BinaryOp.wordMod",
+    "binary:Solcore.Core.Wire.BinaryOp.wordSgt",
+    "boolLiteral",
+    "case",
+    "first",
+    "functionCall",
+    "if",
+    "inLeft",
+    "inRight",
+    "let",
+    "loadCell",
+    "local",
+    "newCell",
+    "pair",
+    "second",
+    "storeCell",
+    "ternary:Solcore.Core.Wire.TernaryOp.wordAddMod",
+    "ternary:Solcore.Core.Wire.TernaryOp.wordMulMod",
+    "unary:Solcore.Core.Wire.UnaryOp.boolNot",
+    "unary:Solcore.Core.Wire.UnaryOp.wordClz",
+    "unary:Solcore.Core.Wire.UnaryOp.wordNot",
+    "wordLiteral"
+   ],
+   "expectedHistory": [
+    {
+     "id": "tx-0",
+     "status": "returned",
+     "output": "0x6f00000000000000000000000000000000000000000000000000000000000114",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "50206726192742569109438981781110772545753782413617588313983561815931083554848"
+      },
+      {
+       "slot": "1",
+       "value": "50206726192742569109438981781110772545753782413617588313983561815931083554848"
+      },
+      {
+       "slot": "2",
+       "value": "0"
+      },
+      {
+       "slot": "3",
+       "value": "0"
+      },
+      {
+       "slot": "4",
+       "value": "0"
+      },
+      {
+       "slot": "5",
+       "value": "0"
+      },
+      {
+       "slot": "6",
+       "value": "0"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "1"
+      },
+      {
+       "slot": "10",
+       "value": "111"
+      }
+     ]
+    },
+    {
+     "id": "tx-1",
+     "status": "reverted",
+     "output": "0x56edf3fa00060c12181e242a30363c42484e545a60666c72787e848a9096a085",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "50206726192742569109438981781110772545753782413617588313983561815931083554848"
+      },
+      {
+       "slot": "1",
+       "value": "50206726192742569109438981781110772545753782413617588313983561815931083554848"
+      },
+      {
+       "slot": "2",
+       "value": "0"
+      },
+      {
+       "slot": "3",
+       "value": "0"
+      },
+      {
+       "slot": "4",
+       "value": "0"
+      },
+      {
+       "slot": "5",
+       "value": "0"
+      },
+      {
+       "slot": "6",
+       "value": "0"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "1"
+      },
+      {
+       "slot": "10",
+       "value": "111"
+      }
+     ]
+    },
+    {
+     "id": "tx-2",
+     "status": "returned",
+     "output": "0x912426282a2c2e30323436383a3c3e40424446484a4c4e50525456585a5c6005",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "65649232888105983899338367894072580110591265028310936585420334880392793054944"
+      },
+      {
+       "slot": "1",
+       "value": "50662593549063260320948926758615180149143818800767207451147746998645820366688"
+      },
+      {
+       "slot": "2",
+       "value": "65649232888105983899338367894072580110591265028310936585420334880392793054944"
+      },
+      {
+       "slot": "3",
+       "value": "0"
+      },
+      {
+       "slot": "4",
+       "value": "0"
+      },
+      {
+       "slot": "5",
+       "value": "0"
+      },
+      {
+       "slot": "6",
+       "value": "0"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "65"
+      },
+      {
+       "slot": "10",
+       "value": "64"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "generated-8",
+   "generation": {
+    "seed": "8",
+    "maxProgramNodes": 384
+   },
+   "expectedFeatures": [
+    "binary:Solcore.Core.Wire.BinaryOp.wordAdd",
+    "binary:Solcore.Core.Wire.BinaryOp.wordEq",
+    "binary:Solcore.Core.Wire.BinaryOp.wordGt",
+    "binary:Solcore.Core.Wire.BinaryOp.wordXor",
+    "boolLiteral",
+    "case",
+    "first",
+    "functionCall",
+    "if",
+    "inLeft",
+    "inRight",
+    "let",
+    "loadCell",
+    "local",
+    "newCell",
+    "pair",
+    "second",
+    "storeCell",
+    "unary:Solcore.Core.Wire.UnaryOp.wordClz",
+    "unary:Solcore.Core.Wire.UnaryOp.wordNot",
+    "wordLiteral"
+   ],
+   "expectedHistory": [
+    {
+     "id": "tx-0",
+     "status": "returned",
+     "output": "0xc1f8d2a8b199a4c660a75dfa129562add4651aaafef00fbce34a48034db683b4",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "87736011763342799327218571491182150358408987897363662935428160703811158442359"
+      },
+      {
+       "slot": "1",
+       "value": "67559883543475433075376379765268183148073355716678845763829244443293379510815"
+      },
+      {
+       "slot": "2",
+       "value": "11566036880472213285806919655354817991733790354909385652403060414561652144214"
+      },
+      {
+       "slot": "3",
+       "value": "73588875108996467973784025952684664729137600989967022134723331774469807627085"
+      },
+      {
+       "slot": "4",
+       "value": "87736011763342799327218571491182150358408987897363662935428160703811158442359"
+      },
+      {
+       "slot": "5",
+       "value": "0"
+      },
+      {
+       "slot": "6",
+       "value": "0"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "97"
+      },
+      {
+       "slot": "10",
+       "value": "248"
+      }
+     ]
+    },
+    {
+     "id": "tx-1",
+     "status": "returned",
+     "output": "0x6f4c34ab6da813f35760fdab04cff4585b7fd7160a2232123c70774edf163647",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "50341370082174822553144974184766700029494318745376774658686197288551054717762"
+      },
+      {
+       "slot": "1",
+       "value": "45331908378145998675179845723020593031737077625761185331642608686535733048928"
+      },
+      {
+       "slot": "2",
+       "value": "49819770873828285550775757559364232027837950859245020595922872967239293291226"
+      },
+      {
+       "slot": "3",
+       "value": "10102219550129367097106404527862849591201098489116237602019956878269348126018"
+      },
+      {
+       "slot": "4",
+       "value": "73136286082609088788206640257456994023433862304258623643353591368044582102861"
+      },
+      {
+       "slot": "5",
+       "value": "103131309486660698881825150256247148453191514901358247898357412978647859539963"
+      },
+      {
+       "slot": "6",
+       "value": "50341370082174822553144974184766700029494318745376774658686197288551054717762"
+      },
+      {
+       "slot": "7",
+       "value": "0"
+      },
+      {
+       "slot": "8",
+       "value": "0"
+      },
+      {
+       "slot": "9",
+       "value": "289"
+      },
+      {
+       "slot": "10",
+       "value": "192"
+      }
+     ]
+    },
+    {
+     "id": "tx-2",
+     "status": "returned",
+     "output": "0x99319c89c2c32132dd9193e7aa301121a80785bfb580d27e212d590710912dc8",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "69291521725867547259969567919043875507768963824312913075109684428115339716933"
+      },
+      {
+       "slot": "1",
+       "value": "68839643791787089316013261552904903174735441956023517448538834273030596810061"
+      },
+      {
+       "slot": "2",
+       "value": "28058623291076452690538435870213564746561423514653785024050191305305618695818"
+      },
+      {
+       "slot": "3",
+       "value": "72457547641731976417483222487865777011548985277618267690836475579972711951213"
+      },
+      {
+       "slot": "4",
+       "value": "42984325315316064607883263864993091105004890858545101930650394117418836631566"
+      },
+      {
+       "slot": "5",
+       "value": "41034551760011064892383209946465718396880868964506760273853075956694597421696"
+      },
+      {
+       "slot": "6",
+       "value": "68839873170375085736026846262639584737778959023419084584944485757509736404293"
+      },
+      {
+       "slot": "7",
+       "value": "69969818455082340478949543765379037157631059500600202304850963666296658028613"
+      },
+      {
+       "slot": "8",
+       "value": "69291521725867547259969567919043875507768963824312913075109684428115339716933"
+      },
+      {
+       "slot": "9",
+       "value": "544"
+      },
+      {
+       "slot": "10",
+       "value": "255"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "generated-10",
+   "generation": {
+    "seed": "10",
+    "maxProgramNodes": 384
+   },
+   "expectedFeatures": [
+    "binary:Solcore.Core.Wire.BinaryOp.wordAdd",
+    "binary:Solcore.Core.Wire.BinaryOp.wordGt",
+    "binary:Solcore.Core.Wire.BinaryOp.wordSdiv",
+    "binary:Solcore.Core.Wire.BinaryOp.wordSgt",
+    "binary:Solcore.Core.Wire.BinaryOp.wordSub",
+    "binary:Solcore.Core.Wire.BinaryOp.wordXor",
+    "boolLiteral",
+    "case",
+    "functionCall",
+    "if",
+    "inLeft",
+    "inRight",
+    "let",
+    "loadCell",
+    "local",
+    "newCell",
+    "storeCell",
+    "ternary:Solcore.Core.Wire.TernaryOp.wordAddMod",
+    "ternary:Solcore.Core.Wire.TernaryOp.wordMulMod",
+    "unary:Solcore.Core.Wire.UnaryOp.boolNot",
+    "unary:Solcore.Core.Wire.UnaryOp.wordClz",
+    "unary:Solcore.Core.Wire.UnaryOp.wordNot",
+    "wordLiteral"
+   ],
+   "expectedHistory": [
+    {
+     "id": "tx-0",
+     "status": "returned",
+     "output": "0xb77c8bd691370393edd53521e94a0c3e339d38eef543da2ccf17d3570e8df37c",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "82993305454233973116773710544859940609519655645924912359621584158375740829936"
+      },
+      {
+       "slot": "1",
+       "value": "90615176225438342456793774864874881648508073723106966483707932599717867769068"
+      },
+      {
+       "slot": "2",
+       "value": "61147765414301224007556994963433876568615560388763825111557628090272459781060"
+      },
+      {
+       "slot": "3",
+       "value": "90321885974813895667750739537894167195957952987388357064950078827944297337656"
+      },
+      {
+       "slot": "4",
+       "value": "90218080798503463112859252525789234918467393941375178805023221828498716849424"
+      },
+      {
+       "slot": "5",
+       "value": "101275719129793130959036271418698592208469845475097347393429633904033303194588"
+      },
+      {
+       "slot": "6",
+       "value": "15551544788183330765395745439469079192395529276852668555053026110499553580196"
+      },
+      {
+       "slot": "7",
+       "value": "78711437808435394769583370258393523175142026370925922865887661753959845101708"
+      },
+      {
+       "slot": "8",
+       "value": "82993305454233973116773710544859940609519655645924912359621584158375740829936"
+      },
+      {
+       "slot": "9",
+       "value": "255"
+      },
+      {
+       "slot": "10",
+       "value": "41"
+      }
+     ]
+    },
+    {
+     "id": "tx-1",
+     "status": "reverted",
+     "output": "0x2071e00df6e0f10a331d21154fa1f7c648b9878cb5a24cb8b8daa0662af11805",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "82993305454233973116773710544859940609519655645924912359621584158375740829936"
+      },
+      {
+       "slot": "1",
+       "value": "90615176225438342456793774864874881648508073723106966483707932599717867769068"
+      },
+      {
+       "slot": "2",
+       "value": "61147765414301224007556994963433876568615560388763825111557628090272459781060"
+      },
+      {
+       "slot": "3",
+       "value": "90321885974813895667750739537894167195957952987388357064950078827944297337656"
+      },
+      {
+       "slot": "4",
+       "value": "90218080798503463112859252525789234918467393941375178805023221828498716849424"
+      },
+      {
+       "slot": "5",
+       "value": "101275719129793130959036271418698592208469845475097347393429633904033303194588"
+      },
+      {
+       "slot": "6",
+       "value": "15551544788183330765395745439469079192395529276852668555053026110499553580196"
+      },
+      {
+       "slot": "7",
+       "value": "78711437808435394769583370258393523175142026370925922865887661753959845101708"
+      },
+      {
+       "slot": "8",
+       "value": "82993305454233973116773710544859940609519655645924912359621584158375740829936"
+      },
+      {
+       "slot": "9",
+       "value": "255"
+      },
+      {
+       "slot": "10",
+       "value": "41"
+      }
+     ]
+    },
+    {
+     "id": "tx-2",
+     "status": "returned",
+     "output": "0xc7aa604601a0cc2de8eb5e51bac2133c7b34a2843cc56f67c453711d43d08f83",
+     "committedStorage": [
+      {
+       "slot": "0",
+       "value": "90311285324099355794492227436002214274827095024952723211002261146823554010368"
+      },
+      {
+       "slot": "1",
+       "value": "90311285324099355794492227436002214274827095024952723211002261146823554010368"
+      },
+      {
+       "slot": "2",
+       "value": "61147765414301224007556994963433876568615560388763825111557628090272459781060"
+      },
+      {
+       "slot": "3",
+       "value": "90321885974813895667750739537894167195957952987388357064950078827944297337656"
+      },
+      {
+       "slot": "4",
+       "value": "90218080798503463112859252525789234918467393941375178805023221828498716849424"
+      },
+      {
+       "slot": "5",
+       "value": "101275719129793130959036271418698592208469845475097347393429633904033303194588"
+      },
+      {
+       "slot": "6",
+       "value": "15551544788183330765395745439469079192395529276852668555053026110499553580196"
+      },
+      {
+       "slot": "7",
+       "value": "78711437808435394769583370258393523175142026370925922865887661753959845101708"
+      },
+      {
+       "slot": "8",
+       "value": "82993305454233973116773710544859940609519655645924912359621584158375740829936"
+      },
+      {
+       "slot": "9",
+       "value": "256"
+      },
+      {
+       "slot": "10",
+       "value": "255"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

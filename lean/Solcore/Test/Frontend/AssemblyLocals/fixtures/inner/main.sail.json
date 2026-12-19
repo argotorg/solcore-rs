@@ -1,0 +1,17 @@
+{
+ "format": "solcore.sail/1",
+ "library": "main",
+ "compiler": "solcore-rs 0.1.0-alpha",
+ "hash": "db05d2cf159833220bff018d1ea8e010d2fe5bbbb354ada9a211c1c42e929f2b",
+ "sources": [
+  {"module":["main"],"path":"main.sol","hash":"75a959e8a8f6df96a23ae9d6fd11173fd7f4129392db7ae797cf3952ec470492"}
+ ],
+ "depends": [],
+ "adts": [],
+ "traits": [],
+ "impls": [],
+ "functions": [
+  {"name":"main:main.f","origin":{"source":{"module":["main"]}},"typeParams":[],"preds":[],"params":[],"ret":{"builtin":"unit"},"body":[{"k":"assembly","body":[{"k":"let","names":[{"yul":"x"}],"init":{"k":"lit","int":"1"}},{"k":"block","body":[{"k":"let","names":[{"yul":"x"}],"init":{"k":"yul","yul":"x"}}]}]}]}
+ ],
+ "contracts": []
+}

@@ -1,0 +1,486 @@
+import Solcore.SourceSemantics.CoreLowering.AcceptedTrees
+import Solcore.SourceSemantics.CoreLowering.ActualBodyInvocation
+import Solcore.SourceSemantics.CoreLowering.AcceptedStatements
+import Solcore.SourceSemantics.CoreLowering.AcceptedExpressions
+import Solcore.SourceSemantics.CoreLowering.AcceptedShapes
+import Solcore.SourceSemantics.CoreLowering.AcceptedCalls
+import Solcore.SourceSemantics.CoreLowering.AcceptedConversions
+import Solcore.SourceSemantics.CoreLowering.AcceptedBuiltins
+import Solcore.SourceSemantics.CoreLowering.AcceptedConstructors
+import Solcore.SourceSemantics.CoreLowering.AcceptedNestedCalls
+import Solcore.SourceSemantics.CoreLowering.AcceptedCallLifting
+import Solcore.SourceSemantics.CoreLowering.AcceptedPublicRoots
+import Solcore.SourceSemantics.CoreLowering.AcceptedLambdaCalls
+import Solcore.SourceSemantics.CoreLowering.CellAwarePublicRoots
+import Solcore.SourceSemantics.CoreLowering.CellAwarePublicForward
+import Solcore.SourceSemantics.CoreLowering.PublicSupport
+import Solcore.SourceSemantics.CoreLowering.PublicSessions
+import Solcore.SourceSemantics.CoreLowering.PublicSessionOutcomes
+import Solcore.SourceSemantics.CoreLowering.PublicOutputs
+import Solcore.SourceSemantics.CoreLowering.Internal.Accepted.ActualInvocationAllocation
+import Solcore.SourceSemantics.CoreLowering.Internal.Accepted.CompilerProfiles
+import Solcore.SourceSemantics.CoreLowering.Internal.Accepted.ExpressionReceipts
+import Solcore.SourceSemantics.CoreLowering.Internal.Accepted.NamedBodies
+import Solcore.SourceSemantics.CoreLowering.Internal.Accepted.NamedExpressions
+import Solcore.SourceSemantics.CoreLowering.Internal.Accepted.PreparedBranching
+import Solcore.SourceSemantics.CoreLowering.Internal.Accepted.PreparedLambdaBodies
+import Solcore.SourceSemantics.CoreLowering.Internal.Accepted.ProgramCompletion
+import Solcore.SourceSemantics.CoreLowering.Internal.Accepted.ScopedSourceBodies
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.Ancestry
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.AncestryPaired
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.AncestryWorklists
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.AppliedViews
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.CallEvidence
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.CoercionExpressions
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.CoercionMethods
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.CoercionRawCalls
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.CoercionSourceSelection
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.CoercionSpine
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.IndexedAllocation
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.IndexedLambdaEntries
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.IndexedLambdaOrigins
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.IndexedLambdaRuntime
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.IndexedLambdaTyping
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.IndexedLambdaValues
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.IndexedParameters
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.LambdaViewRuntimeCertificates
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.LambdaViewTrees
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.MethodOrigins
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.OrdinaryCallsReady
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.PairedLocalReads
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.PreparedMethods
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.PreparedOperators
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.PreparedOrigins
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.RuntimeBodies
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.RuntimeIndirectCalls
+import Solcore.SourceSemantics.CoreLowering.Internal.Callable.ViewWrappers
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.FaultingBodies
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.ForLoops
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.ImperativeBodies
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.ImperativeTrees
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.InvocationAssignments
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.InvocationExpressions
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.InvocationForElementWrites
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.InvocationForLoops
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.InvocationLoops
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.InvocationMatches
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.InvocationPhysical
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.InvocationStatements
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.LexicalBodies
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.LexicalBodyState
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.Loops
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.MaterializedBodies
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.MaterializedExpressions
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.NamedBodies
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.NamedEntries
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.NamedExpressionCertificates
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.OrdinaryBodies
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.PublicHandles
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.PublicHistories
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.ReadEffects
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.ScopeAssignments
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.ScopeExpressions
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.ScopeIndirectCalls
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.ScopeStatements
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.SelectedExpressions
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.SourceFlowLifting
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.SourceForLifting
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.StagedExpressions
+import Solcore.SourceSemantics.CoreLowering.Internal.CellAware.StagedProjected
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.BareAssignments
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.BitNotStatements
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.CellPlaces
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.DiagnosticOrigins
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.Encoding
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.ExpressionConditionals
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.ExpressionConstructors
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.ExpressionContextualConstructors
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.ExpressionGeneralBuiltins
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.ExpressionIndices
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.ExpressionPrimitives
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.ExpressionReads
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.ExpressionRecursive
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.ExpressionRuntime
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.ExpressionTyped
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.MappingsAndEquality
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.MatchPrefixes
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.MatchSelection
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.Paths
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.PatternsAndArms
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.Payloads
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.PlaceBitNot
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.PlaceDiagnostics
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.PlaceKeys
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.PlaceReflection
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.PlaceWriteback
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.RenamedBareAssignments
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.Statements
+import Solcore.SourceSemantics.CoreLowering.Internal.Compatible.TypedPlaces
+import Solcore.SourceSemantics.CoreLowering.Internal.Data.Equality
+import Solcore.SourceSemantics.CoreLowering.Internal.Data.HeapsAndBindings
+import Solcore.SourceSemantics.CoreLowering.Internal.Data.Matches
+import Solcore.SourceSemantics.CoreLowering.Internal.Data.Patterns
+import Solcore.SourceSemantics.CoreLowering.Internal.Data.Payloads
+import Solcore.SourceSemantics.CoreLowering.Internal.Data.PlaceExecution
+import Solcore.SourceSemantics.CoreLowering.Internal.Data.PlaceMappings
+import Solcore.SourceSemantics.CoreLowering.Internal.Data.PlaceReflection
+import Solcore.SourceSemantics.CoreLowering.Internal.Diagnostics.EmittedForHeaders
+import Solcore.SourceSemantics.CoreLowering.Internal.Diagnostics.EmittedMatchCatalog
+import Solcore.SourceSemantics.CoreLowering.Internal.Diagnostics.EmittedMatches
+import Solcore.SourceSemantics.CoreLowering.Internal.Diagnostics.EmittedPlans
+import Solcore.SourceSemantics.CoreLowering.Internal.Diagnostics.ReachedExpressionFaults
+import Solcore.SourceSemantics.CoreLowering.Internal.Diagnostics.ReachedNamedFaultPaths
+import Solcore.SourceSemantics.CoreLowering.Internal.Foundations.AssignmentProfiles
+import Solcore.SourceSemantics.CoreLowering.Internal.Foundations.BasicExpressions
+import Solcore.SourceSemantics.CoreLowering.Internal.Foundations.BasicStatements
+import Solcore.SourceSemantics.CoreLowering.Internal.Foundations.CaptureCopies
+import Solcore.SourceSemantics.CoreLowering.Internal.Foundations.ControlStatements
+import Solcore.SourceSemantics.CoreLowering.Internal.Foundations.CoreEvaluation
+import Solcore.SourceSemantics.CoreLowering.Internal.Foundations.FixedModifiers
+import Solcore.SourceSemantics.CoreLowering.Internal.Foundations.FunctionCalls
+import Solcore.SourceSemantics.CoreLowering.Internal.Foundations.GeneralExpressions
+import Solcore.SourceSemantics.CoreLowering.Internal.Foundations.GenericHeaps
+import Solcore.SourceSemantics.CoreLowering.Internal.Foundations.Heaps
+import Solcore.SourceSemantics.CoreLowering.Internal.Foundations.LambdaViewsAndMarkedCaptures
+import Solcore.SourceSemantics.CoreLowering.Internal.Foundations.LiteralsAndStagedValues
+import Solcore.SourceSemantics.CoreLowering.Internal.Foundations.MethodIdentity
+import Solcore.SourceSemantics.CoreLowering.Internal.Foundations.PrimitiveExpressions
+import Solcore.SourceSemantics.CoreLowering.Internal.Foundations.ScalarReflection
+import Solcore.SourceSemantics.CoreLowering.Internal.Foundations.SourceDiagnosticTyping
+import Solcore.SourceSemantics.CoreLowering.Internal.Foundations.SourceExecutionSize
+import Solcore.SourceSemantics.CoreLowering.Internal.Foundations.SourceStaging
+import Solcore.SourceSemantics.CoreLowering.Internal.Generalized.AcceptedBodies
+import Solcore.SourceSemantics.CoreLowering.Internal.Generalized.AcceptedPrefixes
+import Solcore.SourceSemantics.CoreLowering.Internal.Generalized.BodyEntries
+import Solcore.SourceSemantics.CoreLowering.Internal.Generalized.BodyMeaning
+import Solcore.SourceSemantics.CoreLowering.Internal.Generalized.BodyReads
+import Solcore.SourceSemantics.CoreLowering.Internal.Generalized.LambdaCompilation
+import Solcore.SourceSemantics.CoreLowering.Internal.Generalized.ReachedFormation
+import Solcore.SourceSemantics.CoreLowering.Internal.Generalized.ReadBundles
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.BodyReadyState
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.CanonicalCallerState
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.ChosenLambdaBodies
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.ChosenLambdaFormation
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.ChosenOrdinaryCalls
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.ChosenStoredCalls
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.ContextualLambdas
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.ContextualOrigins
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.ContextualStoredCalls
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.DecodedCallFaults
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.ExpressionHeads
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.FunctionValuesAndState
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.IndirectCompiler
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.IndirectExpressionHeads
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.InvocationBounds
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.LambdaReadyFamilies
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.LambdaReceipts
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.LexicalBodyFaults
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.LiteralReturns
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.MethodLambdas
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.MethodPrincipal
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.NamedHeaderReceipts
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.NestedEntries
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.OrdinaryLambdas
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.ProfileExtraction
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.PublicExpressionBounds
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.ReadyContinuations
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.ReadyExpressions
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.ReceiptOperations
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.StatementAdmission
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.StoredClosures
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.StoredIndirectApplication
+import Solcore.SourceSemantics.CoreLowering.Internal.Owned.StoredIndirectCalls
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedAdmitted.AssignmentHeads
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedAdmitted.ExpressionTrees
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedAdmitted.IndirectSequences
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedAdmitted.LambdaFormation
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedAdmitted.LexicalBodies
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedAdmitted.LoopAndMatchBounds
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedAdmitted.StagedAssignments
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedAdmitted.StagedExpressions
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedAdmitted.StagedFlows
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedAdmitted.StagedForLoops
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedAdmitted.StagedImperative
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedAdmitted.StagedMatches
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedAdmitted.StagedScopedPreservation
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedPrepared.AcceptedPackets
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedPrepared.Bootstrap
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedPrepared.CallRejection
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedPrepared.CatalogTerminalClosures
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedPrepared.EligibleSelected
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedPrepared.FormationReceipts
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedPrepared.LambdaBodySupport
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedPrepared.LambdaPhysical
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedPrepared.MixedBodyCompiler
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedPrepared.MixedHeads
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedPrepared.NamedCatalog
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedPrepared.NamedCollectors
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedPrepared.NamedLambdaFormation
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedPrepared.NativeCollectors
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedPrepared.NativeLambdas
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedPrepared.OrdinaryCatalog
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedPrepared.OrdinaryLambdas
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedPrepared.OrdinaryMembers
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedPrepared.PairedCollectors
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedPrepared.ProgramAdmission
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedPrepared.TerminalStatementOrigins
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.BranchingTrees
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.Builtins
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.CallerMethodSelection
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.Coercions
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.DirectCallers
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.DiscardSequences
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.DiscardTerminals
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.ExpressionBounds
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.FiniteCalls
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.FiniteClosures
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.IndexDiagnostics
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.IndirectCalls
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.InitializedPublicBounds
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.LambdaBodies
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.MethodBodySupport
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.MethodScopedRoots
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.MethodSelection
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.MixedBodies
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.MixedClosures
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.NamedBodies
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.NamedCanonicalSupport
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.NamedEvidenceRoots
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.OrdinaryMethodRoots
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.OrdinaryMixedSupport
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.OrdinarySequenceCallers
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.PhysicalClosures
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.PhysicalDirectCalls
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.PhysicalMixedFamilies
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.PhysicalPublic
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.RecursiveCallerCertificates
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.RecursiveCallerPolicies
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.ScopedSourceInversion
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.SelectedBodyCompiler
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.SelectedGeneralCalls
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.SelectedTerminalDispatch
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.TerminalBodies
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.TerminalClosures
+import Solcore.SourceSemantics.CoreLowering.Internal.OwnedStaged.TerminalNamedCalls
+import Solcore.SourceSemantics.CoreLowering.Internal.Protected.AssignmentHeads
+import Solcore.SourceSemantics.CoreLowering.Internal.Protected.CellStagedBareAssignment
+import Solcore.SourceSemantics.CoreLowering.Internal.Protected.ForHeaders
+import Solcore.SourceSemantics.CoreLowering.Internal.Protected.ForIterations
+import Solcore.SourceSemantics.CoreLowering.Internal.Protected.ImperativeMatches
+import Solcore.SourceSemantics.CoreLowering.Internal.Protected.LexicalAssignments
+import Solcore.SourceSemantics.CoreLowering.Internal.Protected.LexicalStatements
+import Solcore.SourceSemantics.CoreLowering.Internal.Protected.LoopStatements
+import Solcore.SourceSemantics.CoreLowering.Internal.Protected.PlaceAssignments
+import Solcore.SourceSemantics.CoreLowering.Internal.Protected.StagedProjected
+import Solcore.SourceSemantics.CoreLowering.Internal.Protected.StateAllocation
+import Solcore.SourceSemantics.CoreLowering.Internal.Protected.StateExpressions
+import Solcore.SourceSemantics.CoreLowering.Internal.Protected.StateForHeaders
+import Solcore.SourceSemantics.CoreLowering.Internal.Protected.StateForPost
+import Solcore.SourceSemantics.CoreLowering.Internal.Protected.StatePlaceAssignments
+import Solcore.SourceSemantics.CoreLowering.Internal.Protected.StateStatements
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.AssignmentContracts
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.CallBounds
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.CallEvidence
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.CatalogAndSpecialization
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.CatalogEntries
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.CatalogExpressions
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.ExpressionHeads
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.GlobalInitialization
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.HeadersAndPrograms
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.ImperativeControl
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.ImperativeFor
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.PublicActualRegistry
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.PublicApplicationResults
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.PublicArgumentReceipts
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.PublicDirectApplications
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.PublicDirectClosureApplications
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.PublicDirectHistories
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.PublicFunctionHistory
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.PublicInputRegistries
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.PublicNestedInputs
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.PublicPhysicalApplications
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.PublicPhysicalSessions
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.PublicRoots
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.RuntimeProfileFactories
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.StageCalls
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.StageMeaning
+import Solcore.SourceSemantics.CoreLowering.Internal.RecursiveNamed.StatementContracts
+import Solcore.SourceSemantics.CoreLowering.Internal.Selected.AcceptedFactories
+import Solcore.SourceSemantics.CoreLowering.Internal.Selected.CatalogOrigins
+import Solcore.SourceSemantics.CoreLowering.Internal.Selected.CertifiedPublicSessions
+import Solcore.SourceSemantics.CoreLowering.Internal.Selected.ExpressionBounds
+import Solcore.SourceSemantics.CoreLowering.Internal.Selected.IndirectDispatch
+import Solcore.SourceSemantics.CoreLowering.Internal.Selected.MethodBodies
+import Solcore.SourceSemantics.CoreLowering.Internal.Selected.MethodRoots
+import Solcore.SourceSemantics.CoreLowering.Internal.Selected.NamedAdmission
+import Solcore.SourceSemantics.CoreLowering.Internal.Selected.NamedScopedRoots
+import Solcore.SourceSemantics.CoreLowering.Internal.Selected.OrdinaryMethodRoots
+import Solcore.SourceSemantics.CoreLowering.Internal.Selected.PhysicalClosures
+import Solcore.SourceSemantics.CoreLowering.Internal.Selected.PhysicalSupport
+import Solcore.SourceSemantics.CoreLowering.Internal.Selected.PreparedMethodRoots
+import Solcore.SourceSemantics.CoreLowering.Internal.Selected.ProgramAdmission
+import Solcore.SourceSemantics.CoreLowering.Internal.Selected.PublicDirectBounds
+import Solcore.SourceSemantics.CoreLowering.Internal.Selected.PublicDirectSessions
+import Solcore.SourceSemantics.CoreLowering.Internal.Selected.PublicSessionSteps
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.BuiltinBodies
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.BuiltinCalls
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.BuiltinImperative
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.ForFinite
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.ForStatements
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.GenericAssignments
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.GenericForHeaders
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.GenericImperativeFor
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.GenericImperativeForMeaning
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.GenericImperativeMatchCertificates
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.GenericImperativeMatchMeaning
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.GenericImperativeMatchReady
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.GenericLexical
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.GenericMatches
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.LoopCertificates
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.NamedCallExpressions
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.NamedCalls
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.NamedFunctionLoops
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.NamedLexicalStatements
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.ReachableContinuations
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.TypedForHeaders
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.TypedImperative
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.TypedImperativeForTrees
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.TypedLexicalControl
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.TypedLexicalWhile
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.TypedNamedBodies
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.TypedScopedControl
+import Solcore.SourceSemantics.CoreLowering.Internal.Statements.TypedStatements
+import Solcore.Frontend.SourceInference.Internal.NodeGraph
+import Solcore.Frontend.SourceInference.Internal.OccurrenceProperties
+import Solcore.SourceSemantics.Internal.Prepared.ResidualAgreement
+import Solcore.SourceSemantics.Internal.Prepared.QualifiedReads
+import Solcore.Frontend.SourceSpecializationWorklist
+import Solcore.Frontend.Internal.SpecializationProperties
+import Solcore.Frontend.SourceInference.Internal.LocalGeneralizationBounds
+import Solcore.Frontend.SourceSpecialization
+import Solcore.SourceSemantics.Internal.Compiled.ActualEntries
+import Solcore.SourceSemantics.Internal.Compiled.Barriers
+import Solcore.SourceSemantics.Internal.Execution.TemplateBacking
+import Solcore.SourceSemantics.Internal.Execution.CallGraph
+import Solcore.SourceSemantics.Internal.Execution.NodeShapes
+import Solcore.SourceSemantics.Internal.Execution.BinderRetention
+import Solcore.SourceSemantics.Internal.Execution.CallInputs
+import Solcore.SourceSemantics.Internal.Execution.Reads
+import Solcore.SourceSemantics.Internal.Inference.ShapeClosure
+import Solcore.SourceSemantics.Internal.Inference.Subtrees
+import Solcore.SourceSemantics.Internal.Prepared.PlanGrowth
+import Solcore.SourceSemantics.Internal.Prepared.CallEdges
+import Solcore.SourceSemantics.Internal.Prepared.StatementReferences
+import Solcore.Frontend.SourceInference.Internal.LocalGeneralization
+import Solcore.SourceSemantics.Internal.Prepared.TemplateScope
+import Solcore.SourceSemantics.Internal.Compiled.BodyAssembly
+import Solcore.SourceSemantics.CompiledBodies
+import Solcore.SourceSemantics.Internal.Compiled.LifetimeSeeds
+import Solcore.SourceSemantics.Internal.Execution.StatementProgress
+import Solcore.SourceSemantics.Internal.Execution.GeneralizationCoverage
+import Solcore.SourceSemantics.Internal.Execution.GeneralizationEvents
+import Solcore.SourceSemantics.Internal.Privacy.LifetimeMatches
+import Solcore.SourceSemantics.Internal.Privacy.Lifetimes
+import Solcore.SourceSemantics.Internal.Privacy.Active
+import Solcore.SourceSemantics.Internal.Privacy.LifetimeContinuations
+import Solcore.SourceSemantics.Internal.Inference.RootedContracts
+import Solcore.SourceSemantics.Internal.Compiled.OperationalState
+import Solcore.SourceSemantics.Internal.Execution.ExpressionProgress
+import Solcore.SourceSemantics.Internal.Inference.ExpressionRetained
+import Solcore.SourceSemantics.Internal.Compiled.BodySelection
+import Solcore.SourceSemantics.Internal.Compiled.Expressions
+import Solcore.SourceSemantics.Internal.Compiled.Contracts
+import Solcore.SourceSemantics.Internal.Compiled.Origins
+import Solcore.SourceSemantics.Internal.Compiled.Finalization
+import Solcore.Frontend.SourceInference.Internal.DirectCallPredicates
+import Solcore.SourceSemantics.Internal.Compiled.LoopHeaders
+import Solcore.Frontend.SourceInference.Internal.DirectCallOrigins
+import Solcore.Frontend.SourceInference.Internal.DirectCallInference
+import Solcore.SourceSemantics.Internal.Compiled.MatchEntries
+import Solcore.SourceSemantics.Internal.Prepared.TemplateInventory
+import Solcore.SourceSemantics.Internal.Privacy.ProtectedFrames
+import Solcore.SourceSemantics.Internal.Privacy.ProtectedInference
+import Solcore.SourceSemantics.Internal.Compiled.Loops
+import Solcore.SourceSemantics.Internal.Compiled.Statements
+import Solcore.SourceSemantics.Internal.Compiled.InitializerOccurrences
+import Solcore.SourceSemantics.Internal.Inference.StatementDispatch
+import Solcore.SourceSemantics.Internal.Inference.RootedSoundness
+import Solcore.SourceSemantics.Internal.Compiled.Calls
+import Solcore.SourceSemantics.Internal.Compiled.AtomicExpressions
+import Solcore.SourceSemantics.Internal.Compiled.PrivateDescent
+import Solcore.SourceSemantics.Internal.Compiled.InitializerPrivacy
+import Solcore.SourceSemantics.Internal.Privacy.SelectedCalls
+import Solcore.SourceSemantics.Internal.Privacy.SelectedReferences
+import Solcore.SourceSemantics.Internal.Privacy.SelectedInference
+import Solcore.SourceSemantics.Internal.Inference.GeneralizationBarriers
+import Solcore.SourceSemantics.Internal.Inference.CaptureOrigins
+import Solcore.SourceSemantics.Internal.Formation.NormalizedCoercions
+import Solcore.SourceSemantics.Internal.Formation.NormalizedDeclarations
+import Solcore.SourceSemantics.Internal.Formation.NormalizedCalls
+import Solcore.SourceSemantics.Internal.Formation.NormalizedMatches
+import Solcore.SourceSemantics.Internal.Formation.NormalizedLambdas
+import Solcore.SourceSemantics.Staging.Preservation
+import Solcore.Frontend.SourceInference.Internal.Continuations
+import Solcore.SourceSemantics.Internal.Formation.Requirements
+import Solcore.TypeSystem.Unification
+import Solcore.Frontend.TraitResolution
+import Solcore.SourceSemantics.Internal.Substitution.Unification
+import Solcore.SourceSemantics.Internal.Formation.CoercionTargets
+import Solcore.Frontend.ProgramSignatures
+import Solcore.TypeSystem.Scheme
+import Solcore.Frontend.SourceInference.Internal.LocalReadScopes
+import Solcore.Frontend.SourceInference.Internal.ExpressionProperties
+import Solcore.SourceSemantics.Dynamic.Internal.ControlTransfer
+import Solcore.SourceSemantics.Staging.Internal.TraceSize
+import Solcore.SourceSemantics.Staging.Erasure
+import Solcore.TypeSystem.Internal.SchemeLaws
+import Solcore.Frontend.SourceStageAnalysis
+import Solcore.SourceSemantics.Internal.Checking.TypingCertificates
+
+/-!
+# Source-to-Core correspondence
+
+Proofs connecting executable Core lowering to the independent source semantics. This
+boundary is separate from the specification's umbrella so that the specification does
+not depend on executable frontend passes.
+
+The proofs cover parts of the language: the theorem for the complete compiler is
+unfinished. The developer guide's page is `docs/guide/core-lowering.md`.
+
+## Reading order
+
+What the compiler did:
+- `AcceptedTrees`: the accepted trees and write receipts;
+- `ActualBodyInvocation`: one body invocation, a named row or a materialized closure.
+
+The general route, from those receipts to the public root:
+- `AcceptedStatements`: the statement closure, by induction over the accepted tree;
+- `AcceptedExpressions`: the first expression closure and the named-row entry;
+- `AcceptedShapes`: a checkable Source shape, and staged traces lifted from Source;
+- `AcceptedCalls`: direct calls and the closure of a family of rows;
+- `AcceptedPublicRoots`: accepted bodies at the actual public start.
+
+Closures that named rows form, on that route:
+- `AcceptedLambdaSites`: a lambda of a named row with runtime parameters and result;
+- `AcceptedLambdaFormation`: the closure an accepted lambda site forms, as the root model's leaf;
+- `AcceptedLambdaApplication`: the application of such a closure, in both directions;
+- `AcceptedLambdaChecks`, `AcceptedLambdaTrees`: where a row's lambdas stand, their scopes and their
+  code's typing;
+- `AcceptedLambdaExpressions`, `AcceptedLambdaFamily`: a row's reached expressions where lambdas
+  stand, and families of such rows;
+- `AcceptedLambdaCalls`: closures applied through indirect calls, and the call roots' input for
+  such a family.
+
+The public API:
+- `PublicSupport`: the static profile, program support and session state;
+- `PublicSessions`: from actual compilation to an issued session;
+- `PublicSessionOutcomes`: one call of a session, in both directions;
+- `PublicOutputs`: complete public values of closed staged bodies.
+
+Families of bodies with a finite profile:
+- `CellAwarePublicRoots`: the unchanged public root of each family;
+- `CellAwarePublicForward`: their public outcomes, and calls through retained handles.
+
+Everything else is in `Internal/`, merged by topic. A namespace names a section of a
+file there: search for the namespace, or for the marker `leanmerge: from`.
+-/
