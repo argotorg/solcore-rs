@@ -116,12 +116,15 @@ pub enum TypeckDiagnostic {
         /// Callee information for call-like arity errors.
         callee: Option<CalleeDiagnostic>,
     },
-    /// `SC0203`: mutually recursive data declarations are rejected.
-    MutualRecursiveData {
-        /// Source span for one cross-recursive type reference.
+    /// `SC0261`: a data type contains itself at a stored position.
+    RecursiveDataType {
+        /// Source span of the first field whose type leads back to the type.
         span: LabelSpan,
-        /// Referenced type that is unavailable in declaration order.
+        /// The data type that contains itself.
         ty: String,
+        /// The data types from the one the field contains back to `ty`, each
+        /// containing the next.
+        path: Vec<String>,
     },
     /// `SC0204`: a SAIL variable referenced by Yul is not word-typed.
     NonWordYulVar {
@@ -192,12 +195,30 @@ pub enum TypeckDiagnostic {
         /// Span of the prior/generated definition source, when available.
         previous: Option<LabelSpan>,
     },
+    /// A write capability is absent for a whole storage mapping.
+    WholeMappingWrite {
+        /// Place or call requiring the write.
+        span: LabelSpan,
+    },
+    /// `SC0207`: a storage assignment has no writer.
+    MissingStorageWriter {
+        /// Span of the assigned place.
+        span: LabelSpan,
+        /// Storage reference type.
+        place: String,
+        /// Whether the storage library supplies the write trait.
+        trait_available: bool,
+        /// Why the assigned type lacks a derived writer.
+        storage_note: Option<String>,
+    },
     /// `SC0207`: a trait constraint could not be solved.
     UnsatisfiedConstraint {
         /// Source span for the obligation that could not be solved.
         span: LabelSpan,
         /// Predicate snapshot.
         pred: String,
+        /// Why a derived storage impl is unavailable, when applicable.
+        storage_note: Option<String>,
     },
     /// `SC0207`: a constraint on a type parameter matched only a default impl.
     ///
@@ -247,6 +268,22 @@ pub enum TypeckDiagnostic {
         /// Predicate snapshot.
         pred: String,
     },
+    /// `SC0250`: a source local may be read before its first assignment.
+    UnassignedLocal {
+        /// The read, or the creation of a closure that captures the local.
+        span: LabelSpan,
+        /// The binder in the uninitialized declaration.
+        declaration: LabelSpan,
+        /// Source spelling of the local.
+        name: String,
+    },
+    /// `SC0409`: a compile-time local was declared without its value.
+    MissingComptimeInitializer {
+        /// The declaration that needs an initializer.
+        span: LabelSpan,
+        /// Source spelling of the local.
+        name: String,
+    },
     /// `SC0222`: a `return` appears before the final statement in a body.
     NonFinalReturn {
         /// Source span for the non-final return statement.
@@ -259,6 +296,31 @@ pub enum TypeckDiagnostic {
         /// Referenced Yul name.
         name: String,
     },
+    /// `SC0432`: two Yul functions have the same name in one block.
+    DuplicateYulFunction { span: LabelSpan, name: String },
+    /// `SC0445`: a halting call has no value to bind.
+    YulHaltAsInitializer { span: LabelSpan, assignment: bool },
+    /// `SC0446`: an expression statement leaves values on the Yul stack.
+    YulStatementReturnsValues { span: LabelSpan, actual: usize },
+    /// `SC0449` or `SC0447`: an operand requires exactly one Yul value.
+    YulOperandArity { span: LabelSpan, actual: usize },
+    /// `SC0251`: an inline Yul control statement has no legal target here.
+    MisplacedYulControl {
+        span: LabelSpan,
+        keyword: &'static str,
+        label: &'static str,
+        enclosing_source_loop: bool,
+    },
+    /// Two case literals denote the same EVM word.
+    DuplicateYulCase { span: LabelSpan, first: LabelSpan },
+    /// A function was defined while checking a Yul for initializer.
+    YulFunctionInLoopInit { span: LabelSpan },
+    /// The argument to the memoryguard builtin is not a direct number.
+    YulMemoryguardLiteral { span: LabelSpan },
+    /// An inline numeric literal is outside the word range.
+    YulNumberTooLarge { span: LabelSpan },
+    /// The decoded bytes do not fit in a Yul string word.
+    YulStringTooLong { span: LabelSpan, bytes: usize },
     /// `SC0245`: an inline Yul function shadows a builtin operation.
     ReservedYulFunction {
         /// Source span for the function name.
@@ -367,7 +429,7 @@ pub enum TypeckDiagnostic {
     /// `SC0248`: an impl, or a derived impl, does not provide one of its
     /// trait's superclasses for the same type. A dictionary carries its
     /// superclass dictionaries, so each superclass must hold under the impl's
-    /// conditions.
+    /// conditions, by one proof for every instantiation, as in a generic body.
     MissingSuperclassInstance {
         /// Source span for the impl head or derive target.
         span: LabelSpan,
@@ -497,6 +559,16 @@ pub enum TypeckDiagnostic {
         /// Parameter name.
         param: String,
     },
+    /// `SC0240`: a runtime expression was supplied to a function whose result
+    /// is comptime, every parameter of which is read while compiling.
+    RuntimeToComptimeResultArg {
+        /// Source span for the runtime argument.
+        span: LabelSpan,
+        /// Callee name.
+        function: String,
+        /// Parameter name.
+        param: String,
+    },
     /// `SC0241`: a comptime let binding has a runtime initializer.
     ComptimeLetRuntime {
         /// Source span for the runtime initializer.
@@ -511,6 +583,24 @@ pub enum TypeckDiagnostic {
         /// Function or body context.
         context: String,
     },
+    /// `SC0257`: an assignment whose root is a binding of `comptime` type.
+    ComptimeAssignment {
+        /// Source span for the assignment.
+        span: LabelSpan,
+        /// Source span for the binding's declaration.
+        declaration: LabelSpan,
+        /// Binding name.
+        name: String,
+        /// Why the binding is of `comptime` type.
+        origin: ComptimeBindingOrigin,
+    },
+    /// `SC0258`: a field whose declared type is `comptime<T>` at its top.
+    ComptimeField {
+        /// Source span for the field's type.
+        span: LabelSpan,
+        /// The field, by name or by its position in a constructor.
+        field: String,
+    },
     /// `SC0302`: a match does not cover every possible scrutinee value.
     NonExhaustiveMatch {
         /// Source span for the match scrutinee.
@@ -523,6 +613,36 @@ pub enum TypeckDiagnostic {
         /// Source span for the unreachable arm.
         span: LabelSpan,
     },
+    /// `SC0260`: a numeric pattern at a type that mentions a type parameter.
+    IntegerPatternAtTypeParameter {
+        /// Source span for the literal pattern.
+        span: LabelSpan,
+        /// The pattern's type.
+        ty: String,
+    },
+    /// `SC0201`: a literal pattern at `uint256` outside its range. The
+    /// literal expression is rejected with the same words (`SC0409`).
+    IntegerPatternNotConverted {
+        /// Source span for the literal pattern.
+        span: LabelSpan,
+        /// The literal as written, with its sign.
+        value: String,
+        /// The pattern's type.
+        ty: String,
+    },
+}
+
+/// Why a binding is of `comptime` type, for the text of `SC0257`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ComptimeBindingOrigin {
+    /// A `comptime` marker or a `comptime<T>` annotation, also through an alias.
+    Declared,
+    /// A `let` without annotation whose initializer is of `comptime` type.
+    Initializer,
+    /// A type with no runtime representation (`integer`, `string`).
+    ComptimeOnlyType,
+    /// A name bound by a pattern over a scrutinee of `comptime` type.
+    Pattern,
 }
 
 /// Non-value namespace used as a value.
@@ -692,10 +812,31 @@ impl TypeckDiagnostic {
                 }
                 diagnostic
             }
-            TypeckDiagnostic::MutualRecursiveData { span, ty } => {
-                Diagnostic::error(format!("undefined type: {ty}"))
-                    .with_code(DiagnosticCode::TYPECK_MUTUAL_RECURSIVE_DATA)
-                    .with_primary_label_span(span.clone(), Some("undefined type"))
+            TypeckDiagnostic::RecursiveDataType { span, ty, path } => {
+                let contained = path.first().unwrap_or(ty);
+                let mut diagnostic = Diagnostic::error(format!("data type `{ty}` contains itself"))
+                    .with_code(DiagnosticCode::TYPECK_RECURSIVE_DATA_TYPE)
+                    .with_primary_label_span(
+                        span.clone(),
+                        Some(format!("this field contains `{contained}`")),
+                    );
+                if path.len() > 1 {
+                    let cycle = std::iter::once(ty).chain(path).collect::<Vec<_>>();
+                    let steps = cycle
+                        .windows(2)
+                        .map(|step| format!("`{}` contains `{}`", step[0], step[1]))
+                        .collect::<Vec<_>>();
+                    let note = match steps.split_last() {
+                        Some((last, rest)) if !rest.is_empty() => {
+                            format!("{}, and {last}", rest.join(", "))
+                        }
+                        _ => steps.join(""),
+                    };
+                    diagnostic = diagnostic.with_note(note);
+                }
+                diagnostic.with_help(format!(
+                    "hold `{contained}` behind a type that does not store its parameter, such as `memory`"
+                ))
             }
             TypeckDiagnostic::NonWordYulVar { span, name, actual } => Diagnostic::error(format!(
                 "Yul reference `{name}` requires word type, got {actual}"
@@ -766,7 +907,22 @@ impl TypeckDiagnostic {
                 };
                 diagnostic.with_note("rename or remove the duplicate type definition")
             }
-            TypeckDiagnostic::UnsatisfiedConstraint { span, pred } => {
+            TypeckDiagnostic::WholeMappingWrite { span } => Diagnostic::error("a mapping cannot be assigned as a whole")
+                .with_code(DiagnosticCode::TYPECK_UNSATISFIED_CONSTRAINT)
+                .with_primary_label_span(span.clone(), Some("whole mapping write")),
+            TypeckDiagnostic::MissingStorageWriter { span, place, trait_available, storage_note } => {
+                let mut diagnostic = Diagnostic::error(format!("no matching writer for assignment to `{place}`"))
+                    .with_code(DiagnosticCode::TYPECK_UNSATISFIED_CONSTRAINT)
+                    .with_primary_label_span(span.clone(), Some("this assignment needs a writer"))
+                    .with_note(if *trait_available {
+                        "no matching `CanWrite` or specific `Assign` implementation for this assignment"
+                    } else {
+                        "the `CanWrite` trait is not available for this storage reference"
+                    });
+                diagnostic.notes.extend(storage_note.iter().cloned());
+                diagnostic
+            }
+            TypeckDiagnostic::UnsatisfiedConstraint { span, pred, storage_note } => {
                 // Operators inside `unchecked` desugar to std.unchecked traits,
                 // which are only visible through an explicit import.
                 let help = if pred.starts_with("operator Unchecked") || pred.contains(": Unchecked")
@@ -783,11 +939,13 @@ impl TypeckDiagnostic {
                 } else {
                     "add a matching impl or strengthen the surrounding type context"
                 };
-                Diagnostic::error(format!("cannot satisfy trait constraint: {pred}"))
+                let mut diagnostic = Diagnostic::error(format!("cannot satisfy trait constraint: {pred}"))
                     .with_code(DiagnosticCode::TYPECK_UNSATISFIED_CONSTRAINT)
                     .with_primary_label_span(span.clone(), Some("constraint originates here"))
                     .with_note(format!("no visible impl matches `{pred}`"))
-                    .with_help(help)
+                    .with_help(help);
+                diagnostic.notes.extend(storage_note.iter().cloned());
+                diagnostic
             }
             TypeckDiagnostic::DefaultNotUsedForTypeParameter { span, pred } => {
                 Diagnostic::error(format!("cannot satisfy trait constraint: {pred}"))
@@ -865,6 +1023,17 @@ impl TypeckDiagnostic {
             .with_code(DiagnosticCode::TYPECK_SOLVER_FUEL_EXHAUSTED)
             .with_primary_label_span(span.clone(), Some("constraint originates here"))
             .with_help("simplify the impl chain or add a more direct impl"),
+            TypeckDiagnostic::MissingComptimeInitializer { span, name } => {
+                Diagnostic::error(format!("comptime evaluation failed: comptime let '{name}' has no initializer"))
+                    .with_code(DiagnosticCode::SPECIALIZE_COMPTIME_EVALUATION_FAILED)
+                    .with_primary_label_span(span.clone(), Some("initializer required here"))
+            }
+            TypeckDiagnostic::UnassignedLocal { span, declaration, name } => {
+                Diagnostic::error(format!("local `{name}` may be read before it is assigned"))
+                    .with_code(DiagnosticCode::TYPECK_UNASSIGNED_LOCAL)
+                    .with_primary_label_span(span.clone(), Some("read here"))
+                    .with_secondary_label_span(declaration.clone(), Some("declared without an initializer"))
+            }
             TypeckDiagnostic::NonFinalReturn { span } => {
                 Diagnostic::error("illegal return statement")
                     .with_code(DiagnosticCode::TYPECK_NON_FINAL_RETURN_OR_INVALID_CONSTRUCTOR_PATTERN)
@@ -875,6 +1044,73 @@ impl TypeckDiagnostic {
                 Diagnostic::error(format!("unknown Yul identifier or function: {name}"))
                     .with_code(DiagnosticCode::TYPECK_UNKNOWN_YUL_NAME)
                     .with_primary_label_span(span.clone(), Some("unknown Yul name"))
+            }
+            TypeckDiagnostic::DuplicateYulFunction { span, name } => {
+                Diagnostic::error(format!("duplicate inline Yul function `{name}` in the same block"))
+                    .with_code(DiagnosticCode::HULL_DUPLICATE_FUNCTION)
+                    .with_primary_label_span(span.clone(), Some("duplicate function"))
+            }
+            TypeckDiagnostic::YulHaltAsInitializer { span, assignment } => {
+                let context = if *assignment { "assignment" } else { "let binding" };
+                Diagnostic::error(format!("inline assembly {context} returns 0 values, expected 1"))
+                    .with_code(DiagnosticCode::HULL_ASSEMBLY_RETURN_COUNT_MISMATCH)
+                    .with_primary_label_span(span.clone(), Some("this call produces no value"))
+            }
+            TypeckDiagnostic::YulStatementReturnsValues { span, actual } => {
+                Diagnostic::error(format!("inline assembly expression statement must produce 0 values, found {actual}"))
+                    .with_code(DiagnosticCode::HULL_ASSEMBLY_EXPRESSION_NOT_UNIT)
+                    .with_primary_label_span(span.clone(), Some("unused Yul result"))
+            }
+            TypeckDiagnostic::YulOperandArity { span, actual } => {
+                let diagnostic = if *actual == 0 {
+                    Diagnostic::error("inline assembly argument does not produce a value")
+                        .with_code(DiagnosticCode::HULL_ASSEMBLY_VOID_ARGUMENT)
+                } else {
+                    Diagnostic::error(format!("inline assembly argument must produce one value, found {actual}"))
+                        .with_code(DiagnosticCode::HULL_ASSEMBLY_EXPECTED_WORD_ARGUMENT)
+                };
+                diagnostic.with_primary_label_span(span.clone(), Some("one value required here"))
+            }
+            TypeckDiagnostic::MisplacedYulControl { span, keyword, label, enclosing_source_loop } => {
+                let target = if *keyword == "leave" {
+                    "a Yul function defined in this assembly block"
+                } else {
+                    "a Yul for-loop body in this assembly block"
+                };
+                let diagnostic = Diagnostic::error(format!("Yul `{keyword}` requires {target}"))
+                    .with_code(DiagnosticCode::TYPECK_MISPLACED_YUL_CONTROL)
+                    .with_primary_label_span(span.clone(), Some(*label));
+                if *enclosing_source_loop {
+                    diagnostic.with_note("an assembly block cannot break or continue a source loop")
+                } else {
+                    diagnostic
+                }
+            }
+            TypeckDiagnostic::DuplicateYulCase { span, first } => {
+                Diagnostic::error("duplicate Yul switch case value")
+                    .with_code(DiagnosticCode::TYPECK_DUPLICATE_YUL_CASE)
+                    .with_primary_label_span(span.clone(), Some("same word value"))
+                    .with_secondary_label_span(first.clone(), Some("first case with this value"))
+            }
+            TypeckDiagnostic::YulFunctionInLoopInit { span } => {
+                Diagnostic::error("cannot define a Yul function in a for-loop initializer")
+                    .with_code(DiagnosticCode::TYPECK_YUL_FUNCTION_IN_LOOP_INIT)
+                    .with_primary_label_span(span.clone(), Some("function defined here"))
+            }
+            TypeckDiagnostic::YulMemoryguardLiteral { span } => {
+                Diagnostic::error("Yul `memoryguard` requires a numeric literal argument")
+                    .with_code(DiagnosticCode::TYPECK_YUL_MEMORYGUARD_LITERAL)
+                    .with_primary_label_span(span.clone(), Some("expected a decimal or hexadecimal literal"))
+            }
+            TypeckDiagnostic::YulNumberTooLarge { span } => {
+                Diagnostic::error("Yul numeric literal exceeds 256 bits")
+                    .with_code(DiagnosticCode::TYPECK_YUL_NUMBER_TOO_LARGE)
+                    .with_primary_label_span(span.clone(), Some("outside the word range"))
+            }
+            TypeckDiagnostic::YulStringTooLong { span, bytes } => {
+                Diagnostic::error(format!("Yul string literal exceeds 32 bytes (found {bytes})"))
+                    .with_code(DiagnosticCode::TYPECK_YUL_STRING_TOO_LONG)
+                    .with_primary_label_span(span.clone(), Some("string used as a word"))
             }
             TypeckDiagnostic::ReservedYulFunction { span, name } => {
                 Diagnostic::error(format!("cannot redefine Yul builtin function `{name}`"))
@@ -1128,6 +1364,16 @@ impl TypeckDiagnostic {
                 .with_code(DiagnosticCode::TYPECK_RUNTIME_TO_COMPTIME_PARAM)
                 .with_primary_label_span(span.clone(), Some("runtime value passed here"))
             }
+            TypeckDiagnostic::RuntimeToComptimeResultArg {
+                span,
+                function,
+                param,
+            } => Diagnostic::error(format!(
+                "runtime value passed to parameter '{param}' of '{function}', whose result is comptime"
+            ))
+            .with_code(DiagnosticCode::TYPECK_RUNTIME_TO_COMPTIME_PARAM)
+            .with_primary_label_span(span.clone(), Some("runtime value passed here"))
+            .with_note("every argument of a function with a comptime result is read while compiling"),
             TypeckDiagnostic::ComptimeLetRuntime { span, name } => Diagnostic::error(format!(
                 "comptime let '{name}' is bound to a runtime expression"
             ))
@@ -1138,12 +1384,74 @@ impl TypeckDiagnostic {
             ))
             .with_code(DiagnosticCode::TYPECK_COMPTIME_RETURN_RUNTIME)
             .with_primary_label_span(span.clone(), Some("runtime return expression")),
+            TypeckDiagnostic::ComptimeAssignment {
+                span,
+                declaration,
+                name,
+                origin,
+            } => {
+                let declared = match origin {
+                    ComptimeBindingOrigin::Declared => "declared comptime here",
+                    ComptimeBindingOrigin::Initializer => {
+                        "declared here, comptime from its initializer"
+                    }
+                    ComptimeBindingOrigin::ComptimeOnlyType => {
+                        "declared here with a type known only while compiling"
+                    }
+                    ComptimeBindingOrigin::Pattern => "bound here from a comptime value",
+                };
+                let diagnostic =
+                    Diagnostic::error(format!("cannot assign to comptime binding `{name}`"))
+                        .with_code(DiagnosticCode::TYPECK_COMPTIME_ASSIGNMENT)
+                        .with_primary_label_span(span.clone(), Some("assigned here"))
+                        .with_secondary_label_span(declaration.clone(), Some(declared));
+                match origin {
+                    ComptimeBindingOrigin::Initializer => diagnostic.with_help(format!(
+                        "bind the new value with a new `let` instead, or annotate a runtime type to copy the value: `let {name}: T = ...`"
+                    )),
+                    _ => diagnostic.with_help("bind the new value with a new `let` instead"),
+                }
+            }
+            TypeckDiagnostic::ComptimeField { span, field } => {
+                Diagnostic::error(format!("{field} cannot have a comptime type"))
+                    .with_code(DiagnosticCode::TYPECK_COMPTIME_FIELD)
+                    .with_primary_label_span(span.clone(), Some("comptime field type"))
+                    .with_note("a value is known while compiling as a whole: every field of a `comptime<S>` value is already comptime")
+                    .with_help("declare the field with a runtime type and the value as `comptime<S>` where it is used")
+            }
             TypeckDiagnostic::NonExhaustiveMatch { span, missing } => {
                 Diagnostic::error("non-exhaustive pattern match")
                     .with_code(DiagnosticCode::TYPECK_NON_EXHAUSTIVE_MATCH)
                     .with_primary_label_span(span.clone(), Some("non-exhaustive match"))
                     .with_note(format!("missing case: {missing}"))
                     .with_note("help: add a clause that covers the missing case")
+            }
+            TypeckDiagnostic::IntegerPatternAtTypeParameter { span, ty } => {
+                Diagnostic::error(format!(
+                    "a numeric pattern cannot have the type `{ty}`, which depends on a type parameter"
+                ))
+                .with_code(DiagnosticCode::TYPECK_INTEGER_PATTERN_AT_TYPE_PARAMETER)
+                .with_primary_label_span(
+                    span.clone(),
+                    Some("the value of this label would depend on the type argument"),
+                )
+                .with_note(
+                    "a numeric pattern is `Int.fromInteger` of the literal, evaluated at compile time and matched as the structure of its value",
+                )
+                .with_note(format!(
+                    "an `Int` constraint lets the body build a `{ty}` from an integer but grants no comparison of its representation, and the label could only be evaluated and checked in each instance"
+                ))
+                .with_help(
+                    "compare with `==` under an `Eq` constraint instead, as in `where t: Int, t: Eq` and `if (x == 0)`",
+                )
+            }
+            TypeckDiagnostic::IntegerPatternNotConverted { span, value, ty } => {
+                Diagnostic::error(format!("integer `{value}` cannot be converted to `{ty}`"))
+                    .with_code(DiagnosticCode::TYPECK_MISMATCH)
+                    .with_primary_label_span(span.clone(), Some("no value of the type is this integer"))
+                    .with_note(format!(
+                        "a literal pattern at `{ty}` matches the value of the literal, which must be in the range of `{ty}` (0 to 2^256-1), as for the literal expression"
+                    ))
             }
             TypeckDiagnostic::UnreachableMatchArm { span } => {
                 Diagnostic::warning("unreachable match arm")
@@ -1889,7 +2197,7 @@ fn collect_type_ref_tree<'db>(
                 collect_type_ref_tree(db, *elem, out);
             }
         }
-        TypeRefKind::Error { .. } => {}
+        TypeRefKind::Resolved { .. } | TypeRefKind::Error { .. } => {}
     }
 }
 
@@ -1993,99 +2301,6 @@ fn type_ref_constructor_name<'db>(db: &'db dyn HirDb, ty: TypeRef<'db>) -> Strin
         }
         _ => format_type_ref(db, ty),
     }
-}
-
-#[derive(Clone)]
-struct DataCycleNode<'db> {
-    adt: AdtDef<'db>,
-    name: String,
-}
-
-#[derive(Clone)]
-struct DataCycleEdge<'db> {
-    from: DefId<'db>,
-    to: DefId<'db>,
-    span: LabelSpan,
-    ty: String,
-}
-
-pub(super) fn mutual_data_diagnostics<'db>(
-    db: &'db dyn Db,
-    module: Module<'db>,
-    resolutions: &hir_nameres::ItemResolutionFacts<'db>,
-) -> Vec<TypeckDiagnostic> {
-    let nodes = local_data_cycle_nodes(db, module);
-    if nodes.len() < 2 {
-        return Vec::new();
-    }
-    let local_defs = nodes
-        .iter()
-        .map(|node| node.adt.def_id_value(db))
-        .collect::<FxHashSet<_>>();
-    let names = nodes
-        .iter()
-        .map(|node| (node.adt.def_id_value(db), node.name.clone()))
-        .collect::<FxHashMap<_, _>>();
-    let type_resolutions = resolutions
-        .types
-        .iter()
-        .map(|resolution| (resolution.ty, resolution.resolution.clone()))
-        .collect::<FxHashMap<_, _>>();
-    let mut edges = Vec::new();
-    for node in &nodes {
-        let from = node.adt.def_id_value(db);
-        for ctor in node.adt.ctors(db) {
-            collect_data_cycle_edges(
-                db,
-                from,
-                *ctor.fields.atom(),
-                &type_resolutions,
-                &local_defs,
-                &names,
-                &mut edges,
-            );
-        }
-    }
-    if edges.is_empty() {
-        return Vec::new();
-    }
-    let adjacency = data_cycle_adjacency(&edges);
-    let mut reported = FxHashSet::default();
-    let mut diagnostics = Vec::new();
-    for edge in &edges {
-        if edge.from == edge.to || !data_path_exists(edge.to, edge.from, &adjacency) {
-            continue;
-        }
-        let mut component = local_defs
-            .iter()
-            .copied()
-            .filter(|def| {
-                data_path_exists(edge.from, *def, &adjacency)
-                    && data_path_exists(*def, edge.from, &adjacency)
-            })
-            .collect::<Vec<_>>();
-        if component.len() < 2 {
-            continue;
-        }
-        component.sort_by(|lhs, rhs| names[lhs].cmp(&names[rhs]));
-        let key = component
-            .iter()
-            .map(|def| names[def].as_str())
-            .collect::<Vec<_>>()
-            .join("\0");
-        if !reported.insert(key) {
-            continue;
-        }
-        let component_defs = component.iter().copied().collect::<FxHashSet<_>>();
-        let Some(chosen) = choose_data_cycle_edge(&edges, &component_defs, &names) else {
-            continue;
-        };
-        diagnostics.push(TypeckDiagnostic::MutualRecursiveData {
-            span: chosen.span.clone(),
-            ty: chosen.ty.clone(),
-        });
-    }
-    diagnostics
 }
 
 pub(super) fn dispatch_name_collision_diagnostics<'db>(
@@ -2220,141 +2435,6 @@ fn collect_dispatch_name_collisions<'db>(
         | Item::Pragma(_)
         | Item::Error { .. } => {}
     }
-}
-
-fn local_data_cycle_nodes<'db>(db: &'db dyn HirDb, module: Module<'db>) -> Vec<DataCycleNode<'db>> {
-    let mut nodes = Vec::new();
-    for item in module.items(db) {
-        collect_data_cycle_nodes_from_item(db, *item, &mut nodes);
-    }
-    nodes
-}
-
-fn collect_data_cycle_nodes_from_item<'db>(
-    db: &'db dyn HirDb,
-    item: Item<'db>,
-    nodes: &mut Vec<DataCycleNode<'db>>,
-) {
-    match item {
-        Item::AdtDef(adt) => nodes.push(DataCycleNode {
-            adt,
-            name: ident_text(db, &adt.name_elem(db)),
-        }),
-        Item::ContractDef(contract) => {
-            for item in contract.items(db) {
-                if let ContractItem::AdtDef(adt) = *item {
-                    collect_data_cycle_nodes_from_item(db, Item::AdtDef(adt), nodes);
-                }
-            }
-        }
-        _ => {}
-    }
-}
-
-fn collect_data_cycle_edges<'db>(
-    db: &'db dyn Db,
-    from: DefId<'db>,
-    ty: TypeRef<'db>,
-    resolutions: &FxHashMap<TypeRef<'db>, hir_nameres::Resolution<'db>>,
-    local_defs: &FxHashSet<DefId<'db>>,
-    names: &FxHashMap<DefId<'db>, String>,
-    edges: &mut Vec<DataCycleEdge<'db>>,
-) {
-    if let Some(hir_nameres::Resolution::Def {
-        def,
-        kind: hir_nameres::DefResolutionKind::Adt,
-    }) = resolutions.get(&ty)
-        && local_defs.contains(def)
-        && *def != from
-    {
-        edges.push(DataCycleEdge {
-            from,
-            to: *def,
-            span: LabelSpan::from_span(db, ty.span(db)),
-            ty: names
-                .get(def)
-                .cloned()
-                .unwrap_or_else(|| format_type_ref(db, ty)),
-        });
-    }
-    match ty.kind(db) {
-        TypeRefKind::Named { args, .. } => {
-            for arg in args.atom() {
-                collect_data_cycle_edges(db, from, *arg, resolutions, local_defs, names, edges);
-            }
-        }
-        TypeRefKind::Fn { params, ret } => {
-            for param in params.atom() {
-                collect_data_cycle_edges(db, from, *param, resolutions, local_defs, names, edges);
-            }
-            collect_data_cycle_edges(db, from, *ret, resolutions, local_defs, names, edges);
-        }
-        TypeRefKind::Comptime { inner, .. } | TypeRefKind::Array { elem: inner, .. } => {
-            collect_data_cycle_edges(db, from, *inner, resolutions, local_defs, names, edges);
-        }
-        TypeRefKind::Tuple { elems } => {
-            for elem in elems.atom() {
-                collect_data_cycle_edges(db, from, *elem, resolutions, local_defs, names, edges);
-            }
-        }
-        TypeRefKind::Error { .. } => {}
-    }
-}
-
-fn data_cycle_adjacency<'db>(
-    edges: &[DataCycleEdge<'db>],
-) -> FxHashMap<DefId<'db>, Vec<DefId<'db>>> {
-    let mut adjacency = FxHashMap::default();
-    for edge in edges {
-        adjacency
-            .entry(edge.from)
-            .or_insert_with(Vec::new)
-            .push(edge.to);
-    }
-    adjacency
-}
-
-fn data_path_exists<'db>(
-    start: DefId<'db>,
-    goal: DefId<'db>,
-    adjacency: &FxHashMap<DefId<'db>, Vec<DefId<'db>>>,
-) -> bool {
-    if start == goal {
-        return true;
-    }
-    let mut seen = FxHashSet::default();
-    let mut stack = vec![start];
-    while let Some(current) = stack.pop() {
-        if !seen.insert(current) {
-            continue;
-        }
-        let Some(next) = adjacency.get(&current) else {
-            continue;
-        };
-        if next.contains(&goal) {
-            return true;
-        }
-        stack.extend(next.iter().copied());
-    }
-    false
-}
-
-fn choose_data_cycle_edge<'db>(
-    edges: &[DataCycleEdge<'db>],
-    component: &FxHashSet<DefId<'db>>,
-    names: &FxHashMap<DefId<'db>, String>,
-) -> Option<DataCycleEdge<'db>> {
-    let mut candidates = edges
-        .iter()
-        .filter(|edge| component.contains(&edge.from) && component.contains(&edge.to))
-        .cloned()
-        .collect::<Vec<_>>();
-    candidates.sort_by(|lhs, rhs| {
-        names[&rhs.from]
-            .cmp(&names[&lhs.from])
-            .then_with(|| names[&lhs.to].cmp(&names[&rhs.to]))
-    });
-    candidates.into_iter().next()
 }
 
 pub(super) fn infer_ty_mentions_alias<'db>(ty: &InferTy<'db>) -> bool {

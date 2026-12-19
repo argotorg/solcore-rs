@@ -1,0 +1,94 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/derived_storage_missing_access/main.sol
+---
+error[SC0207]: cannot satisfy trait constraint: storage<Buffer>: CanStore<Buffer>
+  --> /main/main.sol:20:12
+   |
+19 | function read(p: storage<Buffer>) returns (Buffer) {
+20 |     return CanStore.load(p);
+   |            ^^^^^^^^^^^^^^^^ constraint originates here
+21 | }
+   |
+   = note: no visible impl matches `storage<Buffer>: CanStore<Buffer>`
+   = note: cannot derive `CanStore` because the representation requires `storage<memory<DynArray<uint256>>>: CanStore<memory<DynArray<uint256>>>`, which has no matching impl in the defining module
+   = help: add a matching impl or strengthen the surrounding type context
+---
+
+error[SC0207]: cannot satisfy trait constraint: storage<Table>: CanWrite<Table>
+  --> /main/main.sol:24:5
+   |
+23 | function write(p: storage<Table>, v: Table) {
+24 |     CanWrite.write(p, v);
+   |     ^^^^^^^^^^^^^^^^^^^^ constraint originates here
+25 | }
+   |
+   = note: no visible impl matches `storage<Table>: CanWrite<Table>`
+   = note: cannot derive `CanWrite` because the representation requires `storage<mapping(uint256 => uint256)>: CanWrite<mapping(uint256 => uint256)>`, which has no matching impl in the defining module
+   = help: add a matching impl or strengthen the surrounding type context
+---
+
+error[SC0207]: cannot satisfy trait constraint: storage<Buffer>: CanStore<Buffer>
+  --> /main/main.sol:28:5
+   |
+27 | function store(p: storage<Buffer>, v: Buffer) {
+28 |     CanStore.store(p, v);
+   |     ^^^^^^^^^^^^^^^^^^^^ constraint originates here
+29 | }
+   |
+   = note: no visible impl matches `storage<Buffer>: CanStore<Buffer>`
+   = note: cannot derive `CanStore` because the representation requires `storage<memory<DynArray<uint256>>>: CanStore<memory<DynArray<uint256>>>`, which has no matching impl in the defining module
+   = help: add a matching impl or strengthen the surrounding type context
+---
+
+error[SC0207]: cannot satisfy trait constraint: storage<Buffer>: CanWrite<Buffer>
+  --> /main/main.sol:28:5
+   |
+27 | function store(p: storage<Buffer>, v: Buffer) {
+28 |     CanStore.store(p, v);
+   |     ^^^^^^^^^^^^^^^^^^^^ constraint originates here
+29 | }
+   |
+   = note: no visible impl matches `storage<Buffer>: CanWrite<Buffer>`
+   = note: cannot derive `CanWrite` because the representation requires `storage<memory<DynArray<uint256>>>: CanWrite<memory<DynArray<uint256>>>`, which has no matching impl in the defining module
+   = help: add a matching impl or strengthen the surrounding type context
+---
+
+error[SC0207]: cannot satisfy trait constraint: storage<Table>: CanStore<Table>
+  --> /main/main.sol:32:12
+   |
+31 | function reader() returns (function (storage<Table>) returns (Table)) {
+32 |     return CanStore.load;
+   |            ^^^^^^^^^^^^^ constraint originates here
+33 | }
+   |
+   = note: no visible impl matches `storage<Table>: CanStore<Table>`
+   = note: cannot derive `CanStore` because the representation requires `storage<mapping(uint256 => uint256)>: CanStore<mapping(uint256 => uint256)>`, which has no matching impl in the defining module
+   = help: add a matching impl or strengthen the surrounding type context
+---
+
+error[SC0207]: cannot satisfy trait constraint: storage<Box<Table>>: CanStore<Box<Table>>
+  --> /main/main.sol:36:12
+   |
+35 | function readBox(p: storage<Box<Table>>) returns (Box<Table>) {
+36 |     return CanStore.load(p);
+   |            ^^^^^^^^^^^^^^^^ constraint originates here
+37 | }
+   |
+   = note: no visible impl matches `storage<Box<Table>>: CanStore<Box<Table>>`
+   = note: the derived `CanStore` impl requires the type argument to satisfy `storage<Table>: CanStore<Table>`, which has no matching impl
+   = help: add a matching impl or strengthen the surrounding type context
+---
+
+error[SC0207]: cannot satisfy trait constraint: storage<Wrapper>: CanStore<Wrapper>
+  --> /main/main.sol:57:12
+   |
+56 | function readWrapper(p: storage<Wrapper>) returns (Wrapper) {
+57 |     return CanStore.load(p);
+   |            ^^^^^^^^^^^^^^^^ constraint originates here
+58 | }
+   |
+   = note: no visible impl matches `storage<Wrapper>: CanStore<Wrapper>`
+   = note: cannot derive `CanStore` because the representation requires `storage<Choice>: CanStore<Choice>`, which is ambiguous in the defining module
+   = help: add a matching impl or strengthen the surrounding type context

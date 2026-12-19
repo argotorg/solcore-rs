@@ -1,6 +1,9 @@
 pragma solcore;
 
+enum Ptr<t> {
+    Ptr(word)
+}
 enum Tree<a> {
     Leaf,
-    Node(Tree<a>, a, Tree<a>)
+    Node(Ptr<Tree<a>>, a, Ptr<Tree<a>>)
 }

@@ -21,4 +21,4 @@ pub use ir::{
     Program, Stmt, StmtKind, Ty, TyKind,
 };
 pub use pretty::{PrettyHull, pretty_program};
-pub use word::{WordLiteralError, wrap_word_literal};
+pub use word::{WordLiteralError, hex_bytes, revert_words, wrap_word_literal};

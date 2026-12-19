@@ -5,6 +5,7 @@
 //! ena-backed inference state only inside query execution.
 
 pub mod alias;
+pub mod comptime_eval;
 pub mod contract;
 mod coverage;
 pub mod desugar;
@@ -19,6 +20,7 @@ pub use alias::{
     AliasError, AliasNorm, AliasNormalizer, AliasType, AliasTypeKind, normalize_pred_aliases,
     normalize_scheme_aliases, normalize_ty_aliases, type_alias_normalization_errors,
 };
+pub use contract::field_initializers::legacy_storage_field_names;
 pub use contract::{
     AbiParam, AbiSelector, AbiSignature, AbiType, BodyDesugarPlan, BoolNode, DispatchConstructor,
     DispatchFallback, DispatchMethod, DispatchSurface, FrontendDesugarPlan, FrontendTransform,
@@ -57,11 +59,11 @@ pub use solver::{
     DerivedClauseKind, DerivedGenericClauseSource, DerivedGenericFromArm, DerivedGenericPlan,
     DerivedGenericToArm, Evidence, InstanceKind, LocalGivensId, ModuleTraitEnvSource,
     ProgramClause, Solution, SolverReport, Substitution, TraitClauseSetId, TraitEnvId,
-    UndecidedDefault, canonical_goal, canonical_goal_with_allowed, derived_class_plans,
-    derived_generic_instance_plan, derived_generic_plan, direct_superclass_predicates,
-    instance_soundness_diagnostics, solve, solve_report, trait_env_for_module,
-    trait_env_from_module_resolution, trait_env_from_module_resolution_and_imports,
-    trait_env_with_givens,
+    UndecidedDefault, canonical_goal, canonical_goal_with_allowed, derived_abi_frames_tuple,
+    derived_abi_tuple_ty, derived_class_plans, derived_generic_instance_plan, derived_generic_plan,
+    direct_superclass_predicates, instance_soundness_diagnostics, solve, solve_report,
+    trait_env_for_module, trait_env_from_module_resolution,
+    trait_env_from_module_resolution_and_imports, trait_env_with_givens,
 };
 pub use support::{is_canonical_std_def_named, is_canonical_std_module_def_named};
 

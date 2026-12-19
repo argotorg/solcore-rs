@@ -34,11 +34,11 @@ impl<n, a, b, c> Nth<Succ<n>, (a, b), c> where n: Nth<b, c> {
 }
 
 contract C {
-    function id(x: word) public returns (word) {
+    function id(x: word) returns (word) {
         return x;
     }
     function main() public {
-        let p: (word, word, word, ());
+        let p: (word, word, word, ()) = (0, 0, 0, ());
         let x: word = Nth.nth(@Zero, p);
         let y: word = Nth.nth(@Succ<Zero>, p);
         let z: word = Nth.nth(@Succ<Succ<Zero>>, p);

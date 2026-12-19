@@ -132,7 +132,7 @@ impl<a> Assign<storage<a>, a> where a: StorageType {
 
 contract Tiamat {
     function main() public returns (word) {
-        let allowances: storage<dict<address, dict<address, word>>>;
+        let allowances: storage<dict<address, dict<address, word>>> = storage(0);
         let src = address(17);
         setAllowance(allowances, address(1), address(2), 666);
         return getAllowance(allowances, address(1), address(2));

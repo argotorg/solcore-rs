@@ -1,7 +1,7 @@
 pragma solcore;
 
 function foo(b: bool) {
-    let y: word;
+    let y: word = 0;
     let f = lam (x: word) {
         if (b) {
             let z: word = 7;

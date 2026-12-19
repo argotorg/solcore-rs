@@ -178,7 +178,7 @@ jobs:
   test:
     name: Test
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
@@ -198,7 +198,7 @@ jobs:
   platform-test:
     name: Platform tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -308,6 +308,11 @@ jobs:
         env:
           SOLCORE_WASM_TEST_BACKEND: solc
         run: cargo test --profile e2e -p solcore-wasm --locked
+
+      - name: Check SAIL documents of the e2e fixtures
+        run: >-
+          cargo test --profile e2e -p solcore-driver --test sail_cli --locked
+          -- --ignored
 
   docs:
     name: Docs

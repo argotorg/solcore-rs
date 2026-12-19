@@ -32,10 +32,10 @@ use hir_ty::{
     ComptimeObligationKind, Db, DispatchConstructor, DispatchFallback, Evidence as LogicalEvidence,
     GeneratedOriginKind, InferenceResult, LoweredFunction, Pred, PredKind, PreparedModule,
     ProductShape, Solution, Ty, TyCtor, TyKind, TypeLowering, UserTyCtor, UserTyCtorKind,
-    canonical_goal, canonical_goal_with_allowed, contract_dispatch_name_type_name,
-    contract_dispatch_surface_for_module, contract_overlay_backend_name,
-    derived_generic_instance_plan, derived_generic_plan, frontend_desugar_plan, infer_body,
-    is_canonical_std_def_named, is_canonical_std_module_def_named, is_contract_deployment_main_def,
+    canonical_goal, canonical_goal_with_allowed, contract_dispatch_surface_for_module,
+    contract_overlay_backend_name, derived_generic_instance_plan, derived_generic_plan,
+    frontend_desugar_plan, infer_body, is_canonical_std_def_named,
+    is_canonical_std_module_def_named, is_contract_deployment_main_def,
     is_contract_dispatch_main_def, lower_normalized_function_with_inferred_signature,
     prepare_module, solve, solver::DerivedClauseKind, trait_env_from_module_resolution,
     trait_env_from_module_resolution_and_imports, trait_env_with_givens,
@@ -68,6 +68,7 @@ mod evidence;
 mod intrinsics;
 mod naming;
 mod products;
+mod sail;
 mod ty_subst;
 
 use body::{BinOpExpr, BodyCtx, BodyIndex};
@@ -95,6 +96,7 @@ use products::{
     product_expr_from_elems, product_expr_from_vars, product_pat_from_elems, product_pat_from_vars,
     product_vars, unwrap_sum_pat, var_expr, var_pattern, wrap_sum_expr,
 };
+pub use sail::{SailDocument, sail_documents, sail_std_document};
 use ty_subst::{TySubst, preds_equal_up_to_comptime};
 
 /// Specialization resource limits.

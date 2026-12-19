@@ -1,15 +1,15 @@
 pragma solcore;
 
 contract Id1 {
-    function id(x: word) public returns (word) {
+    function id(x: word) returns (word) {
         return x;
     }
 
-    function nid(x: word) public returns (word) {
+    function nid(x: word) returns (word) {
         return id(x);
     }
 
-    function const(x: word, y: word) public returns (word) {
+    function const(x: word, y: word) returns (word) {
         return x;
     }
 

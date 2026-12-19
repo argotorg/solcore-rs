@@ -5,7 +5,7 @@ use super::*;
 #[derive(Default)]
 struct Expectations {
     loader: Loader,
-    frontend_clean: Option<bool>,
+    frontend: Option<String>,
     max_depth: Option<usize>,
     diagnostics: Vec<DiagnosticCheck>,
     forbidden_diagnostics: Vec<DiagnosticKind>,
@@ -99,12 +99,12 @@ impl Expectations {
                         _ => panic!("line {line}: unknown loader {value}"),
                     });
                 }
-                ("frontend", "clean" | "errors") => {
+                ("frontend", expectation) => {
                     assert!(
-                        expectations.frontend_clean.is_none(),
+                        expectations.frontend.is_none(),
                         "line {line}: duplicate frontend expectation"
                     );
-                    expectations.frontend_clean = Some(value == "clean");
+                    expectations.frontend = Some(expectation.to_owned());
                 }
                 ("max-depth", value) => {
                     assert!(
@@ -204,14 +204,18 @@ impl Expectations {
         file: SourceFile,
         output: &SpecializeOutput<'_>,
     ) {
-        if let Some(clean) = self.frontend_clean {
+        if let Some(expected) = &self.frontend {
             let module =
                 nameres::module_id_for_source_file(db, file).expect("registered source module");
             let diagnostics = hir_ty::collect_frontend_diagnostics(db, module);
-            assert_eq!(
-                diagnostics.is_empty(),
-                clean,
-                "{}: {diagnostics:#?}",
+            let matches = match expected.as_str() {
+                "clean" => diagnostics.is_empty(),
+                "errors" => !diagnostics.is_empty(),
+                code => diagnostics.len() == 1 && diagnostics[0].code.as_deref() == Some(code),
+            };
+            assert!(
+                matches,
+                "{} expected {expected}: {diagnostics:#?}",
                 path.display()
             );
         }

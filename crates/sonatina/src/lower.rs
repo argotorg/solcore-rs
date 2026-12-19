@@ -819,22 +819,17 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
             } => self.lower_match(target, scrutinee, alts),
             StmtKind::Assembly(stmts) => self.lower_yul_stmts(stmts),
             StmtKind::Revert(message) => {
-                let bytes = message.as_bytes();
-                if bytes.len() > 32 {
-                    return Err(TranslationError::new(
-                        "literal revert message exceeds one EVM word",
+                for (i, word) in hull::revert_words(message).enumerate() {
+                    let offset = self.fb.make_imm_value(I256::from(32 * i));
+                    let value = self.fb.make_imm_value(I256::from_be_bytes(&word));
+                    self.fb.insert_inst_no_result(EvmMstore::new(
+                        self.module.inst_set(),
+                        offset,
+                        value,
                     ));
                 }
                 let zero = self.fb.make_imm_value(I256::zero());
-                let mut word = [0u8; 32];
-                word[..bytes.len()].copy_from_slice(bytes);
-                let message = self.fb.make_imm_value(I256::from_be_bytes(&word));
-                let size = self.fb.make_imm_value(I256::from(bytes.len()));
-                self.fb.insert_inst_no_result(EvmMstore::new(
-                    self.module.inst_set(),
-                    zero,
-                    message,
-                ));
+                let size = self.fb.make_imm_value(I256::from(message.len()));
                 self.fb
                     .insert_inst_no_result(EvmRevert::new(self.module.inst_set(), zero, size));
                 Ok(true)
@@ -2681,6 +2676,7 @@ fn yul_symbol(expr: &YulExpr<'_>) -> Option<String> {
 }
 
 fn decode_hex_word(hex: &str) -> Result<Vec<u8>, TranslationError> {
+    let hex = hex.trim_start_matches('0');
     if hex.len() > 64 || !hex.chars().all(|ch| ch.is_ascii_hexdigit()) {
         return Err(TranslationError::new(format!(
             "invalid 256-bit hexadecimal literal `0x{hex}`"

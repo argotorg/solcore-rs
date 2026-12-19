@@ -245,7 +245,7 @@ impl<c, rep> LValueMemberAccess<MemberAccessProxy<memory<S>, z_sel>, word> where
 
 function f() {
     let x: memory<word>;
-    let y: memory<word>;
+    let y: memory<word> = memory(0);
     x = y;
 }
 

@@ -8,7 +8,7 @@ enum RGB {
 
 contract RGB3 {
 
-    function choose(c: RGB) public returns (word) {
+    function choose(c: RGB) returns (word) {
         let res: word;
         match (c) {
             case .Red(x) {

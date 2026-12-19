@@ -1,0 +1,48 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/contract_generated_spelling_replacements/main.sol
+---
+error[SC0239]: generated contract code resolves `MethodFields` to a different definition
+  --> /main/main.sol:9:14
+   |
+ 4 |
+ 5 | trait MethodFields<t> {}
+   |       ------------ this definition is in scope
+ 6 | trait MethodElement<t> {}
+ 7 |
+ 8 | contract C {
+ 9 |     function scalar(x: uint256) public {}
+   |              ^^^^^^ generation needs the canonical `MethodFields`
+10 |     function arrayInput(x: calldata<array<uint256>>) public {}
+   |
+---
+
+error[SC0239]: generated contract code resolves `MethodElement` to a different definition
+  --> /main/main.sol:10:14
+   |
+ 5 | trait MethodFields<t> {}
+ 6 | trait MethodElement<t> {}
+   |       ------------- this definition is in scope
+ 7 |
+ 8 | contract C {
+ 9 |     function scalar(x: uint256) public {}
+10 |     function arrayInput(x: calldata<array<uint256>>) public {}
+   |              ^^^^^^^^^^ generation needs the canonical `MethodElement`
+11 | }
+   |
+---
+
+error[SC0239]: generated contract code resolves `MethodFields` to a different definition
+  --> /main/main.sol:10:14
+   |
+ 4 |
+ 5 | trait MethodFields<t> {}
+   |       ------------ this definition is in scope
+ 6 | trait MethodElement<t> {}
+...
+ 9 |     function scalar(x: uint256) public {}
+10 |     function arrayInput(x: calldata<array<uint256>>) public {}
+   |              ^^^^^^^^^^ generation needs the canonical `MethodFields`
+11 | }
+   |

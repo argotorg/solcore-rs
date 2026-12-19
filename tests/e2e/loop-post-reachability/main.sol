@@ -134,7 +134,7 @@ contract LoopPostReachability {
     // #[(3) -> 3]
     function yulNested(count: uint256) public returns (uint256) {
         let n: word = Typedef.rep(count);
-        let result: word;
+        let result: word = 0;
         assembly {
             for {
                 let outer := 0

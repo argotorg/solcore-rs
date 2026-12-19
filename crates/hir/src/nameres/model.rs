@@ -619,10 +619,19 @@ pub struct BodyPatResolution<'db> {
 /// cross the assembly boundary into the enclosing source scope are recorded.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, salsa::SalsaValue)]
 pub struct BodyAssemblyResolution<'db> {
+    /// Identifier being read or assigned.
+    pub name: Ident<'db>,
     /// Span of the identifier being read or assigned.
     pub span: Span<'db>,
     /// Enclosing source binding selected at this occurrence.
     pub resolution: Resolution<'db>,
+}
+
+impl<'db> BodyAssemblyResolution<'db> {
+    /// Generated names can share a span even when they refer to different bindings.
+    pub fn reference(&self) -> SpannedElem<'db, Ident<'db>> {
+        SpannedElem::new(self.name, self.span)
+    }
 }
 
 /// A body binding and its source visibility, recorded by lexical resolution.

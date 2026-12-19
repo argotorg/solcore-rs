@@ -4,7 +4,7 @@ import pragma_scope_lib;
 
 enum List<a> {
     Nil,
-    Cons(a, List<a>)
+    Cons(a)
 }
 
 trait C<a, b, c> {}

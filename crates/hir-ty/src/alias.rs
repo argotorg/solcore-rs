@@ -314,7 +314,11 @@ impl<'a, 'db> AliasNormalizer<'a, 'db> {
             return T::alias_named(self.db, ctor, args);
         };
 
-        let expected = info.type_vars.len();
+        // An alias declared in a generic contract has the contract's type
+        // parameters as binders before its own, and a use names only its own
+        // arguments. The use lies in the same contract, whose type parameters
+        // are its first binders too, so they stay as they are.
+        let expected = info.type_vars.iter().filter(|var| var.owner == def).count();
         if expected != args.len() {
             self.errors.push(AliasError::Arity {
                 span: alias_label_span(self.db, self.module, def),
@@ -324,6 +328,10 @@ impl<'a, 'db> AliasNormalizer<'a, 'db> {
             });
             return T::alias_error(self.db);
         }
+        let args = (0..(info.type_vars.len() - expected) as u32)
+            .map(|index| T::alias_bound(self.db, index))
+            .chain(args)
+            .collect::<Vec<_>>();
 
         self.expanding.push(def);
         let body = T::from_alias_body(self.db, info.ty, &args);

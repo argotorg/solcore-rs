@@ -94,6 +94,7 @@ pub(crate) fn source_file_for_path(
 pub(crate) fn module_fs_snapshot_for_roots<'a>(
     db: &DriverDb,
     roots: impl IntoIterator<Item = &'a Path>,
+    mut on_error: impl FnMut(&Path, std::io::Error),
 ) -> ModuleFsSnapshot {
     let mut existing_files = BTreeSet::new();
     let mut sibling_stems = BTreeMap::<PathBuf, BTreeSet<String>>::new();
@@ -103,6 +104,7 @@ pub(crate) fn module_fs_snapshot_for_roots<'a>(
             &mut existing_files,
             &mut sibling_stems,
             &mut BTreeSet::new(),
+            &mut on_error,
         );
     }
     let sibling_stems = sibling_stems
@@ -117,24 +119,37 @@ fn collect_module_fs_snapshot(
     existing_files: &mut BTreeSet<PathBuf>,
     sibling_stems: &mut BTreeMap<PathBuf, BTreeSet<String>>,
     ancestors: &mut BTreeSet<PathBuf>,
+    on_error: &mut impl FnMut(&Path, std::io::Error),
 ) {
     // Preserve distinct logical import paths through directory symlinks while
     // refusing to revisit a physical ancestor. A global visited set would make
     // an otherwise valid alias disappear depending on directory iteration order.
-    let Ok(identity) = fs::canonicalize(dir) else {
-        return;
+    let identity = match fs::canonicalize(dir) {
+        Ok(identity) => identity,
+        Err(err) => return on_error(dir, err),
     };
     if !ancestors.insert(identity.clone()) {
         return;
     }
-    let Ok(entries) = fs::read_dir(dir) else {
-        ancestors.remove(&identity);
-        return;
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(err) => {
+            ancestors.remove(&identity);
+            return on_error(dir, err);
+        }
     };
-    for entry in entries.flatten() {
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(err) => {
+                on_error(dir, err);
+                continue;
+            }
+        };
         let path = entry.path();
+        let metadata = fs::metadata(&path).map_err(|err| on_error(&path, err)).ok();
         if path.extension().and_then(|extension| extension.to_str()) == Some("sol") {
-            if path.is_file() {
+            if metadata.as_ref().is_some_and(fs::Metadata::is_file) {
                 existing_files.insert(path.clone());
             }
             if let Some(stem) = path.file_stem().and_then(|stem| stem.to_str()) {
@@ -144,8 +159,8 @@ fn collect_module_fs_snapshot(
                     .insert(stem.to_owned());
             }
         }
-        if path.is_dir() {
-            collect_module_fs_snapshot(&path, existing_files, sibling_stems, ancestors);
+        if metadata.is_some_and(|metadata| metadata.is_dir()) {
+            collect_module_fs_snapshot(&path, existing_files, sibling_stems, ancestors, on_error);
         }
     }
     ancestors.remove(&identity);
@@ -220,7 +235,13 @@ mod tests {
         let mut files = BTreeSet::new();
         let mut siblings = BTreeMap::new();
         let mut ancestors = BTreeSet::new();
-        collect_module_fs_snapshot(&root, &mut files, &mut siblings, &mut ancestors);
+        collect_module_fs_snapshot(
+            &root,
+            &mut files,
+            &mut siblings,
+            &mut ancestors,
+            &mut |path, err| panic!("{}: {err}", path.display()),
+        );
         assert_eq!(
             files,
             ["main.sol", "file.sol", "lib/leaf.sol", "alias/leaf.sol"]

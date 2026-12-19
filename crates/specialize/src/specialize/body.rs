@@ -1,5 +1,6 @@
 use super::*;
 
+#[derive(Clone)]
 struct StructFieldProjection<'db> {
     pat: MonoPat<'db>,
     vars: Vec<MonoId<'db>>,
@@ -17,6 +18,8 @@ pub(super) struct BodyCtx<'a, 'db> {
     pub(super) evidence_bindings: Vec<(Pred<'db>, Evidence<'db>)>,
     pub(super) depth: usize,
     pub(super) index: Arc<BodyIndex<'db>>,
+    /// The generated operand of a value-field compound assignment, while lowering its RHS.
+    pub(super) member_operand: Option<(Id<Expr<'db>>, MonoExpr<'db>)>,
     pub(super) lowered_exprs: FxHashMap<Id<Expr<'db>>, MonoExpr<'db>>,
     pub(super) locals: FxHashMap<String, Ty<'db>>,
 }
@@ -26,25 +29,30 @@ type ValueEvidenceKey<'db> = (FuncBody<'db>, Id<Expr<'db>>, DefId<'db>);
 type LogicalEvidenceBindings<'db> = Vec<(Pred<'db>, LogicalEvidence<'db>)>;
 
 pub(super) struct BodyIndex<'db> {
-    expr_tys: FxHashMap<(FuncBody<'db>, Id<Expr<'db>>), Ty<'db>>,
-    closure_tys: FxHashMap<DefId<'db>, Ty<'db>>,
-    pat_tys: FxHashMap<(FuncBody<'db>, Id<Pat<'db>>), Ty<'db>>,
-    let_tys: FxHashMap<(FuncBody<'db>, Id<Stmt<'db>>), Ty<'db>>,
-    expr_resolutions: FxHashMap<(FuncBody<'db>, Id<Expr<'db>>), hir_nameres::Resolution<'db>>,
-    pat_resolutions: FxHashMap<(FuncBody<'db>, Id<Pat<'db>>), hir_nameres::Resolution<'db>>,
-    call_evidence:
+    pub(super) expr_tys: FxHashMap<(FuncBody<'db>, Id<Expr<'db>>), Ty<'db>>,
+    pub(super) closure_tys: FxHashMap<DefId<'db>, Ty<'db>>,
+    pub(super) pat_tys: FxHashMap<(FuncBody<'db>, Id<Pat<'db>>), Ty<'db>>,
+    pub(super) let_tys: FxHashMap<(FuncBody<'db>, Id<Stmt<'db>>), Ty<'db>>,
+    pub(super) expr_resolutions:
+        FxHashMap<(FuncBody<'db>, Id<Expr<'db>>), hir_nameres::Resolution<'db>>,
+    pub(super) pat_resolutions:
+        FxHashMap<(FuncBody<'db>, Id<Pat<'db>>), hir_nameres::Resolution<'db>>,
+    pub(super) call_evidence:
         FxHashMap<(FuncBody<'db>, Id<Expr<'db>>, Id<Expr<'db>>), Vec<CallSiteEvidence<'db>>>,
-    function_value_evidence: FxHashMap<ValueEvidenceKey<'db>, LogicalEvidenceBindings<'db>>,
-    class_method_value_evidence: FxHashMap<ValueEvidenceKey<'db>, LogicalEvidence<'db>>,
-    class_method_value_bindings:
+    pub(super) function_value_evidence:
+        FxHashMap<ValueEvidenceKey<'db>, LogicalEvidenceBindings<'db>>,
+    pub(super) class_method_value_evidence: FxHashMap<ValueEvidenceKey<'db>, LogicalEvidence<'db>>,
+    pub(super) class_method_value_bindings:
         FxHashMap<(FuncBody<'db>, Id<Expr<'db>>), LogicalEvidenceBindings<'db>>,
-    string_coercion_evidence: FxHashMap<(FuncBody<'db>, Id<Expr<'db>>), LogicalEvidence<'db>>,
-    integer_literal_evidence: FxHashMap<(FuncBody<'db>, Id<Expr<'db>>), LogicalEvidence<'db>>,
-    integer_literal_pattern_evidence:
+    pub(super) string_coercion_evidence:
+        FxHashMap<(FuncBody<'db>, Id<Expr<'db>>), LogicalEvidence<'db>>,
+    pub(super) integer_literal_evidence:
+        FxHashMap<(FuncBody<'db>, Id<Expr<'db>>), LogicalEvidence<'db>>,
+    pub(super) integer_literal_pattern_evidence:
         FxHashMap<(FuncBody<'db>, Id<Pat<'db>>), LogicalEvidence<'db>>,
-    first_builtin_int_evidence: Option<CallSiteEvidence<'db>>,
-    comptime_let_stmts: FxHashSet<(FuncBody<'db>, Id<Stmt<'db>>)>,
-    comptime_obligations: FxHashMap<FuncBody<'db>, Vec<ComptimeObligation<'db>>>,
+    pub(super) first_builtin_int_evidence: Option<CallSiteEvidence<'db>>,
+    pub(super) comptime_let_stmts: FxHashSet<(FuncBody<'db>, Id<Stmt<'db>>)>,
+    pub(super) comptime_obligations: FxHashMap<FuncBody<'db>, Vec<ComptimeObligation<'db>>>,
 }
 
 impl<'db> BodyIndex<'db> {
@@ -185,8 +193,12 @@ impl<'db> BodyIndex<'db> {
                     .or_insert_with(|| solved.evidence.clone());
                 continue;
             }
-            let hir_ty::ObligationSource::ClassMethod { body, expr } = obligation.source else {
-                continue;
+            let (body, expr) = match obligation.source {
+                hir_ty::ObligationSource::ClassMethod { body, expr }
+                | hir_ty::ObligationSource::StorageWrite {
+                    body, place: expr, ..
+                } => (body, expr),
+                _ => continue,
             };
             index
                 .class_method_value_bindings
@@ -391,7 +403,14 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
                 None => None,
             }),
             StmtKind::Expr(expr) => MonoStmtKind::Expr(self.expr(*expr)?),
-            StmtKind::Assign { op, lhs, rhs } if self.struct_storage_field_base(*lhs).is_some() => {
+            StmtKind::Assign { lhs, .. }
+                if let Some(write) = self.result.member_write(self.body, *lhs).cloned() =>
+            {
+                MonoStmtKind::Block(self.local_member_write(&write, span)?)
+            }
+            StmtKind::Assign { op, lhs, rhs, .. }
+                if self.struct_storage_field_base(*lhs).is_some() =>
+            {
                 MonoStmtKind::Block(self.struct_storage_field_store(
                     *lhs,
                     *rhs,
@@ -399,35 +418,35 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
                     span,
                 )?)
             }
-            StmtKind::Assign { op, lhs, rhs } if self.is_storage_index_lhs(*lhs) => {
+            StmtKind::Assign { op, lhs, rhs, .. } if self.is_storage_index_lhs(*lhs) => {
                 MonoStmtKind::Block(self.storage_index_store(*lhs, *rhs, op.binary_op(), span)?)
             }
-            StmtKind::Assign { op, lhs, rhs }
+            StmtKind::Assign { op, lhs, rhs, .. }
                 if *op == hir::ast::function::AssignOp::Plain
                     && self.contract_field_resolution(*lhs).is_some()
                     && self.has_any_canonical_contract_field_access_support() =>
             {
                 MonoStmtKind::Block(self.contract_field_store(*lhs, *rhs, span)?)
             }
-            StmtKind::Assign { op, lhs, rhs }
+            StmtKind::Assign { op, lhs, rhs, .. }
                 if *op == hir::ast::function::AssignOp::Plain
                     && self.is_storage_array_field(*lhs) =>
             {
                 MonoStmtKind::Expr(self.storage_array_field_assign(*lhs, *rhs, span)?)
             }
-            StmtKind::Assign { op, lhs, rhs }
+            StmtKind::Assign { op, lhs, rhs, .. }
                 if *op == hir::ast::function::AssignOp::Plain
                     && self.memory_array_index_parts(*lhs).is_some() =>
             {
                 self.memory_array_index_store(*lhs, *rhs, span)?
             }
-            StmtKind::Assign { op, lhs, rhs }
+            StmtKind::Assign { op, lhs, rhs, .. }
                 if *op == hir::ast::function::AssignOp::Plain
                     && self.user_collection_index_target(*lhs).is_some() =>
             {
                 self.user_collection_index_store(*lhs, *rhs, span)?
             }
-            StmtKind::Assign { op, lhs, rhs } => MonoStmtKind::Assign {
+            StmtKind::Assign { op, lhs, rhs, .. } => MonoStmtKind::Assign {
                 op: *op,
                 lhs: self.expr(*lhs)?,
                 rhs: self.expr(*rhs)?,
@@ -493,6 +512,11 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
     }
 
     pub(super) fn expr(&mut self, expr_id: Id<Expr<'db>>) -> Option<MonoExpr<'db>> {
+        if let Some((id, value)) = &self.member_operand
+            && *id == expr_id
+        {
+            return Some(value.clone());
+        }
         let expr = self.body.exprs(self.driver.db).get(expr_id);
         let mut ty = self
             .expr_ty(expr_id)
@@ -617,7 +641,9 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
                 self.call_expr(expr_id, *callee, args, ty, expr.span)?
             }
             ExprKind::Field { base, field } => {
-                if let Some((slot, field_ty)) = self.struct_storage_field_ref(expr_id, expr.span) {
+                if let Some((slot, field_ty)) =
+                    self.struct_storage_field_ref(expr_id, "CanStore", expr.span)
+                {
                     self.resolved_contract_field_class_call(
                         "CanStore",
                         "load",
@@ -629,33 +655,33 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
                 } else if self.expr_resolution(expr_id).is_none()
                     && let Some(projection) = self.struct_field_parts(*base, field, expr.span)
                 {
-                    let receiver = self.expr(*base)?;
+                    let mut receiver = self.expr(*base)?;
+                    // A staged receiver is read as its value, like a staged
+                    // argument passed to a runtime parameter.
+                    let value_ty = strip_comptime_ty(self.driver.db, receiver.ty.ty());
+                    if value_ty != receiver.ty.ty() {
+                        receiver.ty = MonoTy::new_unchecked(value_ty);
+                    }
                     self.struct_field_call(receiver, projection, None, None, expr.span)?
                         .kind
                 } else if let Some(resolution) = self.expr_resolution(expr_id) {
                     match resolution {
-                        hir_nameres::Resolution::Ctor { ty: adt, index } => MonoExprKind::Con {
-                            ctor: MonoId {
-                                name: ctor_name(
-                                    self.driver.db,
-                                    self.driver.adts.get(&adt).map(|info| info.adt),
-                                    index,
-                                ),
-                                ty: mono_ty,
-                                span: expr.span,
-                            },
-                            args: Vec::new(),
-                        },
+                        hir_nameres::Resolution::Ctor { ty: adt, index } => self.constructor_value(
+                            ctor_name(
+                                self.driver.db,
+                                self.driver.adts.get(&adt).map(|info| info.adt),
+                                index,
+                            ),
+                            mono_ty,
+                            expr.span,
+                        ),
                         hir_nameres::Resolution::Builtin(
                             hir_nameres::BuiltinKind::Constructor(ctor),
-                        ) => MonoExprKind::Con {
-                            ctor: MonoId {
-                                name: builtin_ctor_name(ctor).to_owned(),
-                                ty: mono_ty,
-                                span: expr.span,
-                            },
-                            args: Vec::new(),
-                        },
+                        ) => self.constructor_value(
+                            builtin_ctor_name(ctor).to_owned(),
+                            mono_ty,
+                            expr.span,
+                        ),
                         hir_nameres::Resolution::ClassMethod { class, name } => {
                             let evidence = self
                                 .class_method_value_evidence(expr_id, class)
@@ -841,27 +867,25 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
         span: Span<'db>,
     ) -> MonoExprKind<'db> {
         match self.expr_resolution(expr_id) {
-            Some(hir_nameres::Resolution::Ctor { ty: adt, index }) => MonoExprKind::Con {
-                ctor: MonoId {
-                    name: ctor_name(
-                        self.driver.db,
-                        self.driver.adts.get(&adt).map(|info| info.adt),
-                        index,
-                    ),
-                    ty,
-                    span,
-                },
-                args: Vec::new(),
-            },
+            Some(hir_nameres::Resolution::Field(field)) => MonoExprKind::Var(MonoId {
+                name: hir_ty::legacy_storage_field_names(self.driver.db, field.contract)
+                    .get(field.index.as_usize())
+                    .cloned()
+                    .unwrap_or_else(|| ident_text(self.driver.db, name)),
+                ty,
+                span,
+            }),
+            Some(hir_nameres::Resolution::Ctor { ty: adt, index }) => self.constructor_value(
+                ctor_name(
+                    self.driver.db,
+                    self.driver.adts.get(&adt).map(|info| info.adt),
+                    index,
+                ),
+                ty,
+                span,
+            ),
             Some(hir_nameres::Resolution::Builtin(hir_nameres::BuiltinKind::Constructor(ctor))) => {
-                MonoExprKind::Con {
-                    ctor: MonoId {
-                        name: builtin_ctor_name(ctor).to_owned(),
-                        ty,
-                        span,
-                    },
-                    args: Vec::new(),
-                }
+                self.constructor_value(builtin_ctor_name(ctor).to_owned(), ty, span)
             }
             Some(hir_nameres::Resolution::Def {
                 def,
@@ -881,6 +905,60 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
                 ty,
                 span,
             }),
+        }
+    }
+
+    /// A constructor with fields can be passed to higher-order code. Give the
+    /// callable the same body as a direct application to its formal parameters.
+    fn constructor_value(
+        &self,
+        name: String,
+        ty: MonoTy<'db>,
+        span: Span<'db>,
+    ) -> MonoExprKind<'db> {
+        let db = self.driver.db;
+        let TyKind::Function { params, ret } = ty.ty().kind(db) else {
+            return MonoExprKind::Con {
+                ctor: MonoId { name, ty, span },
+                args: Vec::new(),
+            };
+        };
+        let result = MonoTy::new_unchecked(*ret);
+        let mut formals = Vec::with_capacity(params.len());
+        let mut args = Vec::with_capacity(params.len());
+        for (index, param) in params.iter().enumerate() {
+            let name = format!("arg{index}");
+            let ty = MonoTy::new_unchecked(*param);
+            formals.push(MonoParam {
+                name: name.clone(),
+                ty,
+                span,
+                mode: ParamMode::from_bool(ty_is_comptime(db, *param)),
+            });
+            args.push(MonoExpr {
+                span,
+                ty,
+                kind: MonoExprKind::Var(MonoId { name, ty, span }),
+            });
+        }
+        MonoExprKind::Lambda {
+            name: specialize_name(db, &format!("$ctor_{name}"), &[ty.ty()]),
+            params: formals,
+            body: vec![MonoStmt {
+                span,
+                kind: MonoStmtKind::Return(Some(MonoExpr {
+                    span,
+                    ty: result,
+                    kind: MonoExprKind::Con {
+                        ctor: MonoId {
+                            name,
+                            ty: result,
+                            span,
+                        },
+                        args,
+                    },
+                })),
+            }],
         }
     }
 
@@ -954,6 +1032,7 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
             evidence_bindings: self.evidence_bindings.clone(),
             depth,
             index: Arc::clone(&self.index),
+            member_operand: None,
             lowered_exprs: FxHashMap::default(),
             locals,
         };
@@ -1740,7 +1819,9 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
         span: Span<'db>,
     ) -> Option<StructFieldProjection<'db>> {
         let receiver_ty = self.subst.apply_ty(self.driver.db, self.expr_ty(base)?);
-        let receiver_ty = self.normalize_body_ty(receiver_ty);
+        // A staged receiver is projected as its value: the field read of a
+        // known struct folds while specializing.
+        let receiver_ty = strip_comptime_ty(self.driver.db, self.normalize_body_ty(receiver_ty));
         let TyKind::Named {
             ctor:
                 TyCtor::User(UserTyCtor {
@@ -1791,15 +1872,34 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
         subst.match_ty(self.driver.db, lowered.ret, receiver_ty);
         let mut normalizer =
             AliasNormalizer::new(self.driver.db, module, &resolution.item_resolutions);
-        let vars = lowered
+        let fields = lowered
             .params
+            .into_iter()
+            .map(|ty| normalizer.normalize_ty(subst.apply_ty(self.driver.db, ty)));
+        Some(Self::struct_projection(
+            self.driver.db,
+            adt,
+            index,
+            receiver_ty,
+            fields,
+            span,
+        ))
+    }
+
+    fn struct_projection(
+        db: &'db dyn Db,
+        adt: AdtDef<'db>,
+        index: usize,
+        receiver_ty: Ty<'db>,
+        fields: impl IntoIterator<Item = Ty<'db>>,
+        span: Span<'db>,
+    ) -> StructFieldProjection<'db> {
+        let vars = fields
             .into_iter()
             .enumerate()
             .map(|(index, ty)| MonoId {
                 name: format!("$struct_field_{}_{}", span.begin().as_u32(), index),
-                ty: MonoTy::new_unchecked(
-                    normalizer.normalize_ty(subst.apply_ty(self.driver.db, ty)),
-                ),
+                ty: MonoTy::new_unchecked(ty),
                 span,
             })
             .collect::<Vec<_>>();
@@ -1808,11 +1908,7 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
             ty: MonoTy::new_unchecked(receiver_ty),
             kind: MonoPatKind::Con {
                 ctor: MonoId {
-                    name: ctor_name(
-                        self.driver.db,
-                        Some(adt),
-                        hir_nameres::CtorIndex::from_usize(0),
-                    ),
+                    name: ctor_name(db, Some(adt), hir_nameres::CtorIndex::from_usize(0)),
                     ty: MonoTy::new_unchecked(receiver_ty),
                     span,
                 },
@@ -1826,7 +1922,95 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
                     .collect(),
             },
         };
-        Some(StructFieldProjection { pat, vars, index })
+        StructFieldProjection { pat, vars, index }
+    }
+
+    fn local_member_write(
+        &mut self,
+        write: &hir_ty::infer::MemberWrite<'db>,
+        span: Span<'db>,
+    ) -> Option<Vec<MonoStmt<'db>>> {
+        use hir_ty::infer::MemberWriteValue;
+        let db = self.driver.db;
+        let binding = self.expr(write.root)?;
+        let mut projections = Vec::new();
+        for field in &write.projections {
+            let adt = self.driver.adts.get(&field.adt)?.adt;
+            let receiver = self.normalize_body_ty(self.subst.apply_ty(db, field.receiver_ty));
+            let fields = field
+                .field_tys
+                .iter()
+                .map(|&ty| self.normalize_body_ty(self.subst.apply_ty(db, ty)));
+            projections.push(Self::struct_projection(
+                db,
+                adt,
+                field.field,
+                receiver,
+                fields,
+                span,
+            ));
+        }
+        let mut stmts = Vec::new();
+        let mut save = |label: &str, value: MonoExpr<'db>| {
+            let id = MonoId {
+                name: format!(
+                    "$member_{}_{}_{}",
+                    write.target.as_usize(),
+                    stmts.len(),
+                    label
+                ),
+                ty: value.ty,
+                span,
+            };
+            let reference = MonoExpr {
+                span,
+                ty: id.ty,
+                kind: MonoExprKind::Var(id.clone()),
+            };
+            stmts.push(MonoStmt {
+                span,
+                kind: MonoStmtKind::Let {
+                    mode: LetMode::Runtime,
+                    ty: Some(id.ty),
+                    id,
+                    init: Some(value),
+                },
+            });
+            reference
+        };
+        let value = match write.value {
+            MemberWriteValue::Plain(expr) => self.expr(expr)?,
+            MemberWriteValue::Compound { operator, old_leaf } => {
+                let mut old = binding.clone();
+                for field in &projections {
+                    old = self.struct_field_call(old, field.clone(), None, None, span)?;
+                }
+                let previous = self.member_operand.replace((old_leaf, save("old", old)));
+                let value = self.expr(operator);
+                self.member_operand = previous;
+                value?
+            }
+        };
+        let mut value = save("value", value);
+        // Preserve siblings from the root after the RHS has run.
+        let mut parents = vec![save("parent", binding.clone())];
+        for field in projections.split_last()?.1 {
+            let inner =
+                self.struct_field_call(parents.last()?.clone(), field.clone(), None, None, span)?;
+            parents.push(save("parent", inner));
+        }
+        for (parent, field) in parents.into_iter().zip(projections).rev() {
+            value = self.struct_field_call(parent, field, Some(value), None, span)?;
+        }
+        stmts.push(MonoStmt {
+            span,
+            kind: MonoStmtKind::Assign {
+                op: hir::ast::function::AssignOp::Plain,
+                lhs: binding,
+                rhs: value,
+            },
+        });
+        Some(stmts)
     }
 
     fn struct_storage_field_base(&self, lhs: Id<Expr<'db>>) -> Option<Id<Expr<'db>>> {
@@ -1850,6 +2034,7 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
     fn struct_storage_field_ref(
         &mut self,
         expr: Id<Expr<'db>>,
+        access_class: &str,
         span: Span<'db>,
     ) -> Option<(MonoExpr<'db>, Ty<'db>)> {
         let base = self.struct_storage_field_base(expr)?;
@@ -1865,7 +2050,7 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
             .collect::<Vec<_>>();
         let struct_ty = self.subst.apply_ty(self.driver.db, self.expr_ty(base)?);
         let struct_ty = self.normalize_body_ty(struct_ty);
-        if !self.struct_storage_layout_is_derived(struct_ty, span) {
+        if !self.struct_storage_layout_is_derived(struct_ty, access_class, span) {
             return None;
         }
         let mut prefix = self.contract_field_tys(field_id, span)?;
@@ -1877,12 +2062,17 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
 
     /// Whether `struct_ty` is stored through the compiler-derived impls.
     ///
-    /// The derived `CanStore` impl stores the derived `Generic` representation
+    /// The derived reader and writer use the derived `Generic` representation
     /// of the struct, and the product impl of `std.StorageGeneric` places the
     /// fields of that representation one after another. A hand-written
-    /// `CanStore` or `Generic` impl may lay the fields out differently, so a
-    /// struct that has one is loaded and stored as a whole.
-    fn struct_storage_layout_is_derived(&mut self, struct_ty: Ty<'db>, span: Span<'db>) -> bool {
+    /// reader, writer or `Generic` impl may use a different layout, so a
+    /// handwritten operation must access the whole struct.
+    fn struct_storage_layout_is_derived(
+        &mut self,
+        struct_ty: Ty<'db>,
+        access_class: &str,
+        span: Span<'db>,
+    ) -> bool {
         let db = self.driver.db;
         let TyKind::Named {
             ctor: TyCtor::User(user),
@@ -1891,18 +2081,18 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
         else {
             return false;
         };
-        let (Some(storage_ty), Some(can_store)) = (
+        let (Some(storage_ty), Some(access)) = (
             self.canonical_std_adt_ty("storage", vec![struct_ty]),
-            self.visible_canonical_type_def("CanStore", hir_nameres::DefResolutionKind::Class),
+            self.visible_canonical_type_def(access_class, hir_nameres::DefResolutionKind::Class),
         ) else {
             return false;
         };
-        let pred = Pred::in_class(db, ClassId::User(can_store), storage_ty, vec![struct_ty]);
+        let pred = Pred::in_class(db, ClassId::User(access), storage_ty, vec![struct_ty]);
         if !matches!(
             self.driver
                 .solve_pred_in_module(pred, self.info.module, Some(span)),
             Some(Evidence::Derived {
-                kind: DerivedClauseKind::CanStore { .. },
+                kind: DerivedClauseKind::CanStore { .. } | DerivedClauseKind::CanWrite { .. },
                 ..
             })
         ) {
@@ -1935,12 +2125,12 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
         // The parser represents `s.f op= v` as `s.f = s.f op v`, so `op` is
         // `None` here and the right-hand side already reads the field.
         if op.is_none()
-            && let Some((slot, _)) = self.struct_storage_field_ref(lhs, lhs_span)
+            && let Some((slot, _)) = self.struct_storage_field_ref(lhs, "CanWrite", lhs_span)
         {
             let value = self.expr(rhs)?;
             let store = self.resolved_contract_field_class_call(
-                "CanStore",
-                "store",
+                "CanWrite",
+                "write",
                 vec![slot, value],
                 Ty::unit(self.driver.db),
                 span,
@@ -2519,9 +2709,9 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
                 }
             };
         }
-        let store = self.resolved_class_call(
-            "CanStore",
-            "store",
+        let store = self.resolved_contract_field_class_call(
+            "CanWrite",
+            "write",
             vec![slot_var.clone(), value],
             Ty::unit(self.driver.db),
             span,
@@ -3045,8 +3235,8 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
     }
 
     /// Resolves a synthesized contract-field call against the canonical class
-    /// that is visible in the source module. Unlike operator lowering, these
-    /// calls come from the compiler-generated FieldAccess instances and must
+    /// for this place. The writer is intrinsic to a storage reference even
+    /// if its name was omitted from a selective import. These calls must
     /// not consider unrelated reachable classes that happen to share a name.
     fn resolved_contract_field_class_call(
         &mut self,
@@ -3275,6 +3465,16 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
         name: &str,
         expected_kind: hir_nameres::DefResolutionKind,
     ) -> Option<DefId<'db>> {
+        // A synthesized storage write has the capability of std's storage type.
+        // A selective import need not name CanWrite to perform an indexed write.
+        if name == "CanWrite" && expected_kind == hir_nameres::DefResolutionKind::Class {
+            return self
+                .driver
+                .classes
+                .keys()
+                .copied()
+                .find(|def| is_canonical_std_def_named(self.driver.db, *def, name));
+        }
         let hir_nameres::Resolution::Def { def, kind } = self.visible_type_resolution(name)? else {
             return None;
         };
@@ -3491,7 +3691,7 @@ fn bool_ctor_name(value: bool) -> &'static str {
     }
 }
 
-fn ty_is_storage_array<'db>(db: &'db dyn Db, ty: Ty<'db>) -> bool {
+pub(super) fn ty_is_storage_array<'db>(db: &'db dyn Db, ty: Ty<'db>) -> bool {
     let TyKind::Named {
         ctor: TyCtor::User(storage),
         args: storage_args,
@@ -3511,7 +3711,7 @@ fn ty_is_storage_array<'db>(db: &'db dyn Db, ty: Ty<'db>) -> bool {
     )
 }
 
-fn ty_is_storage_collection<'db>(db: &'db dyn Db, ty: Ty<'db>) -> bool {
+pub(super) fn ty_is_storage_collection<'db>(db: &'db dyn Db, ty: Ty<'db>) -> bool {
     let TyKind::Named {
         ctor: TyCtor::User(storage),
         args: storage_args,
@@ -3532,7 +3732,10 @@ fn ty_is_storage_collection<'db>(db: &'db dyn Db, ty: Ty<'db>) -> bool {
     )
 }
 
-fn storage_collection_element_ref_ty<'db>(db: &'db dyn Db, ty: Ty<'db>) -> Option<Ty<'db>> {
+pub(super) fn storage_collection_element_ref_ty<'db>(
+    db: &'db dyn Db,
+    ty: Ty<'db>,
+) -> Option<Ty<'db>> {
     let TyKind::Named {
         ctor: storage_ctor @ TyCtor::User(storage),
         args: storage_args,
@@ -3580,7 +3783,7 @@ fn ty_is_storage_ref<'db>(db: &'db dyn Db, ty: Ty<'db>) -> bool {
     )
 }
 
-fn ty_is_memory_dyn_array<'db>(db: &'db dyn Db, ty: Ty<'db>) -> bool {
+pub(super) fn ty_is_memory_dyn_array<'db>(db: &'db dyn Db, ty: Ty<'db>) -> bool {
     let TyKind::Named {
         ctor: TyCtor::User(memory),
         args: memory_args,
@@ -3601,7 +3804,7 @@ fn ty_is_memory_dyn_array<'db>(db: &'db dyn Db, ty: Ty<'db>) -> bool {
 }
 
 /// Whether `memory<DynArray<memory<_>>>`: the elements are memory pointers.
-fn memory_dyn_array_elem_is_memory<'db>(db: &'db dyn Db, ty: Ty<'db>) -> bool {
+pub(super) fn memory_dyn_array_elem_is_memory<'db>(db: &'db dyn Db, ty: Ty<'db>) -> bool {
     let TyKind::Named { args, .. } = ty.kind(db) else {
         return false;
     };
@@ -3623,7 +3826,7 @@ fn memory_dyn_array_elem_is_memory<'db>(db: &'db dyn Db, ty: Ty<'db>) -> bool {
     )
 }
 
-fn ty_is_calldata_array<'db>(db: &'db dyn Db, ty: Ty<'db>) -> bool {
+pub(super) fn ty_is_calldata_array<'db>(db: &'db dyn Db, ty: Ty<'db>) -> bool {
     let TyKind::Named {
         ctor: TyCtor::User(calldata),
         args: calldata_args,

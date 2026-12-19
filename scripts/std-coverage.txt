@@ -1,0 +1,43 @@
+# std's bodies without a law in std's proofs, as `scripts/std-coverage.py` checks it.
+# `command`: a command proves the law where a project uses the body (body, a tab, the command).
+# `compile-time`: the compiler folds the body; no run reaches it.
+# `unreachable`: no program can call the body (body, a tab, why).
+# `open`: no law yet.
+# After adding laws, run the check with --write to drop the bodies that have one.
+
+## command
+StorageGeneric.impl#CanStore<storage(($0,$1)),($0,$1)>.load	solcore_storage_generic
+StorageGeneric.impl#CanStore<storage(($0,$1)),($0,$1)>.store	solcore_storage_generic
+StorageGeneric.impl#CanStore<storage(sum($0,$1)),sum($0,$1)>.load	solcore_storage_generic
+StorageGeneric.impl#CanStore<storage(sum($0,$1)),sum($0,$1)>.store	solcore_storage_generic
+StorageGeneric.impl#CanWrite<storage(($0,$1)),($0,$1)>.write	solcore_storage_generic
+StorageGeneric.impl#CanWrite<storage(sum($0,$1)),sum($0,$1)>.write	solcore_storage_generic
+StorageGeneric.impl#StorageSize<sum($0,$1)>.size	solcore_size_sum
+StorageGeneric.impl#StorageType<($0,$1)>.load	solcore_storage_type_laws
+StorageGeneric.impl#StorageType<($0,$1)>.store	solcore_storage_type_laws
+StorageGeneric.impl#StorageType<sum($0,$1)>.load	solcore_storage_type_laws
+StorageGeneric.impl#StorageType<sum($0,$1)>.store	solcore_storage_type_laws
+StorageGeneric.loadGeneric	solcore_storage_generic_fns
+StorageGeneric.storeGeneric	solcore_storage_generic_fns
+dispatch.impl#ExecMethod<Fallback($0,(),(),$1)>.exec	solcore_prepare_entry
+dispatch.impl#ExecMethod<Method($0,NonPayable,$1,$2,$3)>.exec	solcore_prepare_entry
+dispatch.impl#ExecMethod<Method($0,Payable,$1,$2,$3)>.exec	solcore_prepare_entry
+dispatch.impl#RunContract<Contract($0,$1)>.exec	solcore_prepare_entry
+dispatch.impl#RunDispatch<($0,$1)>.go	solcore_prepare_entry
+dispatch.impl#RunDispatch<()>.go	solcore_prepare_entry
+dispatch.impl#RunDispatch<Method($0,$1,$2,$3,$4)>.go	solcore_prepare_entry
+dispatch.selector_matches	solcore_prepare_entry
+std.impl#StorageSize<($0,$1)>.size	solcore_size_pair
+std.rval	solcore_rval
+
+## compile-time
+std.impl#Add<integer>.add
+std.impl#Mul<integer>.mul
+std.impl#Num<$0>.fromInteger
+std.impl#Ord<integer>.gt
+std.impl#Sub<integer>.sub
+
+## unreachable
+std.impl#CanStore<storage(mapping($0,$1)),storage(mapping($0,$1))>.store	the compiler refuses every instance its `where` needs (SC0246): `CanWrite`, `storage` and `mapping` are std's and std has none; assigning a mapping is a type error
+
+## open

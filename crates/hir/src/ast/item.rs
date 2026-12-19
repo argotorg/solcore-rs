@@ -11,7 +11,7 @@ use crate::{
     arena::{Arena, Id},
     ast::{
         Ident,
-        function::{Expr, FuncBody, FuncSig},
+        function::{Expr, ExprKind, FuncBody, FuncSig},
         ty::{PredRef, TypeRef},
     },
     span::{Span, Spanned, SpannedElem},
@@ -508,6 +508,59 @@ impl<'db> FieldInit<'db> {
     /// Creates a contract field initializer.
     pub fn new(span: Span<'db>, root: Id<Expr<'db>>, exprs: Arena<Expr<'db>>) -> Self {
         Self { span, root, exprs }
+    }
+
+    /// Copies this expression tree into a function, preserving source spans
+    /// and the independent arenas of any nested lambdas.
+    pub fn copy_into(&self, exprs: &mut Arena<Expr<'db>>) -> Id<Expr<'db>> {
+        let ids: Vec<_> = self
+            .exprs
+            .iter()
+            .map(|(_, e)| exprs.alloc(e.clone()))
+            .collect();
+        let rebase = |id: &mut Id<Expr<'db>>| *id = ids[id.as_usize()];
+        for &id in &ids {
+            match &mut exprs[id].kind {
+                ExprKind::DotCtor { args, .. } | ExprKind::Tuple(args) | ExprKind::Array(args) => {
+                    args.iter_mut().for_each(rebase);
+                }
+                ExprKind::NewArray { len: child, .. }
+                | ExprKind::Field { base: child, .. }
+                | ExprKind::TypeAnnot { expr: child, .. }
+                | ExprKind::UnaryOp { expr: child, .. } => rebase(child),
+                ExprKind::BinOp { lhs, rhs, .. }
+                | ExprKind::Index {
+                    base: lhs,
+                    index: rhs,
+                } => {
+                    rebase(lhs);
+                    rebase(rhs);
+                }
+                ExprKind::Slice { base, start, end } => {
+                    rebase(base);
+                    start.iter_mut().chain(end).for_each(rebase);
+                }
+                ExprKind::Call { callee, args } => {
+                    rebase(callee);
+                    args.iter_mut().for_each(rebase);
+                }
+                ExprKind::If {
+                    cond,
+                    then_expr,
+                    else_expr,
+                } => {
+                    rebase(cond);
+                    rebase(then_expr);
+                    rebase(else_expr);
+                }
+                ExprKind::Lit(_)
+                | ExprKind::Ident(_)
+                | ExprKind::Proxy { .. }
+                | ExprKind::Lambda { .. }
+                | ExprKind::Error => {}
+            }
+        }
+        ids[self.root.as_usize()]
     }
 }
 

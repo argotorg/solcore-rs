@@ -1,0 +1,162 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/yul_word_validity/main.sol
+---
+error[SC0252]: duplicate Yul switch case value
+ --> /main/main.sol:7:14
+  |
+5 |         switch n
+6 |         case 1 {}
+  |              - first case with this value
+7 |         case 0x01 {}
+  |              ^^^^ same word value
+8 |         case true {}
+  |
+---
+
+error[SC0252]: duplicate Yul switch case value
+ --> /main/main.sol:8:14
+  |
+5 |         switch n
+6 |         case 1 {}
+  |              - first case with this value
+7 |         case 0x01 {}
+8 |         case true {}
+  |              ^^^^ same word value
+9 |         switch n
+  |
+---
+
+error[SC0252]: duplicate Yul switch case value
+  --> /main/main.sol:11:14
+   |
+ 9 |         switch n
+10 |         case false {}
+   |              ----- first case with this value
+11 |         case "" {}
+   |              ^^ same word value
+12 |         switch n
+   |
+---
+
+error[SC0252]: duplicate Yul switch case value
+  --> /main/main.sol:14:14
+   |
+12 |         switch n
+13 |         case "A" {}
+   |              --- first case with this value
+14 |         case 0x4100000000000000000000000000000000000000000000000000000000000000 {}
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ same word value
+15 |     }
+   |
+---
+
+error[SC0253]: cannot define a Yul function in a for-loop initializer
+  --> /main/main.sol:21:22
+   |
+20 |         for {
+21 |             function f() {}
+   |                      ^ function defined here
+22 |             if 1 {
+   |
+---
+
+error[SC0253]: cannot define a Yul function in a for-loop initializer
+  --> /main/main.sol:23:26
+   |
+22 |             if 1 {
+23 |                 function g() {}
+   |                          ^ function defined here
+24 |             }
+   |
+---
+
+error[SC0254]: Yul `memoryguard` requires a numeric literal argument
+  --> /main/main.sol:31:25
+   |
+30 |     assembly {
+31 |         pop(memoryguard(n))
+   |                         ^ expected a decimal or hexadecimal literal
+32 |         pop(memoryguard(true))
+   |
+---
+
+error[SC0254]: Yul `memoryguard` requires a numeric literal argument
+  --> /main/main.sol:32:25
+   |
+31 |         pop(memoryguard(n))
+32 |         pop(memoryguard(true))
+   |                         ^^^^ expected a decimal or hexadecimal literal
+33 |         pop(memoryguard(add(1, 2)))
+   |
+---
+
+error[SC0254]: Yul `memoryguard` requires a numeric literal argument
+  --> /main/main.sol:33:25
+   |
+32 |         pop(memoryguard(true))
+33 |         pop(memoryguard(add(1, 2)))
+   |                         ^^^^^^^^^ expected a decimal or hexadecimal literal
+34 |     }
+   |
+---
+
+error[SC0255]: Yul numeric literal exceeds 256 bits
+  --> /main/main.sol:39:13
+   |
+38 |     assembly {
+39 |         pop(115792089237316195423570985008687907853269984665640564039457584007913129639936)
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ outside the word range
+40 |         switch n
+   |
+---
+
+error[SC0255]: Yul numeric literal exceeds 256 bits
+  --> /main/main.sol:41:14
+   |
+40 |         switch n
+41 |         case 0x10000000000000000000000000000000000000000000000000000000000000000 {}
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ outside the word range
+42 |         case "123456789012345678901234567890123" {}
+   |
+---
+
+error[SC0256]: Yul string literal exceeds 32 bytes (found 33)
+  --> /main/main.sol:42:14
+   |
+41 |         case 0x10000000000000000000000000000000000000000000000000000000000000000 {}
+42 |         case "123456789012345678901234567890123" {}
+   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ string used as a word
+43 |         let live := "1234567890123456789012345678901é"
+   |
+---
+
+error[SC0256]: Yul string literal exceeds 32 bytes (found 33)
+  --> /main/main.sol:43:21
+   |
+42 |         case "123456789012345678901234567890123" {}
+43 |         let live := "1234567890123456789012345678901é"
+   |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ string used as a word
+44 |         setimmutable(0, "id", "123456789012345678901234567890123")
+   |
+---
+
+error[SC0256]: Yul string literal exceeds 32 bytes (found 33)
+  --> /main/main.sol:44:31
+   |
+43 |         let live := "1234567890123456789012345678901é"
+44 |         setimmutable(0, "id", "123456789012345678901234567890123")
+   |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ string used as a word
+45 |         stop()
+   |
+---
+
+error[SC0256]: Yul string literal exceeds 32 bytes (found 33)
+  --> /main/main.sol:46:21
+   |
+45 |         stop()
+46 |         let dead := "123456789012345678901234567890123"
+   |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ string used as a word
+47 |     }
+   |

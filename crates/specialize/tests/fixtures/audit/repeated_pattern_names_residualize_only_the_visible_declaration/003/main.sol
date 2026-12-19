@@ -1,6 +1,7 @@
 pragma solcore;
 
-//~ specialize: loader bare
+//~ specialize: loader fixture
+//~ specialize: frontend SC0123
 
 enum Box<a> {
     Box(a)

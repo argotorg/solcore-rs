@@ -15,7 +15,7 @@ function skippedInitializer() returns (word) {
 }
 
 function captureCaller(x: word) returns (function () returns (word)) {
-    let y: word;
+    let y: word = 0;
     return lam () -> word {
         if (true) {
             return x;

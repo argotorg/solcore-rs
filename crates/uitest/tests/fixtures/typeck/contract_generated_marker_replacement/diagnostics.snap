@@ -1,0 +1,18 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/contract_generated_marker_replacement/main.sol
+---
+error[SC0239]: generated contract code resolves `TupleValue` to a different definition
+  --> /main/main.sol:12:14
+   |
+ 6 |
+ 7 | enum TupleValue<t> {
+   |      ---------- this definition is in scope
+ 8 |     TupleValue(t)
+...
+11 | contract Pair {
+12 |     function f(x: (uint256, uint256)) public {}
+   |              ^ generation needs the canonical `TupleValue`
+13 | }
+   |

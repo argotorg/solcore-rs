@@ -23,6 +23,7 @@ export {
     ABIDecoder(*),
     ABIElement,
     ABIElementAttribs,
+    ABIElementEncode,
     ABIEncode,
     ABITuple(*),
     Add,
@@ -36,6 +37,7 @@ export {
     Bounded,
     CalldataWordReader(*),
     CanStore,
+    CanWrite,
     ContractStorage(*),
     Div,
     DynArray,
@@ -76,7 +78,7 @@ export {
     addmod,
     allocateDynamicArray,
     assignRef,
-    address(*),
+    address,
     allocate_memory,
     allocate_zeroed_memory,
     and,
@@ -86,7 +88,7 @@ export {
     assert,
     byte(*),
     bytes,
-    bytes4(*),
+    bytes4,
     bytes32(*),
     bandWord,
     borWord,
@@ -102,6 +104,7 @@ export {
     empty(*),
     eqWord,
     erc7201,
+    firstBytes4,
     frombool,
     ge,
     getReader,
@@ -1167,6 +1170,11 @@ enum address {
     address(word)
 }
 
+function address(w: word) returns (address) {
+    require(shr(160, w) == 0, Error(0x7cc04fa7)); // DirtyHigherBitsForAddress()
+    return address.address(w);
+}
+
 impl Typedef<address, word> {
     function rep(x: address) returns (word) {
         match (x) {
@@ -1190,6 +1198,16 @@ impl Eq<address> {
 
 enum bytes4 {
     bytes4(word)
+}
+
+function bytes4(w: word) returns (bytes4) {
+    require(shr(32, w) == 0, Error(0xf8eff6b3)); // DirtyPaddingForBytes4()
+    return bytes4.bytes4(w);
+}
+
+// The first four bytes of a word in EVM byte order, right-aligned as a bytes4.
+function firstBytes4(w: word) returns (bytes4) {
+    return bytes4.bytes4(shr(224, w));
 }
 
 impl Typedef<bytes4, word> {
@@ -1793,12 +1811,13 @@ impl ABIAttribs<bytes> {
     }
 }
 
-// computes the attribs for a pair of two types that implement attribs
-impl<a, b> ABIAttribs<(a, b)> where a: ABIAttribs, b: ABIAttribs {
+// computes the attribs for a pair of two types that implement attribs. A pair
+// is a field list: its head is one field (a pair in the head is a nested tuple,
+// read through ABIElement), its tail the remaining fields.
+impl<a, b> ABIAttribs<(a, b)> where a: ABIAttribs, b: ABIAttribs, ABIElement<a>: ABIElementAttribs {
     function headSize(ty: Proxy<(a, b)>) returns (word) {
-        let pa: Proxy<a>;
         let pb: Proxy<b>;
-        let sza = ABIAttribs.headSize(pa);
+        let sza = ABIElementAttribs.headSize(@ABIElement<a>);
         let szb = ABIAttribs.headSize(pb);
         return sza + szb;
     }
@@ -1985,14 +2004,14 @@ impl ABIEncode<()> {
     }
 }
 
-// abi encoding for a pair of two encodable types
-impl<a, b> ABIEncode<(a, b)> where a: ABIAttribs, a: ABIEncode, b: ABIEncode {
+// abi encoding for a pair of two encodable types: the head is one field (a
+// pair in the head is a nested tuple), the tail the remaining fields
+impl<a, b> ABIEncode<(a, b)> where ABIElement<a>: ABIElementEncode<a>, ABIElement<a>: ABIElementAttribs, b: ABIEncode {
     function encodeInto(x: (a, b), basePtr: word, offset: word, tail: word) returns (word) {
         match (x) {
             case (l, r) {
-                let newTail = ABIEncode.encodeInto(l, basePtr, offset, tail);
-                let pa: Proxy<a>;
-                let a_sz = ABIAttribs.headSize(pa);
+                let newTail = ABIElementEncode.encodeElement(@ABIElement<a>, l, basePtr, offset, tail);
+                let a_sz = ABIElementAttribs.headSize(@ABIElement<a>);
                 return ABIEncode.encodeInto(r, basePtr, offset + a_sz, newTail);
             }
         }
@@ -2096,7 +2115,7 @@ impl<reader> ABIDecode<ABIDecoder<bytes4, reader>, bytes4> where reader: WordRea
     function decode(ptr: ABIDecoder<bytes4, reader>, currentHeadOffset: word) returns (bytes4) {
         let raw = WordReader.read(WordReader.advance(ptr, currentHeadOffset));
         require(shl(32, raw) == 0, Error(0xf8eff6b3)); // DirtyPaddingForBytes4()
-        return bytes4(shr(224, raw));
+        return firstBytes4(raw);
     }
 }
 
@@ -2115,9 +2134,7 @@ impl<reader> ABIDecode<ABIDecoder<bool, reader>, bool> where reader: WordReader 
 impl<reader> ABIDecode<ABIDecoder<address, reader>, address> where reader: WordReader {
     function decode(ptr: ABIDecoder<address, reader>, currentHeadOffset: word) returns (address) {
         let raw = WordReader.read(WordReader.advance(ptr, currentHeadOffset));
-        require(shr(160, raw) == 0, Error(0x7cc04fa7)); // DirtyHigherBitsForAddress()
-        let syntaxValue4: address = Typedef.abs(raw);
-        return syntaxValue4;
+        return address(raw);
     }
 }
 
@@ -2161,17 +2178,17 @@ impl<reader> ABIDecode<ABIDecoder<memory<bytes>, reader>, memory<bytes>> where r
     }
 }
 
-// ABI decoding for a pair of decodable values
+// ABI decoding for a pair of decodable values: the head is one field (a pair
+// in the head is a nested tuple), the tail the remaining fields
 // FAIL: Coverage
-impl<a, b, a_decoded, b_decoded, reader> ABIDecode<ABIDecoder<(a, b), reader>, (a_decoded, b_decoded)> where reader: WordReader, ABIDecoder<b, reader>: ABIDecode<b_decoded>, ABIDecoder<a, reader>: ABIDecode<a_decoded>, a: ABIAttribs {
+impl<a, b, a_decoded, b_decoded, reader> ABIDecode<ABIDecoder<(a, b), reader>, (a_decoded, b_decoded)> where reader: WordReader, ABIDecoder<b, reader>: ABIDecode<b_decoded>, ABIDecoder<ABIElement<a>, reader>: ABIDecode<a_decoded>, ABIElement<a>: ABIElementAttribs {
     function decode(ptr: ABIDecoder<(a, b), reader>, currentHeadOffset: word) returns ((a_decoded, b_decoded)) {
         match (ptr) {
             case ABIDecoder(rdr) {
-                let prx: Proxy<a>;
-                let decoder_a: ABIDecoder<a, reader> = ABIDecoder(rdr);
+                let decoder_a: ABIDecoder<ABIElement<a>, reader> = ABIDecoder(rdr);
                 let decoder_b: ABIDecoder<b, reader> = ABIDecoder(rdr);
                 let a_val: a_decoded = ABIDecode.decode(decoder_a, currentHeadOffset);
-                let b_val: b_decoded = ABIDecode.decode(decoder_b, currentHeadOffset + ABIAttribs.headSize(prx));
+                let b_val: b_decoded = ABIDecode.decode(decoder_b, currentHeadOffset + ABIElementAttribs.headSize(@ABIElement<a>));
                 return (a_val, b_val);
             }
         }
@@ -2223,9 +2240,10 @@ function checkArrayHead<reader>(rdr: reader, length: word, stride: word) returns
     WordReader.advance(rdr, length * stride);
 }
 
-// An array element is one ABI value. A primitive product normally describes an
-// argument/field list, so in this context it must instead use ABITuple's layout:
-// static tuples are inline and dynamic tuples have a single offset head.
+// An array element, or the head of a pair, is one ABI value. A primitive product
+// normally describes an argument/field list, so in this context it must instead
+// use ABITuple's layout: static tuples are inline and dynamic tuples have a
+// single offset head.
 enum ABIElement<t> {}
 
 trait ABIElementAttribs<t> {
@@ -2238,9 +2256,27 @@ default impl<t> ABIElementAttribs<ABIElement<t>> where t: ABIAttribs {
     }
 }
 
-impl<a, b> ABIElementAttribs<ABIElement<(a, b)>> where a: ABIAttribs, b: ABIAttribs {
+impl<a, b> ABIElementAttribs<ABIElement<(a, b)>> where(a, b): ABIAttribs {
     function headSize(p: Proxy<ABIElement<(a, b)>>) returns (word) {
         return ABIAttribs.headSize(@ABITuple<(a, b)>);
+    }
+}
+
+// Encodes a value `t` as one ABI value, keyed by its element marker as
+// ABIElementAttribs is: a pair frames as its ABITuple.
+trait ABIElementEncode<element, t> {
+    function encodeElement(p: Proxy<element>, x: t, basePtr: word, offset: word, tail: word) returns (word);
+}
+
+default impl<t> ABIElementEncode<ABIElement<t>, t> where t: ABIEncode {
+    function encodeElement(p: Proxy<ABIElement<t>>, x: t, basePtr: word, offset: word, tail: word) returns (word) {
+        return ABIEncode.encodeInto(x, basePtr, offset, tail);
+    }
+}
+
+impl<a, b> ABIElementEncode<ABIElement<(a, b)>, (a, b)> where(a, b): ABIAttribs, (a, b): ABIEncode {
+    function encodeElement(p: Proxy<ABIElement<(a, b)>>, x: (a, b), basePtr: word, offset: word, tail: word) returns (word) {
+        return ABIEncode.encodeInto(ABITuple(x), basePtr, offset, tail);
     }
 }
 
@@ -2251,7 +2287,7 @@ default impl<t, reader, decoded> ABIDecode<ABIDecoder<ABIElement<t>, reader>, de
     }
 }
 
-impl<a, b, reader, decoded> ABIDecode<ABIDecoder<ABIElement<(a, b)>, reader>, decoded> where reader: WordReader, a: ABIAttribs, b: ABIAttribs, ABIDecoder<(a, b), reader>: ABIDecode<decoded> {
+impl<a, b, reader, decoded> ABIDecode<ABIDecoder<ABIElement<(a, b)>, reader>, decoded> where reader: WordReader, (a, b): ABIAttribs, ABIDecoder<(a, b), reader>: ABIDecode<decoded> {
     function decode(ptr: ABIDecoder<ABIElement<(a, b)>, reader>, offset: word) returns (decoded) {
         let inner: ABIDecoder<ABITuple<(a, b)>, reader> = ABIDecoder(getReader(ptr));
         return ABIDecode.decode(inner, offset);
@@ -2363,7 +2399,7 @@ function abiArrayGet<t, t_decoded>(a: calldata<array<t>>, i: uint256) returns (t
 */
 
 pragma no-patterson-condition RVA, Assign;
-pragma no-coverage-condition MemberAccessProxy, LVA, RVA, CStructField, Assign;
+pragma no-coverage-condition MemberAccessProxy, LVA, RVA, Assign;
 pragma no-bounded-variable-condition LVA, RVA;
 
 // --- Storage ---
@@ -2461,7 +2497,7 @@ trait StorageType<self> {
 // How to copy one element of type self from one storage slot to another.
 // Whole-array assignment (a = b) copies element by element through this class,
 // the way solc's copy_array_to_storage calls the element's own copy routine.
-// The constraint lives on the *element* type, so it can gate CanStore.store for
+// The constraint lives on the *element* type, so it can gate CanWrite.write for
 // storage(array(self)) without also gating CanStore.load, which must stay
 // unconstrained, a field read has to yield the array's storage reference.
 // Instances live below, next to the CanStore instances the dynamic ones rely on.
@@ -2513,7 +2549,6 @@ impl StorageType<address> {
 
 // -- structure fields (including contract fields)
 
-trait CStructField<self, fieldType, offsetType> {}
 enum StructField<structType, fieldSelector> {
     StructField(structType)
 }
@@ -2533,49 +2568,6 @@ function memberAccessBase<a, field, fieldType, storageType, offset>(x: MemberAcc
 // ------------------------------------------------------------------
 // Contract field access
 // ------------------------------------------------------------------
-
-impl<cxt, fieldSelector, loadType, offsetType, storageType> LVA<MemberAccessProxy<ContractStorage<cxt>, fieldSelector, loadType, offsetType>, storage<storageType>> where StructField<ContractStorage<cxt>, fieldSelector>: CStructField<storage<storageType>, offsetType>, offsetType: StorageSize, storage<storageType>: CanStore<loadType> {
-    function acc(x: MemberAccessProxy<ContractStorage<cxt>, fieldSelector, loadType, offsetType>) returns (storage<storageType>) {
-        let offset: word = StorageSize.size(@offsetType);
-        let syntaxValue11: storage<storageType> = storage(offset);
-        return syntaxValue11;
-    }
-}
-
-impl<cxt, fieldSelector, loadType, offsetType, storageType> RVA<MemberAccessProxy<ContractStorage<cxt>, fieldSelector, loadType, offsetType>, loadType> where StructField<ContractStorage<cxt>, fieldSelector>: CStructField<storage<storageType>, offsetType>, storage<storageType>: CanStore<loadType>, offsetType: StorageSize {
-    function acc(x: MemberAccessProxy<ContractStorage<cxt>, fieldSelector, loadType, offsetType>) returns (loadType) {
-        let offset: word = StorageSize.size(@offsetType);
-        let syntaxValue13: storage<storageType> = storage(offset);
-        let syntaxValue12: loadType = CanStore.load(syntaxValue13);
-        return syntaxValue12;
-    }
-}
-
-// TODO: structures other than contract context
-/*
-forall structType fieldSelector fieldType storageType offsetType
-  . StructField(structType, fieldSelector):CStructField(fieldType, offsetType)
-  , offsetType:StorageSize
-  => instance MemberAccessProxy(storage(structType), fieldSelector, fieldType,  offsetType):LVA(storage(fieldType)) {
-    function acc(x:MemberAccessProxy(storage(structType), fieldSelector, fieldType,  offsetType)) -> storage(fieldType) {
-        let ptr:word = Typedef.rep(memberAccessBase(x));
-        let size:word = StorageSize.size(Proxy:Proxy(offsetType));
-        return storage(ptr + size);
-    }
-}
-
-forall structType fieldSelector fieldType storageType offsetType
-  . StructField(structType, fieldSelector):CStructField(fieldType, offsetType)
-  , offsetType:StorageSize
-  , fieldType:StorageType
-  => instance MemberAccessProxy(storage(structType), fieldSelector, fieldType,  offsetType):RVA(fieldType) {
-    function acc(x:MemberAccessProxy(storage(structType), fieldSelector, fieldType,  offsetType)) -> fieldType {
-        let ptr:word = Typedef.rep(memberAccessBase(x));
-        let size:word = StorageSize.size(Proxy:Proxy(offsetType));
-        return CanStore.load(ptr + size);
-    }
-}
-*/
 
 enum ContractStorage<cxt> {
     ContractStorage(cxt)
@@ -2709,10 +2701,10 @@ impl<t> Array<storage<array<t>>> where t: StorageSize {
 
 // The value pushed is whatever the element's storage reference can store, rather
 // than the element tag type itself. That is what lets array(string) accept a
-// memory(string), via storage(string):CanStore(memory(string)). For word-sized
-// elements v collapses to the element type and CanStore.store delegates to
+// memory(string), via storage(string):CanWrite(memory(string)). For word-sized
+// elements v collapses to the element type and CanWrite.write delegates to
 // StorageType.store.
-impl<t, v> ArrayPush<storage<array<t>>, v> where storage<t>: CanStore<v>, t: StorageSize {
+impl<t, v> ArrayPush<storage<array<t>>, v> where storage<t>: CanWrite<v>, t: StorageSize {
     function push(arr: storage<array<t>>, val: v) returns (()) {
         let slot: word = Typedef.rep(arr);
         let n: word = sload(slot);
@@ -2720,7 +2712,7 @@ impl<t, v> ArrayPush<storage<array<t>>, v> where storage<t>: CanStore<v>, t: Sto
             panic(0x41);
         }
         Array.setLength(arr, uint256(n + 1));
-        CanStore.store(storageArrayElement(arr, n), val);
+        CanWrite.write(storageArrayElement(arr, n), val);
     }
 }
 
@@ -2736,20 +2728,24 @@ function rval<a, b>(x: a) returns (b) where a: RVA<b> {
     return RVA.acc(x);
 }
 
-// TODO: consider merging CanStore and Assign
 trait Assign<lhs, rhs> {
     function assign(l: lhs, r: rhs) returns (());
 }
 
-// a can store b; e.g. storage(string) : memory(string)
+// A reference that can write a value of type b.
+trait CanWrite<a, b> {
+    function write(r: a, v: b) returns (());
+}
+
+// Loading a reference does not require permission to write through it.
 trait CanStore<a, b> {
-    function store(r: a, v: b) returns (());
+    function store(r: a, v: b) returns (()) where a: CanWrite<b>;
     function load(r: a) returns (b);
 }
 
-impl<a, b> Assign<a, b> where a: CanStore<b> {
+impl<a, b> Assign<a, b> where a: CanWrite<b> {
     function assign(l: a, r: b) returns (()) {
-        CanStore.store(l, r);
+        CanWrite.write(l, r);
     }
 }
 
@@ -2766,56 +2762,85 @@ default instance a:CanStore(a) {
 */
 
 impl CanStore<storage<word>, word> {
-    function store(l: storage<word>, r: word) returns (()) {
-        StorageType.store(Typedef.rep(l), r);
+    function store(l: storage<word>, r: word) returns (()) where storage<word>: CanWrite<word> {
+        CanWrite.write(l, r);
     }
     function load(l: storage<word>) returns (word) {
         return StorageType.load(Typedef.rep(l));
     }
 }
 
-impl CanStore<storage<uint256>, uint256> {
-    function store(l: storage<uint256>, r: uint256) returns (()) {
+impl CanWrite<storage<word>, word> {
+    function write(l: storage<word>, r: word) returns (()) {
         StorageType.store(Typedef.rep(l), r);
+    }
+}
+
+impl CanStore<storage<uint256>, uint256> {
+    function store(l: storage<uint256>, r: uint256) returns (()) where storage<uint256>: CanWrite<uint256> {
+        CanWrite.write(l, r);
     }
     function load(l: storage<uint256>) returns (uint256) {
         return StorageType.load(Typedef.rep(l));
     }
 }
 
-impl CanStore<storage<bytes32>, bytes32> {
-    function store(l: storage<bytes32>, r: bytes32) returns (()) {
+impl CanWrite<storage<uint256>, uint256> {
+    function write(l: storage<uint256>, r: uint256) returns (()) {
         StorageType.store(Typedef.rep(l), r);
+    }
+}
+
+impl CanStore<storage<bytes32>, bytes32> {
+    function store(l: storage<bytes32>, r: bytes32) returns (()) where storage<bytes32>: CanWrite<bytes32> {
+        CanWrite.write(l, r);
     }
     function load(l: storage<bytes32>) returns (bytes32) {
         return StorageType.load(Typedef.rep(l));
     }
 }
 
-impl CanStore<storage<address>, address> {
-    function store(l: storage<address>, r: address) returns (()) {
+impl CanWrite<storage<bytes32>, bytes32> {
+    function write(l: storage<bytes32>, r: bytes32) returns (()) {
         StorageType.store(Typedef.rep(l), r);
+    }
+}
+
+impl CanStore<storage<address>, address> {
+    function store(l: storage<address>, r: address) returns (()) where storage<address>: CanWrite<address> {
+        CanWrite.write(l, r);
     }
     function load(l: storage<address>) returns (address) {
         return StorageType.load(Typedef.rep(l));
     }
 }
 
+impl CanWrite<storage<address>, address> {
+    function write(l: storage<address>, r: address) returns (()) {
+        StorageType.store(Typedef.rep(l), r);
+    }
+}
+
 // bool has no StorageType instance (it is a builtin, not a Typedef(word)), but it
 // round-trips through word via frombool / tobool, so it can still be stored.
 impl CanStore<storage<bool>, bool> {
-    function store(l: storage<bool>, r: bool) returns (()) {
-        StorageType.store(Typedef.rep(l), frombool(r));
+    function store(l: storage<bool>, r: bool) returns (()) where storage<bool>: CanWrite<bool> {
+        CanWrite.write(l, r);
     }
     function load(l: storage<bool>) returns (bool) {
         return tobool(StorageType.load(Typedef.rep(l)));
     }
 }
 
+impl CanWrite<storage<bool>, bool> {
+    function write(l: storage<bool>, r: bool) returns (()) {
+        StorageType.store(Typedef.rep(l), frombool(r));
+    }
+}
+
 impl<k, v> CanStore<storage<mapping(k => v)>, storage<mapping(k => v)>> {
-    function store(l: storage<mapping(k => v)>, r: storage<mapping(k => v)>) returns (()) {
-        // StorageType.store(Typedef.rep(l), r);
-        unimplemented();
+    function store(l: storage<mapping(k => v)>, r: storage<mapping(k => v)>) returns (()) where storage<mapping(k => v)>: CanWrite<storage<mapping(k => v)>> {
+        CanWrite.write(l, r);
     }
     function load(l: storage<mapping(k => v)>) returns (storage<mapping(k => v)>) {
         // "Loading" a storage mapping field yields its storage reference (the
@@ -2825,20 +2850,8 @@ impl<k, v> CanStore<storage<mapping(k => v)>, storage<mapping(k => v)>> {
 }
 
 impl<v> CanStore<storage<array<v>>, storage<array<v>>> where v: StorageCopy, v: StorageSize {
-    // Whole-array assignment is a deep copy, as in Solidity: a = b resizes a
-    // to b's length and then copies every
-    // element. Assigning an array to itself is a no-op. A *local* bound to an
-    // array field stays an alias, because a let is not an Assign.assign.
-    function store(l: storage<array<v>>, r: storage<array<v>>) returns (()) {
-        let dst: word = Typedef.rep(l);
-        let src: word = Typedef.rep(r);
-        if (dst != src) {
-            let newLen: word = sload(src);
-            Array.setLength(l, uint256(newLen));
-            for (let i = 0; i < newLen; i += 1) {
-                StorageCopy.copySlot(storageArrayElement(l, i), storageArrayElement(r, i));
-            }
-        }
+    function store(l: storage<array<v>>, r: storage<array<v>>) returns (()) where storage<array<v>>: CanWrite<storage<array<v>>> {
+        CanWrite.write(l, r);
     }
     function load(l: storage<array<v>>) returns (storage<array<v>>) {
         // "Loading" a storage array field yields its storage reference (the
@@ -2849,11 +2862,29 @@ impl<v> CanStore<storage<array<v>>, storage<array<v>>> where v: StorageCopy, v: 
     }
 }
 
+impl<v> CanWrite<storage<array<v>>, storage<array<v>>> where v: StorageCopy, v: StorageSize {
+    // Whole-array assignment is a deep copy, as in Solidity: a = b resizes a
+    // to b's length and then copies every
+    // element. Assigning an array to itself is a no-op. A *local* bound to an
+    // array field stays an alias, because a let is not an Assign.assign.
+    function write(l: storage<array<v>>, r: storage<array<v>>) returns (()) {
+        let dst: word = Typedef.rep(l);
+        let src: word = Typedef.rep(r);
+        if (dst != src) {
+            let newLen: word = sload(src);
+            Array.setLength(l, uint256(newLen));
+            for (let i = 0; i < newLen; i += 1) {
+                StorageCopy.copySlot(storageArrayElement(l, i), storageArrayElement(r, i));
+            }
+        }
+    }
+}
+
 // Assigning an array literal to a storage array field: `xs = [1,2,3]`.
 //
 // This is Solidity's memory -> storage array copy. It is a plain function, not
-// a CanStore instance, on purpose: instance overlap is decided by the main type
-// alone, so a second CanStore instance for storage(array(t)) would clash with
+// a CanWrite instance, on purpose: instance overlap is decided by the main type
+// alone, so a second CanWrite instance for storage(array(t)) would clash with
 // the deep-copy one above. FieldAccess routes `field = <array literal>` here
 // instead of through Assign.assign.
 //
@@ -2861,20 +2892,18 @@ impl<v> CanStore<storage<array<v>>, storage<array<v>>> where v: StorageCopy, v: 
 // resurrect. The element types differ: `t` is the storage element tag and `v`
 // what a value of it looks like in memory (they coincide for word-sized
 // elements; for array(string), t = string and v = memory(string)).
-function storeArrayLit<t, v>(dst: storage<array<t>>, src: memory<DynArray<v>>) returns (()) where storage<t>: CanStore<v>, v: Typedef<word>, t: StorageSize {
+function storeArrayLit<t, v>(dst: storage<array<t>>, src: memory<DynArray<v>>) returns (()) where storage<t>: CanWrite<v>, v: Typedef<word>, t: StorageSize {
     let n: word = mload(Typedef.rep(src));
     Array.setLength(dst, uint256(n));
     let i: word = 0;
     for (; i < n; i += 1) {
-        CanStore.store(storageArrayElement(dst, i), IndexAccess.get(src, uint256(i)));
+        CanWrite.write(storageArrayElement(dst, i), IndexAccess.get(src, uint256(i)));
     }
 }
 
 impl CanStore<storage<string>, memory<string>> {
-    function store(dst: storage<string>, src: memory<string>) returns (()) {
-        let srcPtr: word = Typedef.rep(src);
-        let slot = Typedef.rep(dst);
-        storeBytesFromMemory(slot, srcPtr);
+    function store(dst: storage<string>, src: memory<string>) returns (()) where storage<string>: CanWrite<memory<string>> {
+        CanWrite.write(dst, src);
     }
 
     function load(src: storage<string>) returns (memory<string>) {
@@ -2886,13 +2915,19 @@ impl CanStore<storage<string>, memory<string>> {
     }
 }
 
-// bytes share the same storage layout as string, so the same
-// storeBytesFromMemory / loadBytesFromStorage helpers apply.
-impl CanStore<storage<bytes>, memory<bytes>> {
-    function store(dst: storage<bytes>, src: memory<bytes>) returns (()) {
+impl CanWrite<storage<string>, memory<string>> {
+    function write(dst: storage<string>, src: memory<string>) returns (()) {
         let srcPtr: word = Typedef.rep(src);
         let slot = Typedef.rep(dst);
         storeBytesFromMemory(slot, srcPtr);
+    }
+}
+
+// bytes share the same storage layout as string, so the same
+// storeBytesFromMemory / loadBytesFromStorage helpers apply.
+impl CanStore<storage<bytes>, memory<bytes>> {
+    function store(dst: storage<bytes>, src: memory<bytes>) returns (()) where storage<bytes>: CanWrite<memory<bytes>> {
+        CanWrite.write(dst, src);
     }
 
     function load(src: storage<bytes>) returns (memory<bytes>) {
@@ -2901,6 +2936,14 @@ impl CanStore<storage<bytes>, memory<bytes>> {
         let endPtr = loadBytesFromStorage(srcPtr, dstPtr);
         set_free_memory(endPtr);
         return memory(dstPtr);
+    }
+}
+
+impl CanWrite<storage<bytes>, memory<bytes>> {
+    function write(dst: storage<bytes>, src: memory<bytes>) returns (()) {
+        let srcPtr: word = Typedef.rep(src);
+        let slot = Typedef.rep(dst);
+        storeBytesFromMemory(slot, srcPtr);
     }
 }
 
@@ -3103,17 +3146,23 @@ enum memref<t> {
 }
 
 impl<t> CanStore<memref<t>, t> where t: Typedef<word> {
-    function store(r: memref<t>, v: t) returns (()) {
-        match (r) {
-            case memref(a) {
-                mstore(a, Typedef.rep(v));
-            }
-        }
+    function store(r: memref<t>, v: t) returns (()) where memref<t>: CanWrite<t> {
+        CanWrite.write(r, v);
     }
     function load(r: memref<t>) returns (t) {
         match (r) {
             case memref(a) {
                 return Typedef.abs(mload(a));
+            }
+        }
+    }
+}
+
+impl<t> CanWrite<memref<t>, t> where t: Typedef<word> {
+    function write(r: memref<t>, v: t) returns (()) {
+        match (r) {
+            case memref(a) {
+                mstore(a, Typedef.rep(v));
             }
         }
     }
@@ -3142,7 +3191,7 @@ impl<t, i> RValueIdxAccess<(memory<DynArray<t>>, i), t> where t: Typedef<word>, 
     }
 }
 
-// Mapping reads go through CanStore, matching the write side (Assign -> CanStore.store).
+// Mapping reads go through CanStore. Indexed writes use the element's CanWrite.
 // This lets a mapping hold any value with a CanStore instance — including ADTs whose
 // fields are dynamic (memory(bytes)) — not just the fixed-slot StorageType primitives.
 function readStorage<a>(x: storage<a>) returns (a) where storage<a>: CanStore<a> {
@@ -3468,7 +3517,7 @@ function ecrecover(hash: bytes32, v: uint256, r: bytes32, s: bytes32) returns (a
     require(ret != 0, Error(0x578763f7)); // ECRecoverCallFailed()
     let res = mload(0);
     require(res != 0, Error(0x4fbfae63)); // ECRecoverFailed()
-    return address(res);
+    return address.address(res);
 }
 
 // ERC-7201 namespaced storage slot, computed entirely at compile time from a
@@ -3482,7 +3531,7 @@ function erc7201(comptime id: string) returns (comptime<bytes32>) {
 
 // The address of the direct caller of the current call.
 function msgSender() returns (address) {
-    return address(caller_());
+    return address.address(caller_());
 }
 
 // The amount of wei sent with the current call.

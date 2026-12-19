@@ -76,6 +76,62 @@ pub(super) fn case(name: &str) -> Case {
                         "hidden".into(),
                         "arm".into(),
                         "armLocal".into(),
+                        "zeroLocal".into(),
+                        "defaultLocal".into(),
+                        "nested".into(),
+                    ],
+                    parse_clean: true,
+                },
+                Check::Completion {
+                    at: Cursor {
+                        needle: "defaultLocal; }".into(),
+                        ..Default::default()
+                    },
+                    contains: vec![
+                        ExpectedCompletion {
+                            label: "defaultLocal".into(),
+                            kind: CompletionItemKind::VARIABLE,
+                        },
+                        ExpectedCompletion {
+                            label: "input".into(),
+                            kind: CompletionItemKind::VARIABLE,
+                        },
+                        ExpectedCompletion {
+                            label: "later".into(),
+                            kind: CompletionItemKind::VARIABLE,
+                        },
+                    ],
+                    excludes: vec![
+                        "hidden".into(),
+                        "arm".into(),
+                        "armLocal".into(),
+                        "zeroLocal".into(),
+                        "nested".into(),
+                    ],
+                    parse_clean: true,
+                },
+                Check::Completion {
+                    at: Cursor {
+                        needle: "let defaultLocal = input".into(),
+                        offset: 19,
+                        ..Default::default()
+                    },
+                    contains: vec![
+                        ExpectedCompletion {
+                            label: "input".into(),
+                            kind: CompletionItemKind::VARIABLE,
+                        },
+                        ExpectedCompletion {
+                            label: "later".into(),
+                            kind: CompletionItemKind::VARIABLE,
+                        },
+                    ],
+                    excludes: vec![
+                        "defaultLocal".into(),
+                        "hidden".into(),
+                        "arm".into(),
+                        "armLocal".into(),
+                        "zeroLocal".into(),
                         "nested".into(),
                     ],
                     parse_clean: true,

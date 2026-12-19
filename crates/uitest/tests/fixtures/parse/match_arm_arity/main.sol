@@ -1,6 +1,6 @@
 pragma solcore;
 
-enum Nat { Zero, Succ(Nat) }
+enum Nat { Zero, Succ(word) }
 
 function pick(x: Nat, y: Nat) returns (word) {
   match (x, y) {

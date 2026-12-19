@@ -300,7 +300,7 @@ impl Selector<C_Add2_Selector> {
 // transform
 
 contract C {
-    function add2(x: word, y: word) public returns (word) {
+    function add2(x: word, y: word) returns (word) {
         let ret: word;
         assembly {
             ret := add(x, y)

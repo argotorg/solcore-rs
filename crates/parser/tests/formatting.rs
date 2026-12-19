@@ -55,10 +55,10 @@ fn formats_unary_minus_without_changing_operator_precedence() {
 
 #[test]
 fn formats_yul_without_semicolon_boundaries() {
-    let source = "pragma solcore; function f(){assembly{let x:=0 x:=add(x,1) for{let i:=0}lt(i,3){i:=add(i,1)}{mstore(i,x)} switch x case 0{leave}default{revert(0,0)}}}";
+    let source = "pragma solcore; function f(){assembly{let x:=0 x:=add(x,1) for{let i:=0}lt(i,3){i:=add(i,1)}{mstore(i,x)} switch x case 0{stop()}default{revert(0,0)}}}";
     assert_eq!(
         format(source),
-        "pragma solcore;\nfunction f() {\n    assembly {\n        let x := 0\n        x := add(x, 1)\n        for {\n            let i := 0\n        } lt(i, 3) {\n            i := add(i, 1)\n        } {\n            mstore(i, x)\n        }\n        switch x\n        case 0 {\n            leave\n        }\n        default {\n            revert(0, 0)\n        }\n    }\n}\n"
+        "pragma solcore;\nfunction f() {\n    assembly {\n        let x := 0\n        x := add(x, 1)\n        for {\n            let i := 0\n        } lt(i, 3) {\n            i := add(i, 1)\n        } {\n            mstore(i, x)\n        }\n        switch x\n        case 0 {\n            stop()\n        }\n        default {\n            revert(0, 0)\n        }\n    }\n}\n"
     );
     assert_stable(source);
 }

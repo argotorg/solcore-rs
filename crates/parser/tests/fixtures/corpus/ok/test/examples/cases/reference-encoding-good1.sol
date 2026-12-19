@@ -227,8 +227,8 @@ impl CStructField<StructField<S, y_sel>, uint, word> {}
 impl CStructField<StructField<S, z_sel>, word, word> {}
 
 function f() {
-    let x: memory<word>;
-    let y: memory<word>;
+    let x: memory<word> = memory(0);
+    let y: memory<word> = memory(0);
     // x = y
     Assign.assign(ref(x), y);
     /*

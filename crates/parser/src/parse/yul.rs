@@ -211,10 +211,11 @@ where
             .boxed();
 
         let case = just(Token::Case)
-            .ignore_then(parsed_yul_lit_parser())
+            .ignore_then(parsed_yul_lit_parser().map_with(|lit, e| (lit, e.span())))
             .then(stmt_block.clone())
-            .map_with(|(lit, body), e| ParsedYulCase {
+            .map_with(|((lit, lit_span), body), e| ParsedYulCase {
                 span: e.span(),
+                lit_span,
                 lit,
                 body,
             });

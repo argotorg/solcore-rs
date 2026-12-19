@@ -23,7 +23,7 @@ contract Bug {
         return makeClosure(42);
     }
 
-    function makeClosure(e: word) public returns (word) {
+    function makeClosure(e: word) returns (word) {
         let f = lam (x: word) {
             return Add.add(x, e); // this crashes
             // return addW(e,x);  // this works

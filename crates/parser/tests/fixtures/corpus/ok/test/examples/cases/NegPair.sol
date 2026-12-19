@@ -46,7 +46,7 @@ impl<a, b> Neg<(a, b)> where a: Neg, b: Neg {
 
 contract NegPair {
 
-    function bnot(x: B) public returns (B) {
+    function bnot(x: B) returns (B) {
         match (x) {
             case B.T {
                 return B.F;
@@ -57,7 +57,7 @@ contract NegPair {
         }
     }
 
-    function fromB(b: B) public returns (word) {
+    function fromB(b: B) returns (word) {
         match (b) {
             case B.F {
                 return 0;

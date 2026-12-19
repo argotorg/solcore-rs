@@ -1,0 +1,75 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/address_bytes4_representation/main.sol
+---
+error[SC0122]: constructor `address.address` is not exported by module `std`
+    --> /main/main.sol:6:20
+     |
+   5 | function rawAddress(w: word) returns (address) {
+   6 |     return address.address(w);
+     |                    ^^^^^^^ constructor not exported
+   7 | }
+     |
+    ::: /std/std.sol:1169
+     |
+1169 | enum address {
+1170 |     address(word)
+     |     ------- constructor declared here
+1171 | }
+     |
+     = note: module `std` exports `address` without this constructor
+---
+
+error[SC0122]: constructor `bytes4.bytes4` is not exported by module `std`
+    --> /main/main.sol:10:19
+     |
+   9 | function rawBytes4() returns (function (word) returns (bytes4)) {
+  10 |     return bytes4.bytes4;
+     |                   ^^^^^^ constructor not exported
+  11 | }
+     |
+    ::: /std/std.sol:1199
+     |
+1199 | enum bytes4 {
+1200 |     bytes4(word)
+     |     ------ constructor declared here
+1201 | }
+     |
+     = note: module `std` exports `bytes4` without this constructor
+---
+
+error[SC0122]: constructor `address.address` is not exported by module `std`
+    --> /main/main.sol:15:14
+     |
+  14 |     match (x) {
+  15 |         case address(w) {
+     |              ^^^^^^^ constructor not exported
+  16 |             return w;
+     |
+    ::: /std/std.sol:1169
+     |
+1169 | enum address {
+1170 |     address(word)
+     |     ------- constructor declared here
+1171 | }
+     |
+     = note: module `std` exports `address` without this constructor
+---
+
+error[SC0122]: constructor `bytes4.bytes4` is not exported by module `std`
+    --> /main/main.sol:23:14
+     |
+  22 |     match (x) {
+  23 |         case bytes4(w) {
+     |              ^^^^^^ constructor not exported
+  24 |             return w;
+     |
+    ::: /std/std.sol:1199
+     |
+1199 | enum bytes4 {
+1200 |     bytes4(word)
+     |     ------ constructor declared here
+1201 | }
+     |
+     = note: module `std` exports `bytes4` without this constructor

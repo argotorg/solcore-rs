@@ -171,6 +171,7 @@ impl<'db> ErrorCollector<'db> {
             TypeRefKind::Comptime { inner, .. } | TypeRefKind::Array { elem: inner, .. } => {
                 self.ty(*inner)
             }
+            TypeRefKind::Resolved { .. } => {}
             TypeRefKind::Error { span } => self.push("TypeRefKind::Error", *span),
         }
     }

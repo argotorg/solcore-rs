@@ -1,21 +1,16 @@
-use hir::{
-    Db as HirDb,
-    anchor::DefId,
-    ast::item::{ContractDef, Item, Module},
-};
+use std::cell::RefCell;
+
 use hir_ty::Db;
-use parser::parse_file_to_hir;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::{
     assigned::AssignedNames,
-    ident_text,
     known::{collect_pat_binders, lvalue_root_name},
     yul_const::{asm_is_comptime_pure, asm_is_interpretable},
 };
 use crate::ir::{
     MonoCallOrigin, MonoExpr, MonoExprKind, MonoFunction, MonoIntrinsic, MonoItem, MonoModule,
-    MonoStmt, MonoStmtKind,
+    MonoParam, MonoStmt, MonoStmtKind,
     visit::{Visitor, walk_expr},
 };
 
@@ -202,14 +197,72 @@ fn function_is_pure_with<'db>(
         .iter()
         .map(|param| param.name.clone())
         .collect::<FxHashSet<_>>();
+    let mut assigned = FxHashSet::default();
+    collect_assigned_locals(&function.body, &mut assigned);
     PurityChecker {
         db,
         pure,
         self_name,
         storage_fields,
         mode,
+        pure_lambdas: RefCell::new(FxHashSet::default()),
+        assigned,
     }
     .stmts(&function.body, &mut locals)
+}
+
+/// The locals assigned anywhere in `stmts`.
+fn collect_assigned_locals(stmts: &[MonoStmt<'_>], out: &mut FxHashSet<String>) {
+    for stmt in stmts {
+        match &stmt.kind {
+            MonoStmtKind::Assign { lhs, .. } => {
+                if let MonoExprKind::Var(id) = &lhs.kind {
+                    out.insert(id.name.clone());
+                }
+            }
+            MonoStmtKind::Match { arms, .. } => {
+                for arm in arms {
+                    collect_assigned_locals(&arm.body, out);
+                }
+            }
+            MonoStmtKind::For {
+                init, post, body, ..
+            } => {
+                collect_assigned_locals(init, out);
+                collect_assigned_locals(post, out);
+                collect_assigned_locals(body, out);
+            }
+            MonoStmtKind::If {
+                then_body,
+                else_body,
+                ..
+            } => {
+                collect_assigned_locals(then_body, out);
+                if let Some(body) = else_body {
+                    collect_assigned_locals(body, out);
+                }
+            }
+            MonoStmtKind::Block(body) => collect_assigned_locals(body, out),
+            MonoStmtKind::Let { .. }
+            | MonoStmtKind::Return(_)
+            | MonoStmtKind::Expr(_)
+            | MonoStmtKind::Assembly(_)
+            | MonoStmtKind::Break
+            | MonoStmtKind::Continue
+            | MonoStmtKind::Error => {}
+        }
+    }
+}
+
+/// The parameters and body of a lambda expression, through annotations.
+fn lambda_parts<'a, 'db>(
+    expr: &'a MonoExpr<'db>,
+) -> Option<(&'a [MonoParam<'db>], &'a [MonoStmt<'db>])> {
+    match &expr.kind {
+        MonoExprKind::Lambda { params, body, .. } => Some((params, body)),
+        MonoExprKind::TypeAnnot { expr, .. } => lambda_parts(expr),
+        _ => None,
+    }
 }
 
 struct PurityChecker<'a, 'db> {
@@ -218,6 +271,10 @@ struct PurityChecker<'a, 'db> {
     self_name: &'a str,
     storage_fields: &'a FxHashSet<String>,
     mode: PurityMode,
+    /// Locals bound to a lambda whose body is pure in this mode and never
+    /// assigned again: a call of one is as pure as its arguments.
+    pure_lambdas: RefCell<FxHashSet<String>>,
+    assigned: FxHashSet<String>,
 }
 
 impl<'db> PurityChecker<'_, 'db> {
@@ -235,6 +292,20 @@ impl<'db> PurityChecker<'_, 'db> {
             MonoStmtKind::Let { id, init, .. } => {
                 if !init.as_ref().is_none_or(|expr| self.expr(expr)) {
                     return false;
+                }
+                let pure_lambda = !self.assigned.contains(&id.name)
+                    && init
+                        .as_ref()
+                        .and_then(lambda_parts)
+                        .is_some_and(|(params, body)| {
+                            let mut lambda_locals = locals.clone();
+                            lambda_locals.extend(params.iter().map(|param| param.name.clone()));
+                            self.stmts(body, &mut lambda_locals)
+                        });
+                if pure_lambda {
+                    self.pure_lambdas.borrow_mut().insert(id.name.clone());
+                } else {
+                    self.pure_lambdas.borrow_mut().remove(&id.name);
                 }
                 locals.insert(id.name.clone());
                 true
@@ -310,7 +381,15 @@ impl<'db> PurityChecker<'_, 'db> {
     }
 
     fn expr(&self, expr: &MonoExpr<'db>) -> bool {
-        expr_is_pure_with_self(expr, self.pure, Some(self.self_name))
+        let pure_lambdas = self.pure_lambdas.borrow();
+        let mut visitor = ExprPurityVisitor {
+            pure: self.pure,
+            self_name: Some(self.self_name),
+            is_pure: true,
+            pure_lambdas: Some(&pure_lambdas),
+        };
+        visitor.visit_expr(expr);
+        visitor.is_pure
     }
 }
 
@@ -327,6 +406,7 @@ fn expr_is_pure_with_self(
         pure,
         self_name,
         is_pure: true,
+        pure_lambdas: None,
     };
     visitor.visit_expr(expr);
     visitor.is_pure
@@ -336,6 +416,7 @@ struct ExprPurityVisitor<'pure> {
     pure: &'pure FxHashSet<String>,
     self_name: Option<&'pure str>,
     is_pure: bool,
+    pure_lambdas: Option<&'pure FxHashSet<String>>,
 }
 
 impl<'pure, 'db> Visitor<'db> for ExprPurityVisitor<'pure> {
@@ -359,6 +440,14 @@ impl<'pure, 'db> Visitor<'db> for ExprPurityVisitor<'pure> {
                     self.is_pure = false;
                     return;
                 }
+                for arg in args {
+                    self.visit_expr(arg);
+                }
+            }
+            MonoExprKind::ClosureDispatch { callee, args }
+                if matches!(&callee.kind, MonoExprKind::Var(id)
+                    if self.pure_lambdas.is_some_and(|lambdas| lambdas.contains(&id.name))) =>
+            {
                 for arg in args {
                     self.visit_expr(arg);
                 }
@@ -646,25 +735,13 @@ pub(super) fn storage_field_names<'db>(
         let MonoItem::Contract(contract) = item else {
             continue;
         };
-        let parsed = parse_file_to_hir(db, contract.def.file(db)).module(db);
-        if let Some(contract_def) = find_contract(db, parsed, contract.def) {
-            for field in contract_def.fields(db) {
-                fields.insert(ident_text(db, field.name()));
-            }
-        }
+        fields.extend(
+            hir_ty::legacy_storage_field_names(db, contract.def)
+                .iter()
+                .cloned(),
+        );
     }
     fields
-}
-
-fn find_contract<'db>(
-    db: &'db dyn HirDb,
-    module: Module<'db>,
-    def: DefId<'db>,
-) -> Option<ContractDef<'db>> {
-    module.items(db).iter().find_map(|item| match item {
-        Item::ContractDef(contract) if contract.def_id_value(db) == def => Some(*contract),
-        _ => None,
-    })
 }
 
 #[cfg(test)]
@@ -680,5 +757,85 @@ mod tests {
         assert!(!source_callee_is_pure("impure", &pure, Some("candidate")));
         assert!(!source_callee_is_pure("candidate", &pure, None));
         assert_eq!(pure, FxHashSet::from_iter(["known".to_owned()]));
+    }
+
+    /// The root std name of each intrinsic. A new intrinsic fails to compile
+    /// here until it is placed, and then in the test below until the
+    /// checker's table (`hir_ty::comptime_eval`) knows it.
+    fn std_name(intrinsic: MonoIntrinsic) -> Option<&'static str> {
+        match intrinsic {
+            MonoIntrinsic::PrimAddWord => Some("addWord"),
+            MonoIntrinsic::PrimEqWord => Some("eqWord"),
+            MonoIntrinsic::SubWord => Some("subWord"),
+            MonoIntrinsic::MulWord => Some("mulWord"),
+            MonoIntrinsic::GtWord => Some("gtWord"),
+            MonoIntrinsic::BxorWord => Some("bxorWord"),
+            MonoIntrinsic::BandWord => Some("bandWord"),
+            MonoIntrinsic::BorWord => Some("borWord"),
+            MonoIntrinsic::BnotWord => Some("bnotWord"),
+            MonoIntrinsic::ConcatLit => Some("concatLit"),
+            MonoIntrinsic::StrlenLit => Some("strlenLit"),
+            MonoIntrinsic::KeccakLit => Some("keccakLit"),
+            MonoIntrinsic::KeccakWordLit => Some("keccakWordLit"),
+            MonoIntrinsic::RevertLit => Some("revertLit"),
+            // Builtins resolved by name, not std functions: the checker reads
+            // them through their own resolution.
+            MonoIntrinsic::WordToInteger
+            | MonoIntrinsic::WordFromInteger
+            | MonoIntrinsic::IntegerAdd
+            | MonoIntrinsic::IntegerSub
+            | MonoIntrinsic::IntegerMul
+            | MonoIntrinsic::IntegerLt
+            | MonoIntrinsic::IntegerEq
+            | MonoIntrinsic::MemStringFromLit => None,
+        }
+    }
+
+    #[test]
+    fn the_checkers_intrinsic_table_is_the_evaluators() {
+        let intrinsics = [
+            MonoIntrinsic::PrimAddWord,
+            MonoIntrinsic::PrimEqWord,
+            MonoIntrinsic::SubWord,
+            MonoIntrinsic::MulWord,
+            MonoIntrinsic::GtWord,
+            MonoIntrinsic::BxorWord,
+            MonoIntrinsic::BandWord,
+            MonoIntrinsic::BorWord,
+            MonoIntrinsic::BnotWord,
+            MonoIntrinsic::WordToInteger,
+            MonoIntrinsic::WordFromInteger,
+            MonoIntrinsic::IntegerAdd,
+            MonoIntrinsic::IntegerSub,
+            MonoIntrinsic::IntegerMul,
+            MonoIntrinsic::IntegerLt,
+            MonoIntrinsic::IntegerEq,
+            MonoIntrinsic::ConcatLit,
+            MonoIntrinsic::StrlenLit,
+            MonoIntrinsic::KeccakLit,
+            MonoIntrinsic::KeccakWordLit,
+            MonoIntrinsic::MemStringFromLit,
+            MonoIntrinsic::RevertLit,
+        ];
+        let mut named = Vec::new();
+        for intrinsic in intrinsics {
+            let Some(name) = std_name(intrinsic) else {
+                continue;
+            };
+            assert_eq!(MonoIntrinsic::from_std_name(name), Some(intrinsic));
+            assert_eq!(
+                hir_ty::comptime_eval::std_intrinsic_is_evaluable(name),
+                Some(intrinsic_is_pure(intrinsic)),
+                "{name}"
+            );
+            named.push(name);
+        }
+        let mut table = hir_ty::comptime_eval::STD_INTRINSIC_EVALUABILITY
+            .iter()
+            .map(|(name, _)| *name)
+            .collect::<Vec<_>>();
+        table.sort_unstable();
+        named.sort_unstable();
+        assert_eq!(table, named);
     }
 }

@@ -1,0 +1,22 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/manual_abi_encode_derived_variant_overlap/main.sol
+---
+error[SC0218]: Overlapping impls are not supported
+               impl:
+               Choice<uint256>: ABIEncode
+               overlaps with:
+               Choice<_>: ABIEncode
+  --> /main/main.sol:13:6
+   |
+ 7 |
+ 8 | enum Choice<a> {
+   |      ------ previous overlapping impl
+ 9 |     Left(a),
+...
+12 |
+13 | impl ABIEncode<Choice<uint256>> {
+   |      ^^^^^^^^^^^^^^^^^^^^^^^^^^ overlapping impl
+14 |     function encodeInto(value: Choice<uint256>, base: word, offset: word, tail: word) returns (word) {
+   |

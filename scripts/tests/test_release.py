@@ -205,6 +205,101 @@ class VersionTests(unittest.TestCase):
                                  {"version": "7.8.9", "integrity": "unchanged"})
 
 
+class NativeTests(unittest.TestCase):
+    """`build_native`'s provenance and its `solcore prove` smoke step, every command faked."""
+
+    LOADERS = ("proofs/.solcore/Sol/Main.lean", "proofs/.solcore/StdProofs/.solcore/SolStd/Std.lean")
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        work = Path(self.temp.name)
+        self.root = work / "source"
+        self.output = work / "bundle"
+        self.output.mkdir()
+        self.metadata = {"version": "0.1.0", "commit": "a" * 40}
+        for name, text in {
+            "LICENSE": "license\n",
+            "README.md": "readme\n",
+            "std/std.sol": "pragma solcore;\n",
+            "std/proofs/lean-toolchain": "leanprover/lean4:v4.33.1\n",
+            "std/proofs/solcore-lean.commit": "b" * 40 + "\n",
+            "examples/template/solcore.toml": '[package]\nname = "example"\n',
+            "examples/template/proofs/lean-toolchain": "leanprover/lean4:v4.33.1\n",
+        }.items():
+            (self.root / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / name).write_text(text)
+        binaries = work / "target" / "x86_64-unknown-linux-gnu" / "release"
+        binaries.mkdir(parents=True)
+        for binary in ("solcore", "solcore-driver", "solcore-lsp", "solcore-fmt"):
+            (binaries / binary).write_bytes(b"exe")
+        self.env = {"CARGO_TARGET_DIR": str(work / "target"), "SOLCORE_STD": str(work / "elsewhere")}
+        self.commands = []
+
+    def fake_run(self, writes):
+        def run(*args, cwd=None, capture=False, env=None):
+            command = [str(arg) for arg in args]
+            self.commands.append((command, Path(cwd), env))
+            if command[:2] == ["rustc", "-vV"]:
+                return "rustc 1.0.0\nhost: x86_64-unknown-linux-gnu"
+            if Path(command[0]).name == "solcore" and command[1:] == ["--version"]:
+                return "solcore 0.1.0"
+            if command[1:] == ["prove", "--no-build"] and writes:
+                for path in self.LOADERS:
+                    (Path(cwd) / path).parent.mkdir(parents=True, exist_ok=True)
+                    (Path(cwd) / path).write_text("loader\n")
+            return ""
+        return run
+
+    def build(self, writes=True):
+        with patch.object(release, "run", side_effect=self.fake_run(writes)), \
+                patch.object(release, "rust_checks") as checks:
+            try:
+                return release.build_native(self.root, self.output, self.metadata, 1234567890, self.env, False)
+            finally:
+                self.rust_checked = checks.called
+
+    def test_release_json_records_the_solcore_lean_commit_and_lean_toolchain(self):
+        [(archive, kind, info)] = self.build()
+        self.assertEqual(kind, "native")
+        self.assertEqual(info["solcore_lean_commit"], "b" * 40)
+        self.assertEqual(info["lean_toolchain"], "leanprover/lean4:v4.33.1")
+        extracted = self.root.parent / "extracted"
+        release.unpack(archive, extracted)
+        name = "solcore-v0.1.0-x86_64-unknown-linux-gnu"
+        self.assertEqual(release.read_json(extracted / name / "release.json"), info)
+        self.assertEqual((extracted / name / "std" / "proofs" / "solcore-lean.commit").read_text(), "b" * 40 + "\n")
+
+    def test_smoke_runs_solcore_prove_on_the_template_outside_the_checkout(self):
+        self.build()
+        [(command, cwd, env)] = [entry for entry in self.commands if "prove" in entry[0]]
+        payload = self.root.parent / "solcore-v0.1.0-x86_64-unknown-linux-gnu"
+        self.assertEqual(command, [str(payload / "solcore"), "prove", "--no-build"])
+        self.assertFalse(cwd.is_relative_to(self.root))
+        self.assertEqual((cwd / "solcore.toml").read_text(), '[package]\nname = "example"\n')
+        # Without SOLCORE_STD, the compiler uses the std next to it.
+        self.assertNotIn("SOLCORE_STD", env)
+        for path in self.LOADERS:
+            self.assertTrue((cwd / path).is_file(), path)
+
+    def test_smoke_fails_when_solcore_prove_writes_no_loader(self):
+        with self.assertRaisesRegex(release.ReleaseError, "did not write proofs/.solcore/Sol/Main.lean"):
+            self.build(writes=False)
+        self.assertFalse(list(self.output.iterdir()))
+
+    def test_solcore_lean_commit_must_be_one_full_commit(self):
+        commit = self.root / "std" / "proofs" / "solcore-lean.commit"
+        for text in ("9dcade511\n", "", "b" * 40 + "\n" + "c" * 40 + "\n", "B" * 40 + "\n"):
+            commit.write_text(text)
+            with self.subTest(text=text), self.assertRaisesRegex(release.ReleaseError, "one full solcore-lean commit"):
+                release.proof_toolchain(self.root)
+        commit.unlink()
+        with self.assertRaisesRegex(release.ReleaseError, "Missing std/proofs/solcore-lean.commit"):
+            self.build()
+        # A missing commit stops the host build before its Rust checks.
+        self.assertFalse(self.rust_checked)
+
+
 class SnapshotTests(unittest.TestCase):
     def test_preparation_uses_only_committed_sources_and_rejects_dirty_rebuild(self):
         with tempfile.TemporaryDirectory() as tmp:

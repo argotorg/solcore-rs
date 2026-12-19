@@ -1,0 +1,36 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/field_write_missing_impl/main.sol
+---
+error[SC0207]: no matching writer for assignment to `storage<word>`
+  --> /main/main.sol:16:5
+   |
+15 | contract C {
+16 |     x: word = 8;
+   |     ^ this assignment needs a writer
+17 |
+   |
+   = note: no matching `CanWrite` or specific `Assign` implementation for this assignment
+---
+
+error[SC0207]: no matching writer for assignment to `storage<word>`
+  --> /main/main.sol:19:9
+   |
+18 |     function setx() {
+19 |         x = 8;
+   |         ^ this assignment needs a writer
+20 |     }
+   |
+   = note: no matching `CanWrite` or specific `Assign` implementation for this assignment
+---
+
+error[SC0207]: no matching writer for assignment to `storage<word>`
+  --> /main/main.sol:24:9
+   |
+23 |         let v = 8;
+24 |         x = v;
+   |         ^ this assignment needs a writer
+25 |     }
+   |
+   = note: no matching `CanWrite` or specific `Assign` implementation for this assignment

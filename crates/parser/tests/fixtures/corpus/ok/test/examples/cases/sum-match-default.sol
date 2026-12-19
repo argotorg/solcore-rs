@@ -6,7 +6,7 @@ contract SumMatchDefault {
         Some(a)
     }
 
-    function g(s: Option<word>) public returns (Option<word>) {
+    function g(s: Option<word>) returns (Option<word>) {
         match (s) {
             case Option.None {
                 return Option.None;

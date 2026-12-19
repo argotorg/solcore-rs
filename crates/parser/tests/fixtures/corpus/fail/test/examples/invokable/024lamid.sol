@@ -1,7 +1,7 @@
 pragma solcore;
 
 contract Id1 {
-    function id<a>(x: a) public {
+    function id<a>(x: a) {
         return x;
     }
 

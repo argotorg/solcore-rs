@@ -39,6 +39,20 @@ Keep both imports in the contract examples that follow.
 `return uint256(42);` constructs and returns the value.
 Statements end with semicolons.
 
+A parameter of type `(uint256, bool)` is one ABI tuple. A method that declares
+`returns ((uint256, bool))` returns one tuple, while `returns (uint256, bool)`
+returns two values. A tuple in the first positions of another is a nested ABI
+tuple: `((uint256, bool), uint256)` signs as `((uint256,bool),uint256)`, as in
+Solidity. A tuple in the last position is the rest of the field list:
+`(uint256, (bool, uint256))` is `(uint256, bool, uint256)`, and the compiler warns.
+Use `TupleValue<(bool, uint256)>` there to keep the inner tuple boundary. A type
+with one constructor, such as `enum Point { Point(uint256, uint256) }`, is one ABI
+tuple of its fields, like a Solidity struct.
+A `()` argument or tuple field is an empty ABI tuple and takes zero bytes.
+In a lazy calldata array, write a unit component of a product explicitly, for
+example `calldata<array<(uint256, TupleValue<()>)>>`. Generated dispatch looks
+up `TupleValue` in the contract's scope. A type alias for std's marker is accepted.
+
 ## Change it
 
 Make this program return **7**, then call `answer()` again.

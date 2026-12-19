@@ -1,0 +1,27 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/solver/ordinary_impl_beside_superclass_default/main.sol
+---
+error[SC0248]: impl `Box<a>: B` needs its superclass `Box<a>: StorageSize`, but no impl provides it
+  --> /main/main.sol:36:9
+   |
+35 | // neither the default nor the premise gives it for every `a`.
+36 | impl<a> B<Box<a>> where a: Q {
+   |         ^^^^^^^^^ impl without a superclass impl
+37 |     function fb(x: Box<a>) returns (word) {
+   |
+   = note: an impl can be used as each of its trait's superclasses, so those superclasses need impls for the same type
+   = help: add an impl that provides `Box<a>: StorageSize`
+---
+
+error[SC0207]: cannot satisfy trait constraint: Box<t>: StorageSize
+  --> /main/main.sol:43:20
+   |
+42 | // Generic code is refused alike.
+43 | function sizeOfBox<t>(x: t) returns (word) where t: Q {
+   |                    ^ constraint originates here
+44 |     let p: Proxy<Box<t>> = Proxy;
+   |
+   = note: no visible impl matches `Box<t>: StorageSize`
+   = help: add a matching impl or strengthen the surrounding type context

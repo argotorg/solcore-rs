@@ -411,6 +411,41 @@ fn yul_for_body_values_do_not_leak_into_the_post_block(fixture: Fixture<&str>) {
     );
 }
 
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/generated_dispatch_name_bindings", glob: "main.sol")]
+fn generated_dispatch_name_bindings(fixture: Fixture<&str>) {
+    let (mut db, key) = db_with_main(fixture.content());
+    insert_real_std_modules(&mut db);
+    let file = db.module_files[&key];
+    let module = parse_file_to_hir(&db, file).module(&db);
+    let diagnostics = solcore_hir_ty::module_contract_diagnostics(&db, module);
+    let names: BTreeSet<_> = diagnostics
+        .iter()
+        .filter(|d| d.code.as_deref() == Some(DiagnosticCode::TYPECK_CONTRACT_GENERATED_NAME))
+        .map(|d| {
+            assert_eq!(d.labels.len(), 2, "{}", d.message);
+            d.message.split('`').nth(1).unwrap()
+        })
+        .collect();
+    assert_eq!(
+        names,
+        BTreeSet::from([
+            "word",
+            "string",
+            "ABITuple",
+            "TupleValue",
+            "Method",
+            "Contract",
+            "Fallback",
+            "RunContract",
+            "RunContract.exec",
+            "SigString",
+            "Payable",
+            "NonPayable",
+            "fallback_default_implementation",
+        ])
+    );
+}
+
 #[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/generated_dispatch_is_synthesized_before_import_resolution", glob: "main.sol")]
 fn generated_dispatch_is_synthesized_before_import_resolution(fixture: Fixture<&str>) {
     let db = TestDb::default();
@@ -538,8 +573,12 @@ fn dispatch_surface_tracks_public_private_constructor_and_fallback(fixture: Fixt
     assert!(surface.methods[0].payable);
     assert_eq!(surface.methods[0].signature, "pay(uint256)");
     assert_eq!(surface.methods[0].selector.to_hex(), "0xc290d691");
-    assert_eq!(surface.methods[0].outputs[0].ty.to_string(), "uint256");
-    assert_eq!(surface.methods[0].outputs[1].ty.to_string(), "bool");
+    let [tuple] = surface.methods[0].outputs.as_slice() else {
+        panic!("expected one tuple output")
+    };
+    assert_eq!(tuple.ty.to_string(), "tuple");
+    assert_eq!(tuple.components[0].ty.to_string(), "uint256");
+    assert_eq!(tuple.components[1].ty.to_string(), "bool");
 }
 
 #[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/abi_json_public_function_shape", glob: "main.sol")]
@@ -898,11 +937,16 @@ fn calldata_array_signature_recurses_through_nested_derived_generic_reps(fixture
     let contract = contract_named(&db, module, "Nested");
     let surface = contract_dispatch_surface(&db, module, contract);
 
+    // A one-constructor element is a tuple of its fields, as a Solidity struct.
     assert_eq!(
         surface.methods[0].signature,
-        "inspect(sum(uint256,address),bytes32[])"
+        "inspect((sum(uint256,address),bytes32)[])"
     );
-    assert_eq!(surface.methods[0].inputs[0].ty.to_string(), "Outer[]");
+    assert_eq!(surface.methods[0].inputs[0].ty.to_string(), "tuple[]");
+    assert_eq!(
+        surface.methods[0].inputs[0].ty.internal_type(),
+        "struct Outer[]"
+    );
     assert!(contract_abi_json(&db, module, contract).is_ok());
 }
 
@@ -918,10 +962,11 @@ fn calldata_array_supports_parameterized_and_rejects_recursive_and_manual_generi
     let surface = contract_dispatch_surface(&db, module, contract);
 
     assert_eq!(surface.methods.len(), 3);
-    assert_eq!(surface.methods[0].signature, "boxed(uint256[])");
+    assert_eq!(surface.methods[0].signature, "boxed((uint256)[])");
+    assert_eq!(surface.methods[0].inputs[0].ty.to_string(), "tuple[]");
     assert_eq!(
-        surface.methods[0].inputs[0].ty.to_string(),
-        "Box<uint256>[]"
+        surface.methods[0].inputs[0].ty.internal_type(),
+        "struct Box<uint256>[]"
     );
     assert!(surface.methods[1..].iter().all(|method| {
         method.signature.ends_with("(<unsupported>)")
@@ -1001,15 +1046,21 @@ fn parameterized_single_constructor_adt_uses_its_generic_rep_in_the_public_abi(
         surface.diagnostics
     );
     let method = &surface.methods[0];
-    assert_eq!(method.signature, "roundtrip(uint256,bool)");
-    assert_eq!(method.inputs[0].ty.to_string(), "Point<uint256>");
-    assert_eq!(method.outputs[0].ty.to_string(), "Point<uint256>");
+    // A single-constructor ADT is an ABI tuple of its fields, as a Solidity struct.
+    assert_eq!(method.signature, "roundtrip((uint256,bool))");
+    assert_eq!(method.inputs[0].ty.to_string(), "tuple");
+    assert_eq!(method.inputs[0].ty.internal_type(), "struct Point<uint256>");
+    assert_eq!(method.inputs[0].components.len(), 2);
+    assert_eq!(
+        method.outputs[0].ty.internal_type(),
+        "struct Point<uint256>"
+    );
     let abi = contract_abi_json(&db, module, contract).expect("direct parameterized ADT ABI");
     assert!(
-        abi.contains("\"internalType\": \"Point<uint256>\""),
+        abi.contains("\"internalType\": \"struct Point<uint256>\""),
         "{abi}"
     );
-    assert!(abi.contains("\"type\": \"Point<uint256>\""), "{abi}");
+    assert!(abi.contains("\"type\": \"tuple\""), "{abi}");
 }
 
 #[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/nested_parameterized_adt_instantiations_are_finite_but_recursive_plans_are_rejected", glob: "main.sol")]
@@ -1023,17 +1074,17 @@ fn nested_parameterized_adt_instantiations_are_finite_but_recursive_plans_are_re
     let finite = contract_named(&db, module, "Finite");
     let surface = contract_dispatch_surface(&db, module, finite);
 
-    assert_eq!(surface.methods[0].signature, "roundtrip(uint256)");
+    assert_eq!(surface.methods[0].signature, "roundtrip(((uint256)))");
     assert_eq!(
-        surface.methods[0].inputs[0].ty.to_string(),
-        "Box<Box<uint256>>"
+        surface.methods[0].inputs[0].ty.internal_type(),
+        "struct Box<Box<uint256>>"
     );
-    assert_eq!(
-        surface.methods[0].outputs[0].ty.to_string(),
-        "Box<Box<uint256>>"
-    );
+    assert_eq!(surface.methods[0].outputs[0].ty.to_string(), "tuple");
     let abi = contract_abi_json(&db, module, finite).expect("finite nested ADT ABI");
-    assert!(abi.contains("\"type\": \"Box<Box<uint256>>\""), "{abi}");
+    assert!(
+        abi.contains("\"internalType\": \"struct Box<Box<uint256>>\""),
+        "{abi}"
+    );
 
     let recursive = contract_named(&db, module, "Recursive");
     let surface = contract_dispatch_surface(&db, module, recursive);
@@ -1130,9 +1181,16 @@ fn tuple_typed_constructor_field_uses_the_structural_generic_signature(fixture: 
         "{:?}",
         surface.diagnostics
     );
-    assert_eq!(surface.methods[0].signature, "roundtrip(uint256,bool)");
-    assert_eq!(surface.methods[0].inputs[0].ty.to_string(), "Wrap");
-    assert_eq!(surface.methods[0].outputs[0].ty.to_string(), "Wrap");
+    // Generic erases the tuple field's boundary: the struct's fields are its spine.
+    assert_eq!(surface.methods[0].signature, "roundtrip((uint256,bool))");
+    assert_eq!(
+        surface.methods[0].inputs[0].ty.internal_type(),
+        "struct Wrap"
+    );
+    assert_eq!(
+        surface.methods[0].outputs[0].ty.internal_type(),
+        "struct Wrap"
+    );
     assert!(contract_abi_json(&db, module, contract).is_ok());
 }
 
@@ -1146,9 +1204,9 @@ fn user_defined_location_name_does_not_make_an_adt_abi_safe(fixture: Fixture<&st
     assert!(
         surface.diagnostics.iter().any(|diagnostic| {
             diagnostic.code.as_deref() == Some("SC0231")
-                && diagnostic
-                    .message
-                    .contains("user-defined ADTs are not supported")
+                && diagnostic.message.contains(
+                    "must import `Generic` from std.Generic and `ABIDeriving` from std.ABIGeneric",
+                )
         }),
         "{:?}",
         surface.diagnostics
@@ -1246,9 +1304,43 @@ fn imported_output_only_adt_requires_definition_side_abi_derivation(fixture: Fix
         diagnostic.code.as_deref() == Some("SC0231")
             && diagnostic
                 .message
-                .contains("defining module does not enable compiler-owned ABI derivation")
+                .contains("defining module must import `ABIDeriving` from std.ABIGeneric")
     }));
     assert!(contract_abi_json(&db, module, contract).is_err());
+}
+
+#[test]
+fn abi_derivation_reports_a_missing_std_definition_even_with_both_traits_in_scope() {
+    for missing in ["ABIAttribs", "ABIDecode", "WordReader", "ABIDecoder"] {
+        let (mut db, key) = db_with_main(
+            "pragma solcore;
+             import std.Generic;
+             import std.ABIGeneric;
+             enum Row { Row(word) }
+             contract C { function get() public returns (Row) { return Row(7); } }",
+        );
+        for (name, source) in solcore_test_utils::SMALL_STD_ABI {
+            insert_module_source(
+                &mut db,
+                ModuleKey {
+                    library: LibraryId::Std,
+                    logical_path: vec![name.to_owned()],
+                },
+                &format!("/std/{name}.sol"),
+                &source.replace(missing, "Other"),
+            );
+        }
+        let module = parse_file_to_hir(&db, db.module_files[&key]).module(&db);
+        let surface = contract_dispatch_surface(&db, module, contract_named(&db, module, "C"));
+        assert!(
+            surface.diagnostics.iter().any(|d| {
+                d.code.as_deref() == Some("SC0231")
+                    && d.message.contains(&format!("requires std's `{missing}`"))
+            }),
+            "{missing}: {:?}",
+            surface.diagnostics
+        );
+    }
 }
 
 fn db_with_reexported_abi_adt(fixture: &Fixture<&str>) -> (TestDb, ModuleKey) {
@@ -1409,9 +1501,9 @@ fn abi_like_user_type_names_are_not_treated_as_canonical_types(fixture: Fixture<
     assert!(
         surface.diagnostics.iter().any(|diagnostic| {
             diagnostic.code.as_deref() == Some("SC0231")
-                && diagnostic
-                    .message
-                    .contains("user-defined ADTs are not supported")
+                && diagnostic.message.contains(
+                    "must import `Generic` from std.Generic and `ABIDeriving` from std.ABIGeneric",
+                )
         }),
         "{:?}",
         surface.diagnostics

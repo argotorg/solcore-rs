@@ -2,7 +2,14 @@ use super::*;
 
 impl<'db> InferCtx<'db> {
     pub(super) fn infer_body(&mut self, body: FuncBody<'db>) -> InferTy<'db> {
-        let top_level_stmts = body.top_level_stmts(self.db);
+        let (initializers, top_level_stmts) = body.split_field_initializers(self.db);
+        if !initializers.is_empty() {
+            // Inline assembly in an initializer's lambda has its own local
+            // bindings. Its lookup must not see constructor parameters.
+            let parameter_scopes = std::mem::take(&mut self.sail_scopes);
+            self.infer_stmt_sequence(body, initializers);
+            self.sail_scopes = parameter_scopes;
+        }
         let ty = self.infer_stmt_sequence(body, top_level_stmts);
         if let Some(expected) = self.return_stack.last().cloned() {
             if let Some(last_stmt) = top_level_stmts.last().copied() {
@@ -132,15 +139,19 @@ impl<'db> InferCtx<'db> {
                 self.infer_expr(body, *expr);
                 self.unit()
             }
-            StmtKind::Assign { op, lhs, rhs }
-                if self.infer_struct_field_assign(body, *op, *lhs, *rhs) =>
-            {
+            StmtKind::Assign {
+                op,
+                lhs,
+                rhs,
+                compound_read,
+            } if self.infer_struct_field_assign(body, *op, *lhs, *rhs, *compound_read) => {
                 self.unit()
             }
             StmtKind::Assign {
                 op: AssignOp::Plain,
                 lhs,
                 rhs,
+                ..
             } => {
                 if !self.infer_storage_assign(body, *lhs, *rhs)
                     && !self.infer_memory_array_index_assign(body, *lhs, *rhs)
@@ -157,6 +168,7 @@ impl<'db> InferCtx<'db> {
                 op: AssignOp::Add | AssignOp::Sub | AssignOp::Mul | AssignOp::Div,
                 lhs,
                 rhs,
+                ..
             } if self.is_storage_index_expr(body, *lhs) => {
                 let lhs_ty = self.infer_expr(body, *lhs);
                 // `m[k] += v` means `m[k] = m[k] + v` through Add.add, but
@@ -185,6 +197,7 @@ impl<'db> InferCtx<'db> {
                     | AssignOp::Mod,
                 lhs,
                 rhs,
+                ..
             } if self.reject_calldata_array_index_assign(body, *lhs, *rhs) => self.unit(),
             StmtKind::Assign {
                 op:
@@ -198,6 +211,7 @@ impl<'db> InferCtx<'db> {
                     | AssignOp::Mod,
                 lhs,
                 rhs,
+                ..
             } => {
                 let lhs_ty = self.infer_expr(body, *lhs);
                 let rhs_ty = self.infer_expr(body, *rhs);
@@ -226,11 +240,14 @@ impl<'db> InferCtx<'db> {
                 post,
                 body: for_body,
             } => {
+                let outer_loop = self.source_loop_body.take();
                 self.infer_stmt_sequence(body, init);
                 let bool_ty = self.bool();
                 self.infer_expr_expected(body, *cond, Some(bool_ty));
                 self.infer_stmt_sequence(body, post);
+                self.source_loop_body = Some(body);
                 self.infer_stmt_sequence(body, for_body);
+                self.source_loop_body = outer_loop;
                 self.unit()
             }
             StmtKind::If {
@@ -257,7 +274,7 @@ impl<'db> InferCtx<'db> {
                 self.pop_sail_scope();
                 ty
             }
-            StmtKind::Assembly { body: yul_body } => self.infer_yul_block(yul_body),
+            StmtKind::Assembly { body: yul_body } => self.infer_yul_block(body, yul_body),
             StmtKind::Break | StmtKind::Continue => self.unit(),
             StmtKind::Error => InferTy::Error,
         }

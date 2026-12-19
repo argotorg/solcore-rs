@@ -171,6 +171,8 @@ pub enum UnifyError<'db> {
 pub struct Instantiated<'db> {
     /// Instantiated body type.
     pub ty: InferTy<'db>,
+    /// Fresh variables in scheme binder order.
+    pub(super) type_args: Vec<InferTy<'db>>,
     pub(super) obligations: Vec<PendingObligation<'db>>,
     pub(super) equality_errors: Vec<PendingEqualityError<'db>>,
 }
@@ -233,6 +235,7 @@ impl<'db> InferTable<'db> {
         }
         Instantiated {
             ty,
+            type_args: vars,
             obligations,
             equality_errors,
         }

@@ -1,0 +1,13 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/whole_mapping_selective_import/main.sol
+---
+error[SC0207]: a mapping cannot be assigned as a whole
+  --> /main/main.sol:9:9
+   |
+ 8 |     function never(k: uint256) {
+ 9 |         m[k] = n;
+   |         ^^^^ whole mapping write
+10 |     }
+   |

@@ -1,0 +1,47 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/recursive_data_stored_positions/main.sol
+---
+error[SC0261]: data type `Boxed` contains itself
+  --> /main/main.sol:10:11
+   |
+ 9 |     Empty,
+10 |     Boxed(Box<Boxed>)
+   |           ^^^^^^^^^^ this field contains `Boxed`
+11 | }
+   |
+   = help: hold `Boxed` behind a type that does not store its parameter, such as `memory`
+---
+
+error[SC0261]: data type `Paired` contains itself
+  --> /main/main.sol:15:12
+   |
+14 |     Empty,
+15 |     Paired((word, Paired))
+   |            ^^^^^^^^^^^^^^ this field contains `Paired`
+16 | }
+   |
+   = help: hold `Paired` behind a type that does not store its parameter, such as `memory`
+---
+
+error[SC0261]: data type `Called` contains itself
+  --> /main/main.sol:19:21
+   |
+18 | enum Called {
+19 |     Called(function (Called) returns (word))
+   |                     ^^^^^^^^^^^^^^^^^^^^^^ this field contains `Called`
+20 | }
+   |
+   = help: hold `Called` behind a type that does not store its parameter, such as `memory`
+---
+
+error[SC0261]: data type `Nest` contains itself
+  --> /main/main.sol:25:10
+   |
+24 |     Done(a),
+25 |     More(Nest<Box<a>>)
+   |          ^^^^^^^^^^^^ this field contains `Nest`
+26 | }
+   |
+   = help: hold `Nest` behind a type that does not store its parameter, such as `memory`

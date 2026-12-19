@@ -614,6 +614,18 @@ where
         })
         .boxed();
 
+    // A negative label is the negative literal, as the expression `-1` is.
+    let negative_lit_pat = just(Token::Minus)
+        .ignore_then(select! {
+            Token::Number(n) => ParsedLitKind::Number(n),
+            Token::HexLit(h) => ParsedLitKind::Hex(h),
+        })
+        .map_with(|lit, e| ParsedPat {
+            span: e.span(),
+            kind: ParsedPatKind::NegativeLit(lit),
+        })
+        .boxed();
+
     // Boolean values are represented as variable-shaped patterns in HIR;
     // name resolution recognizes these two reserved spellings as the
     // builtin nullary constructors rather than introducing bindings.
@@ -718,6 +730,7 @@ where
 
     wildcard
         .or(lit_pat)
+        .or(negative_lit_pat)
         .or(bool_pat)
         .or(tuple_or_paren_pat)
         .or(dot_ctor)

@@ -1,0 +1,83 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/comptime_callee_evaluability/main.sol
+---
+error[SC0241]: comptime let 'a' is bound to a runtime expression
+  --> /main/main.sol:94:33
+   |
+93 |     function refused() returns (word) {
+94 |         let a: comptime<word> = looping(1);
+   |                                 ^^^^^^^^^^ runtime initializer
+95 |         let b: comptime<word> = viaLoop(1);
+   |
+---
+
+error[SC0241]: comptime let 'b' is bound to a runtime expression
+  --> /main/main.sol:95:33
+   |
+94 |         let a: comptime<word> = looping(1);
+95 |         let b: comptime<word> = viaLoop(1);
+   |                                 ^^^^^^^^^^ runtime initializer
+96 |         let c: comptime<word> = environment(1);
+   |
+---
+
+error[SC0241]: comptime let 'c' is bound to a runtime expression
+  --> /main/main.sol:96:33
+   |
+95 |         let b: comptime<word> = viaLoop(1);
+96 |         let c: comptime<word> = environment(1);
+   |                                 ^^^^^^^^^^^^^^ runtime initializer
+97 |         let d: comptime<word> = ping(1);
+   |
+---
+
+error[SC0241]: comptime let 'd' is bound to a runtime expression
+  --> /main/main.sol:97:33
+   |
+96 |         let c: comptime<word> = environment(1);
+97 |         let d: comptime<word> = ping(1);
+   |                                 ^^^^^^^ runtime initializer
+98 |         let e: comptime<word> = reads(1);
+   |
+---
+
+error[SC0241]: comptime let 'e' is bound to a runtime expression
+  --> /main/main.sol:98:33
+   |
+97 |         let d: comptime<word> = ping(1);
+98 |         let e: comptime<word> = reads(1);
+   |                                 ^^^^^^^^ runtime initializer
+99 |         let f: comptime<word> = writes(1);
+   |
+---
+
+error[SC0241]: comptime let 'f' is bound to a runtime expression
+   --> /main/main.sol:99:33
+    |
+ 98 |         let e: comptime<word> = reads(1);
+ 99 |         let f: comptime<word> = writes(1);
+    |                                 ^^^^^^^^^ runtime initializer
+100 |         let g: comptime<word> = total;
+    |
+---
+
+error[SC0241]: comptime let 'g' is bound to a runtime expression
+   --> /main/main.sol:100:33
+    |
+ 99 |         let f: comptime<word> = writes(1);
+100 |         let g: comptime<word> = total;
+    |                                 ^^^^^ runtime initializer
+101 |         return a + b + c + d + e + f + g + takeStatic(looping(2));
+    |
+---
+
+error[SC0240]: runtime value passed to comptime parameter 's' of 'takeStatic'
+   --> /main/main.sol:101:55
+    |
+100 |         let g: comptime<word> = total;
+101 |         return a + b + c + d + e + f + g + takeStatic(looping(2));
+    |                                                       ^^^^^^^^^^ runtime value passed here
+102 |     }
+    |

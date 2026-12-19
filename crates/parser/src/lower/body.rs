@@ -60,25 +60,6 @@ fn lower_parsed_lit(lit: ParsedLitKind<'_>) -> function::LitKind {
     }
 }
 
-fn lower_assign_op(op: ParsedAssignOp) -> function::AssignOp {
-    match op {
-        ParsedAssignOp::Eq => function::AssignOp::Plain,
-        ParsedAssignOp::AddEq => function::AssignOp::Add,
-        ParsedAssignOp::SubEq => function::AssignOp::Sub,
-        ParsedAssignOp::MulEq => function::AssignOp::Mul,
-        ParsedAssignOp::DivEq => function::AssignOp::Div,
-        ParsedAssignOp::BitXorEq => function::AssignOp::BitXor,
-        ParsedAssignOp::BitAndEq => function::AssignOp::BitAnd,
-        ParsedAssignOp::BitOrEq => function::AssignOp::BitOr,
-        ParsedAssignOp::ModEq => function::AssignOp::Mod,
-        // `assign_stmt_kind` lowers every compound assignment to `lhs = lhs op
-        // rhs`; only the shifts lack an `AssignOp`, so they cannot reach here.
-        ParsedAssignOp::ShlEq | ParsedAssignOp::ShrEq => {
-            unreachable!("compound shift assignments are desugared by the parser")
-        }
-    }
-}
-
 #[derive(Debug)]
 pub(super) struct BodyArenas<'db> {
     stmts: Arena<function::Stmt<'db>>,
@@ -491,11 +472,21 @@ impl<'db, 'a> LoweringCtx<'db, 'a> {
             ParsedStmtKind::Expr { expr, .. } => {
                 function::StmtKind::Expr(self.lower_expr(anchor, base_start, expr, arenas))
             }
-            ParsedStmtKind::Assign { op, lhs, rhs } => function::StmtKind::Assign {
-                op: lower_assign_op(op),
-                lhs: self.lower_expr(anchor, base_start, lhs, arenas),
-                rhs: self.lower_expr(anchor, base_start, rhs, arenas),
-            },
+            ParsedStmtKind::Assign { compound, lhs, rhs } => {
+                let lhs = self.lower_expr(anchor, base_start, lhs, arenas);
+                let rhs = self.lower_expr(anchor, base_start, rhs, arenas);
+                let compound_read = match (&arenas.exprs.get(rhs).kind, compound) {
+                    (function::ExprKind::BinOp { lhs, .. }, true) => Some(*lhs),
+                    (function::ExprKind::UnaryOp { expr, .. }, true) => Some(*expr),
+                    _ => None,
+                };
+                function::StmtKind::Assign {
+                    op: function::AssignOp::Plain,
+                    lhs,
+                    rhs,
+                    compound_read,
+                }
+            }
             ParsedStmtKind::Match { scrutinees, arms } => {
                 self.lower_match_stmt(anchor, base_start, scrutinees, arms, arenas)
             }
@@ -719,6 +710,12 @@ fn lower_parsed_pat<'db>(
             function::PatKind::Var(lower_spanned_ident(ctx.db, anchor, base_start, name))
         }
         ParsedPatKind::Lit(lit) => function::PatKind::Lit(lower_parsed_lit(lit)),
+        // Spelled as the negative literal expression is (`-1`, `-0x10`).
+        ParsedPatKind::NegativeLit(lit) => function::PatKind::Lit(match lower_parsed_lit(lit) {
+            function::LitKind::Number(value) => function::LitKind::Number(format!("-{value}")),
+            function::LitKind::Hex(value) => function::LitKind::Hex(format!("-{value}")),
+            other => other,
+        }),
         ParsedPatKind::Ctor {
             leading_dot,
             qualifiers,

@@ -310,6 +310,65 @@ fn validate_ambiguous_selected_imports<'db>(
     }
 }
 
+/// Reports a name or a wildcard written twice in one export list (`export { f, f }`,
+/// `export m.{ f, f }`, `export { *, * }`, `export { m.*, m.* }`) and a constructor
+/// written twice in one exported item's constructor list (`export { E(A, A) }`), at
+/// the second occurrence.
+pub(super) fn validate_export_lists<'db>(
+    db: &'db dyn Db,
+    module: ModuleId<'db>,
+    diagnostics: &mut Vec<ModuleDiagnostic<'db>>,
+) {
+    let Some(file) = db.module_file(module) else {
+        return;
+    };
+    for export in module_imports(db, file).exports {
+        let names = match export.kind(db) {
+            ExportKind::List(names) | ExportKind::ItemsFrom(_, names) => names,
+            ExportKind::Module(_) | ExportKind::ModuleAs(_, _) => continue,
+        };
+        let mut seen: FxHashMap<String, Span<'db>> = FxHashMap::default();
+        for exported in names {
+            let name = spanned_name_text(db, &exported.name);
+            let span = exported.name.span(db);
+            // A wildcard (`*`, `m.*`) counts as written: the same wildcard twice is
+            // refused, beside named entries or another module's wildcard it is not.
+            match seen.get(&name) {
+                Some(first) => diagnostics.push(duplicate_export_list_name_diag(
+                    db,
+                    "export list",
+                    *first,
+                    span,
+                    &name,
+                )),
+                None => {
+                    seen.insert(name, span);
+                }
+            }
+            let Some(ConstructorSelector::Named(constructors)) = &exported.constructors else {
+                continue;
+            };
+            let mut seen_constructors: FxHashMap<String, Span<'db>> = FxHashMap::default();
+            for constructor in constructors {
+                let name = spanned_name_text(db, constructor);
+                let span = constructor.span(db);
+                match seen_constructors.get(&name) {
+                    Some(first) => diagnostics.push(duplicate_export_list_name_diag(
+                        db,
+                        "constructor list",
+                        *first,
+                        span,
+                        &name,
+                    )),
+                    None => {
+                        seen_constructors.insert(name, span);
+                    }
+                }
+            }
+        }
+    }
+}
+
 pub(super) fn validate_duplicate_exports<'db>(
     db: &'db dyn Db,
     module: ModuleId<'db>,

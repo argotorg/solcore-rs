@@ -3,7 +3,7 @@ pragma solcore;
 pragma no-patterson-condition;
 
 //~ specialize: loader std-current
-//~ specialize: frontend clean
+//~ specialize: frontend errors
 //~ specialize: forbid instantiation-depth-exceeded
 //~ specialize: forbid missing-evidence
 
@@ -30,6 +30,9 @@ enum Box<a> {
 }
 
 // Both defaults apply to `Box<Foo>`, which has no unique impl of `A`.
+// So no default gives `B` and `C` below their superclass `A` for every `a`,
+// and both impls are refused where they are declared. Specialization of the
+// program is still checked.
 default impl<a> A<Box<a>> where a: P {
     function fa(x: Box<a>) returns (word) {
         return 1;

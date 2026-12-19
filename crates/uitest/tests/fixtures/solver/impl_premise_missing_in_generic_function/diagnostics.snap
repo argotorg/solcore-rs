@@ -1,0 +1,15 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/solver/impl_premise_missing_in_generic_function/main.sol
+---
+error[SC0207]: cannot satisfy trait constraint: Box<t>: B
+  --> /main/main.sol:35:16
+   |
+34 | // state.
+35 | function loose<t>(x: t) returns (word) {
+   |                ^ constraint originates here
+36 |     return sizeViaB(Box(x));
+   |
+   = note: no visible impl matches `Box<t>: B`
+   = help: add a matching impl or strengthen the surrounding type context

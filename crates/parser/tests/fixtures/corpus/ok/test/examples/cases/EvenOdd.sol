@@ -10,7 +10,7 @@ contract EvenOdd {
         True
     }
 
-    function even(n: Nat) public returns (Bool) {
+    function even(n: Nat) returns (Bool) {
         match (n) {
             case Nat.Zero {
                 return Bool.True;
@@ -21,7 +21,7 @@ contract EvenOdd {
         }
     }
 
-    function odd(n: Nat) public returns (Bool) {
+    function odd(n: Nat) returns (Bool) {
         match (n) {
             case Nat.Zero {
                 return Bool.False;

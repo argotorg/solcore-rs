@@ -110,7 +110,7 @@ struct ModuleEnvBuilder<'db> {
     env: ModuleEnv<'db>,
     local_terms: FxHashMap<String, Span<'db>>,
     local_types: FxHashMap<String, Span<'db>>,
-    imported_terms: FxHashMap<String, Span<'db>>,
+    selected_names: FxHashMap<String, Span<'db>>,
     module_binding_spans: FxHashMap<String, Span<'db>>,
     conflict_diagnostics: FxHashSet<(hir_nameres::Namespace, String)>,
     module_conflict_diagnostics: FxHashSet<String>,
@@ -164,7 +164,7 @@ impl<'db> ModuleEnvBuilder<'db> {
             },
             local_terms,
             local_types,
-            imported_terms: FxHashMap::default(),
+            selected_names: FxHashMap::default(),
             module_binding_spans: FxHashMap::default(),
             conflict_diagnostics: FxHashSet::default(),
             module_conflict_diagnostics: FxHashSet::default(),
@@ -297,8 +297,11 @@ impl<'db> ModuleEnvBuilder<'db> {
         provider: ModuleId<'db>,
     ) {
         self.check_selected_conflict(&item_ref, span);
-        if item_ref.namespace == Namespace::Term && !item_ref.public_name.contains('.') {
-            self.imported_terms
+        if !item_ref.public_name.contains('.')
+            && (matches!(item_ref.namespace, Namespace::Term | Namespace::Class)
+                || item_ref.constructors.is_data())
+        {
+            self.selected_names
                 .entry(item_ref.public_name.clone())
                 .or_insert(span);
         }
@@ -484,7 +487,8 @@ impl<'db> ModuleEnvBuilder<'db> {
             .local_terms
             .get(name)
             .copied()
-            .or_else(|| self.imported_terms.get(name).copied());
+            .or_else(|| self.selected_names.get(name).copied())
+            .or_else(|| self.local_type_qualifier(name));
         if let Some(local_span) = local_span
             && self.module_conflict_diagnostics.insert(name.to_owned())
         {
@@ -492,6 +496,33 @@ impl<'db> ModuleEnvBuilder<'db> {
                 self.db, span, local_span, name,
             ));
         }
+    }
+
+    /// A data type qualifies its constructors and a trait its methods.
+    fn local_type_qualifier(&self, name: &str) -> Option<Span<'db>> {
+        use hir_nameres::DefResolutionKind::{Adt, Class};
+
+        let entry = self.env.item_scope.as_ref()?.types.get(name)?;
+        if !matches!(
+            entry.resolution,
+            hir_nameres::Resolution::Def {
+                kind: Adt | Class,
+                ..
+            }
+        ) {
+            return None;
+        }
+        // When the qualifier names this module's child of the same name,
+        // SC0128 already reports the declaration and the load of the child.
+        if let Some(target) = self.env.modules.get(name)
+            && target.library(self.db) == self.module.library(self.db)
+            && let Some((leaf, parent)) = target.logical_path(self.db).split_last()
+            && leaf == name
+            && parent == self.module.logical_path(self.db)
+        {
+            return None;
+        }
+        Some(entry.span)
     }
 
     /// Adds the names that `item_ref`, imported from `provider`, makes visible.

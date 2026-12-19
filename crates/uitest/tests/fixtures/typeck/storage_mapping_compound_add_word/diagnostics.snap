@@ -1,0 +1,15 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/storage_mapping_compound_add_word/main.sol
+---
+error[SC0201]: type mismatch: expected indexable collection, found mapping(word => word)
+  --> /main/main.sol:35:9
+   |
+34 |     function f(k: word) {
+35 |         m[k] += 1;
+   |         ^ expression has mismatched type
+36 |     }
+   |
+   = note: expected type: indexable collection
+   = note: found type: mapping(word => word)

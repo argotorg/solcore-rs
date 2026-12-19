@@ -81,6 +81,14 @@ pub(super) fn method_abi_roots<'db>(
             roots.extend(abi_roots(db, classes, conditions));
         }
     }
+    // The public ABI also promises canonical structural spelling of its input
+    // types. A nominal MethodFields witness can bypass that SigString dictionary.
+    if let Some(class) = classes.get(&AbiClass::SigString) {
+        roots.push((
+            AbiEvidenceRole::Signature,
+            Pred::in_class(db, ClassId::User(*class), args, vec![]),
+        ));
+    }
     sort_abi_roots(db, args, &mut roots);
     roots
 }
@@ -98,7 +106,10 @@ fn sort_abi_roots<'db>(db: &'db dyn Db, args: Ty<'db>, roots: &mut [(AbiEvidence
             unreachable!("ABI roots are canonical class predicates")
         };
         let order = match AbiClass::from_def(db, *class).expect("canonical ABI root") {
-            AbiClass::SigString | AbiClass::TypeString => 0,
+            AbiClass::SigString
+            | AbiClass::TypeString
+            | AbiClass::MethodFields
+            | AbiClass::MethodElement => 0,
             AbiClass::Attribs | AbiClass::ElementAttribs => 1,
             AbiClass::Encode => 2,
             AbiClass::Decode => 3,
@@ -112,11 +123,13 @@ pub(super) fn constructor_abi_roots<'db>(
     db: &'db dyn Db,
     classes: &FxHashMap<AbiClass, DefId<'db>>,
     args: Ty<'db>,
+    decoded: Ty<'db>,
 ) -> Vec<(AbiEvidenceRole, Pred<'db>)> {
     decode_abi_roots(
         db,
         classes,
         args,
+        decoded,
         StdAbiType::Memory,
         StdAbiType::MemoryWordReader,
     )
@@ -153,6 +166,7 @@ fn method_codec_abi_roots<'db>(
         db,
         classes,
         args,
+        args,
         StdAbiType::Calldata,
         StdAbiType::CalldataWordReader,
     ));
@@ -164,6 +178,7 @@ fn decode_abi_roots<'db>(
     db: &'db dyn Db,
     classes: &FxHashMap<AbiClass, DefId<'db>>,
     args: Ty<'db>,
+    decoded: Ty<'db>,
     location: StdAbiType,
     reader: StdAbiType,
 ) -> Vec<(AbiEvidenceRole, Pred<'db>)> {
@@ -172,7 +187,7 @@ fn decode_abi_roots<'db>(
         let args_proxy = StdAbiType::Proxy.ty(db, vec![args])?;
         let reader = reader.ty(db, Vec::new())?;
         let reader_proxy = StdAbiType::Proxy.ty(db, vec![reader])?;
-        let call_ty = Ty::function(db, vec![source, args_proxy, reader_proxy], args);
+        let call_ty = Ty::function(db, vec![source, args_proxy, reader_proxy], decoded);
         Some(function_abi_roots(
             db,
             classes,

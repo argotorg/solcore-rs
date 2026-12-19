@@ -1,0 +1,373 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/definite_assignment/main.sol
+---
+error[SC0250]: local `x` may be read before it is assigned
+ --> /main/main.sol:6:12
+  |
+4 | function direct() returns (word) {
+5 |     let x: word;
+  |         - declared without an initializer
+6 |     return x;
+  |            ^ read here
+7 | }
+  |
+---
+
+error[SC0250]: local `x` may be read before it is assigned
+  --> /main/main.sol:14:12
+   |
+ 9 | function branch(c: bool) returns (word) {
+10 |     let x;
+   |         - declared without an initializer
+11 |     if (c) {
+12 |         x = 1;
+13 |     }
+14 |     return x;
+   |            ^ read here
+15 | }
+   |
+---
+
+error[SC0250]: local `x` may be read before it is assigned
+  --> /main/main.sol:22:12
+   |
+17 | function loopBody(n: word) returns (word) {
+18 |     let x;
+   |         - declared without an initializer
+19 |     for (let i = 0; i < n; i = i + 1) {
+20 |         x = i;
+21 |     }
+22 |     return x;
+   |            ^ read here
+23 | }
+   |
+---
+
+error[SC0250]: local `x` may be read before it is assigned
+  --> /main/main.sol:27:9
+   |
+25 | function selfRead() {
+26 |     let x: word;
+   |         - declared without an initializer
+27 |     x = x + 1;
+   |         ^ read here
+28 | }
+   |
+---
+
+error[SC0250]: local `x` may be read before it is assigned
+  --> /main/main.sol:32:5
+   |
+30 | function compound() {
+31 |     let x: word;
+   |         - declared without an initializer
+32 |     x += 1;
+   |     ^ read here
+33 | }
+   |
+---
+
+error[SC0250]: local `x` may be read before it is assigned
+  --> /main/main.sol:37:13
+   |
+35 |   function closure() {
+36 |       let x: word;
+   |           - declared without an initializer
+37 |       let f = lam () -> word {
+   |  _____________^
+38 | |         return x;
+39 | |     };
+   | |_____^ read here
+40 |   }
+   |
+---
+
+error[SC0250]: local `x` may be read before it is assigned
+  --> /main/main.sol:45:19
+   |
+42 | function assemblyRead() {
+43 |     let x: word;
+   |         - declared without an initializer
+44 |     assembly {
+45 |         mstore(0, x)
+   |                   ^ read here
+46 |     }
+   |
+---
+
+error[SC0250]: local `x` may be read before it is assigned
+  --> /main/main.sol:56:12
+   |
+49 | function assemblyIf(a: word) returns (word) {
+50 |     let x;
+   |         - declared without an initializer
+51 |     assembly {
+...
+55 |     }
+56 |     return x;
+   |            ^ read here
+57 | }
+   |
+---
+
+error[SC0250]: local `x` may be read before it is assigned
+  --> /main/main.sol:67:12
+   |
+59 | function partialSwitch(a: word) returns (word) {
+60 |     let x;
+   |         - declared without an initializer
+61 |     assembly {
+...
+66 |     }
+67 |     return x;
+   |            ^ read here
+68 | }
+   |
+---
+
+error[SC0250]: local `t` may be read before it is assigned
+  --> /main/main.sol:72:12
+   |
+70 | function generic<T>() returns (T) {
+71 |     let t: T;
+   |         - declared without an initializer
+72 |     return t;
+   |            ^ read here
+73 | }
+   |
+---
+
+error[SC0250]: local `x` may be read before it is assigned
+  --> /main/main.sol:77:15
+   |
+75 | function loopPost(c: bool) {
+76 |     let x: word;
+   |         - declared without an initializer
+77 |     for (; c; x += 1) {
+   |               ^ read here
+78 |         for (; c;) {
+   |
+---
+
+error[SC0250]: local `x` may be read before it is assigned
+   --> /main/main.sol:100:12
+    |
+ 88 | function nestedMatch(c: bool, d: bool) returns (word) {
+ 89 |     let x: word;
+    |         - declared without an initializer
+ 90 |     match (c) {
+...
+ 99 |     }
+100 |     return x;
+    |            ^ read here
+101 | }
+    |
+---
+
+error[SC0250]: local `x` may be read before it is assigned
+   --> /main/main.sol:107:17
+    |
+103 | function assemblyPost(n: word) {
+104 |     let x: word;
+    |         - declared without an initializer
+105 |     assembly {
+106 |         for {} n {
+107 |             pop(x)
+    |                 ^ read here
+108 |         } {
+    |
+---
+
+error[SC0250]: local `x` may be read before it is assigned
+   --> /main/main.sol:120:17
+    |
+117 |   function loopCapture(c: bool) {
+118 |       let x: word;
+    |           - declared without an initializer
+119 |       for (; c;) {
+120 |           let f = lam () -> word {
+    |  _________________^
+121 | |             assembly {
+122 | |                 x := 1
+123 | |             }
+124 | |             return 0;
+125 | |         };
+    | |_________^ read here
+126 |           x = 1;
+    |
+---
+
+error[SC0250]: local `x` may be read before it is assigned
+   --> /main/main.sol:139:12
+    |
+130 | function shadow() returns (word) {
+131 |     let x: word;
+    |         - declared without an initializer
+132 |     {
+...
+138 |     }
+139 |     return x;
+    |            ^ read here
+140 | }
+    |
+---
+
+error[SC0250]: local `y` may be read before it is assigned
+   --> /main/main.sol:150:22
+    |
+143 |     let x: word;
+144 |     let y: word;
+    |         - declared without an initializer
+145 |     assembly {
+...
+149 |         }
+150 |         x, y := pair(y)
+    |                      ^ read here
+151 |     }
+    |
+---
+
+error[SC0250]: local `cell` may be read before it is assigned
+   --> /main/main.sol:159:5
+    |
+157 | function writeField() {
+158 |     let cell: Cell;
+    |         ---- declared without an initializer
+159 |     cell.value = 1;
+    |     ^^^^ read here
+160 | }
+    |
+---
+
+error[SC0250]: local `xs` may be read before it is assigned
+   --> /main/main.sol:164:5
+    |
+162 | function writeIndex(i: uint256, v: uint256) {
+163 |     let xs: uint256[];
+    |         -- declared without an initializer
+164 |     xs[i] = v;
+    |     ^^ read here
+165 | }
+    |
+---
+
+error[SC0250]: local `x` may be read before it is assigned
+   --> /main/main.sol:169:17
+    |
+167 | function shortCircuit(c: bool) returns (bool) {
+168 |     let x: bool;
+    |         - declared without an initializer
+169 |     return c && x;
+    |                 ^ read here
+170 | }
+    |
+---
+
+error[SC0250]: local `x` may be read before it is assigned
+   --> /main/main.sol:180:12
+    |
+177 | function afterCall() returns (word) {
+178 |     let x: word;
+    |         - declared without an initializer
+179 |     stops();
+180 |     return x;
+    |            ^ read here
+181 | }
+    |
+---
+
+error[SC0250]: local `x` may be read before it is assigned
+   --> /main/main.sol:185:13
+    |
+183 |   function nestedCapture() {
+184 |       let x: word;
+    |           - declared without an initializer
+185 |       let f = lam () {
+    |  _____________^
+186 | |         let g = lam () -> word {
+187 | |             return x;
+188 | |         };
+189 | |     };
+    | |_____^ read here
+190 |   }
+    |
+---
+
+error[SC0250]: local `inside` may be read before it is assigned
+   --> /main/main.sol:195:16
+    |
+193 |     let f = lam () -> word {
+194 |         let inside: word;
+    |             ------ declared without an initializer
+195 |         return inside;
+    |                ^^^^^^ read here
+196 |     };
+    |
+---
+
+error[SC0250]: local `c` may be read before it is assigned
+   --> /main/main.sol:205:12
+    |
+203 | function choice() returns (Choice) {
+204 |     let c: Choice;
+    |         - declared without an initializer
+205 |     return c;
+    |            ^ read here
+206 | }
+    |
+---
+
+error[SC0250]: local `x` may be read before it is assigned
+   --> /main/main.sol:210:16
+    |
+208 | function partialChoice(c: bool) returns (word) {
+209 |     let x: word;
+    |         - declared without an initializer
+210 |     return c ? x : 0;
+    |                ^ read here
+211 | }
+    |
+---
+
+error[SC0250]: local `x` may be read before it is assigned
+   --> /main/main.sol:215:13
+    |
+213 |   function closureWrite() returns (word) {
+214 |       let x: word;
+    |           - declared without an initializer
+215 |       let f = lam () {
+    |  _____________^
+216 | |         x = 1;
+217 | |     };
+    | |_____^ read here
+218 |       return x;
+    |
+---
+
+error[SC0250]: local `x` may be read before it is assigned
+   --> /main/main.sol:218:12
+    |
+213 | function closureWrite() returns (word) {
+214 |     let x: word;
+    |         - declared without an initializer
+215 |     let f = lam () {
+216 |         x = 1;
+217 |     };
+218 |     return x;
+    |            ^ read here
+219 | }
+    |
+---
+
+error[SC0250]: local `x` may be read before it is assigned
+   --> /main/main.sol:223:15
+    |
+221 | function bodyWriteBeforePost(c: bool) {
+222 |     let x: word;
+    |         - declared without an initializer
+223 |     for (; c; x += 1) {
+    |               ^ read here
+224 |         x = 1;
+    |

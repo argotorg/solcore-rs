@@ -505,9 +505,25 @@ fn lower_func_sig<'db>(
     let params_span = span_from_absolute(anchor, parsed.params_span, base_start);
     let params = SpannedElem::new(params, params_span);
 
-    let ret = parsed
-        .ret
-        .map(|ret_ty| lower_type_ref(db, anchor, base_start, ret_ty));
+    let ret = parsed.ret.map(|ret_ty| {
+        if parsed.public.is_some()
+            && let ParsedTyKind::Tuple { elems } = ret_ty.kind
+        {
+            let span = span_from_absolute(anchor, ret_ty.span, base_start);
+            let elems = elems
+                .into_iter()
+                .map(|t| lower_type_ref(db, anchor, base_start, t))
+                .collect();
+            ty::TypeRef::new(
+                db,
+                ty::TypeRefKind::Tuple {
+                    elems: SpannedElem::new(elems, span),
+                },
+            )
+        } else {
+            lower_type_ref(db, anchor, base_start, ret_ty)
+        }
+    });
 
     let span = span_from_absolute(anchor, parsed.span, base_start);
     let public = parsed

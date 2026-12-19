@@ -33,6 +33,6 @@ function discount(state: AuctionState, phase: Phase) returns (word) {
 
 contract Discount {
     function main() public returns (word) {
-        discount(.Active(420, .address(0)), .Early)
+        discount(.Active(420, address(0)), .Early)
     }
 }

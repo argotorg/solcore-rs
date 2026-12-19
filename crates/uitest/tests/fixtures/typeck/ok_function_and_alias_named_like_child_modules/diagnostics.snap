@@ -1,0 +1,6 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/ok_function_and_alias_named_like_child_modules/main.sol
+---
+no diagnostics

@@ -1,7 +1,7 @@
 pragma solcore;
 
 function leak<a>() returns (a) {
-    let y: a;
+    let y: a = leak();
     return y;
 }
 

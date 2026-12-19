@@ -1,0 +1,99 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/contract_runtime_main_conflicts/main.sol
+---
+error[SC0238]: a contract with its own runtime `main` cannot declare a public method
+ --> /main/main.sol:5:14
+  |
+3 | contract Method {
+4 |     function main() {}
+  |              ---- runtime entry declared here
+5 |     function f() public {}
+  |              ^ this public method has no generated dispatch
+6 | }
+  |
+---
+
+error[SC0238]: a contract with its own runtime `main` cannot declare a fallback
+  --> /main/main.sol:9:5
+   |
+ 8 | contract Fallback {
+ 9 |     fallback() {}
+   |     ^^^^^^^^ this fallback has no generated dispatch
+10 |     function main() {}
+   |              ---- runtime entry declared here
+11 | }
+   |
+---
+
+error[SC0238]: a contract with its own runtime `main` cannot declare a public method
+  --> /main/main.sol:14:14
+   |
+13 | contract Both {
+14 |     function f() public {}
+   |              ^ this public method has no generated dispatch
+15 |     function main() {}
+   |              ---- runtime entry declared here
+16 |     fallback() payable {}
+   |
+---
+
+error[SC0238]: a contract with its own runtime `main` cannot declare a fallback
+  --> /main/main.sol:16:5
+   |
+14 |     function f() public {}
+15 |     function main() {}
+   |              ---- runtime entry declared here
+16 |     fallback() payable {}
+   |     ^^^^^^^^ this fallback has no generated dispatch
+17 | }
+   |
+---
+
+error[SC0238]: a contract with its own runtime `main` cannot declare a public method
+  --> /main/main.sol:21:14
+   |
+19 | contract PublicMethod {
+20 |     function main() public {}
+   |              ---- runtime entry declared here
+21 |     function f() public {}
+   |              ^ this public method has no generated dispatch
+22 | }
+   |
+---
+
+error[SC0238]: a contract with its own runtime `main` cannot declare a fallback
+  --> /main/main.sol:25:5
+   |
+24 | contract PublicFallback {
+25 |     fallback() {}
+   |     ^^^^^^^^ this fallback has no generated dispatch
+26 |     function main() public {}
+   |              ---- runtime entry declared here
+27 | }
+   |
+---
+
+error[SC0238]: a contract with its own runtime `main` cannot declare a public method
+  --> /main/main.sol:30:14
+   |
+29 | contract PublicBoth {
+30 |     function f() public {}
+   |              ^ this public method has no generated dispatch
+31 |     function main() public {}
+   |              ---- runtime entry declared here
+32 |     fallback() payable {}
+   |
+---
+
+error[SC0238]: a contract with its own runtime `main` cannot declare a fallback
+  --> /main/main.sol:32:5
+   |
+30 |     function f() public {}
+31 |     function main() public {}
+   |              ---- runtime entry declared here
+32 |     fallback() payable {}
+   |     ^^^^^^^^ this fallback has no generated dispatch
+33 | }
+   |

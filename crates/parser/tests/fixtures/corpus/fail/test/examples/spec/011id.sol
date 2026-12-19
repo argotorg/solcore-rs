@@ -7,11 +7,11 @@ contract Id1 {
         True
     }
 
-    function id<a>(x: a) public {
+    function id<a>(x: a) {
         return x;
     }
 
-    function const<a, b>(x: a, y: b) public {
+    function const<a, b>(x: a, y: b) {
         return x;
     }
 

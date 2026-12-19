@@ -6,7 +6,7 @@ input_file: crates/uitest/tests/fixtures/specialize/non_comptime_unconditional_r
 error[SC0414]: `id` cannot be reduced at compile time: recursive calls form a cycle with no base case (infinite recursion)
   --> /main/main.sol:12:16
    |
-11 |     function id(x: word) public returns (word) {
+11 |     function id(x: word) returns (word) {
 12 |         return id(x);
    |                ^^^^^ recursive call cannot be reduced here
 13 |     }

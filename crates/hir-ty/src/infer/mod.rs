@@ -6,12 +6,11 @@ use ena::unify::{InPlaceUnificationTable, NoError, UnifyKey, UnifyValue};
 use hir::{
     Db as HirDb,
     anchor::{DefId, DefKind, Disambiguator},
-    arena::{Arena, Id},
+    arena::Id,
     ast::{
         function::{
             AssignOp, BinOp, Expr, ExprKind, FuncBody, FuncParam, FuncSig, LitKind, MatchArm, Pat,
-            PatKind, Stmt, StmtKind, UnOp, YulCase, YulExpr, YulExprKind, YulLitKind, YulStmt,
-            YulStmtKind,
+            PatKind, Stmt, StmtKind, UnOp, YulExpr, YulExprKind, YulLitKind, YulStmt, YulStmtKind,
         },
         item::{
             AdtCtor, AdtDef, ClassDef, ContractDef, ContractItem, FieldDef, FuncKind, FunctionDef,
@@ -51,10 +50,13 @@ use crate::{
 mod comptime;
 mod coverage_adapter;
 mod ctx;
+mod data_recursion;
+mod definite_assignment;
 mod desugar_view;
 mod diagnostics;
 mod expr;
 mod lookup;
+mod member_write;
 mod obligations;
 mod origin;
 mod pattern;
@@ -69,16 +71,20 @@ mod yul;
 mod tests;
 
 use self::{
-    comptime::*, ctx::*, desugar_view::*, diagnostics::*, lookup::*, obligations::*, origin::*,
-    schemes::*,
+    comptime::*, ctx::*, data_recursion::*, desugar_view::*, diagnostics::*, lookup::*,
+    obligations::*, origin::*, schemes::*,
 };
+pub use member_write::{MemberProjection, MemberWrite, MemberWriteValue};
+pub(crate) use schemes::class_method_scheme_in_hir_module;
+
 pub use self::{
     ctx::{body_ty_diagnostics, infer_body},
     diagnostics::{
-        CalleeDiagnostic, ParameterDiagnostic, TypeckDiagnostic, ValueNamespace, ValuePosition,
+        CalleeDiagnostic, ComptimeBindingOrigin, ParameterDiagnostic, TypeckDiagnostic,
+        ValueNamespace, ValuePosition,
     },
     schemes::{
-        adt_ctor_scheme, class_method_scheme, field_scheme, function_scheme,
+        adt_ctor_scheme, check_module_types, class_method_scheme, field_scheme, function_scheme,
         lower_normalized_function_with_inferred_signature, module_typeck_diagnostics,
         reachable_typeck_diagnostics,
     },
@@ -204,6 +210,19 @@ pub struct ExprTy<'db> {
     pub ty: Ty<'db>,
 }
 
+/// A named function's type arguments at one reference.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, salsa::SalsaValue)]
+pub struct FunctionInstantiation<'db> {
+    /// Body containing the reference.
+    pub body: FuncBody<'db>,
+    /// Callee, operator or function-value expression.
+    pub expr: Id<Expr<'db>>,
+    /// Definition whose scheme was instantiated.
+    pub function: DefId<'db>,
+    /// Solved type arguments in scheme binder order.
+    pub type_args: Vec<Ty<'db>>,
+}
+
 /// Ground type assigned to a pattern.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, salsa::SalsaValue)]
 pub struct PatTy<'db> {
@@ -271,6 +290,15 @@ pub enum ObligationSource<'db> {
         body: FuncBody<'db>,
         /// Expression that resolved to the class method.
         expr: Id<Expr<'db>>,
+    },
+    /// Write capability requested by an assignment to a storage place.
+    StorageWrite {
+        /// Body containing the assignment.
+        body: FuncBody<'db>,
+        /// The destination, used to locate a missing writer.
+        place: Id<Expr<'db>>,
+        /// The value whose type the writer can determine.
+        value: Id<Expr<'db>>,
     },
     /// Obligation created by an integer literal pattern.
     IntegerLiteralPattern {
@@ -396,6 +424,10 @@ pub struct InferenceResult<'db> {
     pub root_scheme: TyScheme<'db>,
     /// Expression type table.
     pub expr_tys: Vec<ExprTy<'db>>,
+    /// Field writes on struct values rooted at lexical binders.
+    pub member_writes: Vec<MemberWrite<'db>>,
+    /// Instantiations of polymorphic named functions at their references.
+    pub function_instantiations: Vec<FunctionInstantiation<'db>>,
     /// Callable signatures for inferred nominal closure types. Their identities
     /// remain nominal during trait selection; backends use these signatures to
     /// lower the original lambda body and parameters.

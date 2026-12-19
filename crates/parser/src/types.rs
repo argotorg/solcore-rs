@@ -684,6 +684,8 @@ pub(crate) enum ParsedPatKind<'src> {
     Var(SpannedStr<'src>),
     /// Literal pattern.
     Lit(ParsedLitKind<'src>),
+    /// Negative numeric literal pattern, `-` and a number or hex literal.
+    NegativeLit(ParsedLitKind<'src>),
     /// Constructor pattern.
     Ctor {
         /// Leading-dot span for deferred constructor lookup.
@@ -789,8 +791,8 @@ pub(crate) enum ParsedStmtKind<'src> {
     },
     /// Assignment.
     Assign {
-        /// Assignment operator.
-        op: ParsedAssignOp,
+        /// The RHS contains the read generated for a compound assignment.
+        compound: bool,
         /// Assignment target.
         lhs: ParsedExpr<'src>,
         /// Assigned value.
@@ -894,6 +896,7 @@ pub(crate) enum ParsedYulExprKind<'src> {
 pub(crate) struct ParsedYulCase<'src> {
     /// Span covering the case.
     pub(crate) span: LexSpan,
+    pub(crate) lit_span: LexSpan,
     /// Matched literal.
     pub(crate) lit: ParsedYulLitKind<'src>,
     /// Case body statements.

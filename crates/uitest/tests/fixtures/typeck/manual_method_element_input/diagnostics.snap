@@ -1,0 +1,15 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/manual_method_element_input/main.sol
+---
+error[SC0231]: public function `f` ABI for contract `C` cannot use visible manual `MethodElement` evidence
+  --> /main/main.sol:16:5
+   |
+15 | contract C {
+16 |     function f(x: calldata<array<Elem>>) public {}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ external ABI evidence must be compiler-owned and canonical
+17 | }
+   |
+   = note: impl `MethodElement` can override canonical `MethodElement` behavior
+   = help: remove the visible manual ABI impl or keep this declaration out of the external ABI

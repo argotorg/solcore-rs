@@ -563,8 +563,8 @@ pub enum BoolUnitSumNode<'db> {
 
 /// Field-initializer pre-typecheck input view.
 ///
-/// Field initializers are typechecked through synthetic bodies, so this module
-/// also records a compact module-level view for diagnostics and tests.
+/// Constructor assignments copy initializer expressions into a new arena.
+/// This view keeps their original source IDs for diagnostics and tests.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, salsa::SalsaValue)]
 pub struct FieldInitPreTypeckDesugarPlan<'db> {
     /// Contract owning the field.
@@ -826,7 +826,7 @@ impl<'db> ModuleCollector<'db> {
                     self.type_ref(*elem);
                 }
             }
-            TypeRefKind::Error { .. } => {}
+            TypeRefKind::Resolved { .. } | TypeRefKind::Error { .. } => {}
         }
     }
 }
@@ -1094,7 +1094,7 @@ impl<'db> BodyCollector<'db> {
                     self.type_ref(*elem);
                 }
             }
-            TypeRefKind::Error { .. } => {}
+            TypeRefKind::Resolved { .. } | TypeRefKind::Error { .. } => {}
         }
     }
 }

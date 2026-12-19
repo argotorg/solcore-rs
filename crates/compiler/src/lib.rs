@@ -135,6 +135,34 @@ pub fn build_checked_hull<'db>(
     })
 }
 
+/// Runs the specializer, and with it the compile-time evaluator, on
+/// `entry_file` for its diagnostics alone, and discards the program.
+///
+/// An output that runs no backend (the checks alone, ABI documents, SAIL
+/// documents, proofs) calls this so that what the evaluator refuses (a fault
+/// met while evaluating, the evaluator's bounds and limits) is reported for
+/// every output, as `build_checked_hull` reports it for the backends. The
+/// diagnostics are sorted and deduplicated like the backends'.
+///
+/// Callers must load the entry and all reachable source modules and reject
+/// frontend errors first.
+pub fn check_specialization(
+    db: &dyn hir_ty::Db,
+    entry_file: SourceFile,
+    options: specialize::SpecializeOptions,
+) -> Vec<Diagnostic> {
+    let module = parser::parse_file_to_hir(db, entry_file).module(db);
+    let specialized = tracing::debug_span!(target: "compiler::pipeline", "specialize")
+        .in_scope(|| specialize::specialize_module(db, module, options));
+    let mut diagnostics = specialized
+        .diagnostics
+        .iter()
+        .map(|diagnostic| diagnostic.lower(db))
+        .collect::<Vec<_>>();
+    normalize_backend_diagnostics(db, &mut diagnostics);
+    diagnostics
+}
+
 fn normalize_backend_diagnostics(db: &dyn hir_ty::Db, diagnostics: &mut Vec<Diagnostic>) {
     sort_dedup_rendered_diagnostics(db, diagnostics);
 }

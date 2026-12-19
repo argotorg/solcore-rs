@@ -6,7 +6,7 @@ contract Option {
         Some(a)
     }
 
-    function maybe(n: word, o: Option<word>) public returns (word) {
+    function maybe(n: word, o: Option<word>) returns (word) {
         match (o) {
             case Option.Some(x) {
                 return x;

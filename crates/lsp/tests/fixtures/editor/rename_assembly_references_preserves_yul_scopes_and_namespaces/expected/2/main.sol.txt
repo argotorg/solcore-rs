@@ -16,12 +16,12 @@ function main(renamed: word) returns (word) {
         switch renamed
         case 0 { let value := renamed pop(value) }
         default { renamed := add(renamed, 1) }
-        function value(value) -> result {
+        function copyValue(value) -> result {
             function nested(value) -> result { result := value }
             result := nested(value)
         }
         function other() -> value { value := 7 }
-        renamed := value(renamed)
+        renamed := copyValue(renamed)
     }
     assembly { renamed := add(renamed, 1) }
     return renamed;

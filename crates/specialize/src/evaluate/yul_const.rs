@@ -13,81 +13,11 @@ use super::{
 use crate::ir::{MonoExpr, MonoExprKind};
 
 pub(super) fn asm_is_interpretable<'db>(db: &'db dyn Db, body: &[YulStmt<'db>]) -> bool {
-    asm_is_interpretable_with(db, body, true)
+    hir_ty::comptime_eval::asm_is_interpretable(db, body, true)
 }
 
 pub(super) fn asm_is_comptime_pure<'db>(db: &'db dyn Db, body: &[YulStmt<'db>]) -> bool {
-    asm_is_interpretable_with(db, body, false)
-}
-
-fn asm_is_interpretable_with<'db>(
-    db: &'db dyn Db,
-    body: &[YulStmt<'db>],
-    allow_memory: bool,
-) -> bool {
-    body.iter().all(|stmt| match &stmt.kind {
-        YulStmtKind::Assign { names, value } if names.len() == 1 => {
-            yul_expr_is_interpretable(db, value, allow_memory)
-        }
-        YulStmtKind::Expr(YulExpr {
-            kind: YulExprKind::Call { name, args },
-            ..
-        }) if allow_memory
-            && ["mstore", "mstore8"].contains(&ident_text(db, name).as_str())
-            && args.len() == 2 =>
-        {
-            args.iter()
-                .all(|arg| yul_expr_is_interpretable(db, arg, allow_memory))
-        }
-        _ => false,
-    })
-}
-
-fn yul_expr_is_interpretable<'db>(
-    db: &'db dyn Db,
-    expr: &YulExpr<'db>,
-    allow_memory: bool,
-) -> bool {
-    match &expr.kind {
-        YulExprKind::Ident(_) => true,
-        YulExprKind::Lit(YulLitKind::Number(_) | YulLitKind::Hex(_) | YulLitKind::Bool(_)) => true,
-        YulExprKind::Call { name, args } => {
-            let name = ident_text(db, name);
-            (allow_memory && name == "mload" && args.len() == 1
-                || yul_op_is_interpretable(&name, args.len()))
-                && args
-                    .iter()
-                    .all(|arg| yul_expr_is_interpretable(db, arg, allow_memory))
-        }
-        YulExprKind::Lit(YulLitKind::String(_) | YulLitKind::Error) | YulExprKind::Error => false,
-    }
-}
-
-fn yul_op_is_interpretable(name: &str, arity: usize) -> bool {
-    matches!(
-        (name, arity),
-        ("add", 2)
-            | ("sub", 2)
-            | ("mul", 2)
-            | ("div", 2)
-            | ("mod", 2)
-            | ("sdiv", 2)
-            | ("smod", 2)
-            | ("gt", 2)
-            | ("lt", 2)
-            | ("sgt", 2)
-            | ("slt", 2)
-            | ("signextend", 2)
-            | ("eq", 2)
-            | ("iszero", 1)
-            | ("and", 2)
-            | ("or", 2)
-            | ("xor", 2)
-            | ("not", 1)
-            | ("shl", 2)
-            | ("shr", 2)
-            | ("sar", 2)
-    )
+    hir_ty::comptime_eval::asm_is_interpretable(db, body, false)
 }
 
 pub(super) fn venv_to_yul_state(env: &VEnv<'_>) -> YulState {
@@ -257,9 +187,8 @@ fn subst_yul_stmt<'db>(
             cases: cases
                 .into_iter()
                 .map(|case| hir::ast::function::YulCase {
-                    span: case.span,
-                    lit: case.lit,
                     body: subst_yul_block(db, subst, case.body),
+                    ..case
                 })
                 .collect(),
             default: default.map(|body| subst_yul_block(db, subst, body)),
@@ -353,5 +282,111 @@ pub(super) fn eval_yul_op(name: &str, values: &[BigInt]) -> Option<BigInt> {
         ("shr", [sh, value]) => Some(shr_word(value, sh)),
         ("sar", [sh, value]) => Some(sar_word(value, sh)),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every EVM opcode name, so that an opcode the interpreter gains or loses
+    /// is caught against the checker's table (`hir_ty::comptime_eval`).
+    const EVM_OPCODES: &[&str] = &[
+        "stop",
+        "add",
+        "sub",
+        "mul",
+        "div",
+        "sdiv",
+        "mod",
+        "smod",
+        "exp",
+        "not",
+        "lt",
+        "gt",
+        "slt",
+        "sgt",
+        "eq",
+        "iszero",
+        "and",
+        "or",
+        "xor",
+        "byte",
+        "shl",
+        "shr",
+        "sar",
+        "addmod",
+        "mulmod",
+        "signextend",
+        "keccak256",
+        "pc",
+        "pop",
+        "mload",
+        "mstore",
+        "mstore8",
+        "sload",
+        "sstore",
+        "tload",
+        "tstore",
+        "msize",
+        "gas",
+        "address",
+        "balance",
+        "selfbalance",
+        "caller",
+        "callvalue",
+        "calldataload",
+        "calldatasize",
+        "calldatacopy",
+        "codesize",
+        "codecopy",
+        "extcodesize",
+        "extcodecopy",
+        "returndatasize",
+        "returndatacopy",
+        "mcopy",
+        "extcodehash",
+        "create",
+        "create2",
+        "call",
+        "callcode",
+        "delegatecall",
+        "staticcall",
+        "return",
+        "revert",
+        "selfdestruct",
+        "invalid",
+        "log0",
+        "log1",
+        "log2",
+        "log3",
+        "log4",
+        "chainid",
+        "basefee",
+        "blobbasefee",
+        "blobhash",
+        "origin",
+        "gasprice",
+        "blockhash",
+        "coinbase",
+        "timestamp",
+        "number",
+        "difficulty",
+        "prevrandao",
+        "gaslimit",
+    ];
+
+    #[test]
+    fn the_checkers_opcode_table_is_the_interpreters() {
+        for name in EVM_OPCODES {
+            for arity in 0..=4 {
+                let values = vec![BigInt::from_u64(1); arity];
+                assert_eq!(
+                    eval_yul_op(name, &values).is_some(),
+                    hir_ty::comptime_eval::yul_op_is_interpretable(name, arity),
+                    "{name}/{arity}"
+                );
+            }
+        }
     }
 }

@@ -22,7 +22,7 @@ function callvalue() returns (uint256) {
 }
 
 contract Deposit {
-    function deposit() public {
+    function deposit() {
         require(callvalue() != uint256(0));
         return ();
     }

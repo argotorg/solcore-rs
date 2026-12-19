@@ -343,9 +343,16 @@ function f({context}) returns (bool) {{
             let (db, key) = numeric_db(&source);
             let (_, result) =
                 infer_module_function_with_solver(&db, module_id_from_key(&db, &key), "f");
-            assert!(result.diagnostics.iter().any(|diagnostic| matches!(diagnostic,
-                TypeckDiagnostic::Mismatch { expected, .. } if expected.contains("uint256 range")
-            )), "{context}: {literal}: {:?}", result.diagnostics);
+            assert!(
+                result
+                    .diagnostics
+                    .iter()
+                    .any(|diagnostic| matches!(diagnostic,
+                        TypeckDiagnostic::IntegerPatternNotConverted { ty, .. } if ty == "uint256"
+                    )),
+                "{context}: {literal}: {:?}",
+                result.diagnostics
+            );
         }
     }
 }

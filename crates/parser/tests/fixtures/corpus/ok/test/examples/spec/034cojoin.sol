@@ -6,11 +6,11 @@ contract Option {
         Some(a)
     }
 
-    function just(x: word) public returns (Option<word>) {
+    function just(x: word) returns (Option<word>) {
         return Option.Some(x);
     }
 
-    function maybe(n: word, o: Option<word>) public returns (word) {
+    function maybe(n: word, o: Option<word>) returns (word) {
         match (o) {
             case Option.None {
                 return n;
@@ -21,7 +21,7 @@ contract Option {
         }
     }
 
-    function join(mmx: Option<Option<word>>) public returns (Option<word>) {
+    function join(mmx: Option<Option<word>>) returns (Option<word>) {
         let result = Option.None;
         match (mmx) {
             case Option.Some(Option.Some(x)) {
@@ -40,7 +40,7 @@ contract Option {
         return result;
     }
 
-    function extract(mx: Option<word>) public returns (word) {
+    function extract(mx: Option<word>) returns (word) {
         match (mx) {
             case Option.Some(x) {
                 return x;
@@ -51,7 +51,7 @@ contract Option {
         }
     }
 
-    function cojoin(x: Option<word>) public returns (Option<Option<word>>) { // Test that sum types can grow
+    function cojoin(x: Option<word>) returns (Option<Option<word>>) { // Test that sum types can grow
         let result = Option.None;
         result = Option.Some(x);
         return result;

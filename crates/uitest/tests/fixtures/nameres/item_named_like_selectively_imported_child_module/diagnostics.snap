@@ -1,0 +1,54 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/nameres/item_named_like_selectively_imported_child_module/main.sol
+---
+error[SC0128]: contract `C` is named like the module `main.C`, which the program loads
+  --> /main/main.sol:9:10
+   |
+ 4 | // module from which the program selects a name.
+ 5 | import { f } from main.C;
+   |                   ------ the program loads `main.C` here
+ 6 | import { g } from main.T;
+ 7 | import { h } from main.D;
+ 8 |
+ 9 | contract C {
+   |          ^ contract `C`
+10 |     function main() {
+   |
+   = note: a name under `C` would name both a member of the contract and an item of the module `main.C`
+   = help: rename the contract or the module
+---
+
+error[SC0128]: trait `T` is named like the module `main.T`, which the program loads
+  --> /main/main.sol:22:7
+   |
+ 5 | import { f } from main.C;
+ 6 | import { g } from main.T;
+   |                   ------ the program loads `main.T` here
+ 7 | import { h } from main.D;
+...
+21 |
+22 | trait T<a> {
+   |       ^ trait `T`
+23 |     function m(x: a) returns (word);
+   |
+   = note: a name under `T` would name both a member of the trait and an item of the module `main.T`
+   = help: rename the trait or the module
+---
+
+error[SC0128]: type `D` is named like the module `main.D`, which the program loads
+  --> /main/main.sol:26:6
+   |
+ 6 | import { g } from main.T;
+ 7 | import { h } from main.D;
+   |                   ------ the program loads `main.D` here
+ 8 |
+...
+25 |
+26 | enum D {
+   |      ^ type `D`
+27 |     D(word)
+   |
+   = note: a name under `D` would name both a member of the type and an item of the module `main.D`
+   = help: rename the type or the module

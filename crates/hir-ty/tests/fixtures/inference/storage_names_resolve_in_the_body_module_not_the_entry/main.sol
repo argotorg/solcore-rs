@@ -1,0 +1,3 @@
+pragma solcore;
+
+import bank;
