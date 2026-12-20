@@ -370,6 +370,10 @@ jobs:
         working-directory: lean
         run: python3 -B scripts/standard-modules.py --check
 
+      - name: Check the hashes the Lean tests state for the driver's SAIL documents
+        working-directory: lean
+        run: python3 -B scripts/document-hashes.py
+
       - name: Test the producer comparison's structure checks
         working-directory: lean
         run: python3 -B scripts/producer-comparison/test_structure.py

@@ -5,6 +5,17 @@ outputs. `returning/main.sol` is the payable fallback fixture, which the Lean li
 the same complete `std.sail.json`.
 The CLI tests compare the files byte for byte.
 
+The Lean library's loader tests read `std.sail.json`, `128minierc20.sail.json`,
+`ownable.sail.json` and `returning/main.sail.json` in place, and two of them state a document's
+hash. After regenerating the files, update the stated hashes:
+
+```sh
+python3 -B lean/scripts/document-hashes.py --write
+```
+
+`lean/Solcore/Prove/Load/Test/fixtures/from-integer/main.sail.json` depends on `std.sail.json` by
+its hash. Write it again with `--emit-sail` from the `main.sol` beside it, run in that directory.
+
 Run these commands from the repository root to regenerate the files.
 
 ```sh

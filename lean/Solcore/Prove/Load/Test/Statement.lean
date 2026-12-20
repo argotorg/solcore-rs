@@ -35,7 +35,8 @@ end
 
 #eval show IO Unit from do
   let f ← readFixtures
-  let json ← readDocument (documentPath% "fixtures/returning/main.sail.json")
+  let json ← readDocument
+    (documentPath% "../../../../../crates/driver/tests/fixtures/sail/returning/main.sail.json")
   let returning ← IO.ofExcept ((readLibrary (some f.std) json).mapError reprStr)
   for (_, lib) in f.libraries ++ [("returning", returning)] do
     for (name, fn) in lib.definitions do checkAnnotations name fn.body

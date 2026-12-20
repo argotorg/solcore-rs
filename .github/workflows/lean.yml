@@ -1,13 +1,14 @@
 name: Lean
 
 # The Lean library is built from scratch, which takes hours on a hosted runner.
-# Changes to Lean or std sources and manual runs start it. The checks that
-# need no build run on every pull request in `ci.yml`.
+# Changes to Lean or std sources, to the SAIL documents its tests read, and manual
+# runs start it. The checks that need no build run on every pull request in `ci.yml`.
 on:
   pull_request:
     paths:
       - "lean/**"
       - "std/**/*.sol"
+      - "crates/driver/tests/fixtures/sail/**"
       - ".github/workflows/lean.yml"
   push:
     branches:
@@ -15,6 +16,7 @@ on:
     paths:
       - "lean/**"
       - "std/**/*.sol"
+      - "crates/driver/tests/fixtures/sail/**"
       - ".github/workflows/lean.yml"
   workflow_dispatch:
 

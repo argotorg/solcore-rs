@@ -3,8 +3,8 @@
 `solcore --emit-sail` writes a `<library>.sail.json` document for each reachable library.
 Import `Solcore.Prove.Load` to load a `solcore.sail/1` library. The import supplies
 `Sol.Prelude`, built by `solcore_load_prelude`. A project imports std's loader `SolStd.Std`
-from [`std/proofs`](../../../../std/proofs). The loader tests use the std fixture
-`Test/fixtures/std.sail.json` (`Test/Std.lean`).
+from [`std/proofs`](../../../../std/proofs). The loader tests load the document of std
+that the driver's tests keep, `crates/driver/tests/fixtures/sail/std.sail.json` (`Test/Std.lean`).
 
 ```lean
 import Solcore.Prove.Load

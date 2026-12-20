@@ -20,7 +20,7 @@ from standard_sources import standard_paths
 
 SOLCORE = Path(os.environ.get("SOLCORE") or ROOT.parent / "target/debug/solcore").resolve()
 STD = ROOT.parent / "std"
-LOAD = ROOT / "Solcore/Prove/Load/Test/fixtures"
+GOLDENS = ROOT.parent / "crates/driver/tests/fixtures/sail"
 EXAMPLES = ROOT.parent / "examples"
 RETURNING = ROOT.parent / "crates/driver/tests/fixtures/sail/returning/main.sol"
 
@@ -341,10 +341,10 @@ def main():
         raise SystemExit(run.stdout or run.returncode)
     rows = [json.loads(line) for line in run.stdout.splitlines()]
     docs = {
-        "erc20": (LOAD / "128minierc20.sail.json", EXAMPLES / "erc20/src/main.sol"),
+        "erc20": (GOLDENS / "128minierc20.sail.json", EXAMPLES / "erc20/src/main.sol"),
         "public": (EXAMPLES / "erc20-public/proofs/.solcore/Sol/main.sail.json", EXAMPLES / "erc20-public/src/main.sol"),
-        "ownable": (LOAD / "ownable.sail.json", ROOT.parent / "tests/e2e/ownable/main.sol"),
-        "returning": (LOAD / "returning/main.sail.json", RETURNING),
+        "ownable": (GOLDENS / "ownable.sail.json", ROOT.parent / "tests/e2e/ownable/main.sol"),
+        "returning": (GOLDENS / "returning/main.sail.json", RETURNING),
     }
     for name, (doc, source) in docs.items():
         row, = [r for r in rows if r["case"] == name]
