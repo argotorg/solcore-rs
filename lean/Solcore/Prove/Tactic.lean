@@ -20,6 +20,7 @@ import Solcore.Prove.Tactic.RuntimeEvery
 import Solcore.Prove.Tactic.Frame
 import Solcore.Prove.Tactic.Values
 import Solcore.Prove.Tactic.StringAllocation
+import Solcore.Prove.Tactic.Report
 
 /-! The evaluator tactics: proving what a loaded body does, by running it.
 

@@ -746,4 +746,17 @@ elab_rules : command
         (← `(tactic| solcore_run $storeG:ident))
     mkLoadLaw base loadG .function (← `(.word $k)) (.data e T adt args labelId ctors s) k h #[] false
 
+solcore_law_command "solcore_storage_generic" for Sol.Std
+  "StorageGeneric.impl#CanStore<storage(($0,$1)),($0,$1)>.load",
+  "StorageGeneric.impl#CanStore<storage(($0,$1)),($0,$1)>.store",
+  "StorageGeneric.impl#CanStore<storage(sum($0,$1)),sum($0,$1)>.load",
+  "StorageGeneric.impl#CanStore<storage(sum($0,$1)),sum($0,$1)>.store",
+  "StorageGeneric.impl#CanWrite<storage(($0,$1)),($0,$1)>.write",
+  "StorageGeneric.impl#CanWrite<storage(sum($0,$1)),sum($0,$1)>.write"
+solcore_law_command "solcore_storage_type_laws" for Sol.Std
+  "StorageGeneric.impl#StorageType<($0,$1)>.load", "StorageGeneric.impl#StorageType<($0,$1)>.store",
+  "StorageGeneric.impl#StorageType<sum($0,$1)>.load", "StorageGeneric.impl#StorageType<sum($0,$1)>.store"
+solcore_law_command "solcore_storage_generic_fns" for Sol.Std
+  "StorageGeneric.loadGeneric", "StorageGeneric.storeGeneric"
+
 end Solcore.Prove.StdLaws
