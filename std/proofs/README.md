@@ -79,14 +79,17 @@ guards before a callback (call value, reader range; a selector's revert is `Conv
 from calldata (a dirty address reverts through the checking `address(w)`).
 `ABI/Selected` holds what an entry theorem needs around a row's codec, which `Entry/Codec` builds.
 
-A proofs project imports two tools from here:
+A proofs project imports three tools from here:
 - `Field` gives `solcore_field`, a contract field's accessor and its storage reference.
 - `Entry` gives `solcore_prepare_entry`, and `Entry/Command` gives `solcore_entry` and
   `solcore_entry_apply`. They certify a contract's runtime over the dispatch family, build each
   row's ABI codec from its dictionary (`Entry/Codec`), and lift a method's theorem to it.
   `Entry/Observation` holds the certificate's every-run revert.
+- `Apart` gives `solcore_apart`, a contract's premise that its mapping entries do not share
+  slots or fall among its fields, which the Lean library's `solcore_outcomes` takes.
 
-These tools are tested in the project `tests/proofs/std-laws`.
+`Field` and `Entry` are tested in the project `tests/proofs/std-laws`, `Apart` in
+`tests/proofs/outcomes`.
 The message laws of `Messages` are tested on the playground's workshop token in
 `tests/proofs/playground-token`.
 The laws `solcore_storage_derived` gives are tested on workshop-solution's token and LightSwitch in

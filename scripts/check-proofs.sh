@@ -2,8 +2,8 @@
 # Check std's proofs, the std-laws, playground-token, playground-derived, playground-bonus-done,
 # playground-bonus, playground-demo-hooks, playground-vaults, playground-reentrancy,
 # playground-extensions and playground-mini-nft tests, the two ERC20 example projects, the tutorial's
-# example project and the std-e2e tests from clean copies, and that each body of std has a law in
-# std's proofs or is listed in `scripts/std-coverage.txt`.
+# example project, the outcomes and std-e2e tests from clean copies, and that each body of std
+# has a law in std's proofs or is listed in `scripts/std-coverage.txt`.
 #
 # Usage: scripts/check-proofs.sh [--clean] [solcore]
 # Use this tree's std and Lean library. --clean requires a clean worktree.
@@ -287,6 +287,30 @@ check_std_laws() (
         count=$((count + 1))
     done
     echo "the std-laws project and its $count tests built"
+)
+
+# The outcomes solcore_outcomes finds for the tutorial's Vault, with the tutorial's results proved
+# from them (one under the contract's premise), and the slot facts solcore_apart gives for the
+# ERC20 example (copies of their sources).
+check_outcomes() (
+    echo 'Checking tests/proofs/outcomes'
+    project="$root/tests/proofs/outcomes"
+    scratch="$work/outcomes"
+    generated="$scratch/proofs/.solcore"
+    log="$scratch/prove.log"
+
+    export_clean "$project" "$scratch"
+    seed_copy "$generated/StdProofs"
+    TIMEFORMAT='clean solcore prove in tests/proofs/outcomes: %3R s'
+    time { prove || unexpected 'outcomes project failed'; }
+    check_std_copy
+    test -s "$scratch/proofs/.lake/build/lib/lean/Sol/Main.olean"
+    local test count=0
+    for test in "$project"/proofs/OutcomesTest/*.lean; do
+        test -s "$scratch/proofs/.lake/build/lib/lean/OutcomesTest/$(basename -- "$test" .lean).olean"
+        count=$((count + 1))
+    done
+    echo "the outcomes project and its $count tests built"
 )
 
 # The method theorems of the playground's workshop token, a copy of its source.
@@ -611,6 +635,9 @@ cmp "$root/tests/e2e/ownable/main.sol" "$root/tests/proofs/std-laws/src/ownable.
 cmp "$root/examples/erc20/src/main.sol" "$root/tests/proofs/std-laws/src/minierc20.sol"
 cmp "$root/crates/driver/tests/fixtures/sail/returning/main.sol" "$root/tests/proofs/std-laws/src/returning.sol"
 cmp "$root/playground/src/examples/workshop-2-done/Token.sol" "$root/tests/proofs/playground-token/src/Token.sol"
+# And the outcomes project's.
+cmp "$root/examples/tutorial/src/main.sol" "$root/tests/proofs/outcomes/src/vault.sol"
+cmp "$root/examples/erc20/src/main.sol" "$root/tests/proofs/outcomes/src/minierc20.sol"
 # So are the playground-derived project's.
 cmp "$root/playground/src/examples/workshop-solution/Token.sol" "$root/tests/proofs/playground-derived/src/Token.sol"
 cmp "$root/playground/src/examples/workshop-solution/events.sol" "$root/tests/proofs/playground-derived/src/events.sol"
@@ -683,6 +710,7 @@ cmp "$root/tests/e2e/abi-word-memory/main.sol" "$root/tests/proofs/std-e2e/src/a
 cmp "$root/tests/e2e/abi-dyn-sum/main.sol" "$root/tests/proofs/std-e2e/src/abi_dyn_sum.sol"
 check_std
 check_std_laws
+check_outcomes
 check_playground_token
 check_playground_derived
 check_playground_bonus_done
