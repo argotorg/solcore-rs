@@ -57,6 +57,8 @@ part of the same release bundle.
 ## Tools and credentials
 
 - Python 3.12+, Git, and the Rust toolchain selected by `rust-toolchain.toml`.
+- For native builds, install elan and the Lean toolchain pinned in
+  [`std/proofs/lean-toolchain`](../std/proofs/lean-toolchain). Put `lake` on `PATH`.
 - Node.js 22+ and npm. `npm ci` consumes the committed lockfiles; Wrangler,
   Binaryen and VSIX packaging tools are pinned there.
 - `wasm-pack` 0.15.0 and the Rust `wasm32-unknown-unknown` target for playground.
@@ -106,8 +108,7 @@ The compiler, [Lean library](../lean/) and [std proofs](../std/proofs/) share on
 Record the Lean toolchain in the release notes and refer readers to `manifest.json` for
 the source commit. Review and commit all release sources, scripts, lockfiles and notes.
 
-Before tagging, run these checks in a clean checkout of the release commit on a host with
-Lean. The proof step in the native packaging smoke test uses `solcore prove --no-build`.
+Before tagging, run these checks in a clean checkout of the release commit.
 
 ```sh
 cargo build --locked -p solcore-driver
@@ -129,9 +130,12 @@ python3 scripts/release.py prepare --output target/releases/primary
 
 The command runs formatting, Clippy, workspace tests including native LSP
 protocol tests, and documentation checks. It builds native release executables
-with `--locked` and tests the actual package layout outside the checkout,
-including `solcore new` and `solcore prove --no-build` with the archive's
-`std/`, which needs no Lean. It also installs locked npm dependencies, tests and
+with `--locked` and runs `solcore prove` in the archive's std. Outside the checkout
+it runs `solcore new` and `solcore prove`. Packaging fails if the project rebuilds
+the Lean library or std's proofs. Allow about 25 extra minutes for the native
+build and about 750 MiB more per archive.
+
+The command also installs locked npm dependencies, tests and
 builds both WASM workers, runs browser execution tests, validates a Cloudflare
 deployment with `--dry-run`, tests the VS Code client and builds a VSIX. No
 upload is performed.
@@ -146,10 +150,10 @@ part of the portable host build command.
 
 Each native archive includes `solcore`, `solcore-fmt`, the compatibility commands
 `solcore-driver`/`solcore-lsp`, std, the Lean library in `lean/`, license, README and provenance.
-Keep `std/` and `lean/` next to the executable. `solcore prove` copies
-`std/proofs` from there. The provenance `release.json` records
-the combined `commit` and `lean_toolchain`. Packaging checks that `lean/lean-toolchain`
-and `std/proofs/lean-toolchain` agree. For a full check, follow the [proving instructions](proving.md).
+Keep `std/` and `lean/` next to the executable, including `std/proofs/.lake/build`
+and `lean/.lake/build`. The file `release.json` records the source `commit`,
+`lean_toolchain`, `built_lean_modules` and `built_std_proof_files` (including std's
+loader). Packaging checks both toolchain files against the Lean version Lake reports.
 Unix hosts produce `.tar.gz`; Windows produces `.zip`. The host triple is in
 the filename. Supported build hosts are macOS (Apple Silicon/Intel), Linux
 (x86_64/aarch64 GNU), and Windows (x86_64/aarch64 MSVC). A host is **available in

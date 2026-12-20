@@ -38,15 +38,19 @@ def require(condition, message):
         raise ReleaseError(message)
 
 
-def run(*args, cwd=None, capture=False, env=None):
+def run(*args, cwd=None, capture=False, env=None, capture_log=False):
     command = [str(arg) for arg in args]
     # npm is a .cmd launcher on Windows; resolve it explicitly for subprocess.
     if os.name == "nt" and command[0] == "npm":
         command[0] = shutil.which("npm.cmd") or "npm.cmd"
     print("+ " + shlex.join(command), flush=True)
-    result = subprocess.run(command, cwd=cwd or ROOT, check=True, text=True,
-                            stdout=subprocess.PIPE if capture else None, env=env)
-    return result.stdout.strip() if capture else ""
+    result = subprocess.run(command, cwd=cwd or ROOT, text=True, env=env,
+                            stdout=subprocess.PIPE if capture or capture_log else None,
+                            stderr=subprocess.STDOUT if capture_log else None)
+    if capture_log:
+        print(result.stdout, end="", flush=True)
+    result.check_returncode()
+    return result.stdout.strip() if capture or capture_log else ""
 
 
 def read_json(path):
@@ -216,14 +220,70 @@ def proof_toolchain(root):
     return {"lean_toolchain": toolchain}
 
 
-def smoke_prove(payload, smoke, suffix, env):
-    """Create a project outside the checkout and generate its loaders with the payload's std."""
+def check_lake(root, toolchain, env):
+    """Run Lake where elan can read the proof package's pin."""
+    hint = f"Install {toolchain} with elan and put lake on PATH"
+    try:
+        output = run("lake", "--version", cwd=root / "std/proofs", env=env, capture=True)
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise ReleaseError(f"Could not run lake --version. {hint}") from error
+    version = toolchain.rsplit(":", 1)[-1].removeprefix("v")
+    require(f"(Lean version {version})" in output, f"lake --version reported {output!r}. {hint}")
+
+
+def build_std_proofs(payload, suffix, env):
+    """Build std's own proofs and their imports in the archive layout."""
+    run(payload / ("solcore" + suffix), "prove", cwd=payload / "std", env=env)
+
+
+def check_proof_output(output):
+    for module in re.findall(r"\bBuilt[ \t]+([\w.]+)", output):
+        if module.partition(".")[0] in {"Solcore", "SolcoreSource", "StdProofs", "SolStd"}:
+            raise ReleaseError(f"The template rebuilt {module} from the archive")
+
+
+def check_proof_project(payload, suffix, env):
+    """Prove the template with the compiler and dependencies in the payload."""
     compiler = payload / ("solcore" + suffix)
-    project = smoke / "template"
-    run(compiler, "new", project, cwd=smoke, env=env)
-    run(compiler, "prove", "--no-build", cwd=project, env=env)
-    for path in ("proofs/.solcore/Sol/Main.lean", "proofs/.solcore/StdProofs/.solcore/SolStd/Std.lean"):
-        require((project / path).is_file(), f"solcore prove on the template did not write {path}")
+    # The release output directory can itself be inside the checkout.
+    with tempfile.TemporaryDirectory(prefix="solcore-project-") as tmp:
+        project = Path(tmp) / "template"
+        run(compiler, "new", project, cwd=project.parent, env=env)
+        # The driver lets Lake inherit both output streams.
+        output = run(compiler, "prove", cwd=project, env=env, capture_log=True)
+        check_proof_output(output)
+        for path in ("proofs/.solcore/Sol/Main.lean", "proofs/.solcore/StdProofs/.solcore/SolStd/Std.lean"):
+            require((project / path).is_file(), f"solcore prove on the template did not write {path}")
+
+
+def clean_proof_outputs(root, payload):
+    """Keep both complete builds and the manifests from the source snapshot."""
+    # The driver generates std's document and loader in each project's copy.
+    generated = payload / "std/proofs/.solcore"
+    if generated.exists():
+        shutil.rmtree(generated)
+    for name in ("lean", "std/proofs"):
+        package = payload / name
+        for path in (package / ".lake").iterdir():
+            if path.name != "build":
+                if path.is_dir() and not path.is_symlink():
+                    shutil.rmtree(path)
+                else:
+                    path.unlink()
+        for manifest in package.rglob("lake-manifest.json"):
+            manifest.unlink()
+        for manifest in (root / name).rglob("lake-manifest.json"):
+            shutil.copy2(manifest, payload / manifest.relative_to(root))
+
+
+def proof_counts(payload):
+    def count(name):
+        build = payload / name / ".lake/build"
+        modules = sum(1 for path in (build / "lib/lean").rglob("*.olean") if path.is_file())
+        require(modules and any((build / "ir").rglob("*.c")), f"Incomplete proof build in {build}")
+        return modules
+
+    return {"built_lean_modules": count("lean"), "built_std_proof_files": count("std/proofs")}
 
 
 def build_native(root, output, metadata, epoch, env, e2e):
@@ -231,6 +291,7 @@ def build_native(root, output, metadata, epoch, env, e2e):
     target = next(line.removeprefix("host: ") for line in rust_info.splitlines() if line.startswith("host: "))
     require(target in TARGETS, f"Unsupported release host {target}; supported hosts: {', '.join(TARGETS)}")
     proofs = proof_toolchain(root)
+    check_lake(root, proofs["lean_toolchain"], env)
     rust_checks(root, e2e, env)
     run("cargo", "build", "--release", "--locked", "--target", target,
         "-p", "solcore-driver", "-p", "solcore-lsp", "--features", "solcore-lsp/native", "-p", "solcore-fmt",
@@ -245,21 +306,24 @@ def build_native(root, output, metadata, epoch, env, e2e):
     shutil.copytree(root / "lean", payload / "lean")
     shutil.copy2(root / "LICENSE", payload)
     shutil.copy2(root / "README.md", payload)
-    info = dict(metadata, target=target, rustc=rust_info, e2e=e2e, **proofs)
-    write_json(payload / "release.json", info)
     # Run from outside the checkout, against the actual archive layout.
     smoke = root.parent / "smoke"
     smoke.mkdir()
     (smoke / "main.sol").write_text("pragma solcore;\nimport * from std;\nfunction main() returns (word) { return 42; }\n",
                                   encoding="utf-8")
-    smoke_env = dict(env)
+    smoke_env = dict(env, LAKE_NO_CACHE="true")
     smoke_env.pop("SOLCORE_STD", None)
     require(run(payload / ("solcore" + suffix), "--version", cwd=smoke, capture=True, env=smoke_env)
             == f"solcore {metadata['version']}", "Compiler version mismatch")
     run(payload / ("solcore" + suffix), smoke / "main.sol", "--emit-yul", cwd=smoke, capture=True, env=smoke_env)
     run(payload / ("solcore-fmt" + suffix), "--version", cwd=smoke, env=smoke_env)
     run(payload / ("solcore" + suffix), "lsp", "--version", cwd=smoke, env=smoke_env)
-    smoke_prove(payload, smoke, suffix, smoke_env)
+    build_std_proofs(payload, suffix, smoke_env)
+    clean_proof_outputs(root, payload)
+    check_proof_project(payload, suffix, smoke_env)
+    clean_proof_outputs(root, payload)
+    info = dict(metadata, target=target, rustc=rust_info, e2e=e2e, **proofs, **proof_counts(payload))
+    write_json(payload / "release.json", info)
     archive = output / (name + (".zip" if suffix else ".tar.gz"))
     pack_tree(payload, archive, name, epoch)
     return [(archive, "native", info)]

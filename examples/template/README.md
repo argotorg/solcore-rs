@@ -7,7 +7,9 @@
 
 `solcore prove` writes the project's loaders to `proofs/.solcore/Sol/`, copies the compiler's
 `std/proofs` to `proofs/.solcore/StdProofs/` (std's loader `SolStd.Std` and std's laws), and
-runs `lake build`. The first build of `StdProofs` takes a while. For direct `lake build` in
+runs `lake build`. With a native archive and the pinned toolchain installed, the first check
+usually takes well under a minute. From a clean source checkout, allow about twenty minutes
+to build the Lean library and std's proofs. For direct `lake build` in
 `proofs/`, pass the absolute path printed by `solcore prove` as `SOLCORE_LEAN`.
 If `proofs/lake-manifest.json` names a different path, remove it and rerun `solcore prove`.
 

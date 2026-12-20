@@ -52,7 +52,8 @@ repository, pass the path printed by `solcore prove` as `SOLCORE_LEAN`.
 
 `solcore prove` compiles `src/main.sol`, writes `proofs/.solcore/Sol/main.sail.json` and its
 loader `proofs/.solcore/Sol/Main.lean`, copies std's proofs to `proofs/.solcore/StdProofs/`, and
-runs `lake build` in `proofs/`. The first build compiles std's proofs and takes a while.
+runs `lake build` in `proofs/`. A native archive supplies the built library modules
+and std's proofs. From a clean source checkout, the first build takes about twenty minutes.
 During editing you can run `lake build` in `proofs/` for the default targets. Run `solcore prove`
 after a contract change and whenever you want the full check. `solcore prove --no-build` writes
 the files without running Lake or the proof check.
