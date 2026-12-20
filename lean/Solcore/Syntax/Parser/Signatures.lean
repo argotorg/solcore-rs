@@ -458,7 +458,7 @@ theorem returnClause_validFor :
     apply Parser.bind_validFor getState_validFor
     intro observed
     by_cases present : isContextual observed .returns
-    · simp only [present, if_true]
+    · simp only [present, ite_true]
       apply Parser.bind_validFor (contextual_validFor .returns .typeExpr)
       intro marker
       apply Parser.bind_validFor
@@ -482,7 +482,7 @@ theorem returnClause_validFor :
       unfold returnClause getState at stages
       simp only [bind] at stages
       by_cases present : isContextual input .returns
-      · simp only [present, if_true] at stages
+      · simp only [present, ite_true] at stages
         rcases signatureBind_ok_components stages with
           ⟨marker, afterMarker, markerResult, rest⟩
         rcases signatureBind_ok_components rest with
@@ -527,7 +527,7 @@ theorem returnClause_validFor :
                 types
               } from ⟨outerValid, typesValidInput.1, typesValidInput.2⟩),
           weakResult.2.1, weakResult.2.2⟩
-      · simp only [present, Bool.false_eq_true, if_false] at stages
+      · simp only [present, Bool.false_eq_true, ite_false] at stages
         cases stages
         exact ⟨trivial, inputValid, rfl⟩
 
@@ -549,7 +549,7 @@ theorem returnClause_preservesTokenWindow :
     getState_preservesTokenWindowForSignature
   intro observed
   by_cases present : isContextual observed .returns
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_preservesTokenWindow
       (contextual_preservesTokenWindow .returns .typeExpr)
     intro marker
@@ -572,7 +572,7 @@ theorem returnClause_cursorMonotoneOnSuccess :
   apply Parser.bind_cursorMonotoneOnSuccess getState_cursorMonotoneOnSuccess
   intro observed
   by_cases present : isContextual observed .returns
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_cursorMonotoneOnSuccess
       (contextual_cursorMonotoneOnSuccess .returns .typeExpr)
     intro marker
@@ -593,7 +593,7 @@ theorem returnClause_some_startsAtCurrentTokenOnSuccess
   unfold returnClause getState at parsed
   simp only [bind] at parsed
   by_cases present : isContextual input .returns
-  · simp only [present, if_true] at parsed
+  · simp only [present, ite_true] at parsed
     rcases signatureBind_ok_components parsed with
       ⟨marker, afterMarker, markerResult, rest⟩
     rcases signatureBind_ok_components rest with
@@ -602,7 +602,7 @@ theorem returnClause_some_startsAtCurrentTokenOnSuccess
         marker afterMarker markerResult with ⟨token, found, start⟩
     cases finished
     exact ⟨token, found, start⟩
-  · simp only [present, Bool.false_eq_true, if_false] at parsed
+  · simp only [present, Bool.false_eq_true, ite_false] at parsed
     change Reply.ok none input = .ok (some clause) next at parsed
     simp at parsed
 
@@ -614,7 +614,7 @@ theorem optionalFunctionModifier_validFor (keywordValue : HardKeyword) :
   apply Parser.bind_validFor getState_validFor
   intro observed
   by_cases present : isKeyword observed keywordValue
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_validFor_of_value
       (keyword_validFor keywordValue .parameter)
     intro marker input inputValid markerValid
@@ -632,7 +632,7 @@ theorem optionalFunctionModifier_preservesTokenWindow
     getState_preservesTokenWindowForSignature
   intro observed
   by_cases present : isKeyword observed keywordValue
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_preservesTokenWindow
       (keyword_preservesTokenWindow keywordValue .parameter)
     intro marker
@@ -654,7 +654,7 @@ theorem optionalFunctionModifier_cursorMonotoneOnSuccess
   apply Parser.bind_cursorMonotoneOnSuccess getState_cursorMonotoneOnSuccess
   intro observed
   by_cases present : isKeyword observed keywordValue
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_cursorMonotoneOnSuccess
       (keyword_cursorMonotoneOnSuccess keywordValue .parameter)
     intro marker
@@ -863,7 +863,7 @@ theorem optionalFunctionModifier_some_startsAtCurrentTokenOnSuccess
   unfold optionalFunctionModifier getState at parsed
   simp only [bind] at parsed
   by_cases present : isKeyword input keywordValue
-  · simp only [present, if_true] at parsed
+  · simp only [present, ite_true] at parsed
     rcases signatureBind_ok_components parsed with
       ⟨marker, afterMarker, markerResult, finished⟩
     have starts := acceptToken_startsAtCurrentTokenOnSuccess

@@ -911,7 +911,7 @@ theorem tupleTail_reject_ordinary_sound
           have commaParsed := symbol_success_exactTokenParses .comma
             .expression commaResult
           by_cases closingPresent : isSymbol afterComma .rightParen
-          · simp only [closingPresent, if_true] at result
+          · simp only [closingPresent, ite_true] at result
             rcases symbol_eq_ok_of_isSymbol_eq_true .rightParen .expression
                 closingPresent with ⟨closing, closingResult⟩
             unfold closeTuple at result
@@ -925,7 +925,7 @@ theorem tupleTail_reject_ordinary_sound
           · have closingAbsentBool :
                 isSymbol afterComma .rightParen = false :=
               Bool.eq_false_iff.mpr closingPresent
-            simp only [closingAbsentBool, Bool.false_eq_true, if_false]
+            simp only [closingAbsentBool, Bool.false_eq_true, ite_false]
               at result
             have closingAbsent := symbolAbsentAt_of_isSymbol_eq_false
               .rightParen closingAbsentBool
@@ -939,13 +939,13 @@ theorem tupleTail_reject_ordinary_sound
             | ok element afterElement =>
                 simp only [elementResult] at result
                 by_cases progressed : afterElement.cursor > afterComma.cursor
-                · simp only [progressed, if_true] at result
+                · simp only [progressed, ite_true] at result
                   have elementParsed := nestedSuccessSound elementResult
                   have progress : afterComma.declarativeRemainder.cursor <
                       afterElement.declarativeRemainder.cursor := by
                     simpa [State.declarativeRemainder] using progressed
                   by_cases commaAgain : isSymbol afterElement .comma
-                  · simp only [commaAgain, if_true] at result
+                  · simp only [commaAgain, ite_true] at result
                     exact .laterRejected comma.span commaParsed closingAbsent
                       elementParsed progress
                       (inductionHypothesis (element :: elementsRev)
@@ -953,7 +953,7 @@ theorem tupleTail_reject_ordinary_sound
                   · have commaAbsentBool :
                         isSymbol afterElement .comma = false :=
                       Bool.eq_false_iff.mpr commaAgain
-                    simp only [commaAbsentBool, Bool.false_eq_true, if_false]
+                    simp only [commaAbsentBool, Bool.false_eq_true, ite_false]
                       at result
                     rcases closeTuple_reject_ordinary_sound opening
                         (element :: elementsRev) result with
@@ -998,7 +998,7 @@ theorem parenthesized_reject_ordinary_sound
       have openingParsed := symbol_success_exactTokenParses .leftParen
         .expression openingResult
       by_cases closingPresent : isSymbol afterOpening .rightParen
-      · simp only [closingPresent, if_true] at result
+      · simp only [closingPresent, ite_true] at result
         rcases symbol_eq_ok_of_isSymbol_eq_true .rightParen .expression
             closingPresent with ⟨closing, closingResult⟩
         unfold closeTuple at result
@@ -1006,7 +1006,7 @@ theorem parenthesized_reject_ordinary_sound
       · have closingAbsentBool :
             isSymbol afterOpening .rightParen = false :=
           Bool.eq_false_iff.mpr closingPresent
-        simp only [closingAbsentBool, Bool.false_eq_true, if_false] at result
+        simp only [closingAbsentBool, Bool.false_eq_true, ite_false] at result
         have closingAbsent := symbolAbsentAt_of_isSymbol_eq_false .rightParen
           closingAbsentBool
         cases firstResult : nested afterOpening with
@@ -1021,13 +1021,13 @@ theorem parenthesized_reject_ordinary_sound
             by_cases progressed : afterFirst.cursor > afterOpening.cursor
             · have notLe : ¬ afterFirst.cursor ≤ afterOpening.cursor := by
                 exact Nat.not_le_of_lt progressed
-              simp only [notLe, if_false] at result
+              simp only [notLe, ite_false] at result
               have firstParsed := nestedSuccessSound firstResult
               have progress : afterOpening.declarativeRemainder.cursor <
                   afterFirst.declarativeRemainder.cursor := by
                 simpa [State.declarativeRemainder] using progressed
               by_cases commaPresent : isSymbol afterFirst .comma
-              · simp only [commaPresent, if_true] at result
+              · simp only [commaPresent, ite_true] at result
                 exact .tailRejected opening.span openingParsed closingAbsent
                   firstParsed progress
                   (tupleTail_reject_ordinary_sound nested nestedOrdinary
@@ -1036,7 +1036,7 @@ theorem parenthesized_reject_ordinary_sound
                         failure rejected commaPresent result)
               · have commaAbsentBool : isSymbol afterFirst .comma = false :=
                   Bool.eq_false_iff.mpr commaPresent
-                simp only [commaAbsentBool, Bool.false_eq_true, if_false]
+                simp only [commaAbsentBool, Bool.false_eq_true, ite_false]
                   at result
                 rcases closeTuple_reject_ordinary_sound opening [first]
                     result with ⟨rejectedEq, rightParenAbsent⟩
@@ -1403,7 +1403,7 @@ theorem postfixTail_reject_ordinary_sound
       intro base input failure rejected result
       unfold postfixTail at result
       by_cases indexed : isSymbol input .leftBracket
-      · simp only [indexed, if_true] at result
+      · simp only [indexed, ite_true] at result
         cases openingResult : symbol .leftBracket .expression input with
         | invariant error => simp [openingResult] at result
         | reject openingFailure openingRejected =>
@@ -1449,11 +1449,11 @@ theorem postfixTail_reject_ordinary_sound
                       (inductionHypothesis (contents.apply base opening.span closing.span) afterClosing failure rejected result)
       · have indexedFalse : isSymbol input .leftBracket = false :=
           Bool.eq_false_iff.mpr indexed
-        simp only [indexedFalse, Bool.false_eq_true, if_false] at result
+        simp only [indexedFalse, Bool.false_eq_true, ite_false] at result
         have indexAbsent := symbolAbsentAt_of_isSymbol_eq_false .leftBracket
           indexedFalse
         by_cases called : isSymbol input .leftParen
-        · simp only [called, if_true] at result
+        · simp only [called, ite_true] at result
           cases argumentsResult :
               delimitedNoTrailing .leftParen .rightParen true nested
                 .expression .expression input with
@@ -1481,11 +1481,11 @@ theorem postfixTail_reject_ordinary_sound
                 } afterArguments failure rejected result)
         · have calledFalse : isSymbol input .leftParen = false :=
             Bool.eq_false_iff.mpr called
-          simp only [calledFalse, Bool.false_eq_true, if_false] at result
+          simp only [calledFalse, Bool.false_eq_true, ite_false] at result
           have callAbsent := symbolAbsentAt_of_isSymbol_eq_false .leftParen
             calledFalse
           by_cases field : isSymbol input .dot
-          · simp only [field, if_true] at result
+          · simp only [field, ite_true] at result
             cases dotResult : symbol .dot .expression input with
             | invariant error => simp [dotResult] at result
             | reject dotFailure dotRejected =>
@@ -1593,7 +1593,7 @@ theorem postfixTail_reflectsDiagnosticFreeOnSuccess
       intro base input expression next result diagnosticFree
       unfold postfixTail at result
       by_cases indexed : isSymbol input .leftBracket
-      · simp only [indexed, if_true] at result
+      · simp only [indexed, ite_true] at result
         cases openingResult : symbol .leftBracket .expression input with
         | invariant error => simp [openingResult] at result
         | reject failure rejected => simp [openingResult] at result
@@ -1621,9 +1621,9 @@ theorem postfixTail_reflectsDiagnosticFreeOnSuccess
                     exact symbol_reflectsDiagnosticFreeOnSuccess .leftBracket
                       .expression input opening afterOpening openingResult
                         afterOpeningFree
-      · simp only [indexed, Bool.false_eq_true, if_false] at result
+      · simp only [indexed, Bool.false_eq_true, ite_false] at result
         by_cases called : isSymbol input .leftParen
-        · simp only [called, if_true] at result
+        · simp only [called, ite_true] at result
           cases argumentsResult :
               delimitedNoTrailing .leftParen .rightParen true nested
                 .expression .expression input with
@@ -1639,9 +1639,9 @@ theorem postfixTail_reflectsDiagnosticFreeOnSuccess
                 .leftParen .rightParen true nested .expression .expression
                   nestedReflects input arguments afterArguments
                     argumentsResult afterArgumentsFree
-        · simp only [called, Bool.false_eq_true, if_false] at result
+        · simp only [called, Bool.false_eq_true, ite_false] at result
           by_cases field : isSymbol input .dot
-          · simp only [field, if_true] at result
+          · simp only [field, ite_true] at result
             cases dotResult : symbol .dot .expression input with
             | invariant error => simp [dotResult] at result
             | reject failure rejected => simp [dotResult] at result
@@ -1731,7 +1731,7 @@ theorem postfixTail_success_sound
       intro base input expression next diagnosticFree result
       unfold postfixTail at result
       by_cases indexed : isSymbol input .leftBracket
-      · simp only [indexed, if_true] at result
+      · simp only [indexed, ite_true] at result
         cases openingResult : symbol .leftBracket .expression input with
         | invariant error => simp [openingResult] at result
         | reject failure rejected => simp [openingResult] at result
@@ -1763,13 +1763,13 @@ theorem postfixTail_success_sound
                       (symbol_success_exactTokenParses .rightBracket
                         .expression closingResult)
                       (inductionHypothesis (contents.apply base opening.span closing.span) afterClosing expression next diagnosticFree result)
-      · simp only [indexed, Bool.false_eq_true, if_false] at result
+      · simp only [indexed, Bool.false_eq_true, ite_false] at result
         have indexedFalse : isSymbol input .leftBracket = false := by
           simp_all
         have indexAbsent := symbolAbsentAt_of_isSymbol_eq_false
           .leftBracket indexedFalse
         by_cases called : isSymbol input .leftParen
-        · simp only [called, if_true] at result
+        · simp only [called, ite_true] at result
           cases argumentsResult :
               delimitedNoTrailing .leftParen .rightParen true nested
                 .expression .expression input with
@@ -1792,13 +1792,13 @@ theorem postfixTail_success_sound
                   span := SourceSpan.cover base.span arguments.span
                   value := .call base arguments
                 } afterArguments expression next diagnosticFree result)
-        · simp only [called, Bool.false_eq_true, if_false] at result
+        · simp only [called, Bool.false_eq_true, ite_false] at result
           have calledFalse : isSymbol input .leftParen = false := by
             simp_all
           have callAbsent := symbolAbsentAt_of_isSymbol_eq_false
             .leftParen calledFalse
           by_cases field : isSymbol input .dot
-          · simp only [field, if_true] at result
+          · simp only [field, ite_true] at result
             cases dotResult : symbol .dot .expression input with
             | invariant error => simp [dotResult] at result
             | reject failure rejected => simp [dotResult] at result
@@ -1904,7 +1904,7 @@ theorem postfixTail_success_ordinary_sound
       intro base input expression output result
       unfold postfixTail at result
       by_cases indexed : isSymbol input .leftBracket
-      · simp only [indexed, if_true] at result
+      · simp only [indexed, ite_true] at result
         cases openingResult : symbol .leftBracket .expression input with
         | invariant error => simp [openingResult] at result
         | reject failure rejected => simp [openingResult] at result
@@ -1929,13 +1929,13 @@ theorem postfixTail_success_ordinary_sound
                       (symbol_success_exactTokenParses .rightBracket
                         .expression closingResult)
                       (inductionHypothesis (contents.apply base opening.span closing.span) afterClosing expression output result)
-      · simp only [indexed, Bool.false_eq_true, if_false] at result
+      · simp only [indexed, Bool.false_eq_true, ite_false] at result
         have indexedFalse : isSymbol input .leftBracket = false := by
           simp_all
         have indexAbsent := symbolAbsentAt_of_isSymbol_eq_false
           .leftBracket indexedFalse
         by_cases called : isSymbol input .leftParen
-        · simp only [called, if_true] at result
+        · simp only [called, ite_true] at result
           cases argumentsResult :
               delimitedNoTrailing .leftParen .rightParen true nested
                 .expression .expression input with
@@ -1951,13 +1951,13 @@ theorem postfixTail_success_ordinary_sound
                   span := SourceSpan.cover base.span arguments.span
                   value := .call base arguments
                 } afterArguments expression output result)
-        · simp only [called, Bool.false_eq_true, if_false] at result
+        · simp only [called, Bool.false_eq_true, ite_false] at result
           have calledFalse : isSymbol input .leftParen = false := by
             simp_all
           have callAbsent := symbolAbsentAt_of_isSymbol_eq_false
             .leftParen calledFalse
           by_cases field : isSymbol input .dot
-          · simp only [field, if_true] at result
+          · simp only [field, ite_true] at result
             cases dotResult : symbol .dot .expression input with
             | invariant error => simp [dotResult] at result
             | reject failure rejected => simp [dotResult] at result

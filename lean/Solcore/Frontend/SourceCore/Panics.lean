@@ -53,7 +53,7 @@ theorem base_le_reason (code : UInt8) : base ≤ (reason code).val := by
   simp [reason_val]
 
 theorem code?_reason (code : UInt8) : code? (reason code) = some code := by
-  rw [code?, if_pos (base_le_reason code), reason_val, Nat.add_sub_cancel_left, UInt8.ofNat_toNat]
+  rw [code?, ite_eq_left (base_le_reason code), reason_val, Nat.add_sub_cancel_left, UInt8.ofNat_toNat]
 
 theorem reason_injective {first second : UInt8} (same : reason first = reason second) : first = second := by
   have codes := congrArg code? same

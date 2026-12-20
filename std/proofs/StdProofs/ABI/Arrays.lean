@@ -348,7 +348,7 @@ theorem call_dynArrayState (short fits : Bool) (n : Word) (s : Evm.State) :
   unfold dynArrayState
   split
   · split
-    · rw [call_storeAt]; unfold allocState; rw [if_pos rfl, call_storeAt, call_grow]
+    · rw [call_storeAt]; unfold allocState; rw [ite_eq_left rfl, call_storeAt, call_grow]
     · rw [call_panicState, call_grow]
   · rw [call_panicState]
 
@@ -407,7 +407,7 @@ theorem UintArrayDecodeLoop.law (cells : List Cell) (s : Evm.State) (l₀ l₁ l
     have dec (c : List Cell) := UintDecode.law ext el (i.mul w32) ⟨c, t⟩
       (by show _ ≤ (Evm.calldatasize t).val; rw [cds, mul]; omega)
     have st (c : List Cell) := MemSetUint.law ext arr i (wordAt t (el.val + (i.mul w32).val)) ⟨c, t⟩ room
-    simp only [mul, wordAt_of_call call, inside, decide_true, indexResult, indexState, if_true] at dec st
+    simp only [mul, wordAt_of_call call, inside, decide_true, indexResult, indexState, ite_true] at dec st
     have x : (calldataWordsAt el len.val s).drop i.val =
         wordAt s (el.val + 32 * i.val) :: (calldataWordsAt el len.val s).drop (i.val + 1) := by
       rw [List.drop_eq_getElem_cons (by simp [calldataWordsAt]; omega)]
@@ -572,7 +572,7 @@ theorem UintArrayEncLoop.law (cells : List Cell) (s : Evm.State) (l₀ l₁ l₂
     have inside : i < Evm.readWord st.memory src.val := held.inside' i lt
     have get (c : List Cell) := MemGetUint.law ext src i ⟨c, st⟩ held.room
     have enc (c : List Cell) := UintEnc.law ext xs[i.val] el (i.mul w32) t ⟨c, elementRead src i.val st⟩ efit
-    simp only [inside, decide_true, indexResult, indexState, if_true, held.read' i lt] at get
+    simp only [inside, decide_true, indexResult, indexState, ite_true, held.read' i lt] at get
     simp only [elementRead] at enc
     refine ⟨_, ?_, i.add (Word.ofNatModulo 1), (UintEnc.run xs[i.val] el (i.mul w32) t (elementRead src i.val st)).1,
       ?_, (UintEnc.run xs[i.val] el (i.mul w32) t (elementRead src i.val st)).2, next, rfl, ?_, ?_⟩

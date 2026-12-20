@@ -54,7 +54,7 @@ theorem recoverContractMemberAux_success_ordinaryOutcome_sound
       unfold recoverContractMemberAux at result
       by_cases guard :
           (input.atEnd || atContractRecoveryBoundary input) = true
-      · simp only [guard, if_true] at result
+      · simp only [guard, ite_true] at result
         unfold finishRecoveredMember at result
         cases result
         simpa [State.emit, State.declarativeRemainder,
@@ -65,7 +65,7 @@ theorem recoverContractMemberAux_success_ordinaryOutcome_sound
       · have guardFalse :
             (input.atEnd || atContractRecoveryBoundary input) = false :=
           Bool.eq_false_iff.mpr guard
-        simp only [guardFalse, Bool.false_eq_true, if_false] at result
+        simp only [guardFalse, Bool.false_eq_true, ite_false] at result
         cases advanced : input.advance? with
         | none =>
             simp only [advanced] at result
@@ -224,20 +224,20 @@ theorem contractMembers_success_ordinaryOutcome_sound_strong
       unfold contractMembers at result
       cases closingPresent : isSymbol input .rightBrace with
       | true =>
-          simp only [closingPresent, if_true] at result
+          simp only [closingPresent, ite_true] at result
           rcases closeContractBody_success_exact opening membersRev result with
             ⟨closingSpan, bodyEq, closingParsed⟩
           exact ⟨[], closingSpan, by simpa using bodyEq,
             .close closingSpan closingParsed⟩
       | false =>
-          simp only [closingPresent, Bool.false_eq_true, if_false] at result
+          simp only [closingPresent, Bool.false_eq_true, ite_false] at result
           cases ended : input.atEnd with
           | true =>
-              simp only [ended, if_true] at result
+              simp only [ended, ite_true] at result
               cases closingResult : symbol .rightBrace .topItem input <;>
                 simp [closingResult] at result
           | false =>
-              simp only [ended, Bool.false_eq_true, if_false] at result
+              simp only [ended, Bool.false_eq_true, ite_false] at result
               have closingAbsent :=
                 symbolAbsentAt_of_isSymbol_eq_false .rightBrace closingPresent
               have inside := cursor_lt_endIndex_of_atEnd_eq_false ended
@@ -246,7 +246,7 @@ theorem contractMembers_success_ordinaryOutcome_sound_strong
               | ok member afterMember =>
                   simp only [memberResult] at result
                   by_cases progress : afterMember.cursor > input.cursor
-                  · simp only [progress, if_true] at result
+                  · simp only [progress, ite_true] at result
                     rcases inductionHypothesis (member :: membersRev)
                         afterMember body output result with
                       ⟨members, closingSpan, bodyEq, tailParsed⟩
@@ -256,7 +256,7 @@ theorem contractMembers_success_ordinaryOutcome_sound_strong
                           memberResult)
                         progress tailParsed⟩
                     simpa [List.reverse_cons, List.append_assoc] using bodyEq
-                  · simp only [progress, if_false] at result
+                  · simp only [progress, ite_false] at result
                     contradiction
               | reject failure failedState =>
                   simp only [memberResult] at result
@@ -291,7 +291,7 @@ theorem contractMembers_success_ordinaryOutcome_sound_strong
                   cases boundary : atContractRecoveryBoundary input with
                   | true => simp [boundary] at result
                   | false =>
-                      simp only [boundary, Bool.false_eq_true, if_false]
+                      simp only [boundary, Bool.false_eq_true, ite_false]
                         at result
                       cases recoveryResult : recoverContractMember rewound with
                       | invariant error => simp [recoveryResult] at result
@@ -344,19 +344,19 @@ theorem contractMembers_reject_ordinaryOutcome_sound
       unfold contractMembers at result
       cases closingPresent : isSymbol input .rightBrace with
       | true =>
-          simp only [closingPresent, if_true] at result
+          simp only [closingPresent, ite_true] at result
           rcases closeContractBody_success_of_rightBrace_guard opening
               membersRev closingPresent with
             ⟨body, output, successful⟩
           rw [successful] at result
           contradiction
       | false =>
-          simp only [closingPresent, Bool.false_eq_true, if_false] at result
+          simp only [closingPresent, Bool.false_eq_true, ite_false] at result
           have closingAbsent :=
             symbolAbsentAt_of_isSymbol_eq_false .rightBrace closingPresent
           cases ended : input.atEnd with
           | true =>
-              simp only [ended, if_true] at result
+              simp only [ended, ite_true] at result
               have atEnd : input.window.endIndex ≤ input.cursor := by
                 simpa [State.atEnd] using ended
               cases closingResult : symbol .rightBrace .topItem input with
@@ -370,21 +370,21 @@ theorem contractMembers_reject_ordinaryOutcome_sound
                   cases result
                   exact .windowEnd closingAbsent atEnd
           | false =>
-              simp only [ended, Bool.false_eq_true, if_false] at result
+              simp only [ended, Bool.false_eq_true, ite_false] at result
               have inside := cursor_lt_endIndex_of_atEnd_eq_false ended
               cases memberResult : contractMemberWithAttribute input with
               | invariant error => simp [memberResult] at result
               | ok member afterMember =>
                   simp only [memberResult] at result
                   by_cases progress : afterMember.cursor > input.cursor
-                  · simp only [progress, if_true] at result
+                  · simp only [progress, ite_true] at result
                     exact .laterDirect closingAbsent inside
                       (contractMemberWithAttribute_success_ordinaryOutcome_sound
                         memberResult)
                       progress
                       (inductionHypothesis (member :: membersRev) afterMember
                         failure rejected result)
-                  · simp only [progress, if_false] at result
+                  · simp only [progress, ite_false] at result
                     contradiction
               | reject memberFailure failedState =>
                   simp only [memberResult] at result
@@ -418,7 +418,7 @@ theorem contractMembers_reject_ordinaryOutcome_sound
                     .reject failure rejected at result
                   cases boundary : atContractRecoveryBoundary input with
                   | true =>
-                      simp only [boundary, if_true] at result
+                      simp only [boundary, ite_true] at result
                       have rejectedEq : rewound = rejected := by
                         injection result
                       rw [← rejectedEq, rewoundEq]
@@ -427,7 +427,7 @@ theorem contractMembers_reject_ordinaryOutcome_sound
                         (contractMemberRecoveryBoundaryStartsAt_of_guard_eq_true
                           boundary)
                   | false =>
-                      simp only [boundary, Bool.false_eq_true, if_false]
+                      simp only [boundary, Bool.false_eq_true, ite_false]
                         at result
                       have boundaryAbsent :=
                         no_contractMemberRecoveryBoundaryStartsAt_of_guard_eq_false

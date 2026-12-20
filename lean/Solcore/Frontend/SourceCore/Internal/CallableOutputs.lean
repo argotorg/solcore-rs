@@ -2397,7 +2397,7 @@ theorem mapping_layout_runtime {catalog : SourceCoreCompatibleCatalog.Catalog}
         simp only [first, second] at accepted ⊢
         split at accepted
         · rename_i registered
-          simpa only [if_pos registered] using accepted
+          simpa only [ite_eq_left registered] using accepted
         · cases accepted
 
 private def DataComplete (context : Context) (raw : Ty) (data : DataValue) (native : Core.Value) : Prop :=

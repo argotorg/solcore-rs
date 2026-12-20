@@ -119,7 +119,7 @@ def Selector.decode? (bytes : Bytes) : Option Selector :=
 @[simp] theorem Selector.decode_encode (selector : Selector) :
     Selector.decode? selector.encode = some selector := by
   unfold Selector.decode?
-  rw [dif_pos selector.encode_size]
+  rw [dite_eq_left selector.encode_size]
   congr
 
 def Selector.toUInt32 (selector : Selector) : UInt32 :=
@@ -172,7 +172,7 @@ theorem validateMethodName?_eq_some_iff
     simp only at textEq
     subst nameText
     unfold validateMethodName?
-    rw [dif_pos valid]
+    rw [dite_eq_left valid]
 
 theorem validateMethodName?_success_text
     {text : String} {name : MethodName}
@@ -328,7 +328,7 @@ private theorem decodeWordBytesBE?_wordOfExactBytes
     (bytes : Bytes) (width : bytes.size = 32) :
     decodeWordBytesBE? bytes = some (wordOfExactBytes bytes width) := by
   unfold decodeWordBytesBE? RuntimeScalar.Internal.wordDigitsOfBytes?
-  rw [dif_pos width]
+  rw [dite_eq_left width]
   rfl
 
 private theorem wordOfExactBytes_encode (word : Core.Word) :
@@ -423,7 +423,7 @@ def decodeResult (returndata : Bytes) :
         ByteArray.extract_append_eq_left
           (encodeWordBytesBE_size argument).symm
   unfold decodeCall
-  rw [dif_neg (by simp [encodeCall, callSize])]
+  rw [dite_eq_right (by simp [encodeCall, callSize])]
   dsimp only
   rw [selectorOfExactBytes_eq_of_eq _ _ _ selectorExtract,
     wordOfExactBytes_eq_of_eq _ _ _ argumentExtract]

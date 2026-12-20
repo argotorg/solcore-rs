@@ -655,7 +655,7 @@ theorem modularPowLoop_correct (base accumulator exponent : Nat) :
       simp
   | case2 base accumulator exponent nonzero nextAccumulator inductionHypothesis =>
       rw [modularPowLoop]
-      simp only [dif_neg nonzero]
+      simp only [dite_eq_right nonzero]
       change modularPowLoop
         (base * base % wordModulus) nextAccumulator (exponent / 2) = _
       rw [inductionHypothesis]
@@ -668,7 +668,7 @@ theorem modularPowLoop_correct (base accumulator exponent : Nat) :
               accumulator * base % wordModulus
             else accumulator % wordModulus) *
               (base * base % wordModulus) ^ (exponent / 2) % wordModulus = _
-        rw [if_neg (by omega)]
+        rw [ite_eq_right (by omega)]
         conv =>
           rhs
           rw [exponentEquation, Nat.pow_mul]
@@ -683,7 +683,7 @@ theorem modularPowLoop_correct (base accumulator exponent : Nat) :
               accumulator * base % wordModulus
             else accumulator % wordModulus) *
               (base * base % wordModulus) ^ (exponent / 2) % wordModulus = _
-        rw [if_pos odd]
+        rw [ite_eq_left odd]
         conv =>
           rhs
           rw [exponentEquation, Nat.pow_add, Nat.pow_mul]

@@ -149,7 +149,7 @@ def memArrayAlloc (prep : Ident) (ty : Term) (zeroed : Bool) : CommandElabM Unit
           have room : (freePtr h.evm).val + 32 ≤ wordModulus := by have := (addFits_iff _ _).mp ok; omega
           have store (cells : List Cell) := mstore_law ext (freePtr h.evm) n
             ⟨cells, $after true (arraySize n) h.evm⟩ room
-          simp only [$after:ident, if_true] at store
+          simp only [$after:ident, ite_true] at store
           solcore_run $prep:ident [short, ok, below, arrayResult, $state:ident, allocResult, $after:ident, fold, ok',
             allocationCode]
         · solcore_run $prep:ident [short, ok, below, arrayResult, $state:ident, allocResult, $after:ident, fold, ok',

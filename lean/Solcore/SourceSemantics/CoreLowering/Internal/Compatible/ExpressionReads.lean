@@ -2424,7 +2424,7 @@ theorem readExpression_wellFormed {checked : SourceCoreCompatibleCatalog.Checked
     (accepted : SourceCoreCompatibleDataExpressions.readExpression checked source id = .ok (node, type)) :
     type.WellFormed checked.catalog.definitions := by
   have metadata := metadata_of_read accepted
-  rw [SourceCoreCompatibleDataExpressions.readExpression, if_neg (not_not_intro metadata.owner), metadata.found]
+  rw [SourceCoreCompatibleDataExpressions.readExpression, ite_eq_right (not_not_intro metadata.owner), metadata.found]
     at accepted
   simp only [metadata.requirements, metadata.coercions, List.isEmpty_nil,
     pure, Except.pure, bind, Except.bind] at accepted

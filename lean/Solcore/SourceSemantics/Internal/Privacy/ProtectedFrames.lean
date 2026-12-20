@@ -586,7 +586,7 @@ theorem recordBuiltinFunctionCall_fixes_protected {protectedVars : List TypeVarI
     FixesProtected protectedVars result.2 := by
   unfold Detail.recordBuiltinFunctionCall at accepted
   by_cases arity : arguments.length = function.parameterTypes.length
-  · simp only [if_pos arity, bind, Except.bind, pure, Pure.pure, Except.pure] at accepted
+  · simp only [ite_eq_left arity, bind, Except.bind, pure, Pure.pure, Except.pure] at accepted
     cases argumentsRun : Detail.unifyBuiltinFunctionArgumentsEqual arguments function.parameterTypes state with
     | error error => simp [argumentsRun] at accepted
     | ok argumentState =>
@@ -1142,9 +1142,9 @@ theorem inferExprFuel_call_fixes_protected
                         simp only [calleeResult] at success
                         cases methodEq : lengthMethodCall callee arguments
                         case true =>
-                          simp only [methodEq, if_true] at success
+                          simp only [methodEq, ite_true] at success
                           exact finishMethod inferredCallee calleeState calleeResult success
-                        simp only [methodEq, Bool.false_eq_true, if_false] at success
+                        simp only [methodEq, Bool.false_eq_true, ite_false] at success
                         cases applicationResult : applyFunctionType
                             context id inferredCallee.type arguments
                             expected calleeState with
@@ -1223,7 +1223,7 @@ theorem inferExprFuel_call_fixes_protected
                             simp only [typedefEq] at success
                             cases lengthEq : lengthCall namespacePath name
                             case true =>
-                              simp only [lengthEq, if_true] at success
+                              simp only [lengthEq, ite_true] at success
                               cases argumentResult : arrayLengthArgument arguments argumentState with
                               | error error => simp [argumentResult] at success
                               | ok array =>
@@ -1231,10 +1231,10 @@ theorem inferExprFuel_call_fixes_protected
                                 exact recordExpressionWithExpected_fixes_protected argumentsFixed
                                   (safe_closed _ _ (Ty.variablesBelow_constructor 0 _))
                                   expectedSafeAtArguments success
-                            simp only [lengthEq, Bool.false_eq_true, if_false] at success
+                            simp only [lengthEq, Bool.false_eq_true, ite_false] at success
                             cases loadEq : loadCall namespacePath name
                             case true =>
-                              simp only [loadEq, if_true] at success
+                              simp only [loadEq, ite_true] at success
                               cases loadResult : memrefLoadArgument arguments argumentState with
                               | error error => simp [loadResult] at success
                               | ok loaded =>
@@ -1242,10 +1242,10 @@ theorem inferExprFuel_call_fixes_protected
                                 exact recordExpressionWithExpected_fixes_protected argumentsFixed
                                   (safe_memrefLoad argumentsProperties.2.1 loadResult argumentsPrivacy.2.1)
                                   expectedSafeAtArguments success
-                            simp only [loadEq, Bool.false_eq_true, if_false] at success
+                            simp only [loadEq, Bool.false_eq_true, ite_false] at success
                             cases storeEq : storeCall namespacePath name
                             case true =>
-                              simp only [storeEq, if_true] at success
+                              simp only [storeEq, ite_true] at success
                               cases storeResult : memrefStoreArguments arguments argumentState with
                               | error error => simp [storeResult] at success
                               | ok stored =>
@@ -1262,7 +1262,7 @@ theorem inferExprFuel_call_fixes_protected
                                   exact recordExpressionWithExpected_fixes_protected unifiedFixed
                                     (safe_closed _ _ (Ty.variablesBelow_constructor 0 _))
                                     (fun type member => toUnified _ (expectedSafeAtArguments type member)) success
-                            simp only [storeEq, Bool.false_eq_true, if_false] at success
+                            simp only [storeEq, Bool.false_eq_true, ite_false] at success
                             cases calleeResult : inferExprFuel fuel
                                 context callee none argumentState with
                             | error error =>
@@ -1317,9 +1317,9 @@ theorem inferExprFuel_call_fixes_protected
                         simp only [calleeResult] at success
                         cases methodEq : lengthMethodCall callee arguments
                         case true =>
-                          simp only [methodEq, if_true] at success
+                          simp only [methodEq, ite_true] at success
                           exact finishMethod inferredCallee calleeState calleeResult success
-                        simp only [methodEq, Bool.false_eq_true, if_false] at success
+                        simp only [methodEq, Bool.false_eq_true, ite_false] at success
                         cases applicationResult : applyFunctionType
                             context id inferredCallee.type arguments
                             expected calleeState with
@@ -1390,7 +1390,7 @@ theorem inferExprFuel_call_fixes_protected
                                       cases refEq : lidxCall name
                                       case false =>
                                         simp [refEq] at success
-                                      simp only [refEq, if_true] at success
+                                      simp only [refEq, ite_true] at success
                                       cases refResult : elementRefArguments arguments argumentState with
                                       | error error => simp [refResult] at success
                                       | ok reference =>
@@ -1398,7 +1398,7 @@ theorem inferExprFuel_call_fixes_protected
                                         exact recordExpressionWithExpected_fixes_protected argumentsFixed
                                           (safe_elementRef argumentsProperties.2.1 refResult argumentsPrivacy.2.1)
                                           expectedSafeAtArguments success
-                                    simp only [copyEq, if_true] at success
+                                    simp only [copyEq, ite_true] at success
                                     cases copyResult : sliceCopyArgument arguments argumentState with
                                     | error error => simp [copyResult] at success
                                     | ok copied =>
@@ -2835,10 +2835,10 @@ theorem inferUnaryOperator_fixes_protected {protectedVars : List TypeVarId}
     cases skip : (operator == Syntax.UnaryOp.logicalNot ||
         (state.resolve operandType).freeVariables.isEmpty || !openLiteral) with
     | true =>
-      simp only [openLiteral, skip, if_true, bind, Except.bind, pure, Pure.pure, Except.pure] at accepted
+      simp only [openLiteral, skip, ite_true, bind, Except.bind, pure, Pure.pure, Except.pure] at accepted
       exact finishUnary_fixes_protected fixed (show finishUnary context operator operandType openLiteral state = .ok result from accepted)
     | false =>
-      simp only [openLiteral, skip, Bool.false_eq_true, if_false] at accepted
+      simp only [openLiteral, skip, Bool.false_eq_true, ite_false] at accepted
       cases unified : Detail.unify state (state.resolve operandType) expectedType with
       | error error => simp [unified, bind, Except.bind] at accepted
       | ok fitted =>
@@ -2882,7 +2882,7 @@ theorem inferBinaryOperator_fixes_protected {protectedVars : List TypeVarId}
       exact finishBinary_fixes_protected preparedFixed
         (show finishBinary context operator left _ prepared = .ok result from tailSuccess)
   unfold Detail.inferBinaryOperator Detail.binaryOperatorTail at accepted
-  rw [if_neg shift] at accepted
+  rw [ite_eq_right shift] at accepted
   simp only [Detail.binaryDefers_of_not_unchecked unchecked] at accepted
   cases unified : Detail.unify state left right with
   | error error => simp [unified, bind, Except.bind] at accepted
@@ -2901,10 +2901,10 @@ theorem inferBinaryOperator_fixes_protected {protectedVars : List TypeVarId}
       cases skip : (Detail.binaryResultIsBool operator ||
           (unifiedState.resolve left).freeVariables.isEmpty || !openLiteral) with
       | true =>
-        simp only [openLiteral, skip, if_true, pure, Pure.pure, Except.pure] at accepted
+        simp only [openLiteral, skip, ite_true, pure, Pure.pure, Except.pure] at accepted
         exact finishBinary_fixes_protected unifiedFixed (show finishBinary context operator left openLiteral unifiedState = .ok result from accepted)
       | false =>
-        simp only [openLiteral, skip, Bool.false_eq_true, if_false] at accepted
+        simp only [openLiteral, skip, Bool.false_eq_true, ite_false] at accepted
         cases fitted : Detail.unify unifiedState (unifiedState.resolve left) expectedType with
         | error error => simp [fitted] at accepted
         | ok fittedState =>

@@ -3109,7 +3109,7 @@ private theorem selectedNode_contains {ids : List NodeId} {nodes : List Node} {n
   | nil => cases present
   | cons head rest ih =>
       rcases List.mem_cons.mp present with rfl | later
-      · simp only [selectedNodes, selected, if_true]
+      · simp only [selectedNodes, selected, ite_true]
         exact List.mem_cons_self
       · unfold selectedNodes
         split
@@ -3143,9 +3143,9 @@ theorem CallEdge.ContextualReceipt.original_body {program : CheckedProgram}
     | statement statement => cases picked
     | expression candidate =>
         cases chosen : bodyIds.contains (.expression candidate.id) with
-        | false => simp only [chosen, Bool.not_false, if_true] at picked; cases picked
+        | false => simp only [chosen, Bool.not_false, ite_true] at picked; cases picked
         | true =>
-            simp only [chosen, Bool.not_true, Bool.false_eq_true, if_false] at picked
+            simp only [chosen, Bool.not_true, Bool.false_eq_true, ite_false] at picked
             cases instantiation : declarationInstantiation? candidate with
             | none => simp only [instantiation] at picked; cases picked
             | some actual =>

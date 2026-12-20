@@ -1896,7 +1896,7 @@ theorem inferPlaceFuel_success_identifier_facts
       | false =>
           simp [emptyEq] at success
       | true =>
-          simp only [emptyEq, if_true, pure, Pure.pure, Except.pure] at success
+          simp only [emptyEq, ite_true, pure, Pure.pure, Except.pure] at success
           injection success with resultEq
           rw [← resultEq]
           exact ⟨binder, rfl, List.isEmpty_iff.mp emptyEq, rfl⟩
@@ -8103,7 +8103,7 @@ theorem productElements?_sound :
   | 0, type, elements, found => by
       unfold Detail.productElements? at found
       by_cases unit : type = Ty.unit
-      · simp only [unit, if_true, Option.some.injEq] at found
+      · simp only [unit, ite_true, Option.some.injEq] at found
         subst found
         exact ⟨unit, rfl⟩
       · simp [unit] at found
@@ -8151,10 +8151,10 @@ theorem coverageSplit?_sound
   have keeps := FlexibleSubstitution.MatchPatternInstruction.applySubstitution_keepsHeads outer
   unfold Detail.coverageSplit? at split
   by_cases isBool : state.resolve type = Ty.bool
-  · simp only [isBool, if_true] at split
+  · simp only [isBool, ite_true] at split
     by_cases heads :
         (Detail.coverageHeadsBool true rows && Detail.coverageHeadsBool false rows) = true
-    · simp only [heads, if_true, Option.some.injEq] at split
+    · simp only [heads, ite_true, Option.some.injEq] at split
       subst split
       have typeEq : outer.apply type = Ty.bool := by
         rw [← resolvedByOuter, isBool]
@@ -8166,11 +8166,11 @@ theorem coverageSplit?_sound
       · rw [InstructionMapKeepsHeads.filterMap_commute (keeps.boolRow false)]
         exact covered (types, rows.filterMap (coverageBoolRow false)) (by simp)
     · simp [heads] at split
-  · simp only [isBool, if_false] at split
+  · simp only [isBool, ite_false] at split
     by_cases isWord : state.resolve type = Ty.fixed .uint256
-    · simp only [isWord, if_true] at split
+    · simp only [isWord, ite_true] at split
       by_cases heads : Detail.coverageHeadsWord rows = true
-      · simp only [heads, if_true, Option.some.injEq] at split
+      · simp only [heads, ite_true, Option.some.injEq] at split
         subst split
         have typeEq : outer.apply type = Ty.fixed .uint256 := by
           rw [← resolvedByOuter, isWord]
@@ -8180,7 +8180,7 @@ theorem coverageSplit?_sound
         rw [InstructionMapKeepsHeads.filterMap_commute keeps.wordRow]
         simpa using covered (Ty.word :: types, rows.filterMap coverageWordRow) (by simp)
       · simp [heads] at split
-    · simp only [isWord, if_false] at split
+    · simp only [isWord, ite_false] at split
       cases tupleHead : Detail.coverageHeadsTuple? rows with
       | some arity =>
           simp only [tupleHead] at split
@@ -8214,7 +8214,7 @@ theorem coverageSplit?_sound
                       (decide (arguments.length = dataType.parameters.length) &&
                         dataType.constructors.all fun constructor =>
                           Detail.coverageHeadsConstructor constructor.id rows) = true
-                  · simp only [complete, if_true, Option.some.injEq] at split
+                  · simp only [complete, ite_true, Option.some.injEq] at split
                     subst split
                     have argumentsLength : arguments.length = dataType.parameters.length := by
                       simp only [Bool.and_eq_true, decide_eq_true_eq] at complete
@@ -8326,7 +8326,7 @@ theorem matchExhaustiveWithoutDefault_of_coverage
   cases empty : cases.isEmpty with
   | true => simp [empty] at accepted
   | false =>
-      simp only [empty, Bool.false_eq_true, if_false] at accepted
+      simp only [empty, Bool.false_eq_true, ite_false] at accepted
       refine .covered ?_
       have covers := rowsCoverFuel_sound catalog signatures_eq extension accepted
       have rowsEq :
@@ -13900,7 +13900,7 @@ private theorem inferMatchPatternFlatFuel_success_constructor_sound
   simp only [notBoolean] at success
   by_cases contextual : leadingDot.isSome || (Detail.constructorHeadQualifiers inferenceContext
       leadingDot qualifiers name.value).isEmpty
-  · simp only [contextual, if_true] at success
+  · simp only [contextual, ite_true] at success
     cases selected : Detail.contextualConstructorCandidate inferenceContext
         initial (some expected) name.value with
     | error error => simp [selected] at success
@@ -13911,7 +13911,7 @@ private theorem inferMatchPatternFlatFuel_success_constructor_sound
           constructor typeArguments
         by_cases arity :
             sourceArguments.length = instantiation.payloadTypes.length
-        · simp only [sourceArguments, instantiation, arity, if_true]
+        · simp only [sourceArguments, instantiation, arity, ite_true]
             at success
           cases unifyResult : Detail.unify initial
               (Detail.instantiateDataConstructor dataType constructor
@@ -13990,7 +13990,7 @@ private theorem inferMatchPatternFlatFuel_success_constructor_sound
             simp [freshEq] at success
             by_cases arity :
                 sourceArguments.length = instantiation.payloadTypes.length
-            · simp only [sourceArguments, arity, if_true] at success
+            · simp only [sourceArguments, arity, ite_true] at success
               cases unifyResult : Detail.unify allocated
                   instantiation.resultType expected with
               | error error => simp [unifyResult] at success
@@ -17474,7 +17474,7 @@ theorem inferExprFuel_success_builtinBoolean_containsExpression
         (.reference name.value (.builtinBoolean (name.value == "true"))) []
         expected allocated = .ok result := by
     unfold Detail.inferExprFuel at success
-    simp only [allocationEq, expressionEq, lookupEq, booleanName, if_true]
+    simp only [allocationEq, expressionEq, lookupEq, booleanName, ite_true]
       at success
     exact success
   obtain ⟨coercions, contains⟩ :=
@@ -18026,7 +18026,7 @@ theorem binaryBuiltin_hasType
   all_goals first
     | exact .wordShift (by constructor) .word
     | exact .wordUnchecked (by constructor)
-    | (constructor <;> constructor)
+    | (constructor! <;> constructor)
 
 /-- The operators that the twelve fixed-width integer types take as builtins
 (`Detail.fixedBinaryOperator`) have their builtin typing. -/
@@ -18115,7 +18115,7 @@ theorem binaryInteger_hasType
     simp [Detail.binaryBuiltinType, Detail.binaryResultIsBool, Detail.isShiftOperator,
       Detail.isUncheckedOperator, TypeSystem.Ty.bool, TypeSystem.Ty.word]
       at word_builtin not_shift not_unchecked ⊢
-  all_goals constructor
+  all_goals constructor!
   all_goals constructor
 
 /-- The operators inference defers on an open literal operand are builtins on
@@ -18304,12 +18304,12 @@ private theorem finishBinaryOperator_success_case
   unfold finishBinaryOperator at success
   simp only [pure, Pure.pure, Except.pure, bind, Except.bind] at success
   by_cases fixed : Detail.fixedBinaryOperator operator (state.resolve left) = true
-  · rw [if_pos fixed] at success
+  · rw [ite_eq_left fixed] at success
     cases success
     exact .primitive (by
       rw [← operands_eq]
       exact binaryFixedWord_hasType semanticContext operator _ fixed)
-  rw [if_neg fixed] at success
+  rw [ite_eq_right fixed] at success
   by_cases operand_builtin :
       state.resolve left = Detail.binaryBuiltinType operator
   · simp [operand_builtin] at success
@@ -18416,12 +18416,12 @@ private theorem uncheckedBinaryOperator_success_case
   unfold Detail.binaryOperatorTail at success
   simp only [pure, Pure.pure, Except.pure, bind, Except.bind] at success
   by_cases fixed : Detail.fixedBinaryOperator operator (state.resolve left) = true
-  · rw [if_pos fixed] at success
+  · rw [ite_eq_left fixed] at success
     cases success
     exact .primitive (by
       rw [← operands_eq]
       exact binaryFixedWord_hasType semanticContext operator _ fixed)
-  rw [if_neg fixed] at success
+  rw [ite_eq_right fixed] at success
   by_cases operand_builtin :
       state.resolve left = Detail.binaryBuiltinType operator
   · simp [operand_builtin] at success
@@ -18513,7 +18513,7 @@ theorem inferBinaryOperator_success_case
   have not_unchecked : Detail.isUncheckedOperator operator = false :=
     Bool.eq_false_iff.mpr unchecked
   unfold Detail.inferBinaryOperator at success
-  rw [if_neg shift] at success
+  rw [ite_eq_right shift] at success
   simp only [Detail.binaryDefers_of_not_unchecked unchecked] at success
   simp only [bind, Except.bind] at success
   cases first_unify : Detail.unify initial left right with
@@ -18578,7 +18578,7 @@ theorem coercionMethodProfile?_some_instantiates
       simp only [Detail.coercionMethodProfile?, signature_lookup, pure,
         Pure.pure, Except.pure, bind, Except.bind] at profile_success
       by_cases arity : signature.parameters.length = 2
-      · rw [if_pos arity] at profile_success
+      · rw [ite_eq_left arity] at profile_success
         obtain ⟨fromParameter, toParameter, parameters_eq⟩ :=
           list_eq_pair_of_length_eq_two arity
         cases methods_eq : signature.methods.filter
@@ -18629,7 +18629,7 @@ theorem coercionMethodProfile?_some_instantiates
             | cons second tail =>
                 rw [methods_eq] at profile_success
                 simp at profile_success
-      · rw [if_neg arity] at profile_success
+      · rw [ite_eq_right arity] at profile_success
         simp at profile_success
 
 /-- Successful operator-method profile validation supplies the declarative
@@ -18673,7 +18673,7 @@ theorem operatorTraitPredicates_instantiates
               rw [methods_eq] at success
               simp only at success
               by_cases arity : signature.parameters.length = 1
-              · rw [if_pos arity] at success
+              · rw [ite_eq_left arity] at success
                 obtain ⟨parameter, parameters_eq⟩ :=
                   list_eq_singleton_of_length_eq_one arity
                 by_cases parameter_types_eq :
@@ -18707,7 +18707,7 @@ theorem operatorTraitPredicates_instantiates
                   · simp [parameters_eq, parameter_types_eq,
                       return_types_eq] at success
                 · simp [parameters_eq, parameter_types_eq] at success
-              · rw [if_neg arity] at success
+              · rw [ite_eq_right arity] at success
                 simp at success
           | cons second tail =>
               rw [methods_eq] at success

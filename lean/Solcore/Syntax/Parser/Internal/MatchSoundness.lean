@@ -411,7 +411,7 @@ theorem optionalDefaultBody_success_sound
   unfold optionalDefaultBody getState at result
   simp only [bind] at result
   by_cases present : isKeyword input .defaultKw
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     rcases bindOkComponents result with
       ⟨marker, afterMarker, markerResult, rest⟩
     rcases bindOkComponents rest with
@@ -423,7 +423,7 @@ theorem optionalDefaultBody_success_sound
         statementReflects statementSound diagnosticFree bodyResult)
   · have absent : isKeyword input .defaultKw = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent (keywordAbsentAt_of_isKeyword_eq_false .defaultKw absent)
 
@@ -659,19 +659,19 @@ theorem matchCasesWithFuel_success_ordinary_sound
       unfold matchCases at result
       cases casePresent : isKeyword input .caseKw with
       | false =>
-          simp only [casePresent, Bool.false_eq_true, if_false] at result
+          simp only [casePresent, Bool.false_eq_true, ite_false] at result
           cases result
           exact ⟨[], by simp, .done
             (keywordAbsentAt_of_isKeyword_eq_false .caseKw casePresent)⟩
       | true =>
-          simp only [casePresent, if_true] at result
+          simp only [casePresent, ite_true] at result
           cases armResult : matchCase statement pattern input with
           | invariant error => simp [armResult] at result
           | reject failure rejected => simp [armResult] at result
           | ok arm afterArm =>
               simp only [armResult] at result
               by_cases progress : afterArm.cursor > input.cursor
-              · simp only [progress, if_true] at result
+              · simp only [progress, ite_true] at result
                 rcases inductionHypothesis (arm :: casesRev) afterArm cases
                     output result with ⟨suffix, casesEq, tailParsed⟩
                 refine ⟨arm :: suffix, ?_, .next
@@ -682,7 +682,7 @@ theorem matchCasesWithFuel_success_ordinary_sound
                   (by simpa [State.declarativeRemainder] using progress)
                   tailParsed⟩
                 simpa [List.reverse_cons, List.append_assoc] using casesEq
-              · simp only [progress, if_false] at result
+              · simp only [progress, ite_false] at result
                 contradiction
 
 /-- The production fuel and empty accumulator expose the exact forward list. -/
@@ -742,7 +742,7 @@ private theorem keyword_eq_ok_of_isKeyword_eq_true (value : HardKeyword)
       change (token.value == .keyword value) = true at present
       refine ⟨token, ?_⟩
       unfold keyword acceptToken
-      simp only [found, present, if_true]
+      simp only [found, present, ite_true]
 
 private theorem keywordPresentAt_of_isKeyword_eq_true (value : HardKeyword)
     {input : State} (present : isKeyword input value = true) :
@@ -794,7 +794,7 @@ theorem matchCasesWithFuel_reject_ordinary_sound
       cases casePresent : isKeyword input .caseKw with
       | false => simp [casePresent] at result
       | true =>
-          simp only [casePresent, if_true] at result
+          simp only [casePresent, ite_true] at result
           cases armResult : matchCase statement pattern input with
           | invariant error => simp [armResult] at result
           | reject armFailure armRejected =>
@@ -810,7 +810,7 @@ theorem matchCasesWithFuel_reject_ordinary_sound
           | ok arm afterArm =>
               simp only [armResult] at result
               by_cases progress : afterArm.cursor > input.cursor
-              · simp only [progress, if_true] at result
+              · simp only [progress, ite_true] at result
                 exact .laterRejected
                   (matchCase_success_ordinary_sound statement pattern
                     statementOrdinary statementRejects patternOrdinary
@@ -819,7 +819,7 @@ theorem matchCasesWithFuel_reject_ordinary_sound
                   (by simpa [State.declarativeRemainder] using progress)
                   (inductionHypothesis (arm :: casesRev) afterArm failure
                     rejected result)
-              · simp only [progress, if_false] at result
+              · simp only [progress, ite_false] at result
                 contradiction
 
 /-- Production-sized loop rejection has the exact guarded relation. -/
@@ -1161,7 +1161,7 @@ theorem matchStatement_success_sound
   rcases bindOkComponents validationStage with
     ⟨checked, afterValidation, validationResult, finished⟩
   by_cases missing : (cases.isEmpty && defaultBody.isNone) = true
-  · simp only [missing, if_true] at finished
+  · simp only [missing, ite_true] at finished
     rcases bindOkComponents finished with
       ⟨emitted, afterDiagnostic, emittedResult, finalResult⟩
     simp only [pure] at finalResult
@@ -1173,7 +1173,7 @@ theorem matchStatement_success_sound
       Bool.eq_false_iff.mpr missing
     have armsPresent : DeclarativeGrammar.MatchArmsPresent cases defaultBody :=
       missingFalse
-    simp only [missingFalse, Bool.false_eq_true, if_false, pure] at finished
+    simp only [missingFalse, Bool.false_eq_true, ite_false, pure] at finished
     cases finished
     rcases MatchInternals.validateMatchArities_success_sound
         scrutinees.elements.toList.length cases afterClosing next
@@ -1548,7 +1548,7 @@ theorem optionalDefaultBody_validFor
   apply Parser.bind_validFor getState_validFor
   intro observed
   by_cases present : isKeyword observed .defaultKw
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_validFor (keyword_validFor .defaultKw .statement)
     intro marker
     apply Parser.bind_validFor_of_value bodyValid
@@ -1570,7 +1570,7 @@ theorem optionalDefaultBody_preservesTokenWindow
   apply Parser.bind_preservesTokenWindow getWindow
   intro observed
   by_cases present : isKeyword observed .defaultKw
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_preservesTokenWindow
       (keyword_preservesTokenWindow .defaultKw .statement)
     intro marker
@@ -1597,7 +1597,7 @@ theorem optionalDefaultBody_cursorMonotoneOnSuccess
   apply Parser.bind_cursorMonotoneOnSuccess getState_cursorMonotoneOnSuccess
   intro observed
   by_cases present : isKeyword observed .defaultKw
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_cursorMonotoneOnSuccess
       (keyword_cursorMonotoneOnSuccess .defaultKw .statement)
     intro marker
@@ -1619,7 +1619,7 @@ theorem optionalDefaultBody_some_startsAfterKeyword
   unfold optionalDefaultBody getState at parsed
   simp only [bind] at parsed
   by_cases present : isKeyword input .defaultKw
-  · simp only [present, if_true] at parsed
+  · simp only [present, ite_true] at parsed
     rcases matchBind_ok_components parsed with
       ⟨marker, afterMarker, markerResult, rest⟩
     rcases matchBind_ok_components rest with
@@ -2004,7 +2004,7 @@ theorem matchStatement_validFor
                                       armsValid
                                   by_cases missing :
                                       cases.isEmpty && defaultBody.isNone
-                                  · simp only [missing, if_true]
+                                  · simp only [missing, ite_true]
                                     have emitted := emitDiagnostic_reply_validFor
                                       (diagnostic := { span := SourceSpan.cover marker.span closing.span, kind := .constraintViolation .matchRequiresArm }) validationReply.2.1 (by
                                         simpa [validationFile] using outerSpan)
@@ -2073,7 +2073,7 @@ theorem matchStatement_preservesTokenWindow
       scrutinees.elements.toList.length cases)
   intro _
   by_cases missing : cases.isEmpty && defaultBody.isNone
-  · simp only [missing, if_true]
+  · simp only [missing, ite_true]
     apply Parser.bind_preservesTokenWindow
       (emitDiagnostic_preservesTokenWindow _)
     intro _
@@ -2132,7 +2132,7 @@ theorem matchStatement_cursorMonotoneOnSuccess
       scrutinees.elements.toList.length cases)
   intro _
   by_cases missing : cases.isEmpty && defaultBody.isNone
-  · simp only [missing, if_true]
+  · simp only [missing, ite_true]
     apply Parser.bind_cursorMonotoneOnSuccess
       (emitDiagnostic_cursorMonotoneOnSuccess _)
     intro _
@@ -2194,7 +2194,7 @@ theorem matchStatement_cursor_lt_onSuccess
           scrutinees.elements.toList.length cases afterClosing validated
             afterValidation validationResult
   by_cases missing : cases.isEmpty && defaultBody.isNone
-  · simp only [missing, if_true] at rest
+  · simp only [missing, ite_true] at rest
     rcases matchBind_ok_components rest with
       ⟨presence, afterPresence, presenceResult, finished⟩
     cases finished
@@ -2231,7 +2231,7 @@ theorem matchStatement_startsAtCurrentTokenOnSuccess
   rcases matchBind_ok_components rest with
     ⟨validated, afterValidation, validationResult, rest⟩
   by_cases missing : cases.isEmpty && defaultBody.isNone
-  · simp only [missing, if_true] at rest
+  · simp only [missing, ite_true] at rest
     rcases matchBind_ok_components rest with
       ⟨presence, afterPresence, presenceResult, finished⟩
     cases finished
@@ -2314,7 +2314,7 @@ theorem optionalDefaultBody_success_ordinary_sound
   unfold optionalDefaultBody getState at result
   simp only [bind] at result
   by_cases present : isKeyword input .defaultKw
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     cases markerResult : keyword .defaultKw .statement input with
     | invariant error => simp [markerResult] at result
     | reject failure rejected =>
@@ -2338,7 +2338,7 @@ theorem optionalDefaultBody_success_ordinary_sound
                   statementRejectSound).1 bodyResult)
   · have absent : isKeyword input .defaultKw = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent
       (keywordAbsentAt_of_isKeyword_eq_false .defaultKw absent)
@@ -2366,7 +2366,7 @@ theorem optionalDefaultBody_reject_ordinary_sound
   unfold optionalDefaultBody getState at result
   simp only [bind] at result
   by_cases present : isKeyword input .defaultKw
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     cases markerResult : keyword .defaultKw .statement input with
     | invariant error => simp [markerResult] at result
     | reject markerFailure markerRejected =>
@@ -2527,7 +2527,7 @@ theorem matchStatement_success_ordinary_sound
   rw [validationResult] at actualValidationResult
   cases actualValidationResult
   by_cases missing : (cases.isEmpty && defaultBody.isNone) = true
-  · simp only [missing, if_true] at finished
+  · simp only [missing, ite_true] at finished
     rcases bindOkComponents finished with
       ⟨emitted, afterDiagnostic, emittedResult, finalResult⟩
     simp only [pure] at finalResult
@@ -2546,7 +2546,7 @@ theorem matchStatement_success_ordinary_sound
     exact parsed
   · have missingFalse : (cases.isEmpty && defaultBody.isNone) = false :=
       Bool.eq_false_iff.mpr missing
-    simp only [missingFalse, Bool.false_eq_true, if_false, pure] at finished
+    simp only [missingFalse, Bool.false_eq_true, ite_false, pure] at finished
     cases finished
     rw [validationStable]
     exact parsed

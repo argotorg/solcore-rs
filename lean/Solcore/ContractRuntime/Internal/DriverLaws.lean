@@ -135,7 +135,7 @@ theorem run_observe
           rw [run_of_suspended handler context fuel remainingFuel state suspension
             execution]
           by_cases supported : handler.supports suspension.request = true
-          · rw [if_pos supported]
+          · rw [ite_eq_left supported]
             calc
               observe
                   (run handler
@@ -150,7 +150,7 @@ theorem run_observe
               _ = observe context := by
                 simpa [HostHandler.handleSuspension] using
                   handleObserve context suspension.request
-          · rw [if_neg supported]
+          · rw [ite_eq_right supported]
 
 /-- A policy that supports every request never produces an unsupported result. -/
 theorem run_ne_unsupported_of_supports_all
@@ -178,7 +178,7 @@ theorem run_ne_unsupported_of_supports_all
           exact HostDriverOutcome.noConfusion
       | suspended emitted remaining =>
           rw [run_of_suspended handler context fuel remaining state emitted
-            execution, if_pos (supportsAll emitted.request)]
+            execution, ite_eq_left (supportsAll emitted.request)]
           exact ih remaining (Core.HostRunResult.remainingFuel_lt execution)
             (handler.handleSuspension context emitted).1
             (handler.handleSuspension context emitted).2

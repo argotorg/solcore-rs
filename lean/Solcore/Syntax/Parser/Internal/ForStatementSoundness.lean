@@ -62,7 +62,7 @@ theorem optionalReturnValue_success_ordinary_sound
   unfold optionalReturnValue getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .semicolon = true
-  · simp only [present, if_true, pure] at result
+  · simp only [present, ite_true, pure] at result
     cases result
     rcases symbol_eq_ok_of_isSymbol_eq_true .semicolon .statement present with
       ⟨semicolon, semicolonResult⟩
@@ -70,7 +70,7 @@ theorem optionalReturnValue_success_ordinary_sound
       (symbol_ok_tokenAt .semicolon .statement semicolonResult).1
   · have absent : isSymbol input .semicolon = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false] at result
+    simp only [absent, Bool.false_eq_true, ite_false] at result
     rcases bind_ok_components result with
       ⟨expressionValue, afterExpression, expressionResult, finished⟩
     cases finished
@@ -99,7 +99,7 @@ theorem optionalReturnValue_reject_ordinary_sound
   · simp [present, pure] at result
   · have absent : isSymbol input .semicolon = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false] at result
+    simp only [absent, Bool.false_eq_true, ite_false] at result
     cases expressionResult : expression input with
     | invariant error => simp [expressionResult] at result
     | ok value afterExpression => simp [expressionResult, pure] at result
@@ -119,7 +119,7 @@ theorem optionalLetType_success_ordinary_sound
   unfold optionalLetType getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .colon = true
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     rcases bind_ok_components result with
       ⟨colon, afterColon, colonResult, typeStage⟩
     rcases bind_ok_components typeStage with
@@ -130,7 +130,7 @@ theorem optionalLetType_success_ordinary_sound
       (typeExpr_ordinaryOutcome_sound.1 typeResult)
   · have absent : isSymbol input .colon = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent (symbolAbsentAt_of_isSymbol_eq_false .colon absent)
 
@@ -145,7 +145,7 @@ theorem optionalLetType_reject_ordinary_sound
   unfold optionalLetType getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .colon = true
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     rcases symbol_eq_ok_of_isSymbol_eq_true .colon .statement present with
       ⟨colon, colonResult⟩
     simp only [colonResult] at result
@@ -179,7 +179,7 @@ theorem optionalLetInitializer_success_ordinary_sound
   unfold optionalLetInitializer getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .equal = true
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     rcases bind_ok_components result with
       ⟨equal, afterEqual, equalResult, expressionStage⟩
     rcases bind_ok_components expressionStage with
@@ -190,7 +190,7 @@ theorem optionalLetInitializer_success_ordinary_sound
       (expressionSuccessSound expressionResult)
   · have absent : isSymbol input .equal = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent (symbolAbsentAt_of_isSymbol_eq_false .equal absent)
 
@@ -212,7 +212,7 @@ theorem optionalLetInitializer_reject_ordinary_sound
   unfold optionalLetInitializer getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .equal = true
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     rcases symbol_eq_ok_of_isSymbol_eq_true .equal .statement present with
       ⟨equal, equalResult⟩
     simp only [equalResult] at result
@@ -684,13 +684,13 @@ theorem forItem_success_ordinary_sound
       input.declarativeRemainder item output.declarativeRemainder := by
   unfold forItem at result
   by_cases letPresent : isKeyword input .letKw
-  · simp only [letPresent, if_true] at result
+  · simp only [letPresent, ite_true] at result
     exact .letItem
       (StatementSimpleInternals.forLetItem_success_ordinary_sound expression
         expressionOrdinary expressionSuccessSound result)
   · have letAbsent : isKeyword input .letKw = false :=
       Bool.eq_false_iff.mpr letPresent
-    simp only [letAbsent, Bool.false_eq_true, if_false] at result
+    simp only [letAbsent, Bool.false_eq_true, ite_false] at result
     exact .assignmentOrExpression
       (keywordAbsentAt_of_isKeyword_eq_false .letKw letAbsent)
       (StatementSimpleInternals.forAssignmentOrExpression_success_ordinary_sound
@@ -732,12 +732,12 @@ theorem forItemsTail_success_ordinary_sound
       unfold forItemsTail at result
       cases commaPresent : isSymbol input .comma with
       | false =>
-          simp only [commaPresent, Bool.false_eq_true, if_false] at result
+          simp only [commaPresent, Bool.false_eq_true, ite_false] at result
           cases result
           exact ⟨[], by simp,
             .done (symbolAbsentAt_of_isSymbol_eq_false .comma commaPresent)⟩
       | true =>
-          simp only [commaPresent, if_true] at result
+          simp only [commaPresent, ite_true] at result
           cases commaResult : symbol .comma .statement input with
           | invariant error => simp [commaResult] at result
           | reject failure rejected => simp [commaResult] at result
@@ -745,11 +745,11 @@ theorem forItemsTail_success_ordinary_sound
               simp only [commaResult] at result
               cases stopPresent : isSymbol afterComma stop with
               | true =>
-                  simp only [stopPresent, if_true] at result
+                  simp only [stopPresent, ite_true] at result
                   unfold rejectAt at result
                   contradiction
               | false =>
-                  simp only [stopPresent, Bool.false_eq_true, if_false]
+                  simp only [stopPresent, Bool.false_eq_true, ite_false]
                     at result
                   cases itemResult : forItem expression afterComma with
                   | invariant error => simp [itemResult] at result
@@ -757,7 +757,7 @@ theorem forItemsTail_success_ordinary_sound
                   | ok item afterItem =>
                       simp only [itemResult] at result
                       by_cases progress : afterItem.cursor > afterComma.cursor
-                      · simp only [progress, if_true] at result
+                      · simp only [progress, ite_true] at result
                         rcases inductionHypothesis (item :: itemsRev)
                             afterItem items output result with
                           ⟨suffix, itemsEq, tailParsed⟩
@@ -775,7 +775,7 @@ theorem forItemsTail_success_ordinary_sound
                             tailParsed⟩
                         simpa [List.reverse_cons, List.append_assoc] using
                           itemsEq
-                      · simp only [progress, if_false] at result
+                      · simp only [progress, ite_false] at result
                         contradiction
 
 end Solcore.Syntax.Parser.ControlInternals
@@ -928,7 +928,7 @@ theorem forItem_reject_ordinary_sound
         rejected.declarativeRemainder := by
   unfold forItem at result
   by_cases letPresent : isKeyword input .letKw
-  · simp only [letPresent, if_true] at result
+  · simp only [letPresent, ite_true] at result
     rcases keyword_eq_ok_of_isKeyword_eq_true .letKw .statement letPresent
       with ⟨marker, markerResult⟩
     exact .letItem
@@ -937,7 +937,7 @@ theorem forItem_reject_ordinary_sound
         expressionOrdinary expressionRejects expressionRejectSound result)
   · have letAbsent : isKeyword input .letKw = false :=
       Bool.eq_false_iff.mpr letPresent
-    simp only [letAbsent, Bool.false_eq_true, if_false] at result
+    simp only [letAbsent, Bool.false_eq_true, ite_false] at result
     exact .assignmentOrExpression
       (keywordAbsentAt_of_isKeyword_eq_false .letKw letAbsent)
       (StatementSimpleInternals.forAssignmentOrExpression_reject_ordinary_sound
@@ -1144,7 +1144,7 @@ theorem forItemsTail_reject_ordinary_sound
       | false =>
           simp [commaPresent] at result
       | true =>
-          simp only [commaPresent, if_true] at result
+          simp only [commaPresent, ite_true] at result
           cases commaResult : symbol .comma .statement input with
           | invariant error => simp [commaResult] at result
           | reject commaFailure commaRejected =>
@@ -1156,7 +1156,7 @@ theorem forItemsTail_reject_ordinary_sound
               simp only [commaResult] at result
               cases stopPresent : isSymbol afterComma stop with
               | true =>
-                  simp only [stopPresent, if_true] at result
+                  simp only [stopPresent, ite_true] at result
                   rcases symbolTokenAt_of_isSymbol_eq_true stop stopPresent with
                     ⟨stopSpan, stopCurrent⟩
                   unfold rejectAt at result
@@ -1166,7 +1166,7 @@ theorem forItemsTail_reject_ordinary_sound
                       commaResult)
                     stopCurrent
               | false =>
-                  simp only [stopPresent, Bool.false_eq_true, if_false]
+                  simp only [stopPresent, Bool.false_eq_true, ite_false]
                     at result
                   cases itemResult : forItem expression afterComma with
                   | invariant error => simp [itemResult] at result
@@ -1184,7 +1184,7 @@ theorem forItemsTail_reject_ordinary_sound
                   | ok item afterItem =>
                       simp only [itemResult] at result
                       by_cases progress : afterItem.cursor > afterComma.cursor
-                      · simp only [progress, if_true] at result
+                      · simp only [progress, ite_true] at result
                         exact .laterRejected comma.span
                           (symbol_success_exactTokenParses .comma .statement
                             commaResult)
@@ -1197,7 +1197,7 @@ theorem forItemsTail_reject_ordinary_sound
                             progress)
                           (inductionHypothesis (item :: itemsRev) afterItem
                             failure rejected result)
-                      · simp only [progress, if_false] at result
+                      · simp only [progress, ite_false] at result
                         contradiction
 
 end Solcore.Syntax.Parser.ControlInternals
@@ -1951,13 +1951,13 @@ theorem forItem_success_sound
       input.declarativeRemainder item next.declarativeRemainder := by
   unfold forItem at result
   by_cases letPresent : isKeyword input .letKw
-  · simp only [letPresent, if_true] at result
+  · simp only [letPresent, ite_true] at result
     exact .letItem
       (StatementSimpleInternals.forLetItem_success_sound expression
         expressionParses expressionSound diagnosticFree result)
   · have letAbsent : isKeyword input .letKw = false :=
       Bool.eq_false_iff.mpr letPresent
-    simp only [letAbsent, Bool.false_eq_true, if_false] at result
+    simp only [letAbsent, Bool.false_eq_true, ite_false] at result
     exact .assignmentOrExpression
       (keywordAbsentAt_of_isKeyword_eq_false .letKw letAbsent)
       (StatementSimpleInternals.forAssignmentOrExpression_success_sound
@@ -2010,13 +2010,13 @@ theorem forItems_success_ordinary_sound
   unfold forItems at result
   cases stopPresent : isSymbol input stop with
   | true =>
-      simp only [stopPresent, if_true] at result
+      simp only [stopPresent, ite_true] at result
       cases result
       rcases symbolTokenAt_of_isSymbol_eq_true stop stopPresent with
         ⟨stopSpan, stopCurrent⟩
       exact .empty stopSpan stopCurrent
   | false =>
-      simp only [stopPresent, Bool.false_eq_true, if_false] at result
+      simp only [stopPresent, Bool.false_eq_true, ite_false] at result
       cases itemResult : forItem expression input with
       | invariant error => simp [itemResult] at result
       | reject failure rejected => simp [itemResult] at result
@@ -2072,7 +2072,7 @@ theorem forItems_reject_ordinary_sound
   cases stopPresent : isSymbol input stop with
   | true => simp [stopPresent] at result
   | false =>
-      simp only [stopPresent, Bool.false_eq_true, if_false] at result
+      simp only [stopPresent, Bool.false_eq_true, ite_false] at result
       have stopAbsent := symbolAbsentAt_of_isSymbol_eq_false stop stopPresent
       cases itemResult : forItem expression input with
       | invariant error => simp [itemResult] at result
@@ -2580,7 +2580,7 @@ theorem statementLayer_reject_ordinary_sound
           expressionRejectSound⟩
   unfold statementLayer at result
   by_cases letPresent : isKeyword input .letKw
-  · simp only [letPresent, if_true] at result
+  · simp only [letPresent, ite_true] at result
     exact statementLayerSelectedGuarded_reject .letGuard (by simp) .start
       (statementLayerKeywordTokenAt_of_isKeyword_eq_true .letKw letPresent)
       (letStatement expression) fallback
@@ -2588,12 +2588,12 @@ theorem statementLayer_reject_ordinary_sound
         expressionRejects expressionSuccessSound expressionRejectSound)
       fallbackSound result
   · have letFalse := Bool.eq_false_iff.mpr letPresent
-    simp only [letFalse, Bool.false_eq_true, if_false] at result
+    simp only [letFalse, Bool.false_eq_true, ite_false] at result
     have beforeReturn : DeclarativeGrammar.StatementLayerPrefixAbsent
         input.declarativeRemainder .returnGuard :=
       .afterLet .start (keywordAbsentAt_of_isKeyword_eq_false .letKw letFalse)
     by_cases returnPresent : isKeyword input .returnKw
-    · simp only [returnPresent, if_true] at result
+    · simp only [returnPresent, ite_true] at result
       exact statementLayerSelectedGuarded_reject .returnGuard (by simp)
         beforeReturn
         (statementLayerKeywordTokenAt_of_isKeyword_eq_true .returnKw
@@ -2603,12 +2603,12 @@ theorem statementLayer_reject_ordinary_sound
           expressionRejects expressionSuccessSound expressionRejectSound)
         fallbackSound result
     · have returnFalse := Bool.eq_false_iff.mpr returnPresent
-      simp only [returnFalse, Bool.false_eq_true, if_false] at result
+      simp only [returnFalse, Bool.false_eq_true, ite_false] at result
       have beforeMatch : DeclarativeGrammar.StatementLayerPrefixAbsent
           input.declarativeRemainder .matchGuard := .afterReturn beforeReturn
         (keywordAbsentAt_of_isKeyword_eq_false .returnKw returnFalse)
       by_cases matchPresent : isKeyword input .matchKw
-      · simp only [matchPresent, if_true] at result
+      · simp only [matchPresent, ite_true] at result
         exact statementLayerSelectedGuarded_reject .matchGuard (by simp)
           beforeMatch
           (statementLayerKeywordTokenAt_of_isKeyword_eq_true .matchKw
@@ -2621,12 +2621,12 @@ theorem statementLayer_reject_ordinary_sound
             expressionRejectSound expressionWindow patternSuccessSound
             patternRejectSound) fallbackSound result
       · have matchFalse := Bool.eq_false_iff.mpr matchPresent
-        simp only [matchFalse, Bool.false_eq_true, if_false] at result
+        simp only [matchFalse, Bool.false_eq_true, ite_false] at result
         have beforeFor : DeclarativeGrammar.StatementLayerPrefixAbsent
             input.declarativeRemainder .forGuard := .afterMatch beforeMatch
           (keywordAbsentAt_of_isKeyword_eq_false .matchKw matchFalse)
         by_cases forPresent : isKeyword input .forKw
-        · simp only [forPresent, if_true] at result
+        · simp only [forPresent, ite_true] at result
           exact statementLayerSelectedGuarded_reject .forGuard (by simp)
             beforeFor
             (statementLayerKeywordTokenAt_of_isKeyword_eq_true .forKw
@@ -2638,12 +2638,12 @@ theorem statementLayer_reject_ordinary_sound
               expressionSuccessSound expressionRejectSound expressionStrict)
             fallbackSound result
         · have forFalse := Bool.eq_false_iff.mpr forPresent
-          simp only [forFalse, Bool.false_eq_true, if_false] at result
+          simp only [forFalse, Bool.false_eq_true, ite_false] at result
           have beforeWhile : DeclarativeGrammar.StatementLayerPrefixAbsent
               input.declarativeRemainder .whileGuard := .afterFor beforeFor
             (keywordAbsentAt_of_isKeyword_eq_false .forKw forFalse)
           by_cases whilePresent : isContextual input .while
-          · simp only [whilePresent, if_true] at result
+          · simp only [whilePresent, ite_true] at result
             exact statementLayerSelectedGuarded_reject .whileGuard (by simp)
               beforeWhile
               (statementLayerContextualTokenAt_of_isContextual_eq_true .while
@@ -2655,12 +2655,12 @@ theorem statementLayer_reject_ordinary_sound
                 expressionSuccessSound expressionRejectSound)
               fallbackSound result
           · have whileFalse := Bool.eq_false_iff.mpr whilePresent
-            simp only [whileFalse, Bool.false_eq_true, if_false] at result
+            simp only [whileFalse, Bool.false_eq_true, ite_false] at result
             have beforeIf : DeclarativeGrammar.StatementLayerPrefixAbsent
                 input.declarativeRemainder .ifGuard := .afterWhile beforeWhile
               (contextualAbsentAt_of_isContextual_eq_false .while whileFalse)
             by_cases ifPresent : isKeyword input .ifKw
-            · simp only [ifPresent, if_true] at result
+            · simp only [ifPresent, ite_true] at result
               exact statementLayerSelectedGuarded_reject .ifGuard (by simp)
                 beforeIf
                 (statementLayerKeywordTokenAt_of_isKeyword_eq_true .ifKw
@@ -2672,14 +2672,14 @@ theorem statementLayer_reject_ordinary_sound
                   expressionSuccessSound expressionRejectSound)
                 fallbackSound result
             · have ifFalse := Bool.eq_false_iff.mpr ifPresent
-              simp only [ifFalse, Bool.false_eq_true, if_false] at result
+              simp only [ifFalse, Bool.false_eq_true, ite_false] at result
               have beforeAssembly :
                   DeclarativeGrammar.StatementLayerPrefixAbsent
                     input.declarativeRemainder .assemblyGuard :=
                 .afterIf beforeIf
                   (keywordAbsentAt_of_isKeyword_eq_false .ifKw ifFalse)
               by_cases assemblyPresent : isKeyword input .assemblyKw
-              · simp only [assemblyPresent, if_true] at result
+              · simp only [assemblyPresent, ite_true] at result
                 exact statementLayerSelectedGuarded_reject .assemblyGuard
                   (by simp) beforeAssembly
                   (statementLayerKeywordTokenAt_of_isKeyword_eq_true
@@ -2687,7 +2687,7 @@ theorem statementLayer_reject_ordinary_sound
                   assemblyStatement fallback
                   assemblyStatement_ordinaryOutcome_sound fallbackSound result
               · have assemblyFalse := Bool.eq_false_iff.mpr assemblyPresent
-                simp only [assemblyFalse, Bool.false_eq_true, if_false]
+                simp only [assemblyFalse, Bool.false_eq_true, ite_false]
                   at result
                 have beforeBlock :
                     DeclarativeGrammar.StatementLayerPrefixAbsent
@@ -2696,7 +2696,7 @@ theorem statementLayer_reject_ordinary_sound
                     (keywordAbsentAt_of_isKeyword_eq_false .assemblyKw
                       assemblyFalse)
                 by_cases blockPresent : isSymbol input .leftBrace
-                · simp only [blockPresent, if_true] at result
+                · simp only [blockPresent, ite_true] at result
                   exact statementLayerSelectedGuarded_reject .blockGuard
                     (by simp) beforeBlock
                     (statementLayerSymbolTokenAt_of_isSymbol_eq_true .leftBrace
@@ -2706,14 +2706,14 @@ theorem statementLayer_reject_ordinary_sound
                       statementOrdinary statementRejects statementSuccessSound
                       statementRejectSound) fallbackSound result
                 · have blockFalse := Bool.eq_false_iff.mpr blockPresent
-                  simp only [blockFalse, Bool.false_eq_true, if_false] at result
+                  simp only [blockFalse, Bool.false_eq_true, ite_false] at result
                   have beforeBreak :
                       DeclarativeGrammar.StatementLayerPrefixAbsent
                         input.declarativeRemainder .breakGuard :=
                     .afterBlock beforeBlock
                       (symbolAbsentAt_of_isSymbol_eq_false .leftBrace blockFalse)
                   by_cases breakPresent : isKeyword input .breakKw
-                  · simp only [breakPresent, if_true] at result
+                  · simp only [breakPresent, ite_true] at result
                     exact statementLayerSelectedGuarded_reject .breakGuard
                       (by simp) beforeBreak
                       (statementLayerKeywordTokenAt_of_isKeyword_eq_true
@@ -2722,7 +2722,7 @@ theorem statementLayer_reject_ordinary_sound
                       (ControlInternals.terminatedControl_ordinaryOutcome_sound .breakKw
                         .breakStmt) fallbackSound result
                   · have breakFalse := Bool.eq_false_iff.mpr breakPresent
-                    simp only [breakFalse, Bool.false_eq_true, if_false]
+                    simp only [breakFalse, Bool.false_eq_true, ite_false]
                       at result
                     have beforeContinue :
                         DeclarativeGrammar.StatementLayerPrefixAbsent
@@ -2731,7 +2731,7 @@ theorem statementLayer_reject_ordinary_sound
                         (keywordAbsentAt_of_isKeyword_eq_false .breakKw
                           breakFalse)
                     by_cases continuePresent : isKeyword input .continueKw
-                    · simp only [continuePresent, if_true] at result
+                    · simp only [continuePresent, ite_true] at result
                       exact statementLayerSelectedGuarded_reject .continueGuard
                         (by simp) beforeContinue
                         (statementLayerKeywordTokenAt_of_isKeyword_eq_true
@@ -2741,7 +2741,7 @@ theorem statementLayer_reject_ordinary_sound
                           .continueStmt) fallbackSound result
                     · have continueFalse :=
                         Bool.eq_false_iff.mpr continuePresent
-                      simp only [continueFalse, Bool.false_eq_true, if_false]
+                      simp only [continueFalse, Bool.false_eq_true, ite_false]
                         at result
                       have beforeFallback :
                           DeclarativeGrammar.StatementLayerPrefixAbsent
@@ -2812,7 +2812,7 @@ theorem statementLayer_success_ordinary_sound
           output.declarativeRemainder := by
   unfold statementLayer at result
   by_cases letPresent : isKeyword input .letKw
-  · simp only [letPresent, if_true] at result
+  · simp only [letPresent, ite_true] at result
     exact selected_guarded_success expression expressionSuccessSound
       expressionRejectSound .letGuard (by simp) .start
         (keyword_guard_of_true .letKw letPresent) (letStatement expression)
@@ -2821,12 +2821,12 @@ theorem statementLayer_success_ordinary_sound
           result
   · have letFalse : isKeyword input .letKw = false :=
       Bool.eq_false_iff.mpr letPresent
-    simp only [letFalse, Bool.false_eq_true, if_false] at result
+    simp only [letFalse, Bool.false_eq_true, ite_false] at result
     have beforeReturn : DeclarativeGrammar.StatementLayerPrefixAbsent
         input.declarativeRemainder .returnGuard := .afterLet .start
       (keywordAbsentAt_of_isKeyword_eq_false .letKw letFalse)
     by_cases returnPresent : isKeyword input .returnKw
-    · simp only [returnPresent, if_true] at result
+    · simp only [returnPresent, ite_true] at result
       exact selected_guarded_success expression expressionSuccessSound
         expressionRejectSound .returnGuard (by simp) beforeReturn
           (keyword_guard_of_true .returnKw returnPresent)
@@ -2836,12 +2836,12 @@ theorem statementLayer_success_ordinary_sound
           result
     · have returnFalse : isKeyword input .returnKw = false :=
         Bool.eq_false_iff.mpr returnPresent
-      simp only [returnFalse, Bool.false_eq_true, if_false] at result
+      simp only [returnFalse, Bool.false_eq_true, ite_false] at result
       have beforeMatch : DeclarativeGrammar.StatementLayerPrefixAbsent
           input.declarativeRemainder .matchGuard := .afterReturn beforeReturn
         (keywordAbsentAt_of_isKeyword_eq_false .returnKw returnFalse)
       by_cases matchPresent : isKeyword input .matchKw
-      · simp only [matchPresent, if_true] at result
+      · simp only [matchPresent, ite_true] at result
         exact selected_guarded_success expression expressionSuccessSound
           expressionRejectSound .matchGuard (by simp) beforeMatch
             (keyword_guard_of_true .matchKw matchPresent)
@@ -2855,12 +2855,12 @@ theorem statementLayer_success_ordinary_sound
             result
       · have matchFalse : isKeyword input .matchKw = false :=
           Bool.eq_false_iff.mpr matchPresent
-        simp only [matchFalse, Bool.false_eq_true, if_false] at result
+        simp only [matchFalse, Bool.false_eq_true, ite_false] at result
         have beforeFor : DeclarativeGrammar.StatementLayerPrefixAbsent
             input.declarativeRemainder .forGuard := .afterMatch beforeMatch
           (keywordAbsentAt_of_isKeyword_eq_false .matchKw matchFalse)
         by_cases forPresent : isKeyword input .forKw
-        · simp only [forPresent, if_true] at result
+        · simp only [forPresent, ite_true] at result
           exact selected_guarded_success expression expressionSuccessSound
             expressionRejectSound .forGuard (by simp) beforeFor
               (keyword_guard_of_true .forKw forPresent)
@@ -2872,12 +2872,12 @@ theorem statementLayer_success_ordinary_sound
                       expressionRejectSound expressionStrict) result
         · have forFalse : isKeyword input .forKw = false :=
             Bool.eq_false_iff.mpr forPresent
-          simp only [forFalse, Bool.false_eq_true, if_false] at result
+          simp only [forFalse, Bool.false_eq_true, ite_false] at result
           have beforeWhile : DeclarativeGrammar.StatementLayerPrefixAbsent
               input.declarativeRemainder .whileGuard := .afterFor beforeFor
             (keywordAbsentAt_of_isKeyword_eq_false .forKw forFalse)
           by_cases whilePresent : isContextual input .while
-          · simp only [whilePresent, if_true] at result
+          · simp only [whilePresent, ite_true] at result
             exact selected_guarded_success expression expressionSuccessSound
               expressionRejectSound .whileGuard (by simp) beforeWhile
                 (contextual_guard_of_true .while whilePresent)
@@ -2889,12 +2889,12 @@ theorem statementLayer_success_ordinary_sound
                         expressionRejectSound) result
           · have whileFalse : isContextual input .while = false :=
               Bool.eq_false_iff.mpr whilePresent
-            simp only [whileFalse, Bool.false_eq_true, if_false] at result
+            simp only [whileFalse, Bool.false_eq_true, ite_false] at result
             have beforeIf : DeclarativeGrammar.StatementLayerPrefixAbsent
                 input.declarativeRemainder .ifGuard := .afterWhile beforeWhile
               (contextualAbsentAt_of_isContextual_eq_false .while whileFalse)
             by_cases ifPresent : isKeyword input .ifKw
-            · simp only [ifPresent, if_true] at result
+            · simp only [ifPresent, ite_true] at result
               exact selected_guarded_success expression expressionSuccessSound
                 expressionRejectSound .ifGuard (by simp) beforeIf
                   (keyword_guard_of_true .ifKw ifPresent)
@@ -2906,12 +2906,12 @@ theorem statementLayer_success_ordinary_sound
                           expressionRejectSound) result
             · have ifFalse : isKeyword input .ifKw = false :=
                 Bool.eq_false_iff.mpr ifPresent
-              simp only [ifFalse, Bool.false_eq_true, if_false] at result
+              simp only [ifFalse, Bool.false_eq_true, ite_false] at result
               have beforeAssembly : DeclarativeGrammar.StatementLayerPrefixAbsent
                   input.declarativeRemainder .assemblyGuard := .afterIf beforeIf
                 (keywordAbsentAt_of_isKeyword_eq_false .ifKw ifFalse)
               by_cases assemblyPresent : isKeyword input .assemblyKw
-              · simp only [assemblyPresent, if_true] at result
+              · simp only [assemblyPresent, ite_true] at result
                 exact selected_guarded_success expression expressionSuccessSound
                   expressionRejectSound .assemblyGuard (by simp) beforeAssembly
                     (keyword_guard_of_true .assemblyKw assemblyPresent)
@@ -2919,7 +2919,7 @@ theorem statementLayer_success_ordinary_sound
                     result
               · have assemblyFalse : isKeyword input .assemblyKw = false :=
                   Bool.eq_false_iff.mpr assemblyPresent
-                simp only [assemblyFalse, Bool.false_eq_true, if_false]
+                simp only [assemblyFalse, Bool.false_eq_true, ite_false]
                   at result
                 have beforeBlock : DeclarativeGrammar.StatementLayerPrefixAbsent
                     input.declarativeRemainder .blockGuard :=
@@ -2927,7 +2927,7 @@ theorem statementLayer_success_ordinary_sound
                     (keywordAbsentAt_of_isKeyword_eq_false .assemblyKw
                       assemblyFalse)
                 by_cases blockPresent : isSymbol input .leftBrace
-                · simp only [blockPresent, if_true] at result
+                · simp only [blockPresent, ite_true] at result
                   exact selected_guarded_success expression
                     expressionSuccessSound expressionRejectSound .blockGuard
                       (by simp) beforeBlock
@@ -2938,14 +2938,14 @@ theorem statementLayer_success_ordinary_sound
                             statementSuccessSound statementRejectSound) result
                 · have blockFalse : isSymbol input .leftBrace = false :=
                     Bool.eq_false_iff.mpr blockPresent
-                  simp only [blockFalse, Bool.false_eq_true, if_false] at result
+                  simp only [blockFalse, Bool.false_eq_true, ite_false] at result
                   have beforeBreak :
                       DeclarativeGrammar.StatementLayerPrefixAbsent
                         input.declarativeRemainder .breakGuard :=
                     .afterBlock beforeBlock
                       (symbolAbsentAt_of_isSymbol_eq_false .leftBrace blockFalse)
                   by_cases breakPresent : isKeyword input .breakKw
-                  · simp only [breakPresent, if_true] at result
+                  · simp only [breakPresent, ite_true] at result
                     exact selected_guarded_success expression
                       expressionSuccessSound expressionRejectSound .breakGuard
                         (by simp) beforeBreak
@@ -2955,7 +2955,7 @@ theorem statementLayer_success_ordinary_sound
                             .breakKw .breakStmt) result
                   · have breakFalse : isKeyword input .breakKw = false :=
                       Bool.eq_false_iff.mpr breakPresent
-                    simp only [breakFalse, Bool.false_eq_true, if_false]
+                    simp only [breakFalse, Bool.false_eq_true, ite_false]
                       at result
                     have beforeContinue :
                         DeclarativeGrammar.StatementLayerPrefixAbsent
@@ -2964,7 +2964,7 @@ theorem statementLayer_success_ordinary_sound
                         (keywordAbsentAt_of_isKeyword_eq_false .breakKw
                           breakFalse)
                     by_cases continuePresent : isKeyword input .continueKw
-                    · simp only [continuePresent, if_true] at result
+                    · simp only [continuePresent, ite_true] at result
                       exact selected_guarded_success expression
                         expressionSuccessSound expressionRejectSound
                           .continueGuard (by simp) beforeContinue
@@ -2975,7 +2975,7 @@ theorem statementLayer_success_ordinary_sound
                     · have continueFalse :
                           isKeyword input .continueKw = false :=
                         Bool.eq_false_iff.mpr continuePresent
-                      simp only [continueFalse, Bool.false_eq_true, if_false]
+                      simp only [continueFalse, Bool.false_eq_true, ite_false]
                         at result
                       have beforeFallback :
                           DeclarativeGrammar.StatementLayerPrefixAbsent
@@ -3155,13 +3155,13 @@ theorem forItemsTail_success_sound
       unfold forItemsTail at result
       cases commaPresent : isSymbol input .comma with
       | false =>
-          simp only [commaPresent, Bool.false_eq_true, if_false] at result
+          simp only [commaPresent, Bool.false_eq_true, ite_false] at result
           cases result
           exact ⟨[], by simp,
             .done (symbolAbsentAt_of_isSymbol_eq_false .comma commaPresent),
             diagnosticFree⟩
       | true =>
-          simp only [commaPresent, if_true] at result
+          simp only [commaPresent, ite_true] at result
           cases commaResult : symbol .comma .statement input with
           | invariant error => simp [commaResult] at result
           | reject failure rejected => simp [commaResult] at result
@@ -3169,18 +3169,18 @@ theorem forItemsTail_success_sound
               simp only [commaResult] at result
               cases stopPresent : isSymbol afterComma stop with
               | true =>
-                  simp only [stopPresent, if_true] at result
+                  simp only [stopPresent, ite_true] at result
                   unfold rejectAt at result
                   contradiction
               | false =>
-                  simp only [stopPresent, Bool.false_eq_true, if_false] at result
+                  simp only [stopPresent, Bool.false_eq_true, ite_false] at result
                   cases itemResult : forItem expression afterComma with
                   | invariant error => simp [itemResult] at result
                   | reject failure rejected => simp [itemResult] at result
                   | ok item afterItem =>
                       simp only [itemResult] at result
                       by_cases progress : afterItem.cursor > afterComma.cursor
-                      · simp only [progress, if_true] at result
+                      · simp only [progress, ite_true] at result
                         rcases inductionHypothesis (item :: itemsRev)
                             afterItem items next diagnosticFree result with
                           ⟨suffix, itemsEq, tailGrammar, afterItemFree⟩
@@ -3207,7 +3207,7 @@ theorem forItemsTail_success_sound
                           inputFree⟩
                         simpa [List.reverse_cons, List.append_assoc] using
                           itemsEq
-                      · simp only [progress, if_false] at result
+                      · simp only [progress, ite_false] at result
                         contradiction
 
 /-- Every public success is a forward list with the exact prioritized stop. -/
@@ -3230,13 +3230,13 @@ theorem forItems_success_sound
   unfold forItems at result
   cases stopPresent : isSymbol input stop with
   | true =>
-      simp only [stopPresent, if_true] at result
+      simp only [stopPresent, ite_true] at result
       cases result
       rcases symbolTokenAt_of_isSymbol_eq_true_variant stop stopPresent with
         ⟨span, stopCurrent⟩
       exact .empty span stopCurrent
   | false =>
-      simp only [stopPresent, Bool.false_eq_true, if_false] at result
+      simp only [stopPresent, Bool.false_eq_true, ite_false] at result
       cases itemResult : forItem expression input with
       | invariant error => simp [itemResult] at result
       | reject failure rejected => simp [itemResult] at result
@@ -3407,7 +3407,7 @@ theorem statementLayer_success_sound
         next.declarativeRemainder := by
   unfold statementLayer at result
   by_cases letPresent : isKeyword input .letKw
-  · simp only [letPresent, if_true] at result
+  · simp only [letPresent, ite_true] at result
     have primary := recognizedStatementOrFallback_primary_of_diagnosticFree_success
       (letStatement expression) (assignmentOrExpressionStatement expression)
         result diagnosticFree
@@ -3415,12 +3415,12 @@ theorem statementLayer_success_sound
       expressionParses expressionSound diagnosticFree primary)
   · have letFalse : isKeyword input .letKw = false :=
       Bool.eq_false_iff.mpr letPresent
-    simp only [letFalse, Bool.false_eq_true, if_false] at result
+    simp only [letFalse, Bool.false_eq_true, ite_false] at result
     have beforeReturn : DeclarativeGrammar.StatementLayerPrefixAbsent
         input.declarativeRemainder .returnGuard :=
       .afterLet .start (keywordAbsentAt_of_isKeyword_eq_false .letKw letFalse)
     by_cases returnPresent : isKeyword input .returnKw
-    · simp only [returnPresent, if_true] at result
+    · simp only [returnPresent, ite_true] at result
       have primary :=
         recognizedStatementOrFallback_primary_of_diagnosticFree_success
           (returnStatement expression)
@@ -3429,13 +3429,13 @@ theorem statementLayer_success_sound
         expression expressionParses expressionSound diagnosticFree primary)
     · have returnFalse : isKeyword input .returnKw = false :=
         Bool.eq_false_iff.mpr returnPresent
-      simp only [returnFalse, Bool.false_eq_true, if_false] at result
+      simp only [returnFalse, Bool.false_eq_true, ite_false] at result
       have beforeMatch : DeclarativeGrammar.StatementLayerPrefixAbsent
           input.declarativeRemainder .matchGuard :=
         .afterReturn beforeReturn
           (keywordAbsentAt_of_isKeyword_eq_false .returnKw returnFalse)
       by_cases matchPresent : isKeyword input .matchKw
-      · simp only [matchPresent, if_true] at result
+      · simp only [matchPresent, ite_true] at result
         have primary :=
           recognizedStatementOrFallback_primary_of_diagnosticFree_success
             (matchStatement nestedStatement expression pattern)
@@ -3448,13 +3448,13 @@ theorem statementLayer_success_sound
                 diagnosticFree primary)
       · have matchFalse : isKeyword input .matchKw = false :=
           Bool.eq_false_iff.mpr matchPresent
-        simp only [matchFalse, Bool.false_eq_true, if_false] at result
+        simp only [matchFalse, Bool.false_eq_true, ite_false] at result
         have beforeFor : DeclarativeGrammar.StatementLayerPrefixAbsent
             input.declarativeRemainder .forGuard :=
           .afterMatch beforeMatch
             (keywordAbsentAt_of_isKeyword_eq_false .matchKw matchFalse)
         by_cases forPresent : isKeyword input .forKw
-        · simp only [forPresent, if_true] at result
+        · simp only [forPresent, ite_true] at result
           have primary :=
             recognizedStatementOrFallback_primary_of_diagnosticFree_success
               (forStatement nestedStatement expression)
@@ -3466,13 +3466,13 @@ theorem statementLayer_success_sound
                 expressionStrict diagnosticFree primary)
         · have forFalse : isKeyword input .forKw = false :=
             Bool.eq_false_iff.mpr forPresent
-          simp only [forFalse, Bool.false_eq_true, if_false] at result
+          simp only [forFalse, Bool.false_eq_true, ite_false] at result
           have beforeWhile : DeclarativeGrammar.StatementLayerPrefixAbsent
               input.declarativeRemainder .whileGuard :=
             .afterFor beforeFor
               (keywordAbsentAt_of_isKeyword_eq_false .forKw forFalse)
           by_cases whilePresent : isContextual input .while
-          · simp only [whilePresent, if_true] at result
+          · simp only [whilePresent, ite_true] at result
             have primary :=
               recognizedStatementOrFallback_primary_of_diagnosticFree_success
                 (whileStatement nestedStatement expression)
@@ -3484,13 +3484,13 @@ theorem statementLayer_success_sound
                   primary)
           · have whileFalse : isContextual input .while = false :=
               Bool.eq_false_iff.mpr whilePresent
-            simp only [whileFalse, Bool.false_eq_true, if_false] at result
+            simp only [whileFalse, Bool.false_eq_true, ite_false] at result
             have beforeIf : DeclarativeGrammar.StatementLayerPrefixAbsent
                 input.declarativeRemainder .ifGuard :=
               .afterWhile beforeWhile
                 (contextualAbsentAt_of_isContextual_eq_false .while whileFalse)
             by_cases ifPresent : isKeyword input .ifKw
-            · simp only [ifPresent, if_true] at result
+            · simp only [ifPresent, ite_true] at result
               have primary :=
                 recognizedStatementOrFallback_primary_of_diagnosticFree_success
                   (ifStatement nestedStatement expression)
@@ -3502,14 +3502,14 @@ theorem statementLayer_success_sound
                     primary)
             · have ifFalse : isKeyword input .ifKw = false :=
                 Bool.eq_false_iff.mpr ifPresent
-              simp only [ifFalse, Bool.false_eq_true, if_false] at result
+              simp only [ifFalse, Bool.false_eq_true, ite_false] at result
               have beforeAssembly :
                   DeclarativeGrammar.StatementLayerPrefixAbsent
                     input.declarativeRemainder .assemblyGuard :=
                 .afterIf beforeIf
                   (keywordAbsentAt_of_isKeyword_eq_false .ifKw ifFalse)
               by_cases assemblyPresent : isKeyword input .assemblyKw
-              · simp only [assemblyPresent, if_true] at result
+              · simp only [assemblyPresent, ite_true] at result
                 have primary :=
                   recognizedStatementOrFallback_primary_of_diagnosticFree_success
                     assemblyStatement (assignmentOrExpressionStatement expression)
@@ -3519,7 +3519,7 @@ theorem statementLayer_success_sound
                     diagnosticFree primary)
               · have assemblyFalse : isKeyword input .assemblyKw = false :=
                   Bool.eq_false_iff.mpr assemblyPresent
-                simp only [assemblyFalse, Bool.false_eq_true, if_false] at result
+                simp only [assemblyFalse, Bool.false_eq_true, ite_false] at result
                 have beforeBlock :
                     DeclarativeGrammar.StatementLayerPrefixAbsent
                       input.declarativeRemainder .blockGuard :=
@@ -3527,7 +3527,7 @@ theorem statementLayer_success_sound
                     (keywordAbsentAt_of_isKeyword_eq_false .assemblyKw
                       assemblyFalse)
                 by_cases blockPresent : isSymbol input .leftBrace
-                · simp only [blockPresent, if_true] at result
+                · simp only [blockPresent, ite_true] at result
                   have primary :=
                     recognizedStatementOrFallback_primary_of_diagnosticFree_success
                       (blockStatement nestedStatement)
@@ -3538,14 +3538,14 @@ theorem statementLayer_success_sound
                       diagnosticFree primary)
                 · have blockFalse : isSymbol input .leftBrace = false :=
                     Bool.eq_false_iff.mpr blockPresent
-                  simp only [blockFalse, Bool.false_eq_true, if_false] at result
+                  simp only [blockFalse, Bool.false_eq_true, ite_false] at result
                   have beforeBreak :
                       DeclarativeGrammar.StatementLayerPrefixAbsent
                         input.declarativeRemainder .breakGuard :=
                     .afterBlock beforeBlock
                       (symbolAbsentAt_of_isSymbol_eq_false .leftBrace blockFalse)
                   by_cases breakPresent : isKeyword input .breakKw
-                  · simp only [breakPresent, if_true] at result
+                  · simp only [breakPresent, ite_true] at result
                     have primary :=
                       recognizedStatementOrFallback_primary_of_diagnosticFree_success
                         breakStatement
@@ -3555,7 +3555,7 @@ theorem statementLayer_success_sound
                       (breakStatement_success_sound primary)
                   · have breakFalse : isKeyword input .breakKw = false :=
                       Bool.eq_false_iff.mpr breakPresent
-                    simp only [breakFalse, Bool.false_eq_true, if_false]
+                    simp only [breakFalse, Bool.false_eq_true, ite_false]
                       at result
                     have beforeContinue :
                         DeclarativeGrammar.StatementLayerPrefixAbsent
@@ -3564,7 +3564,7 @@ theorem statementLayer_success_sound
                         (keywordAbsentAt_of_isKeyword_eq_false .breakKw
                           breakFalse)
                     by_cases continuePresent : isKeyword input .continueKw
-                    · simp only [continuePresent, if_true] at result
+                    · simp only [continuePresent, ite_true] at result
                       have primary :=
                         recognizedStatementOrFallback_primary_of_diagnosticFree_success
                           continueStatement
@@ -3575,7 +3575,7 @@ theorem statementLayer_success_sound
                     · have continueFalse :
                           isKeyword input .continueKw = false :=
                         Bool.eq_false_iff.mpr continuePresent
-                      simp only [continueFalse, Bool.false_eq_true, if_false]
+                      simp only [continueFalse, Bool.false_eq_true, ite_false]
                         at result
                       have beforeFallback :
                           DeclarativeGrammar.StatementLayerPrefixAbsent

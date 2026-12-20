@@ -236,7 +236,7 @@ theorem peek_of_remainder {output : State} {after : Remainder} {token : Token}
     (current : TokenAt after.tokens after.endIndex after.cursor token) : output.peek? = some token := by
   have actual : TokenAt output.tokens output.window.endIndex output.cursor token := by
     simpa only [← same, State.declarativeRemainder] using current
-  simp only [State.peek?, actual.1, if_true, actual.2]
+  simp only [State.peek?, actual.1, ite_true, actual.2]
 
 theorem lex_ok_of_toOption {sourceFile : SourceFile} {lexed : LexedFile}
     (checked : (Lexer.lex sourceFile).toOption = some lexed) : Lexer.lex sourceFile = .ok lexed := by
@@ -521,7 +521,7 @@ theorem canonical_dot_constructor_success (prior : List ParseDiagnostic) :
   change output.tokens = successTokens.toArray at tokens
   change output.window.endIndex = 8 at endpoint
   change output.cursor = 7 at cursor
-  simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, if_true]
+  simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, ite_true]
   rfl
 
 /-- The comma invokes the actual checked-name child and its full identifier
@@ -546,7 +546,7 @@ theorem canonical_dot_constructor_rejection (prior : List ParseDiagnostic) :
     change output.tokens = rejectionTokens.toArray at tokens
     change output.window.endIndex = 8 at endpoint
     change output.cursor = 5 at cursor
-    simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, if_true]
+    simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, ite_true]
     rfl
   · rw [frame.1]
     rfl
@@ -645,7 +645,7 @@ private theorem success_exec (prior : List ParseDiagnostic) :
   have values : delimited .leftParen .rightParen true typeExpr .typeExpr .typeExpr (s 1 []) =
       .ok { span := span 7 13, elements := [ty] } (s 5 [event]) := by
     dsimp only [s] at opening guard ⊢
-    simp only [delimited, delimitedWithPolicy, opening, Bool.true_and, guard, Bool.false_eq_true, if_false, child]
+    simp only [delimited, delimitedWithPolicy, opening, Bool.true_and, guard, Bool.false_eq_true, ite_false, child]
     exact tail
   rw [reduced]
   change (match delimited .leftParen .rightParen true typeExpr .typeExpr .typeExpr (s 1 []) with
@@ -683,11 +683,11 @@ private theorem rejected_exec (prior : List ParseDiagnostic) :
   refine ⟨_, markerResult, ?_⟩
   change delimited .leftParen .rightParen true typeExpr .typeExpr .typeExpr (s 1 []) = _
   dsimp only [s] at opening guard noComma noClose report ⊢
-  simp only [delimited, delimitedWithPolicy, opening, Bool.true_and, guard, Bool.false_eq_true, if_false, child]
+  simp only [delimited, delimitedWithPolicy, opening, Bool.true_and, guard, Bool.false_eq_true, ite_false, child]
   change afterDelimitedElement typeExpr .rightParen true .typeExpr .typeExpr (sym 7 8 .leftParen)
     (4 + 1) [ty] (s 3 [event]) = _
   dsimp only [s]
-  simp only [afterDelimitedElement, noComma, noClose, Bool.false_eq_true, if_false, report]
+  simp only [afterDelimitedElement, noComma, noClose, Bool.false_eq_true, ite_false, report]
 
 set_option maxRecDepth 16384 in
 set_option maxHeartbeats 1600000 in
@@ -1076,7 +1076,7 @@ private theorem checked_type_exec (input : State)
     rfl
   have path : qualifiedName .typeExpr .typeExpr input = .ok qualified (checkedState input) := by
     simp only [qualifiedName, checked, QualifiedNameInternals.qualifiedNameTail, noDot,
-      Bool.false_eq_true, if_false, QualifiedNameInternals.finishQualifiedName]
+      Bool.false_eq_true, ite_false, QualifiedNameInternals.finishQualifiedName]
     rfl
   have selected (fuel : Nat) : typeExprBase (typeExprWithFuel fuel) input =
       parseNamedType (typeExprWithFuel fuel) input := by
@@ -1088,7 +1088,7 @@ private theorem checked_type_exec (input : State)
     (symbolAbsentAt_of_isSymbol_eq_false .leftBracket noBracket)
   rw [selected]
   simp only [parseNamedType, bind, path, parseNamedTypeArguments, getState, noArgs,
-    Bool.false_eq_true, if_false, pure]
+    Bool.false_eq_true, ite_false, pure]
   rfl
 
 private def successText : String := "<a-b,> tail"
@@ -1120,10 +1120,10 @@ private theorem success_exec (prior : List ParseDiagnostic) :
       .ok { span := arguments.span, elements := arguments.elements.toList } (successOutput prior) := by
     unfold delimited delimitedWithPolicy
     rw [markerResult]
-    simp only [Bool.false_and, Bool.false_eq_true, if_false]
+    simp only [Bool.false_and, Bool.false_eq_true, ite_false]
     rw [child]
     have progress : (checkedState afterOpening).cursor > afterOpening.cursor := by change 2 > 1; decide
-    simp only [progress, if_true]
+    simp only [progress, ite_true]
     exact tail
   rw [parseNamedTypeArguments_eq_of_present typeExpr marker.1, raw]
   simp only [requireNonempty_eq_ok_of_toList]
@@ -1187,16 +1187,16 @@ private theorem rejection_exec (prior : List ParseDiagnostic) :
     .reject failure (rejectedOutput prior)
   unfold delimited delimitedWithPolicy
   rw [markerResult]
-  simp only [Bool.false_and, Bool.false_eq_true, if_false]
+  simp only [Bool.false_and, Bool.false_eq_true, ite_false]
   rw [child]
   have progress : (checkedState afterOpening).cursor > afterOpening.cursor := by change 2 > 1; decide
-  simp only [progress, if_true]
+  simp only [progress, ite_true]
   change afterDelimitedElement typeExpr .greater true .typeExpr .typeExpr (sym 0 1 .less)
     (afterOpening.remainingCount + 1) [named] (checkedState afterOpening) = .reject failure (rejectedOutput prior)
   have commaPresent : isSymbol (checkedState afterOpening) .comma = true := rfl
   have noClosing : isSymbol (rejectedOutput prior) .greater = false := rfl
-  simp only [afterDelimitedElement, commaPresent, if_true, commaResult, Bool.true_and,
-    noClosing, Bool.false_eq_true, if_false, rejected]
+  simp only [afterDelimitedElement, commaPresent, ite_true, commaResult, Bool.true_and,
+    noClosing, Bool.false_eq_true, ite_false, rejected]
 
 set_option maxRecDepth 16384 in
 theorem rejected_real_argument_lexes : Lexer.lex (file rejectedText) = .ok (carrier rejectedTokens) := by
@@ -1320,7 +1320,7 @@ private theorem rejected_exec (prior : List ParseDiagnostic) :
   have raw : delimited .less .greater false typeExpr .typeExpr .typeExpr afterName =
       .reject failure (rejectedOutput prior) := by
     simp only [delimited, delimitedWithPolicy, markerResult, Bool.false_and, Bool.false_eq_true,
-      if_false, child]
+      ite_false, child]
   exact argument_failure_bypasses_finishing typeExpr nameResult
     (parseNamedTypeArguments_reject_iff_list.mpr ⟨rfl, raw⟩)
 
@@ -1390,7 +1390,7 @@ theorem peek_of_remainder {output : State} {after : Remainder} {token : Token}
     (current : TokenAt after.tokens after.endIndex after.cursor token) : output.peek? = some token := by
   have actual : TokenAt output.tokens output.window.endIndex output.cursor token := by
     simpa only [← same, State.declarativeRemainder] using current
-  simp only [State.peek?, actual.1, if_true, actual.2]
+  simp only [State.peek?, actual.1, ite_true, actual.2]
 
 private theorem success_exec (text : String) (tokens : List Token) (prior : List ParseDiagnostic)
     (value : Expr) (after : Remainder) (events : List ParseDiagnostic)
@@ -1691,7 +1691,7 @@ private theorem type_exec (prior : List ParseDiagnostic) :
   have noBracket : isSymbol (output prior) .leftBracket = false := rfl
   have path : qualifiedName .typeExpr .typeExpr (afterMarker prior) = .ok qualified (output prior) := by
     simp only [qualifiedName, checked, QualifiedNameInternals.qualifiedNameTail, noDot,
-      Bool.false_eq_true, if_false, QualifiedNameInternals.finishQualifiedName]
+      Bool.false_eq_true, ite_false, QualifiedNameInternals.finishQualifiedName]
     rfl
   have selected (fuel : Nat) : typeExprBase (typeExprWithFuel fuel) (afterMarker prior) =
       parseNamedType (typeExprWithFuel fuel) (afterMarker prior) := by
@@ -1703,7 +1703,7 @@ private theorem type_exec (prior : List ParseDiagnostic) :
     (symbolAbsentAt_of_isSymbol_eq_false .leftBracket noBracket)
   rw [selected]
   simp only [parseNamedType, bind, path, parseNamedTypeArguments, getState, noArgs,
-    Bool.false_eq_true, if_false, pure]
+    Bool.false_eq_true, ite_false, pure]
   rfl
 
 set_option maxRecDepth 16384 in
@@ -2069,7 +2069,7 @@ private theorem single_exec (prior : List ParseDiagnostic) :
   dsimp only [s] at marker guard
   dsimp only [s]
   simp only [delimited, delimitedWithPolicy, marker, Bool.true_and, guard, Bool.false_eq_true,
-    if_false, child]
+    ite_false, child]
   exact tail
 
 private theorem pair_exec (prior : List ParseDiagnostic) :
@@ -2109,12 +2109,12 @@ private theorem pair_exec (prior : List ParseDiagnostic) :
   apply parseTupleType_success_iff_list.mpr
   refine ⟨{ span := span 0 10, elements := [ty nameA, ty nameC] }, ?_, rfl⟩
   simp only [delimited, delimitedWithPolicy, marker, Bool.true_and, noCloseFirst,
-    Bool.false_eq_true, if_false, first]
+    Bool.false_eq_true, ite_false, first]
   change afterDelimitedElement typeExpr .rightParen true .typeExpr .typeExpr (sym 0 1 .leftParen)
     (6 + 1) [ty nameA] (s 2 [event nameA]) = _
   dsimp only [s]
-  simp only [afterDelimitedElement, hasComma, if_true, comma, Bool.true_and,
-    noCloseSecond, Bool.false_eq_true, if_false, second]
+  simp only [afterDelimitedElement, hasComma, ite_true, comma, Bool.true_and,
+    noCloseSecond, Bool.false_eq_true, ite_false, second]
   exact tail
 
 private def failure : Failure := {
@@ -2142,11 +2142,11 @@ private theorem rejected_exec (prior : List ParseDiagnostic) :
       .typeExpr = .reject failure (s 2 [event nameA]) := rfl
   dsimp only [s] at marker guard noComma noClose report
   apply parseTupleType_reject_iff_list.mpr
-  simp only [delimited, delimitedWithPolicy, marker, Bool.true_and, guard, Bool.false_eq_true, if_false, child]
+  simp only [delimited, delimitedWithPolicy, marker, Bool.true_and, guard, Bool.false_eq_true, ite_false, child]
   change afterDelimitedElement typeExpr .rightParen true .typeExpr .typeExpr (sym 0 1 .leftParen)
     (4 + 1) [ty nameA] (s 2 [event nameA]) = _
   dsimp only [s]
-  simp only [afterDelimitedElement, noComma, noClose, Bool.false_eq_true, if_false, report]
+  simp only [afterDelimitedElement, noComma, noClose, Bool.false_eq_true, ite_false, report]
 
 set_option maxRecDepth 16384 in
 set_option maxHeartbeats 1600000 in

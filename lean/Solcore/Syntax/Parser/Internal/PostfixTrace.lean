@@ -73,12 +73,12 @@ theorem optionalBound_trace_success_complete
   | absent ends =>
       refine ⟨input, ?_, rfl, (List.append_nil _).symm⟩
       unfold optionalBound
-      rw [if_pos (isBoundEnd_of_boundEndsAt ends)]
+      rw [ite_eq_left (isBoundEnd_of_boundEndsAt ends)]
   | present colonAbsent closingAbsent boundParsed =>
       rcases successComplete boundParsed with ⟨output, result, afterEq, events⟩
       refine ⟨output, ?_, afterEq, events⟩
       unfold optionalBound
-      rw [if_neg (show ¬ (isSymbol input .colon || isSymbol input .rightBracket) = true by
+      rw [ite_eq_right (show ¬ (isSymbol input .colon || isSymbol input .rightBracket) = true by
         simp [symbol_absent .colon colonAbsent, symbol_absent .rightBracket closingAbsent])]
       simp only [result]
 
@@ -101,7 +101,7 @@ theorem optionalBound_trace_reject_complete
         ⟨failure, rejected, result, afterEq, reportEq, events⟩
       refine ⟨failure, rejected, ?_, afterEq, reportEq, events⟩
       unfold optionalBound
-      rw [if_neg (show ¬ (isSymbol input .colon || isSymbol input .rightBracket) = true by
+      rw [ite_eq_right (show ¬ (isSymbol input .colon || isSymbol input .rightBracket) = true by
         simp [symbol_absent .colon colonAbsent, symbol_absent .rightBracket closingAbsent])]
       simp only [result]
 
@@ -325,7 +325,7 @@ theorem bracketContents_trace_success_complete {openingSpan : SourceSpan}
       subst afterEq
       refine ⟨output, ?_, rfl, events⟩
       have colonFalse : isSymbol output .colon = false := symbol_absent .colon sliceAbsent
-      simp only [bracketContents, result, colonFalse, Bool.false_eq_true, if_false]
+      simp only [bracketContents, result, colonFalse, Bool.false_eq_true, ite_false]
   | slice colonSpan startParsed colonToken stopParsed =>
       rcases boundComplete startParsed with ⟨afterStart, startResult, startAfter, startEvents⟩
       have startFrame := boundContext startResult
@@ -339,7 +339,7 @@ theorem bracketContents_trace_success_complete {openingSpan : SourceSpan}
           (by simp only [startFrame.1]) (by simp only [startFrame.2]) rfl stopParsed with
         ⟨output, stopResult, stopAfter, stopEvents⟩
       refine ⟨output, ?_, stopAfter, ?_⟩
-      · simp only [bracketContents, startResult, colonPresent, if_true, colonResult, stopResult]
+      · simp only [bracketContents, startResult, colonPresent, ite_true, colonResult, stopResult]
       · rw [stopEvents]
         change afterStart.diagnostics ++ _ = _
         rw [startEvents]
@@ -353,7 +353,7 @@ theorem bracketContents_trace_success_complete {openingSpan : SourceSpan}
             closingToken
       have startResult : optionalBound nested input = .ok none input := by
         unfold optionalBound
-        rw [if_pos (show (isSymbol input .colon || isSymbol input .rightBracket) = true by
+        rw [ite_eq_left (show (isSymbol input .colon || isSymbol input .rightBracket) = true by
           simp [closingPresent])]
       have peekEq : input.peek? = some { span := closingSpan, value := .symbol .rightBracket } := by
         have inside : input.cursor < input.window.endIndex := closingToken.1
@@ -364,7 +364,7 @@ theorem bracketContents_trace_success_complete {openingSpan : SourceSpan}
         simp only [State.currentSpan, peekEq]
       refine ⟨input.emit (emptyIndexDiagnostic (SourceSpan.cover openingSpan closingSpan)), ?_,
         rfl, ?_⟩
-      · simp only [bracketContents, startResult, colonFalse, Bool.false_eq_true, if_false, spanEq]
+      · simp only [bracketContents, startResult, colonFalse, Bool.false_eq_true, ite_false, spanEq]
       · simp only [State.diagnostics, State.emit, List.reverse_cons]
 
 theorem bracketContents_reject_trace_sound {openingSpan : SourceSpan}
@@ -453,7 +453,7 @@ theorem bracketContents_trace_reject_complete {openingSpan : SourceSpan}
           (by simp only [startFrame.1]) (by simp only [startFrame.2]) rfl rejection with
         ⟨failure, rejected, stopResult, afterEq, reportEq, stopEvents⟩
       refine ⟨failure, rejected, ?_, afterEq, reportEq, ?_⟩
-      · simp only [bracketContents, startResult, colonPresent, if_true, colonResult, stopResult]
+      · simp only [bracketContents, startResult, colonPresent, ite_true, colonResult, stopResult]
       · rw [stopEvents]
         change afterStart.diagnostics ++ _ = _
         rw [startEvents]
@@ -471,7 +471,7 @@ theorem bracketContents_ordinary_of_unrestrictedElementFuel {openingSpan : Sourc
   · have startLe := optionalBound_remainingCount_le_of_success contract startResult
     simp only [startResult]
     by_cases colonPresent : isSymbol afterStart .colon = true
-    · simp only [colonPresent, if_true]
+    · simp only [colonPresent, ite_true]
       rcases symbol_eq_ok_of_isSymbol_eq_true .colon .expression colonPresent with
         ⟨colon, colonResult⟩
       have colonLe : ({ afterStart with cursor := afterStart.cursor + 1 } : State).remainingCount <
@@ -566,7 +566,7 @@ theorem postfixTail_ordinary_of_unrestrictedElementFuel
       intro base input loopAdequate nestedAdequate
       unfold postfixTail
       by_cases indexed : isSymbol input .leftBracket = true
-      · simp only [indexed, if_true]
+      · simp only [indexed, ite_true]
         cases openingResult : symbol .leftBracket .expression input with
         | invariant error => exact False.elim (symbol_ne_invariant .leftBracket .expression input error openingResult)
         | reject failure rejected => exact .inr ⟨failure, rejected, rfl⟩
@@ -596,9 +596,9 @@ theorem postfixTail_ordinary_of_unrestrictedElementFuel
                     exact ih (contents.apply base opening.span closing.span) afterClosing
                       closingLoop closingNested
       · have indexedFalse := Bool.eq_false_iff.mpr indexed
-        simp only [indexedFalse, Bool.false_eq_true, if_false]
+        simp only [indexedFalse, Bool.false_eq_true, ite_false]
         by_cases called : isSymbol input .leftParen = true
-        · simp only [called, if_true]
+        · simp only [called, ite_true]
           rcases delimitedWithPolicy_ordinary_of_unrestrictedElementFuel .leftParen .rightParen true false
               nested .expression .expression nestedFuel contract input nestedAdequate with
             ⟨arguments, next, argumentsResult⟩ | ⟨failure, rejected, argumentsResult⟩
@@ -620,9 +620,9 @@ theorem postfixTail_ordinary_of_unrestrictedElementFuel
             · exact .inr ⟨failure, final, by simp only [delimitedNoTrailing, argumentsResult, result]⟩
           · exact .inr ⟨failure, rejected, by simp only [delimitedNoTrailing, argumentsResult]⟩
         · have calledFalse := Bool.eq_false_iff.mpr called
-          simp only [calledFalse, Bool.false_eq_true, if_false]
+          simp only [calledFalse, Bool.false_eq_true, ite_false]
           by_cases field : isSymbol input .dot = true
-          · simp only [field, if_true]
+          · simp only [field, ite_true]
             cases dotResult : symbol .dot .expression input with
             | invariant error => exact False.elim (symbol_ne_invariant .dot .expression input error dotResult)
             | reject failure rejected => exact .inr ⟨failure, rejected, rfl⟩
@@ -645,7 +645,7 @@ theorem postfixTail_ordinary_of_unrestrictedElementFuel
                       span := SourceSpan.cover base.span name.span, value := .field base dot.span name
                     } next nextLoop (by omega)
           · have fieldFalse := Bool.eq_false_iff.mpr field
-            exact .inl ⟨base, input, by simp only [fieldFalse, Bool.false_eq_true, if_false]⟩
+            exact .inl ⟨base, input, by simp only [fieldFalse, Bool.false_eq_true, ite_false]⟩
 
 theorem postfixTail_ne_invariant_of_unrestrictedElementFuel
     (nested : Parser Expr) (block : Parser Block) (nestedFuel loopFuel : Nat)
@@ -843,7 +843,7 @@ private theorem callTail_reject_frame (success : ParserSuccessContext nested)
       split at result
       · rename_i commaPresent
         rcases symbol_eq_ok_of_isSymbol_eq_true .comma .expression commaPresent with ⟨comma, commaResult⟩
-        simp only [commaResult, Bool.false_and, Bool.false_eq_true, if_false] at result
+        simp only [commaResult, Bool.false_and, Bool.false_eq_true, ite_false] at result
         cases childResult : nested { input with cursor := input.cursor + 1 } with
         | invariant error => simp [childResult] at result
         | reject actual next =>
@@ -1186,7 +1186,7 @@ private theorem complete_at
       | succ fuel =>
           exact ⟨input, by simp only [postfixTail, symbol_absent .leftBracket absent.1,
             symbol_absent .leftParen absent.2.1, symbol_absent .dot absent.2.2,
-            Bool.false_eq_true, if_false], rfl, (List.append_nil _).symm⟩
+            Bool.false_eq_true, ite_false], rfl, (List.append_nil _).symm⟩
   | index openingSpan closingSpan opening child closing tail ih =>
       intro input sourceEq byteEq remEq
       cases sourceEq; cases byteEq; cases remEq
@@ -1209,7 +1209,7 @@ private theorem complete_at
       | succ fuel =>
           rcases tailComplete fuel (by omega) with ⟨output, result, afterEq, events⟩
           refine ⟨output, ?_, afterEq, ?_⟩
-          · simpa only [postfixTail, openingPresent, if_true, openingResult, childResult,
+          · simpa only [postfixTail, openingPresent, ite_true, openingResult, childResult,
               closingResult] using result
           · change output.diagnostics = _ at events
             rw [events]
@@ -1237,7 +1237,7 @@ private theorem complete_at
           rcases tailComplete fuel (by omega) with ⟨output, result, afterEq, events⟩
           refine ⟨output, ?_, afterEq, ?_⟩
           · simpa only [postfixTail, symbol_absent .leftBracket indexAbsent, Bool.false_eq_true,
-              if_false, callPresent, if_true, argumentResult, postfixCallTraceValue] using result
+              ite_false, callPresent, ite_true, argumentResult, postfixCallTraceValue] using result
           · rw [events, argumentEvents]
             exact List.append_assoc _ _ _
   | field dotSpan indexAbsent callAbsent dot name tail ih =>
@@ -1258,7 +1258,7 @@ private theorem complete_at
           rcases tailComplete fuel (by omega) with ⟨output, result, afterEq, events⟩
           refine ⟨output, ?_, afterEq, ?_⟩
           · simpa only [postfixTail, symbol_absent .leftBracket indexAbsent, symbol_absent .leftParen callAbsent,
-              Bool.false_eq_true, if_false, dotPresent, if_true, dotResult, nameResult, postfixFieldTraceValue] using result
+              Bool.false_eq_true, ite_false, dotPresent, ite_true, dotResult, nameResult, postfixFieldTraceValue] using result
           · rw [events, nameEvents]
             exact List.append_assoc _ _ _
 
@@ -1312,7 +1312,7 @@ theorem postfixTail_reject_trace_sound
       · rcases symbol_eq_ok_of_isSymbol_eq_true .leftBracket .expression indexed with
           ⟨opening, openingResult⟩
         have openingParsed := symbol_success_exactTokenParses .leftBracket .expression openingResult
-        simp only [indexed, if_true, openingResult] at result
+        simp only [indexed, ite_true, openingResult] at result
         cases indexResult : bracketContents nested opening.span { input with cursor := input.cursor + 1 } with
         | invariant error => simp [indexResult] at result
         | reject actual next =>
@@ -1350,10 +1350,10 @@ theorem postfixTail_reject_trace_sound
                   rw [tailEq, closingEvents, indexEq]
                   exact List.append_assoc _ _ _
       · have indexedFalse := Bool.eq_false_iff.mpr indexed
-        simp only [indexedFalse, Bool.false_eq_true, if_false] at result
+        simp only [indexedFalse, Bool.false_eq_true, ite_false] at result
         have indexAbsent := symbolAbsentAt_of_isSymbol_eq_false .leftBracket indexedFalse
         by_cases called : isSymbol input .leftParen = true
-        · simp only [called, if_true] at result
+        · simp only [called, ite_true] at result
           cases argumentsResult : delimitedNoTrailing .leftParen .rightParen true nested
               .expression .expression input with
           | invariant error => simp [argumentsResult] at result
@@ -1380,12 +1380,12 @@ theorem postfixTail_reject_trace_sound
               · simpa only [frame.1, frame.2] using tail
               · rw [tailEq, argumentsEq]; exact List.append_assoc _ _ _
         · have calledFalse := Bool.eq_false_iff.mpr called
-          simp only [calledFalse, Bool.false_eq_true, if_false] at result
+          simp only [calledFalse, Bool.false_eq_true, ite_false] at result
           have callAbsent := symbolAbsentAt_of_isSymbol_eq_false .leftParen calledFalse
           by_cases field : isSymbol input .dot = true
           · rcases symbol_eq_ok_of_isSymbol_eq_true .dot .expression field with ⟨dot, dotResult⟩
             have dotParsed := symbol_success_exactTokenParses .dot .expression dotResult
-            simp only [field, if_true, dotResult] at result
+            simp only [field, ite_true, dotResult] at result
             cases nameResult : identifier .expression { input with cursor := input.cursor + 1 } with
             | invariant error => simp [nameResult] at result
             | reject actual next =>
@@ -2075,7 +2075,7 @@ private theorem complete_at_variant
       cases fuel with
       | zero => omega
       | succ fuel =>
-          exact ⟨failure, rejected, by simp only [postfixTail, openingPresent, if_true, openingResult, result],
+          exact ⟨failure, rejected, by simp only [postfixTail, openingPresent, ite_true, openingResult, result],
             afterEq, reportEq, events⟩
   | indexClosingMissing openingSpan opening child absent reported =>
       intro input sourceEq byteEq remEq
@@ -2098,7 +2098,7 @@ private theorem complete_at_variant
       cases fuel with
       | zero => omega
       | succ fuel =>
-          exact ⟨failure, next, by simp only [postfixTail, openingPresent, if_true, openingResult, childResult, result],
+          exact ⟨failure, next, by simp only [postfixTail, openingPresent, ite_true, openingResult, childResult, result],
             nextAfter, reportEq, childEvents⟩
   | indexLaterRejected openingSpan closingSpan opening child closing tail ih =>
       intro input sourceEq byteEq remEq
@@ -2122,7 +2122,7 @@ private theorem complete_at_variant
       | succ fuel =>
           rcases tailComplete fuel (by omega) with ⟨failure, rejected, result, afterEq, reportEq, events⟩
           refine ⟨failure, rejected, ?_, afterEq, reportEq, ?_⟩
-          · simpa only [postfixTail, openingPresent, if_true, openingResult, childResult,
+          · simpa only [postfixTail, openingPresent, ite_true, openingResult, childResult,
               closingResult] using result
           · rw [events]
             change next.diagnostics ++ _ = _
@@ -2143,7 +2143,7 @@ private theorem complete_at_variant
       | zero => omega
       | succ fuel =>
           exact ⟨failure, rejected, by simp only [postfixTail, symbol_absent .leftBracket indexAbsent,
-            Bool.false_eq_true, if_false, callPresent, if_true, result], afterEq, reportEq, events⟩
+            Bool.false_eq_true, ite_false, callPresent, ite_true, result], afterEq, reportEq, events⟩
   | callLaterRejected indexAbsent arguments tail ih =>
       intro input sourceEq byteEq remEq
       cases sourceEq; cases byteEq; cases remEq
@@ -2165,7 +2165,7 @@ private theorem complete_at_variant
           rcases tailComplete fuel (by omega) with ⟨failure, rejected, result, afterEq, reportEq, events⟩
           refine ⟨failure, rejected, ?_, afterEq, reportEq, ?_⟩
           · simpa only [postfixTail, symbol_absent .leftBracket indexAbsent, Bool.false_eq_true,
-              if_false, callPresent, if_true, argumentResult, postfixCallTraceValue] using result
+              ite_false, callPresent, ite_true, argumentResult, postfixCallTraceValue] using result
           · rw [events, argumentEvents]
             exact List.append_assoc _ _ _
   | fieldNameRejected dotSpan indexAbsent callAbsent dot nameAbsent reported =>
@@ -2183,7 +2183,7 @@ private theorem complete_at_variant
       | succ fuel =>
           exact ⟨failure, { input with cursor := input.cursor + 1 }, by
             simp only [postfixTail, symbol_absent .leftBracket indexAbsent, symbol_absent .leftParen callAbsent,
-              Bool.false_eq_true, if_false, dotPresent, if_true, dotResult, result],
+              Bool.false_eq_true, ite_false, dotPresent, ite_true, dotResult, result],
             rfl, reportEq, (List.append_nil _).symm⟩
   | fieldLaterRejected dotSpan indexAbsent callAbsent dot name tail ih =>
       intro input sourceEq byteEq remEq
@@ -2203,7 +2203,7 @@ private theorem complete_at_variant
           rcases tailComplete fuel (by omega) with ⟨failure, rejected, result, afterEq, reportEq, events⟩
           refine ⟨failure, rejected, ?_, afterEq, reportEq, ?_⟩
           · simpa only [postfixTail, symbol_absent .leftBracket indexAbsent, symbol_absent .leftParen callAbsent,
-              Bool.false_eq_true, if_false, dotPresent, if_true, dotResult, nameResult, postfixFieldTraceValue] using result
+              Bool.false_eq_true, ite_false, dotPresent, ite_true, dotResult, nameResult, postfixFieldTraceValue] using result
           · rw [events, nameEvents]
             exact List.append_assoc _ _ _
 
@@ -2884,7 +2884,7 @@ private theorem binary_some_of_parsed {input : State} {precedence : Nat} {after 
     decoded
   have selected : (operator.value.precedence == precedence) = true :=
     beq_iff_eq.mpr operatorPrecedence
-  simp only [binaryAtPrecedence?, found, selected, if_true]
+  simp only [binaryAtPrecedence?, found, selected, ite_true]
 
 variable {operand : Parser Expr}
   {operandTrace : SourceId → Nat → Remainder → Expr → Remainder → List ParseDiagnostic → Prop}

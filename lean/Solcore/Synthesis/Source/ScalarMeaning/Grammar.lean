@@ -191,7 +191,7 @@ theorem toDigits_mem {value : Nat} {char : Char} (mem : char ∈ Nat.toDigits 10
     isDigitChar char = true := by
   induction value using Nat.strongRecOn with
   | ind value ih =>
-      rw [Nat.toDigits_eq_if (by decide)] at mem
+      rw [Nat.toDigits_eq_ite (by decide)] at mem
       split at mem
       · rename_i small
         simp only [List.mem_singleton] at mem
@@ -383,7 +383,7 @@ theorem lexWith_render : ∀ (pieces : List Piece) (fuel : Nat),
           cases chars
           have blank : isBlank first = true := valid
           simp only [List.nil_append, lexWith]
-          rw [if_pos blank]
+          rw [ite_eq_left blank]
           exact recursive
       | token value =>
           cases value with
@@ -396,7 +396,7 @@ theorem lexWith_render : ∀ (pieces : List Piece) (fuel : Nat),
               have textEq : String.ofList (first :: more) = text := by
                 rw [← textChars, String.ofList_toList]
               simp only [lexWith, (identStart_classes startClass).1, startClass, span, textEq,
-                recursive, tokensOf, Bool.false_eq_true, if_false, if_true, Option.map_eq_map,
+                recursive, tokensOf, Bool.false_eq_true, ite_false, ite_true, Option.map_eq_map,
                 Option.map_some]
           | number value =>
               simp only [Piece.chars, Token.chars] at chars
@@ -411,7 +411,7 @@ theorem lexWith_render : ∀ (pieces : List Piece) (fuel : Nat),
                 exact Nat.ofDigitChars_ten_toDigits
               have classes := digit_classes firstDigit
               simp only [lexWith, classes.1, classes.2.1, firstDigit, span, numberEq, recursive,
-                tokensOf, Bool.false_eq_true, if_false, if_true, Option.map_eq_map,
+                tokensOf, Bool.false_eq_true, ite_false, ite_true, Option.map_eq_map,
                 Option.map_some]
           | symbol char =>
               simp only [Piece.chars, Token.chars] at chars
@@ -419,18 +419,18 @@ theorem lexWith_render : ∀ (pieces : List Piece) (fuel : Nat),
               rcases valid with symbol | rfl
               · have classes := symbol_classes symbol
                 simp only [List.nil_append, lexWith, classes.1, classes.2.2.1, classes.2.2.2.1,
-                  classes.2.2.2.2, symbol, recursive, tokensOf, Bool.false_eq_true, if_false,
-                  if_true, Option.map_eq_map, Option.map_some]
+                  classes.2.2.2.2, symbol, recursive, tokensOf, Bool.false_eq_true, ite_false,
+                  ite_true, Option.map_eq_map, Option.map_some]
               · have notEqual := stops_after_equal separated
                 simp only [List.nil_append, lexWith, equal_classes, notEqual, recursive,
-                  tokensOf, Bool.false_eq_true, if_false, if_true, Option.map_eq_map,
+                  tokensOf, Bool.false_eq_true, ite_false, ite_true, Option.map_eq_map,
                   Option.map_some]
           | equalEqual =>
               simp only [Piece.chars, Token.chars] at chars
               cases chars
               simp only [List.cons_append, List.nil_append, lexWith, equal_classes,
                 List.head?_cons, List.tail_cons, recursive, tokensOf, Bool.false_eq_true,
-                if_false, if_true, Option.map_eq_map, Option.map_some]
+                ite_false, ite_true, Option.map_eq_map, Option.map_some]
 
 theorem lex_render {pieces : List Piece} (separated : Separated pieces) :
     lex (render pieces) = some (tokensOf pieces) :=
@@ -1283,7 +1283,7 @@ theorem parseParameters_tokens (parameters : List String) (rest : List Token)
       have notClosing : (parameterTokens (parameter :: more) ++ rest).head? ≠
           some (.symbol ')') := by
         cases more <;> simp [parameterTokens]
-      rw [parseParameters, if_neg notClosing]
+      rw [parseParameters, ite_eq_right notClosing]
       have := parameterTokens_length (parameter :: more)
       exact parseParameterList_tokens _ _ rest (by simp) names
         (by simp only [List.length_append]; omega) closing
@@ -1334,7 +1334,7 @@ theorem parseTypedParameters_tokens (parameters : List (String × LocalType))
       have notClosing : (typedParameterTokens (parameter :: more) ++ rest).head? ≠
           some (.symbol ')') := by
         cases more <;> simp [typedParameterTokens]
-      rw [parseTypedParameters, if_neg notClosing]
+      rw [parseTypedParameters, ite_eq_right notClosing]
       have := typedParameterTokens_length (parameter :: more)
       exact parseTypedParameterList_tokens _ _ rest (by simp) names
         (by simp only [List.length_append]; omega) closing
@@ -1427,7 +1427,7 @@ theorem parseFunctions_tokens : ∀ (functions : List FunctionDecl) (count fuel 
       have functionParse := parseFunction_tokens function names fuel bodyFuel resultFuel
         (more.flatMap FunctionDecl.tokens ++ rest)
       simp only [List.flatMap_cons, List.append_assoc]
-      rw [parseFunctions, if_pos (by simp [FunctionDecl.tokens])]
+      rw [parseFunctions, ite_eq_left (by simp [FunctionDecl.tokens])]
       simp [functionParse, tailParse]
   | _, 0, _, _, _, enough, _ => absurd enough (Nat.not_lt_zero _)
 

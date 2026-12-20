@@ -293,7 +293,7 @@ theorem spelledAt?_bound {α : Type}
     ⟨first, within, ⟨none, _⟩ | ⟨symbol, next, some, nextWithin, _, _⟩⟩
   · simp only [none, Option.isSome_none]
     exact (tokenWithin?_some within).1
-  · simp only [some, Option.isSome_some, if_true]
+  · simp only [some, Option.isSome_some, ite_true]
     exact (tokenWithin?_some nextWithin).1
 
 namespace BinaryOp

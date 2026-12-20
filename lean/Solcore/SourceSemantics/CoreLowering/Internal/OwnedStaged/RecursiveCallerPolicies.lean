@@ -825,7 +825,7 @@ private theorem compiler_step_eq (fuel : Nat) {id : ExpressionId} {node : Expres
     conv => rhs; rw [SourceCoreFunctions.lowerExpressionWithPolicy]
     have sourceOwned : ¬id.occurrence.owner ≠ source.owner := fun different => different owner
     have viewOwned : ¬id.occurrence.owner ≠ view.owner := fun different => different viewOwner
-    simp only [if_neg sourceOwned, if_neg viewOwned,
+    simp only [ite_eq_right sourceOwned, ite_eq_right viewOwned,
       found, viewFound, bind, Except.bind, pure, Except.pure]
     cases hook : policy.lowerSpecial? <;> simp only [hook] at sourceBypass viewBypass ⊢
     all_goals try rw [sourceBypass, viewBypass]
@@ -986,7 +986,7 @@ private theorem compiler_step_eq (fuel : Nat) {id : ExpressionId} {node : Expres
       fun same => owner (same.trans edited.metadata.owner.symm)
     conv => lhs; rw [SourceCoreFunctions.lowerExpressionWithPolicy]
     conv => rhs; rw [SourceCoreFunctions.lowerExpressionWithPolicy]
-    simp only [if_pos owner, if_pos viewOwner]
+    simp only [ite_eq_left owner, ite_eq_left viewOwner]
     change Except.error (.ownerMismatch source.owner id.occurrence.owner) =
       (Except.error (.ownerMismatch view.owner id.occurrence.owner) :
         Except SourceCoreBasic.Error SourceCoreBasic.LoweredExpr)

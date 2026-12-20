@@ -581,7 +581,7 @@ private theorem inferFuel_fixedness_internal (protectedVars : List TypeVarId) :
     simp_all [InferExprFuelFixedness, inferExprFuel]
   case case26 =>
     simp_all [InferConstructorApplicationFuelFixedness,
-      inferConstructorApplicationFuel, bind, Except.bind]
+      inferConstructorApplicationFuel.eq_def, bind, Except.bind]
   case case29 =>
     simp_all [InferConstructorArgumentsFuelFixedness,
       inferConstructorArgumentsFuel]
@@ -768,7 +768,7 @@ private theorem inferFuel_fixedness_internal (protectedVars : List TypeVarId) :
     unfold InferPlaceFuelFixedness
     intro ready wellFormed bound live fixed catalog validated canonical result success
     unfold inferPlaceFuel at success
-    simp only [targetEq, lookupEq, monomorphic, if_true] at success
+    simp only [targetEq, lookupEq, monomorphic, ite_true] at success
     injection success with resultEq
     subst result
     exact fixed
@@ -1498,7 +1498,7 @@ private theorem inferFuel_fixedness_internal (protectedVars : List TypeVarId) :
     have expectedSafeAtAllocated : ∀ expectedType ∈ expected, Safe protectedVars allocated expectedType :=
       fun expectedType member => allocationPrivacy.1 _ (expectedSafe _ member)
     unfold inferExprFuel at success
-    simp only [allocationEq, expressionEq, lookupNone, isBoolean, if_true]
+    simp only [allocationEq, expressionEq, lookupNone, isBoolean, ite_true]
       at success
     exact recordExpressionWithExpected_fixes_protected fixedAllocated
       (safe_closed _ _ (Ty.variablesBelow_constructor 0 _)) expectedSafeAtAllocated success
@@ -1547,7 +1547,7 @@ private theorem inferFuel_fixedness_internal (protectedVars : List TypeVarId) :
       change initial.RequirementsWellFormed
       exact wellFormed
     unfold inferStatementFuel at success
-    simp only [allocationEq, statementEq, loopNonzero, if_false] at success
+    simp only [allocationEq, statementEq, loopNonzero, ite_false] at success
     injection success with resultEq
     subst result
     exact fixedAllocated.of_substitution_eq rfl
@@ -1580,7 +1580,7 @@ private theorem inferFuel_fixedness_internal (protectedVars : List TypeVarId) :
       change initial.RequirementsWellFormed
       exact wellFormed
     unfold inferStatementFuel at success
-    simp only [allocationEq, statementEq, loopNonzero, if_false] at success
+    simp only [allocationEq, statementEq, loopNonzero, ite_false] at success
     injection success with resultEq
     subst result
     exact fixedAllocated.of_substitution_eq rfl
@@ -2211,7 +2211,7 @@ private theorem inferFuel_fixedness_internal (protectedVars : List TypeVarId) :
         | nil =>
             cases builtinResult : builtinNamed? context name.value with
             | none =>
-                simp only [builtinResult, Bool.false_eq_true, if_false] at success
+                simp only [builtinResult, Bool.false_eq_true, ite_false] at success
                 cases candidatesResult :
                     constructorCalleeCandidates context allocated expression with
                 | error error =>

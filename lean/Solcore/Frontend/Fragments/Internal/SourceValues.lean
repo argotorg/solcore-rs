@@ -303,7 +303,7 @@ theorem mapOwners_injective (mapping : Resolved.DeclarationId → Resolved.Decla
   have leftInverse (owner : Resolved.DeclarationId) : undo (mapping owner) = owner := by
     dsimp [undo]
     have existsOriginal : ∃ original, mapping original = mapping owner := ⟨owner,rfl⟩
-    rw [dif_pos existsOriginal]
+    rw [dite_eq_left existsOriginal]
     exact injective (Classical.choose_spec existsOriginal)
   have composition : undo ∘ mapping = id := funext leftInverse
   intro left right same
@@ -653,9 +653,9 @@ theorem lookup?_mapRuntimeCapturedOwners
     rcases row with ⟨candidate,value⟩
     by_cases same : candidate=id
     · simp only [mapRuntimeCapturedOwners,List.map_cons,Resolved.LocalScope.lookup?,
-        keyInjective.eq_iff,if_pos same,Option.map_some]
+        keyInjective.eq_iff,ite_eq_left same,Option.map_some]
     · simpa only [mapRuntimeCapturedOwners,List.map_cons,Resolved.LocalScope.lookup?,
-        keyInjective.eq_iff,if_neg same] using ih
+        keyInjective.eq_iff,ite_eq_right same] using ih
 
 /-- An independent first-match witness selects the same row and structurally mapped value. -/
 theorem mapRuntimeCapturedOwners_lookup

@@ -189,8 +189,8 @@ theorem applyStringPrim_revert (bytes : Evm.Bytes) (h : Heap) :
       else some (.error (.refused (.failed "string primitive domain")), h) := by
   rw [applyStringPrim_outcome]
   by_cases fits : bytes.length < Core.wordModulus
-  · rw [if_pos fits, Dynamic.StringPrim.revert_halts (Evm.StringMemory.revertBytes?_eq bytes h.evm fits)]
-  · rw [if_neg fits, Dynamic.StringPrim.revert_unrepresentable (Nat.le_of_not_lt fits)]
+  · rw [ite_eq_left fits, Dynamic.StringPrim.revert_halts (Evm.StringMemory.revertBytes?_eq bytes h.evm fits)]
+  · rw [ite_eq_right fits, Dynamic.StringPrim.revert_unrepresentable (Nat.le_of_not_lt fits)]
 
 theorem evalForm_integerLiteral (frame : Frame) (owned : List RequirementId)
     (literal : Syntax.CoreLiteralValue) (resolution : IntegerLiteralResolution) :

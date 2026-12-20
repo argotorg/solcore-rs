@@ -130,7 +130,7 @@ theorem lambdaParameter_invariantFreeOnValid_of_core
         change (if rewound.atEnd || isSymbol rewound .comma ||
             isSymbol rewound .rightParen then Reply.reject failure rewound
           else _) = _
-        rw [if_pos boundary]⟩
+        rw [ite_eq_left boundary]⟩
     · rcases LambdaParameterInternals.recoverLambdaParameter_ordinary
           (rewound.emit failure.toDiagnostic) with
         ⟨value, final, recoveryResult⟩ |
@@ -141,14 +141,14 @@ theorem lambdaParameter_invariantFreeOnValid_of_core
               isSymbol rewound .rightParen then _
             else LambdaParameterInternals.recoverLambdaParameter
               (rewound.emit failure.toDiagnostic)) = _
-          rw [if_neg boundary, recoveryResult]⟩
+          rw [ite_eq_right boundary, recoveryResult]⟩
       · exact Or.inr ⟨recoveryFailure, final, by
           simp only [lambdaParameter, coreResult]
           change (if rewound.atEnd || isSymbol rewound .comma ||
               isSymbol rewound .rightParen then _
             else LambdaParameterInternals.recoverLambdaParameter
               (rewound.emit failure.toDiagnostic)) = _
-          rw [if_neg boundary, recoveryResult]⟩
+          rw [ite_eq_right boundary, recoveryResult]⟩
 
 theorem lambdaParameter_ne_invariant_of_core
     (coreFree : Parser.InvariantFreeOnValid
@@ -244,7 +244,7 @@ private theorem namedParameterTail_invariantFreeOnValid
     Parser.getState_invariantFreeOnValid
   intro observed
   by_cases typed : isSymbol observed .colon
-  · simp only [typed, if_true]
+  · simp only [typed, ite_true]
     apply Parser.bind_invariantFreeOnValid
       (symbol_validFor .colon .parameter)
       (symbol_ordinary .colon .parameter).invariantFreeOnValid
@@ -253,7 +253,7 @@ private theorem namedParameterTail_invariantFreeOnValid
       typeExpr_invariantFreeOnValid
     intro type
     exact (finishTypedParameter_ordinary start marker name type).invariantFreeOnValid
-  · simp only [typed, Bool.false_eq_true, if_false]
+  · simp only [typed, Bool.false_eq_true, ite_false]
     exact (errorParameter_ordinary errorSpan
       .namedParameterRequiresType).invariantFreeOnValid
 private theorem ordinaryLambdaParameterTail_invariantFreeOnValid
@@ -264,10 +264,10 @@ private theorem ordinaryLambdaParameterTail_invariantFreeOnValid
     Parser.getState_invariantFreeOnValid
   intro observed
   by_cases typed : isSymbol observed .colon
-  · simp only [typed, if_true]
+  · simp only [typed, ite_true]
     exact map_invariantFreeOnValid _ ofFunctionParameter
       (namedParameterTail_invariantFreeOnValid name.span none name name.span)
-  · simp only [typed, Bool.false_eq_true, if_false]
+  · simp only [typed, Bool.false_eq_true, ite_false]
     exact Parser.pure_invariantFreeOnValid
       ({ span := name.span, value := .inferred name } : LambdaParameter)
 private theorem comptimeLambdaParameterTail_invariantFreeOnValid
@@ -278,11 +278,11 @@ private theorem comptimeLambdaParameterTail_invariantFreeOnValid
     Parser.getState_invariantFreeOnValid
   intro observed
   by_cases typed : isSymbol observed .colon
-  · simp only [typed, if_true]
+  · simp only [typed, ite_true]
     exact map_invariantFreeOnValid _ ofFunctionParameter
       (namedParameterTail_invariantFreeOnValid marker.span
         (some marker.span) name (SourceSpan.cover marker.span name.span))
-  · simp only [typed, Bool.false_eq_true, if_false]
+  · simp only [typed, Bool.false_eq_true, ite_false]
     exact map_invariantFreeOnValid _ ofFunctionParameter
       (errorParameter_ordinary (SourceSpan.cover marker.span name.span)
         .comptimeParameterRequiresType).invariantFreeOnValid
@@ -341,7 +341,7 @@ theorem lambdaParameterCore_invariantFreeOnValid :
     split
     · exact comptimeLambdaParameter_invariantFreeOnValid input inputValid
     · exact ordinaryLambdaParameter_invariantFreeOnValid input inputValid
-  · simp only [Bool.and_false, Bool.false_eq_true, if_false]
+  · simp only [Bool.and_false, Bool.false_eq_true, ite_false]
     exact ordinaryLambdaParameter_invariantFreeOnValid input inputValid
 private theorem ordinaryLambdaParameterTail_cursorMonotoneOnSuccess
     (name : Identifier) :
@@ -350,7 +350,7 @@ private theorem ordinaryLambdaParameterTail_cursorMonotoneOnSuccess
   unfold ordinaryLambdaParameterTail getState at parsed
   simp only [bind] at parsed
   by_cases typed : isSymbol input .colon
-  · simp only [typed, if_true] at parsed
+  · simp only [typed, ite_true] at parsed
     cases result : FunctionParameterInternals.namedParameterTail
         name.span none name name.span input with
     | ok parameter next =>
@@ -360,7 +360,7 @@ private theorem ordinaryLambdaParameterTail_cursorMonotoneOnSuccess
           name.span none name name.span rfl result).1
     | reject failure next => simp [result] at parsed
     | invariant error => simp [result] at parsed
-  · simp only [typed, Bool.false_eq_true, if_false, pure] at parsed
+  · simp only [typed, Bool.false_eq_true, ite_false, pure] at parsed
     cases parsed
     exact Nat.le_refl _
 private theorem comptimeLambdaParameterTail_cursorMonotoneOnSuccess
@@ -371,7 +371,7 @@ private theorem comptimeLambdaParameterTail_cursorMonotoneOnSuccess
   unfold comptimeLambdaParameterTail getState at parsed
   simp only [bind] at parsed
   by_cases typed : isSymbol input .colon
-  · simp only [typed, if_true] at parsed
+  · simp only [typed, ite_true] at parsed
     cases result : FunctionParameterInternals.namedParameterTail marker.span
         (some marker.span) name (SourceSpan.cover marker.span name.span) input with
     | ok parameter next =>
@@ -406,7 +406,7 @@ private theorem ordinaryLambdaParameter_cursor_lt_onSuccess
           span := name.span
           kind := .constraintViolation .comptimeUsedAsParameterName
         }
-        simp only [warned, if_true, emitDiagnostic, modifyState] at parsed
+        simp only [warned, ite_true, emitDiagnostic, modifyState] at parsed
         have tailMonotone :=
           ordinaryLambdaParameterTail_cursorMonotoneOnSuccess name
             (afterName.emit diagnostic) value final (by
@@ -420,7 +420,7 @@ private theorem ordinaryLambdaParameter_cursor_lt_onSuccess
           cases found : name.value == ContextualKeyword.comptime.spelling with
           | false => rfl
           | true => exact False.elim (warned found)
-        simp only [absent, Bool.false_eq_true, if_false] at parsed
+        simp only [absent, Bool.false_eq_true, ite_false] at parsed
         exact Nat.lt_of_lt_of_le
           ((identifier_elementTotalityContract .parameter).cursorLtOnSuccess
             nameResult)
@@ -463,7 +463,7 @@ theorem lambdaParameterCore_cursor_lt_onSuccess {input final : State}
     split at parsed
     · exact comptimeLambdaParameter_cursor_lt_onSuccess parsed
     · exact ordinaryLambdaParameter_cursor_lt_onSuccess parsed
-  · simp only [Bool.and_false, Bool.false_eq_true, if_false] at parsed
+  · simp only [Bool.and_false, Bool.false_eq_true, ite_false] at parsed
     exact ordinaryLambdaParameter_cursor_lt_onSuccess parsed
 end LambdaParameterInternals
 theorem lambdaParameter_invariantFreeOnValid :
@@ -520,7 +520,7 @@ private theorem namedParameterTail_invariantFreeOnValid
     Parser.getState_invariantFreeOnValid
   intro observed
   by_cases typed : isSymbol observed .colon
-  · simp only [typed, if_true]
+  · simp only [typed, ite_true]
     apply Parser.bind_invariantFreeOnValid
       (symbol_validFor .colon .parameter)
       (symbol_ordinary .colon .parameter).invariantFreeOnValid
@@ -530,7 +530,7 @@ private theorem namedParameterTail_invariantFreeOnValid
     intro type
     exact (finishTypedParameter_ordinary start marker name type
       ).invariantFreeOnValid
-  · simp only [typed, Bool.false_eq_true, if_false]
+  · simp only [typed, Bool.false_eq_true, ite_false]
     exact (errorParameter_ordinary errorSpan
       .namedParameterRequiresType).invariantFreeOnValid
 
@@ -592,7 +592,7 @@ theorem namedParameterCore_invariantFreeOnValid :
     split
     · exact comptimeNamedParameter_invariantFreeOnValid input inputValid
     · exact ordinaryNamedParameter_invariantFreeOnValid input inputValid
-  · simp only [Bool.and_false, Bool.false_eq_true, if_false]
+  · simp only [Bool.and_false, Bool.false_eq_true, ite_false]
     exact ordinaryNamedParameter_invariantFreeOnValid input inputValid
 
 private theorem ordinaryNamedParameter_cursor_lt_onSuccess
@@ -614,7 +614,7 @@ private theorem ordinaryNamedParameter_cursor_lt_onSuccess
           span := name.span
           kind := .constraintViolation .comptimeUsedAsParameterName
         }
-        simp only [warned, if_true, emitDiagnostic, modifyState] at parsed
+        simp only [warned, ite_true, emitDiagnostic, modifyState] at parsed
         have tail := namedParameterTail_ok_state_shape name.span none name
           name.span rfl (by simpa [diagnostic] using parsed)
         exact Nat.lt_of_lt_of_le nameStrict (by
@@ -624,7 +624,7 @@ private theorem ordinaryNamedParameter_cursor_lt_onSuccess
           cases found : name.value == ContextualKeyword.comptime.spelling with
           | false => rfl
           | true => exact False.elim (warned found)
-        simp only [absent, Bool.false_eq_true, if_false] at parsed
+        simp only [absent, Bool.false_eq_true, ite_false] at parsed
         exact Nat.lt_of_lt_of_le nameStrict
           (namedParameterTail_ok_state_shape name.span none name name.span rfl
             parsed).1
@@ -665,7 +665,7 @@ theorem namedParameterCore_cursor_lt_onSuccess
     split at parsed
     · exact comptimeNamedParameter_cursor_lt_onSuccess parsed
     · exact ordinaryNamedParameter_cursor_lt_onSuccess parsed
-  · simp only [Bool.and_false, Bool.false_eq_true, if_false] at parsed
+  · simp only [Bool.and_false, Bool.false_eq_true, ite_false] at parsed
     exact ordinaryNamedParameter_cursor_lt_onSuccess parsed
 
 end FunctionParameterInternals
@@ -686,7 +686,7 @@ theorem namedParameter_invariantFreeOnValid :
         change (if rewound.atEnd || isSymbol rewound .comma ||
             isSymbol rewound .rightParen then Reply.reject failure rewound
           else _) = _
-        rw [if_pos boundary]⟩
+        rw [ite_eq_left boundary]⟩
     · rcases FunctionParameterInternals.recoverParameter_ordinary
           (rewound.emit failure.toDiagnostic) with
         ⟨value, final, recoveryResult⟩ |
@@ -697,14 +697,14 @@ theorem namedParameter_invariantFreeOnValid :
               isSymbol rewound .rightParen then _
             else FunctionParameterInternals.recoverParameter
               (rewound.emit failure.toDiagnostic)) = _
-          rw [if_neg boundary, recoveryResult]⟩
+          rw [ite_eq_right boundary, recoveryResult]⟩
       · exact Or.inr ⟨recoveryFailure, final, by
           simp only [namedParameter, coreResult]
           change (if rewound.atEnd || isSymbol rewound .comma ||
               isSymbol rewound .rightParen then _
             else FunctionParameterInternals.recoverParameter
               (rewound.emit failure.toDiagnostic)) = _
-          rw [if_neg boundary, recoveryResult]⟩
+          rw [ite_eq_right boundary, recoveryResult]⟩
 
 theorem namedParameter_ordinary
     (input : State) (inputValid : input.ValidFor) :
@@ -1029,7 +1029,7 @@ theorem whereClause_invariantFreeOnValid :
     Parser.getState_invariantFreeOnValid
   intro observed
   by_cases present : isContextual observed .where
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_invariantFreeOnValid
       (contextual_validFor .where .typeExpr)
       (contextual_ordinary .where .typeExpr).invariantFreeOnValid
@@ -1042,7 +1042,7 @@ theorem whereClause_invariantFreeOnValid :
       span := SourceSpan.cover marker.span predicates.span
       predicates := predicates.elements
     } : WhereClause))
-  · simp only [present, Bool.false_eq_true, if_false]
+  · simp only [present, Bool.false_eq_true, ite_false]
     exact Parser.pure_invariantFreeOnValid none
 
 theorem whereClause_ordinary (input : State)

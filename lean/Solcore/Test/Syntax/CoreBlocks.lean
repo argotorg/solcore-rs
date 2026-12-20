@@ -1772,7 +1772,7 @@ example {parser : Parser Block} {input output : State} {body : Block}
     output.peek? = some nextToken := by
   rcases isolateBlock_captured_success_frame capture result with
     ⟨_, tokensEq, windowEq, cursorEq⟩
-  simp only [State.peek?, tokensEq, windowEq, cursorEq, inside, if_true, following]
+  simp only [State.peek?, tokensEq, windowEq, cursorEq, inside, ite_true, following]
 
 end Solcore.Test.SyntaxParserIsolatedBlockDiagnosticTraceProperties
 end

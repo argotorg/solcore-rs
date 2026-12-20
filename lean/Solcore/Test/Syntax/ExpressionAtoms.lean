@@ -126,7 +126,7 @@ theorem names_array_success (prior : List ParseDiagnostic) :
     change output.tokens = successTokens.toArray at tokens
     change output.window.endIndex = 6 at endpoint
     change output.cursor = 5 at cursor
-    simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, if_true]
+    simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, ite_true]
     rfl
 
 /-- Arbitrary lexical error contexts may filter earlier events but preserve
@@ -614,7 +614,7 @@ theorem empty_arguments_bypasses_any_child (nested : Parser Expr)
   have closingResult := symbol_eq_ok_of_exactTokenParses .rightParen .expression
     (input := { input with cursor := input.cursor + 1 }) closing
   simp only [delimitedNoTrailing, delimitedWithPolicy, openingResult, Bool.true_and,
-    closingPresent, if_true, closeDelimited, closingResult, List.reverse_nil]
+    closingPresent, ite_true, closeDelimited, closingResult, List.reverse_nil]
 
 private theorem checked_name_trace {source : SourceId} {endByte : Nat}
     {input output : Remainder} {name : Identifier}
@@ -1725,7 +1725,7 @@ theorem stationary_atom_reaches_noProgress (block : Parser Block) (prior : List 
   change parenthesized (stationary fixed) (input prior) = _
   rw [parenthesized, symbol_eq_ok_of_exactTokenParses .leftParen .expression opening]
   simp only [show (input prior).cursor + 1 = 1 from rfl, closeAbsent, Bool.false_eq_true,
-    if_false, stationary, Nat.le_refl, if_true]
+    ite_false, stationary, Nat.le_refl, ite_true]
   rfl
 
 /-- Both children have independent exact joint bundles, so the atom layer does
@@ -2396,7 +2396,7 @@ theorem literal_and_empty_returns_isolated (policy : TailExpressionPolicy) (prio
     change output.tokens = blockTokens.toArray at tokens
     change output.window.endIndex = 8 at endpoint
     change output.cursor = 7 at cursor
-    simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, if_true]
+    simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, ite_true]
     rfl
 
 end Solcore.Test.SyntaxLiteralReturnBlockTraceExamples
@@ -2465,7 +2465,7 @@ theorem trailing_comma_single_element_is_group_without_child
   have closingResult := symbol_eq_ok_of_exactTokenParses .rightParen .expression
     (input := { input with cursor := input.cursor + 1 }) closing
   have selected := symbol_present .rightParen (input := { input with cursor := input.cursor + 1 }) closing
-  exact ⟨by simp only [tupleTail, commaResult, selected, if_true, closeTuple_eq_of_symbol, closingResult]
+  exact ⟨by simp only [tupleTail, commaResult, selected, ite_true, closeTuple_eq_of_symbol, closingResult]
             rfl, closing.2.symm⟩
 
 /-- After a successful child, a non-comma goes directly to a right-paren
@@ -2489,7 +2489,7 @@ theorem first_child_events_survive_right_paren_only_failure
     { span := openingSpan, value := .symbol .leftParen } [value] noClosing reported
   have moved : ¬ next.cursor ≤ input.cursor + 1 := by omega
   exact ⟨by simp only [parenthesized, openingResult, symbol_absent .rightParen
-              (input := { input with cursor := input.cursor + 1 }) notEmpty, Bool.false_eq_true, if_false,
+              (input := { input with cursor := input.cursor + 1 }) notEmpty, Bool.false_eq_true, ite_false,
               child, moved, symbol_absent .comma noComma, closingResult], childEvents⟩
 
 end Solcore.Test.SyntaxParenthesizedRejectionTraceProperties
@@ -2521,7 +2521,7 @@ theorem empty_parentheses_bypass_any_child (nested : Parser Expr)
     (input := { input with cursor := input.cursor + 1 }) closing
   have closingResult := symbol_eq_ok_of_exactTokenParses .rightParen .expression
     (input := { input with cursor := input.cursor + 1 }) closing
-  simp only [parenthesized, openingResult, present, if_true, closeTuple_eq_of_symbol, closingResult,
+  simp only [parenthesized, openingResult, present, ite_true, closeTuple_eq_of_symbol, closingResult,
     List.reverse_nil]
 
 /-- Closing is silent even with an arbitrary accumulated reverse prefix; the
@@ -2540,7 +2540,7 @@ theorem trailing_close_bypasses_any_child (nested : Parser Expr) (opening : Toke
     (input := { input with cursor := input.cursor + 1 }) closing
   have closingResult := symbol_eq_ok_of_exactTokenParses .rightParen .expression
     (input := { input with cursor := input.cursor + 1 }) closing
-  simp only [tupleTail, commaResult, present, if_true, closeTuple_eq_of_symbol, closingResult]
+  simp only [tupleTail, commaResult, present, ite_true, closeTuple_eq_of_symbol, closingResult]
 
 theorem two_element_prefix_closes_as_forward_tuple (nested : Parser Expr) (opening : Token)
     (first second : Expr) (fuel : Nat) {input : State}

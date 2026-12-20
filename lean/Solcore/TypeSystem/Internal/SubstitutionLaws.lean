@@ -83,7 +83,7 @@ theorem lookup?_compose (newer older : Substitution)
         (lookup?_eq_none_iff_not_mem_domain older metavariable).mp found
       have missingMap : metavariable ∉ older.map Prod.fst := by
         simpa only [domain] using missing
-      simp only [Option.map_none, missingMap, if_false]
+      simp only [Option.map_none, missingMap, ite_false]
   | some replacement => rfl
 
 /-- Applying a composed substitution is the same as applying the older

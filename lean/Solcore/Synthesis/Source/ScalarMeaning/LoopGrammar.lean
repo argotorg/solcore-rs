@@ -502,7 +502,7 @@ theorem parseGenericParameters_tokens (parameters : List (String × TypeRef))
       have notClosing : (genericParameterTokens (parameter :: more) ++ rest).head? ≠
           some (.symbol ')') := by
         cases more <;> simp [genericParameterTokens]
-      rw [parseGenericParameters, if_neg notClosing]
+      rw [parseGenericParameters, ite_eq_right notClosing]
       have := genericParameterTokens_length (parameter :: more)
       exact parseGenericParameterList_tokens _ _ rest (by simp) names
         (by simp only [List.length_append]; omega) closing
@@ -590,7 +590,7 @@ theorem parseGuardStmts_tokens : ∀ (statements : List GuardStmt) (fuel : Nat)
         (fun name mem => names name (by simp [GuardStmt.listIdentifiers, mem]))
         (by simp only [GuardStmt.listSize] at enough; omega) ends
       simp only [GuardStmt.listTokens, GuardStmt.tokens, List.append_assoc]
-      rw [parseGuardStmts, if_neg (by rw [Stmt.blockEnds_tokens statement statementNames]; simp),
+      rw [parseGuardStmts, ite_eq_right (by rw [Stmt.blockEnds_tokens statement statementNames]; simp),
         Stmt.guardName?_tokens statement statementNames]
       simp [statementParse, tailParse]
   | .guard condition value :: tail, fuel + 1, rest, names, enough, ends => by
@@ -603,7 +603,7 @@ theorem parseGuardStmts_tokens : ∀ (statements : List GuardStmt) (fuel : Nat)
         (fun name mem => names name (by simp [GuardStmt.listIdentifiers, mem]))
         (by simp only [GuardStmt.listSize] at enough; omega) ends
       simp only [GuardStmt.listTokens, GuardStmt.tokens, List.append_assoc]
-      rw [parseGuardStmts, if_neg (by simp [guardTokens, blockEnds]),
+      rw [parseGuardStmts, ite_eq_right (by simp [guardTokens, blockEnds]),
         guardName?_guardTokens]
       simp only [List.cons_append, List.nil_append] at valueParse
       simp [guardTokens, valueParse, expectTokens, tailParse]
@@ -675,7 +675,7 @@ theorem parseGenericDecl_tokens (declaration : GenericDecl) (names : declaration
   have typeLength := typeParameterTokens_length declaration.typeParameters
   simp only [parseGenericDecl, GenericDecl.tokens, List.append_assoc, List.cons_append,
     List.nil_append]
-  simp only [expectTokens, if_true, parseName_cons nameOk, Option.bind_eq_bind,
+  simp only [expectTokens, ite_true, parseName_cons nameOk, Option.bind_eq_bind,
     Option.bind_some]
   rw [typeParametersParse _ (by simp only [List.length_append, List.length_cons]; omega)]
   simp [expectTokens, parametersParse, resultTypeParse, bodyParse, resultParse]
@@ -701,7 +701,7 @@ theorem parseGenerics_tokens : ∀ (generics : List GenericDecl) (count fuel : N
       have declarationParse := parseGenericDecl_tokens declaration names fuel bodyFuel
         resultFuel (more.flatMap GenericDecl.tokens ++ rest)
       simp only [List.flatMap_cons, List.append_assoc]
-      rw [parseGenerics, if_pos (startsGeneric_tokens declaration _)]
+      rw [parseGenerics, ite_eq_left (startsGeneric_tokens declaration _)]
       simp [declarationParse, tailParse]
   | _, 0, _, _, _, enough, _ => absurd enough (Nat.not_lt_zero _)
 
@@ -723,7 +723,7 @@ theorem parseInfixLeaf_reserved {fuel : Nat} {text : String} {more : List Token}
     parseInfixLeaf (fuel + 1) (.ident text :: more) =
       (parseStmt (fuel + 1) (.ident text :: more)).map
         fun parsed => (.plain parsed.1, parsed.2) := by
-  simp only [parseInfixLeaf, notLet, if_false, reserved, if_true]
+  simp only [parseInfixLeaf, notLet, ite_false, reserved, ite_true]
   cases parseStmt (fuel + 1) (.ident text :: more) <;> rfl
 
 theorem parseInfixLeaf_tokens (statement : InfixLeaf) (names : statement.NamesOk) (fuel : Nat)
@@ -890,7 +890,7 @@ theorem parseInfixStmt_tokens (statement : InfixStmt)
       have leafParse := parseInfixLeaf_tokens statement names (fuel + 1)
         (by simpa [InfixStmt.size] using enough) rest
       show parseInfixStmt (fuel + 1) (statement.tokens ++ rest) = _
-      rw [parseInfixStmt, if_neg notMatch, leafParse]
+      rw [parseInfixStmt, ite_eq_right notMatch, leafParse]
       rfl
   | matchPair scrutinee first second body =>
       have firstOk : isReserved first = false := names first (by simp [InfixStmt.identifiers])
@@ -2006,16 +2006,16 @@ theorem parseLoopStmts_of_parseStmts : ∀ (fuel : Nat) {tokens rest : List Toke
       unfold parseStmts at parsed
       unfold parseLoopStmts
       by_cases ends : blockEnds tokens = true
-      · rw [if_pos ends] at parsed ⊢
+      · rw [ite_eq_left ends] at parsed ⊢
         simp only [Option.some.injEq, Prod.mk.injEq] at parsed
         obtain ⟨rfl, rfl⟩ := parsed
         rfl
-      · rw [if_neg ends] at parsed ⊢
+      · rw [ite_eq_right ends] at parsed ⊢
         cases statementParse : parseStmt fuel tokens with
         | none => simp [statementParse] at parsed
         | some pair =>
             obtain ⟨statement, middle⟩ := pair
-            rw [if_neg (parseStmt_not_while statementParse)]
+            rw [ite_eq_right (parseStmt_not_while statementParse)]
             simp only [statementParse, Option.bind_eq_bind, Option.bind_some] at parsed ⊢
             cases restParse : parseStmts fuel middle with
             | none => simp [restParse] at parsed
@@ -2037,14 +2037,14 @@ theorem parseLoopFileWith_of_parseFileWith {fuel : Nat} {tokens : List Token}
     body, rest₁₁, bodyParse, rest₁₂, returnKeyword, result, rest₁₃, resultParse, rest₁₄,
     closing, final⟩ := parsed
   by_cases empty : rest₁₄ = []
-  · rw [if_pos empty] at final
+  · rw [ite_eq_left empty] at final
     simp only [Option.some.injEq] at final
     subst final
     simp [parseLoopFileWith, imports, aliasesParse, functionsParse, contractKeyword,
       contractParse, functionKeyword, methodParse, opening, parametersParse, signature,
       parseLoopStmts_of_parseStmts fuel bodyParse, returnKeyword, resultParse, closing, empty,
       SourceFile.toLoop]
-  · rw [if_neg empty] at final
+  · rw [ite_eq_right empty] at final
     cases final
 
 theorem parseLoopSource_of_parseSource {source : String} {file : SourceFile}
@@ -2098,8 +2098,8 @@ theorem parseLoopStmts_tokens : ∀ (statements : List LoopStmt) (fuel : Nat) (r
         (fun name mem => names name (by simp [LoopStmt.listIdentifiers, mem]))
         (by simp only [LoopStmt.listSize] at enough; omega) ends
       simp only [LoopStmt.listTokens, LoopStmt.tokens, List.append_assoc]
-      rw [parseLoopStmts, if_neg (by rw [Stmt.blockEnds_tokens statement statementNames]; simp),
-        if_neg (Stmt.tokens_not_while statement _)]
+      rw [parseLoopStmts, ite_eq_right (by rw [Stmt.blockEnds_tokens statement statementNames]; simp),
+        ite_eq_right (Stmt.tokens_not_while statement _)]
       simp [statementParse, tailParse]
   | .whileLoop op left right body :: tail, fuel + 1, rest, names, enough, ends => by
       have tailParse := parseLoopStmts_tokens tail fuel rest

@@ -1553,14 +1553,14 @@ private theorem cutoff_unique {α : Type} (f : Nat → Option α) (value : α)
   have lower : previous < required := by
     by_cases order : required ≤ previous
     · have impossible := formula previous
-      rw [if_pos order, below] at impossible
+      rw [ite_eq_left order, below] at impossible
       cases impossible
     · omega
   have upper : required ≤ previous + 1 := by
     by_cases order : required ≤ previous + 1
     · exact order
     · have impossible := formula (previous + 1)
-      rw [if_neg order, atNext] at impossible
+      rw [ite_eq_right order, atNext] at impossible
       cases impossible
   omega
 
@@ -3547,11 +3547,11 @@ private theorem thresholdAt {α : Type} {search : Nat → Option α} {expected a
     (threshold : ∃ required : Nat, 0<required ∧ ∀ budget, search budget=if required≤budget then some expected else none) :
     ∃ required : Nat, required=n+1 ∧ 0<required ∧ ∀ budget, search budget=if required≤budget then some expected else none := by
   obtain ⟨required,positive,formula⟩ := threshold
-  have below : ¬required≤n := by intro order; have h := formula n; rw [if_pos order,low] at h; cases h
+  have below : ¬required≤n := by intro order; have h := formula n; rw [ite_eq_left order,low] at h; cases h
   have above : required≤n+1 := by
     by_cases order : required≤n+1
     · exact order
-    · have h := formula (n+1); rw [if_neg order,high] at h; cases h
+    · have h := formula (n+1); rw [ite_eq_right order,high] at h; cases h
   exact ⟨required,by omega,positive,formula⟩
 private def absent {α : Type} (search : Nat → Option α) (large : Nat)
     (down : ∀ {small large : Nat}, small≤large → search large=none → search small=none) : IO (PLift (search large=none)) := do

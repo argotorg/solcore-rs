@@ -859,7 +859,7 @@ theorem typeWellScopedWithin
   | false =>
       simpa [admissibleTypeVariables, residual] using member
   | true =>
-      simp only [admissibleTypeVariables, residual, if_true] at member ⊢
+      simp only [admissibleTypeVariables, residual, ite_true] at member ⊢
       rcases List.mem_append.mp member with contextMember | occurrence
       · exact List.mem_append.mpr (Or.inl contextMember)
       · exact List.mem_append.mpr (Or.inr

@@ -8081,7 +8081,7 @@ private theorem mem_mergeVariables_iff (metavariable : TypeVarId)
         metavariable ∈ left ∨ metavariable ∈ head :: tail
       rw [induction]
       by_cases present : head ∈ left
-      · simp only [if_pos present, List.mem_cons]
+      · simp only [ite_eq_left present, List.mem_cons]
         constructor
         · rintro (member | member)
           · exact Or.inl member

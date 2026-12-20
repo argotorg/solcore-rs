@@ -18,7 +18,7 @@ theorem stops {p : Program} (ext : Sol.Main.program.Extends p) (s : Evm.State)
   rw [miss]
   have guard := Token.certificate.fallback_guard ext (enter s)
   have payable : Sol.Main.returning.Returning.contract.fallback.any (·.payable) = true := rfl
-  rw [if_pos (Or.inl payable)] at guard
+  rw [ite_eq_left (Or.inl payable)] at guard
   apply guard
   intro cells
   change CallOutcome (applyFunction p Callback.instantiation [] []) _ _ _

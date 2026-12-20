@@ -473,7 +473,7 @@ theorem Scope.get?_eq_none_of_not_mem {scope : Scope} {name : String}
   | cons binding rest ih =>
       obtain ⟨bound, value⟩ := binding
       simp only [Scope.names, List.map_cons, List.mem_cons, not_or] at absent
-      simp only [Scope.get?, if_neg (Ne.symm absent.1)]
+      simp only [Scope.get?, ite_eq_right (Ne.symm absent.1)]
       exact ih absent.2
 
 theorem Scope.set?_spec {scope : Scope} {name : String} {old : Value} (value : Value)
@@ -489,7 +489,7 @@ theorem Scope.set?_spec {scope : Scope} {name : String} {old : Value} (value : V
         refine ⟨(bound, value) :: rest, by simp [Scope.set?], rfl, ?_⟩
         intro other
         by_cases hit : bound = other <;> simp [Scope.get?, hit]
-      · simp only [Scope.get?, if_neg same] at found
+      · simp only [Scope.get?, ite_eq_right same] at found
         obtain ⟨rest', set, names, lookup⟩ := ih found
         refine ⟨(bound, previous) :: rest', by simp [Scope.set?, same, set], ?_, ?_⟩
         · simp [Scope.names] at names ⊢
@@ -508,7 +508,7 @@ theorem Scope.set?_eq_none {scope : Scope} {name : String} (value : Value)
       obtain ⟨bound, previous⟩ := binding
       by_cases same : bound = name
       · simp [Scope.get?, same] at absent
-      · simp only [Scope.get?, if_neg same] at absent
+      · simp only [Scope.get?, ite_eq_right same] at absent
         simp [Scope.set?, same, ih absent]
 
 theorem Frames.lookup_cons (scope : Scope) (outer : Frames) (name : String) :

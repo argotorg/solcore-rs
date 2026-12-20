@@ -45,7 +45,7 @@ private theorem error_read (mem : Nat → Evm.Byte) (selector : Word) :
   · intro i left _
     have inside : i < 4 := by simpa [Evm.readBytes] using left
     simp [errorBytes, Evm.readBytes, Evm.writeWord, Evm.writeBytes]
-    rw [dif_pos (by omega)]
+    rw [dite_eq_left (by omega)]
 
 /-- What a checked constructor gives: the value for a clean word, else a revert with the
 error's four bytes. -/
@@ -69,7 +69,7 @@ abbrev Bytes4Clean (w : Word) : Prop := w.shiftRight (Word.ofNatModulo 32) = Wor
 
 /-- `AddressClean` as a bound: the word is below `2^160`. -/
 theorem addressClean_iff (w : Word) : AddressClean w ↔ w.val < 2^160 := by
-  rw [AddressClean, Word.shiftRight, if_pos (by decide), Fin.ext_iff, Fin.shiftRight_val,
+  rw [AddressClean, Word.shiftRight, ite_eq_left (by decide), Fin.ext_iff, Fin.shiftRight_val,
     Nat.shiftRight_eq_div_pow]
   exact Nat.div_eq_zero_iff_lt (by decide)
 

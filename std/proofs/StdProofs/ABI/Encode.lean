@@ -80,9 +80,9 @@ private theorem AllocationCases.outcome {call h ptr v} (cases : AllocationCases 
     CallOutcome call h (bufferResult a.1) a.2 := by
   by_cases dataFits : (ptr.add w32).val + 32 ≤ wordModulus
   · by_cases headerFits : ptr.val + 32 ≤ wordModulus
-    · simpa only [wordAllocationAt, if_pos dataFits, if_pos headerFits, bufferResult] using cases.success dataFits headerFits
-    · simpa only [wordAllocationAt, if_pos dataFits, if_neg headerFits, bufferResult] using cases.badHeader dataFits headerFits
-  · simpa only [wordAllocationAt, if_neg dataFits, bufferResult] using cases.badPayload dataFits
+    · simpa only [wordAllocationAt, ite_eq_left dataFits, ite_eq_left headerFits, bufferResult] using cases.success dataFits headerFits
+    · simpa only [wordAllocationAt, ite_eq_left dataFits, ite_eq_right headerFits, bufferResult] using cases.badHeader dataFits headerFits
+  · simpa only [wordAllocationAt, ite_eq_right dataFits, bufferResult] using cases.badPayload dataFits
 
 syntax "solcore_abi_word_encoder " ident " for " ident " at " "(" ident " : " term ")" &" giving " term:max
   (&" via " term:max)? &" storing " term:max (&" computing " term:max)?

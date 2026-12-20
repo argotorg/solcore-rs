@@ -863,14 +863,14 @@ theorem afterDelimitedElement_reject_sound {α : Type}
       intro elementsRev input rejected failure result
       unfold afterDelimitedElement at result
       by_cases commaPresent : isSymbol input .comma = true
-      · simp only [commaPresent, if_true] at result
+      · simp only [commaPresent, ite_true] at result
         rcases symbol_eq_ok_of_isSymbol_eq_true .comma context commaPresent with
           ⟨comma, commaResult⟩
         simp only [commaResult] at result
         by_cases trailingClose :
             (allowTrailing && isSymbol
               { input with cursor := input.cursor + 1 } closing) = true
-        · simp only [trailingClose, if_true] at result
+        · simp only [trailingClose, ite_true] at result
           have closingPresent : isSymbol
               { input with cursor := input.cursor + 1 } closing = true :=
             by
@@ -885,7 +885,7 @@ theorem afterDelimitedElement_reject_sound {α : Type}
               (allowTrailing && isSymbol
                 { input with cursor := input.cursor + 1 } closing) = false :=
             Bool.eq_false_iff.mpr trailingClose
-          simp only [trailingCloseFalse, Bool.false_eq_true, if_false]
+          simp only [trailingCloseFalse, Bool.false_eq_true, ite_false]
             at result
           cases elementResult : element
               { input with cursor := input.cursor + 1 } with
@@ -907,7 +907,7 @@ theorem afterDelimitedElement_reject_sound {α : Type}
           | ok value afterElement =>
               simp only [elementResult] at result
               by_cases progressed : afterElement.cursor > input.cursor + 1
-              · simp only [progressed, if_true] at result
+              · simp only [progressed, ite_true] at result
                 have commaToken :=
                   (symbol_ok_tokenAt .comma context commaResult).1
                 have continues := preferredCloseNotTaken_of_guard_false
@@ -938,16 +938,16 @@ theorem afterDelimitedElement_reject_sound {α : Type}
               · simp [progressed] at result
       · have commaAbsent : isSymbol input .comma = false :=
           Bool.eq_false_iff.mpr commaPresent
-        simp only [commaAbsent, Bool.false_eq_true, if_false] at result
+        simp only [commaAbsent, Bool.false_eq_true, ite_false] at result
         by_cases closingPresent : isSymbol input closing = true
-        · simp only [closingPresent, if_true] at result
+        · simp only [closingPresent, ite_true] at result
           rcases symbol_eq_ok_of_isSymbol_eq_true closing context
               closingPresent with ⟨closingToken, closingResult⟩
           unfold closeDelimited at result
           simp [closingResult] at result
         · have closingAbsent : isSymbol input closing = false :=
             Bool.eq_false_iff.mpr closingPresent
-          simp only [closingAbsent, Bool.false_eq_true, if_false] at result
+          simp only [closingAbsent, Bool.false_eq_true, ite_false] at result
           unfold rejectAt at result
           cases result
           exact .delimiterMissing
@@ -1004,7 +1004,7 @@ theorem delimitedWithPolicy_reject_sound {α : Type}
       simp only [openingResult] at result
       by_cases emptyClose :
           (allowEmpty && isSymbol afterOpening closing) = true
-      · simp only [emptyClose, if_true] at result
+      · simp only [emptyClose, ite_true] at result
         have closingPresent : isSymbol afterOpening closing = true := by
           cases allowEmpty with
           | false => simp at emptyClose
@@ -1016,7 +1016,7 @@ theorem delimitedWithPolicy_reject_sound {α : Type}
       · have emptyCloseFalse :
             (allowEmpty && isSymbol afterOpening closing) = false :=
           Bool.eq_false_iff.mpr emptyClose
-        simp only [emptyCloseFalse, Bool.false_eq_true, if_false] at result
+        simp only [emptyCloseFalse, Bool.false_eq_true, ite_false] at result
         have continues := preferredCloseNotTaken_of_guard_false closing
           allowEmpty emptyCloseFalse
         cases elementResult : element afterOpening with
@@ -1033,7 +1033,7 @@ theorem delimitedWithPolicy_reject_sound {α : Type}
         | ok first afterFirst =>
             simp only [elementResult] at result
             by_cases progressed : afterFirst.cursor > afterOpening.cursor
-            · simp only [progressed, if_true] at result
+            · simp only [progressed, ite_true] at result
               have ordinary := elementSuccessSound elementResult
               have tailRejected := afterDelimitedElement_reject_sound element
                 ordinaryParses nestedRejects elementSuccessSound
@@ -1296,7 +1296,7 @@ theorem delimited_nonempty_trailing_success_sound {α : Type}
   | reject failure rejected => simp [openingResult] at result
   | ok openingToken afterOpening =>
       have openingSound := symbol_ok_tokenAt opening context openingResult
-      simp only [openingResult, Bool.false_and, Bool.false_eq_true, if_false]
+      simp only [openingResult, Bool.false_and, Bool.false_eq_true, ite_false]
         at result
       cases elementResult : element afterOpening with
       | invariant error => simp [elementResult] at result
@@ -1411,7 +1411,7 @@ theorem delimited_allowEmpty_trailing_success_sound {α : Type}
               .ok values next := by
           unfold delimited delimitedWithPolicy
           simp only [openingResult, Bool.false_and, Bool.false_eq_true,
-            if_false]
+            ite_false]
           exact result
         exact DeclarativeGrammar.TrailingDelimitedListParses.nonempty
           closingAbsentAtInput
@@ -1599,7 +1599,7 @@ private theorem delimited_nonempty_trailing_success_sound_of_diagnosticFree_vari
   | reject failure rejected => simp [openingResult] at result
   | ok openingToken afterOpening =>
       have openingSound := symbol_ok_tokenAt opening context openingResult
-      simp only [openingResult, Bool.false_and, Bool.false_eq_true, if_false]
+      simp only [openingResult, Bool.false_and, Bool.false_eq_true, ite_false]
         at result
       cases elementResult : element afterOpening with
       | invariant error => simp [elementResult] at result
@@ -1697,7 +1697,7 @@ theorem delimited_allowEmpty_trailing_success_sound_of_diagnosticFree
             phase input = .ok values next := by
           unfold delimited delimitedWithPolicy
           simp only [openingResult, Bool.false_and, Bool.false_eq_true,
-            if_false]
+            ite_false]
           exact result
         exact .nonempty closingAbsentAtInput
           (delimited_nonempty_trailing_success_sound_of_diagnosticFree_variant opening
@@ -1888,7 +1888,7 @@ theorem delimited_nonempty_trailing_success_sound_of_diagnosticFree
   | reject failure rejected => simp [openingResult] at result
   | ok openingToken afterOpening =>
       have openingSound := symbol_ok_tokenAt opening context openingResult
-      simp only [openingResult, Bool.false_and, Bool.false_eq_true, if_false]
+      simp only [openingResult, Bool.false_and, Bool.false_eq_true, ite_false]
         at result
       cases elementResult : element afterOpening with
       | invariant error => simp [elementResult] at result
@@ -1996,7 +1996,7 @@ private theorem afterDelimitedElement_noTrailing_success_sound {α : Type}
         | ok comma afterComma =>
             have commaSound := symbol_ok_tokenAt .comma context commaResult
             simp only [commaResult, Bool.false_and, Bool.false_eq_true,
-              if_false] at result
+              ite_false] at result
             cases elementResult : element afterComma with
             | invariant error => simp [elementResult] at result
             | reject failure rejected => simp [elementResult] at result
@@ -2076,7 +2076,7 @@ theorem delimitedNoTrailing_nonempty_success_sound {α : Type}
   | reject failure rejected => simp [openingResult] at result
   | ok openingToken afterOpening =>
       have openingSound := symbol_ok_tokenAt opening context openingResult
-      simp only [openingResult, Bool.false_and, Bool.false_eq_true, if_false]
+      simp only [openingResult, Bool.false_and, Bool.false_eq_true, ite_false]
         at result
       cases elementResult : element afterOpening with
       | invariant error => simp [elementResult] at result
@@ -2191,7 +2191,7 @@ theorem delimitedNoTrailing_allowEmpty_success_sound {α : Type}
                 input = .ok values next := by
           unfold delimitedNoTrailing delimitedWithPolicy
           simp only [openingResult, Bool.false_and, Bool.false_eq_true,
-            if_false]
+            ite_false]
           exact result
         exact DeclarativeGrammar.NoTrailingDelimitedListParses.nonempty
           closingAbsentAtInput
@@ -2274,7 +2274,7 @@ private theorem afterDelimitedElement_noTrailing_diagnosticFree_sound
         | ok comma afterComma =>
             have commaSound := symbol_ok_tokenAt .comma context commaResult
             simp only [commaResult, Bool.false_and, Bool.false_eq_true,
-              if_false] at result
+              ite_false] at result
             cases elementResult : element afterComma with
             | invariant error => simp [elementResult] at result
             | reject failure rejected => simp [elementResult] at result
@@ -2357,7 +2357,7 @@ private theorem delimitedNoTrailing_nonempty_sound_of_diagnosticFree
   | reject failure rejected => simp [openingResult] at result
   | ok openingToken afterOpening =>
       have openingSound := symbol_ok_tokenAt opening context openingResult
-      simp only [openingResult, Bool.false_and, Bool.false_eq_true, if_false]
+      simp only [openingResult, Bool.false_and, Bool.false_eq_true, ite_false]
         at result
       cases elementResult : element afterOpening with
       | invariant error => simp [elementResult] at result
@@ -2456,7 +2456,7 @@ theorem delimitedNoTrailing_allowEmpty_success_sound_of_diagnosticFree
             context phase input = .ok values next := by
           unfold delimitedNoTrailing delimitedWithPolicy
           simp only [openingResult, Bool.false_and, Bool.false_eq_true,
-            if_false]
+            ite_false]
           exact result
         exact .nonempty closingAbsentAtInput
           (delimitedNoTrailing_nonempty_sound_of_diagnosticFree opening closing
@@ -2534,7 +2534,7 @@ private theorem afterNoTrailingElementDiagnosticFreeSound {alpha : Type}
         | ok comma afterComma =>
             have commaSound := symbol_ok_tokenAt .comma context commaResult
             simp only [commaResult, Bool.false_and, Bool.false_eq_true,
-              if_false] at result
+              ite_false] at result
             cases elementResult : element afterComma with
             | invariant error => simp [elementResult] at result
             | reject failure rejected => simp [elementResult] at result
@@ -2621,7 +2621,7 @@ theorem delimitedNoTrailing_nonempty_success_sound_of_diagnosticFree
   | reject failure rejected => simp [openingResult] at result
   | ok openingToken afterOpening =>
       have openingSound := symbol_ok_tokenAt opening context openingResult
-      simp only [openingResult, Bool.false_and, Bool.false_eq_true, if_false]
+      simp only [openingResult, Bool.false_and, Bool.false_eq_true, ite_false]
         at result
       cases elementResult : element afterOpening with
       | invariant error => simp [elementResult] at result
@@ -2734,7 +2734,7 @@ theorem delimitedWithPolicy_false_elements_ne_nil_onSuccess {α : Type}
   | reject failure rejected => simp [openingResult] at result
   | invariant error => simp [openingResult] at result
   | ok openingToken afterOpening =>
-      simp only [openingResult, Bool.false_and, Bool.false_eq_true, if_false]
+      simp only [openingResult, Bool.false_and, Bool.false_eq_true, ite_false]
         at result
       cases elementResult : element afterOpening with
       | reject failure rejected => simp [elementResult] at result
@@ -2962,7 +2962,7 @@ theorem currentInputAt_currentSpan_peekKind (input : State) :
   | none =>
       by_cases inside : input.cursor < input.window.endIndex
       · have missing : input.tokens[input.cursor]? = none := by
-          simpa only [State.peek?, inside, if_true] using found
+          simpa only [State.peek?, inside, ite_true] using found
         have observed := DeclarativeGrammar.CurrentInputAt.missingToken
           (source := input.file.id) (endByte := input.window.endByte)
           (input := input.declarativeRemainder) inside missing

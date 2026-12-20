@@ -40,7 +40,7 @@ theorem optionalLambdaReturnType_success_ordinary_sound
   unfold optionalLambdaReturnType getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .arrow
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     cases arrowResult : symbol .arrow .typeExpr input with
     | invariant error => simp [arrowResult] at result
     | reject failure rejected => simp [arrowResult] at result
@@ -57,7 +57,7 @@ theorem optionalLambdaReturnType_success_ordinary_sound
               (typeSuccessSound typeResult)
   · have absent : isSymbol input .arrow = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent (symbolAbsentAt_of_isSymbol_eq_false .arrow absent)
 
@@ -81,7 +81,7 @@ theorem optionalLambdaReturnType_reject_ordinary_sound
   by_cases present : isSymbol input .arrow
   · rcases symbol_eq_ok_of_isSymbol_eq_true .arrow .typeExpr present with
       ⟨arrow, arrowResult⟩
-    simp only [present, if_true, arrowResult] at result
+    simp only [present, ite_true, arrowResult] at result
     cases typeResult : typeExpr { input with cursor := input.cursor + 1 } with
     | invariant error => simp [typeResult] at result
     | ok type afterType => simp [typeResult, pure] at result
@@ -1353,7 +1353,7 @@ theorem optionalLambdaReturnType_success_sound {input next : State}
   unfold optionalLambdaReturnType getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .arrow
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     rcases bind_ok_components result with
       ⟨arrow, afterArrow, arrowResult, rest⟩
     rcases bind_ok_components rest with
@@ -1364,7 +1364,7 @@ theorem optionalLambdaReturnType_success_sound {input next : State}
       (typeExpr_success_sound typeResult)
   · have arrowAbsent : isSymbol input .arrow = false :=
       Bool.eq_false_iff.mpr present
-    simp only [arrowAbsent, Bool.false_eq_true, if_false, pure] at result
+    simp only [arrowAbsent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent
       (symbolAbsentAt_of_isSymbol_eq_false .arrow arrowAbsent)

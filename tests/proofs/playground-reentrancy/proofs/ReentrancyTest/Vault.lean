@@ -74,7 +74,7 @@ theorem add_two_even (w : Word) (even : w.umod (Word.ofNatModulo 2) = Word.zero)
   have nz : (Word.ofNatModulo 2).val ≠ 0 := by rw [two]; decide
   revert even
   unfold Word.umod Word.add
-  rw [if_neg nz, if_neg nz, Fin.ext_iff, Fin.ext_iff, Fin.val_mod, Fin.val_mod, Fin.val_add, two]
+  rw [ite_eq_right nz, ite_eq_right nz, Fin.ext_iff, Fin.ext_iff, Fin.val_mod, Fin.val_mod, Fin.val_add, two]
   simp only [Word.zero, wordModulus]
   omega
 

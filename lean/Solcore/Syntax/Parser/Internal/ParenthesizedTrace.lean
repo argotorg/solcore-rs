@@ -162,16 +162,16 @@ theorem optionalDotConstructorArguments_ordinary_of_unrestrictedElementFuel
     (∃ failure next, optionalDotConstructorArguments nested input = .reject failure next) := by
   cases present : isSymbol input .leftParen with
   | false => exact .inl ⟨none, input, by
-      simp only [optionalDotConstructorArguments, getState, bind, present, Bool.false_eq_true, if_false, pure]⟩
+      simp only [optionalDotConstructorArguments, getState, bind, present, Bool.false_eq_true, ite_false, pure]⟩
   | true =>
       rcases delimitedWithPolicy_ordinary_of_unrestrictedElementFuel .leftParen .rightParen true false
         nested .expression .expression nestedFuel contract input adequate with
         ⟨values, next, result⟩ | ⟨failure, rejected, result⟩
       · exact .inl ⟨some values, next, by
-          simp only [optionalDotConstructorArguments, getState, bind, present, if_true,
+          simp only [optionalDotConstructorArguments, getState, bind, present, ite_true,
             delimitedNoTrailing, result, pure]⟩
       · exact .inr ⟨failure, rejected, by
-          simp only [optionalDotConstructorArguments, getState, bind, present, if_true,
+          simp only [optionalDotConstructorArguments, getState, bind, present, ite_true,
             delimitedNoTrailing, result]⟩
 
 theorem optionalDotConstructorArguments_ne_invariant_of_unrestrictedElementFuel
@@ -860,7 +860,7 @@ theorem expressionAtom_trace_success_complete
       rw [← rewindEq, ← ownerEq, ← endEq] at recovered
       rcases recoverAtom_trace_success_complete (input := rewound.emit original.toDiagnostic) recovered with
         ⟨output, result, afterEq, events⟩
-      refine ⟨output, by simpa only [expressionAtom, coreResult, guard, Bool.false_eq_true, if_false] using result,
+      refine ⟨output, by simpa only [expressionAtom, coreResult, guard, Bool.false_eq_true, ite_false] using result,
         afterEq, ?_⟩
       have events' : output.diagnostics = (failed.diagnostics ++ [original.toDiagnostic]) ++ recoveryTrace := by
         simpa only [State.emit, rewound, State.diagnostics, List.reverse_cons] using events
@@ -882,7 +882,7 @@ theorem expressionAtom_trace_reject_complete
       rw [← rewindEq] at stops
       have guard := (isAtomBoundary_true_iff rewound).mpr stops
       dsimp only [rewound] at guard
-      exact ⟨original, rewound, by simp only [expressionAtom, coreResult, guard, if_true]; rfl,
+      exact ⟨original, rewound, by simp only [expressionAtom, coreResult, guard, ite_true]; rfl,
         rewindEq, reportEq, coreEvents⟩
   | recovery coreRejected continues recoveryRejected =>
       rename_i failedR coreReport coreTraceEvents recoveryTrace
@@ -900,7 +900,7 @@ theorem expressionAtom_trace_reject_complete
       rcases recoverAtom_trace_reject_complete (input := rewound.emit original.toDiagnostic) recoveryRejected with
         ⟨failure, rejected, result, afterEq, finalReportEq, events⟩
       refine ⟨failure, rejected,
-        by simpa only [expressionAtom, coreResult, guard, Bool.false_eq_true, if_false] using result,
+        by simpa only [expressionAtom, coreResult, guard, Bool.false_eq_true, ite_false] using result,
         afterEq, finalReportEq, ?_⟩
       have events' : rejected.diagnostics = (failed.diagnostics ++ [original.toDiagnostic]) ++ recoveryTrace := by
         simpa only [State.emit, rewound, State.diagnostics, List.reverse_cons] using events
@@ -1349,7 +1349,7 @@ theorem tupleTail_trace_success_complete
           rcases (closeTuple_trace_success_iff opening elementsRev
               (input := { input with cursor := input.cursor + 1 })).mp ⟨⟨closingSpan, finish, rfl⟩, rfl⟩ with
             ⟨output, result, afterEq, diagnostics⟩
-          exact ⟨output, by simpa only [tupleTail, commaResult, closingPresent, if_true, List.append_nil] using result,
+          exact ⟨output, by simpa only [tupleTail, commaResult, closingPresent, ite_true, List.append_nil] using result,
             afterEq, diagnostics⟩
       | final commaSpan closingSpan comma absent child progress noComma finish =>
           rename_i afterComma afterElement value
@@ -1368,7 +1368,7 @@ theorem tupleTail_trace_success_complete
           refine ⟨output, ?_, finalEq, ?_⟩
           · simp only [tupleTail, commaResult, symbol_absent .rightParen
               (input := { input with cursor := input.cursor + 1 }) absent, Bool.false_eq_true,
-              if_false, childResult, nextProgress, if_true, symbol_absent .comma noCommaNext]
+              ite_false, childResult, nextProgress, ite_true, symbol_absent .comma noCommaNext]
             simpa only [List.reverse_cons] using result
           · rw [diagnostics, List.append_nil]
             exact childEq
@@ -1392,7 +1392,7 @@ theorem tupleTail_trace_success_complete
           refine ⟨output, ?_, finalEq, ?_⟩
           · simp only [tupleTail, commaResult, symbol_absent .rightParen
               (input := { input with cursor := input.cursor + 1 }) absent, Bool.false_eq_true,
-              if_false, childResult, nextProgress, if_true, tupleTailTrace_comma_present tailAtNext]
+              ite_false, childResult, nextProgress, ite_true, tupleTailTrace_comma_present tailAtNext]
             simpa only [List.reverse_cons, List.append_assoc, List.singleton_append] using result
           · rw [diagnostics, childEq]; exact List.append_assoc _ _ _
 
@@ -1441,7 +1441,7 @@ theorem parenthesized_trace_success_complete
       rcases (closeTuple_trace_success_iff { span := openingSpan, value := .symbol .leftParen } []
           (input := { input with cursor := input.cursor + 1 })).mp ⟨⟨closingSpan, finish, rfl⟩, rfl⟩ with
         ⟨output, result, afterEq, diagnostics⟩
-      exact ⟨output, by simpa only [parenthesized, openingResult, closingPresent, if_true, List.reverse_nil] using result,
+      exact ⟨output, by simpa only [parenthesized, openingResult, closingPresent, ite_true, List.reverse_nil] using result,
         afterEq, diagnostics⟩
   | group openingSpan closingSpan opening absent child progress noComma finish =>
       rename_i afterOpening afterElement element
@@ -1459,7 +1459,7 @@ theorem parenthesized_trace_success_complete
           ⟨⟨closingSpan, finishNext, rfl⟩, rfl⟩ with ⟨output, result, finalEq, diagnostics⟩
       refine ⟨output, ?_, finalEq, ?_⟩
       · simpa only [parenthesized, openingResult, symbol_absent .rightParen
-          (input := { input with cursor := input.cursor + 1 }) absent, Bool.false_eq_true, if_false,
+          (input := { input with cursor := input.cursor + 1 }) absent, Bool.false_eq_true, ite_false,
           childResult, Nat.not_le_of_gt nextProgress, symbol_absent .comma noCommaNext,
           List.reverse_cons, List.reverse_nil, List.nil_append] using result
       · rw [diagnostics, List.append_nil]; exact childEq
@@ -1480,8 +1480,8 @@ theorem parenthesized_trace_success_complete
         ⟨output, result, finalEq, diagnostics⟩
       refine ⟨output, ?_, finalEq, ?_⟩
       · simp only [parenthesized, openingResult, symbol_absent .rightParen
-          (input := { input with cursor := input.cursor + 1 }) absent, Bool.false_eq_true, if_false,
-          childResult, Nat.not_le_of_gt nextProgress, tupleTailTrace_comma_present tailAtNext, if_true]
+          (input := { input with cursor := input.cursor + 1 }) absent, Bool.false_eq_true, ite_false,
+          childResult, Nat.not_le_of_gt nextProgress, tupleTailTrace_comma_present tailAtNext, ite_true]
         simpa only [List.reverse_cons, List.reverse_nil, List.nil_append, List.singleton_append] using result
       · rw [diagnostics, childEq]; exact List.append_assoc _ _ _
 
@@ -1714,7 +1714,7 @@ theorem tupleTail_reject_trace_sound
             simp [closingPresent, closeTuple_eq_of_symbol, closingResult] at result
           · have closingFalse := Bool.eq_false_iff.mpr closingPresent
             have closingAbsent := symbolAbsentAt_of_isSymbol_eq_false .rightParen closingFalse
-            simp only [closingFalse, Bool.false_eq_true, if_false] at result
+            simp only [closingFalse, Bool.false_eq_true, ite_false] at result
             cases childResult : nested afterComma with
             | invariant error => simp [childResult] at result
             | reject childFailure childRejected =>
@@ -1727,13 +1727,13 @@ theorem tupleTail_reject_trace_sound
             | ok value next =>
                 simp only [childResult] at result
                 by_cases progress : next.cursor > afterComma.cursor
-                · simp only [progress, if_true] at result
+                · simp only [progress, ite_true] at result
                   rcases successSound childResult with ⟨childEvents, childParsed, childEq⟩
                   have frame := contextFrame childResult
                   have childAtInput : elementTrace input.file.id input.window.endByte afterComma.declarativeRemainder
                       value next.declarativeRemainder childEvents := by simpa only [shape] using childParsed
                   by_cases commaPresent : isSymbol next .comma = true
-                  · simp only [commaPresent, if_true] at result
+                  · simp only [commaPresent, ite_true] at result
                     rcases symbol_eq_ok_of_isSymbol_eq_true .comma .expression commaPresent with ⟨nextComma, nextResult⟩
                     rcases ih (value :: elementsRev) next failure rejected result with ⟨tailEvents, tailRejected, tailEq⟩
                     have tailAtInput : DeclarativeGrammar.ParenthesizedTupleTailTraceRejects elementTrace elementRejects
@@ -1744,7 +1744,7 @@ theorem tupleTail_reject_trace_sound
                     rw [tailEq, childEq, List.append_assoc]
                     simp only [shape, State.diagnostics]
                   · have commaFalse := Bool.eq_false_iff.mpr commaPresent
-                    simp only [commaFalse, Bool.false_eq_true, if_false] at result
+                    simp only [commaFalse, Bool.false_eq_true, ite_false] at result
                     have rejectedEq := closeTuple_reject_state_eq opening (value :: elementsRev) result
                     subst rejected
                     have reported := (closeTuple_reject_reports_iff opening (value :: elementsRev)).mpr ⟨failure, result, rfl⟩
@@ -1752,7 +1752,7 @@ theorem tupleTail_reject_trace_sound
                       (symbolAbsentAt_of_isSymbol_eq_false .comma commaFalse) reported.1 ?_, ?_⟩
                     · simpa only [frame.1, frame.2, shape] using reported.2
                     · simpa only [shape, State.diagnostics] using childEq
-                · simp only [progress, if_false] at result
+                · simp only [progress, ite_false] at result
                   contradiction
 
 end Solcore.Syntax.Parser.ExpressionAtomInternals
@@ -1801,7 +1801,7 @@ theorem tupleTail_trace_reject_complete
             ⟨failure, rejected, result, afterEq, reportEq, diagnostics⟩
           exact ⟨failure, rejected, by
             simp only [tupleTail, commaResult, symbol_absent .rightParen
-              (input := { input with cursor := input.cursor + 1 }) absent, Bool.false_eq_true, if_false, result],
+              (input := { input with cursor := input.cursor + 1 }) absent, Bool.false_eq_true, ite_false, result],
             afterEq, reportEq, diagnostics⟩
       | closingMissing commaSpan comma absent child progress noComma noClosing reported =>
           rename_i afterComma value
@@ -1823,8 +1823,8 @@ theorem tupleTail_trace_reject_complete
             ⟨failure, result, reportEq⟩
           exact ⟨failure, next, by
             simp only [tupleTail, commaResult, symbol_absent .rightParen
-              (input := { input with cursor := input.cursor + 1 }) absent, Bool.false_eq_true, if_false,
-              childResult, nextProgress, if_true, symbol_absent .comma noCommaNext, result],
+              (input := { input with cursor := input.cursor + 1 }) absent, Bool.false_eq_true, ite_false,
+              childResult, nextProgress, ite_true, symbol_absent .comma noCommaNext, result],
             afterEq, reportEq, childEq⟩
       | laterRejected commaSpan nextSpan comma absent child progress nextComma tail =>
           rename_i afterComma afterElement value childEvents tailEvents
@@ -1851,8 +1851,8 @@ theorem tupleTail_trace_reject_complete
             ⟨failure, rejected, result, finalEq, reportEq, diagnostics⟩
           refine ⟨failure, rejected, ?_, finalEq, reportEq, ?_⟩
           · simp only [tupleTail, commaResult, symbol_absent .rightParen
-              (input := { input with cursor := input.cursor + 1 }) absent, Bool.false_eq_true, if_false,
-              childResult, nextProgress, if_true, nextCommaPresent]
+              (input := { input with cursor := input.cursor + 1 }) absent, Bool.false_eq_true, ite_false,
+              childResult, nextProgress, ite_true, nextCommaPresent]
             exact result
           · rw [diagnostics, childEq, List.append_assoc]
             rfl
@@ -1914,7 +1914,7 @@ theorem parenthesized_reject_trace_sound
         simp [closingPresent, closeTuple_eq_of_symbol, closingResult] at result
       · have closingFalse := Bool.eq_false_iff.mpr closingPresent
         have closingAbsent := symbolAbsentAt_of_isSymbol_eq_false .rightParen closingFalse
-        simp only [closingFalse, Bool.false_eq_true, if_false] at result
+        simp only [closingFalse, Bool.false_eq_true, ite_false] at result
         cases childResult : nested afterOpening with
         | invariant error => simp [childResult] at result
         | reject childFailure childRejected =>
@@ -1927,16 +1927,16 @@ theorem parenthesized_reject_trace_sound
         | ok first next =>
             simp only [childResult] at result
             by_cases noProgress : next.cursor ≤ afterOpening.cursor
-            · simp only [noProgress, if_true] at result
+            · simp only [noProgress, ite_true] at result
               contradiction
-            · simp only [noProgress, if_false] at result
+            · simp only [noProgress, ite_false] at result
               have progress : afterOpening.cursor < next.cursor := Nat.lt_of_not_ge noProgress
               rcases successSound childResult with ⟨childEvents, childParsed, childEq⟩
               have frame := contextFrame childResult
               have childAtInput : elementTrace input.file.id input.window.endByte afterOpening.declarativeRemainder
                   first next.declarativeRemainder childEvents := by simpa only [shape] using childParsed
               by_cases commaPresent : isSymbol next .comma = true
-              · simp only [commaPresent, if_true] at result
+              · simp only [commaPresent, ite_true] at result
                 rcases symbol_eq_ok_of_isSymbol_eq_true .comma .expression commaPresent with ⟨comma, commaResult⟩
                 rcases tupleTail_reject_trace_sound successSound rejectSound contextFrame opening
                   (next.remainingCount + 1) [first] next failure rejected result with ⟨tailEvents, tailRejected, tailEq⟩
@@ -1948,7 +1948,7 @@ theorem parenthesized_reject_trace_sound
                 rw [tailEq, childEq, List.append_assoc]
                 simp only [shape, State.diagnostics]
               · have commaFalse := Bool.eq_false_iff.mpr commaPresent
-                simp only [commaFalse, Bool.false_eq_true, if_false] at result
+                simp only [commaFalse, Bool.false_eq_true, ite_false] at result
                 have rejectedEq := closeTuple_reject_state_eq opening [first] result
                 subst rejected
                 have reported := (closeTuple_reject_reports_iff opening [first]).mpr ⟨failure, result, rfl⟩
@@ -1995,7 +1995,7 @@ theorem parenthesized_trace_reject_complete
         ⟨failure, rejected, result, afterEq, reportEq, diagnostics⟩
       exact ⟨failure, rejected, by
         simp only [parenthesized, openingResult, symbol_absent .rightParen
-          (input := { input with cursor := input.cursor + 1 }) absent, Bool.false_eq_true, if_false, result],
+          (input := { input with cursor := input.cursor + 1 }) absent, Bool.false_eq_true, ite_false, result],
         afterEq, reportEq, diagnostics⟩
   | closingMissing openingSpan opening absent child progress noComma noClosing reported =>
       rename_i afterOpening value
@@ -2019,7 +2019,7 @@ theorem parenthesized_trace_reject_complete
           ⟨noClosingNext, reportNext⟩ with ⟨failure, result, reportEq⟩
       exact ⟨failure, next, by
         simp only [parenthesized, openingResult, symbol_absent .rightParen
-          (input := { input with cursor := input.cursor + 1 }) absent, Bool.false_eq_true, if_false,
+          (input := { input with cursor := input.cursor + 1 }) absent, Bool.false_eq_true, ite_false,
           childResult, nextProgress, symbol_absent .comma noCommaNext, result],
         afterEq, reportEq, childEq⟩
   | tailRejected openingSpan commaSpan opening absent child progress comma tail =>
@@ -2046,8 +2046,8 @@ theorem parenthesized_trace_reject_complete
         ⟨failure, rejected, result, finalEq, reportEq, diagnostics⟩
       refine ⟨failure, rejected, ?_, finalEq, reportEq, ?_⟩
       · simp only [parenthesized, openingResult, symbol_absent .rightParen
-          (input := { input with cursor := input.cursor + 1 }) absent, Bool.false_eq_true, if_false,
-          childResult, nextProgress, commaPresent, if_true]
+          (input := { input with cursor := input.cursor + 1 }) absent, Bool.false_eq_true, ite_false,
+          childResult, nextProgress, commaPresent, ite_true]
         exact result
       · rw [diagnostics, childEq, List.append_assoc]
         rfl

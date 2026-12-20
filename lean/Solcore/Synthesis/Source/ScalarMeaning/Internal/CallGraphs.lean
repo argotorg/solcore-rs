@@ -413,16 +413,16 @@ theorem apply_ok {functions : List String} {target : Target} {locals : List Stri
   | word =>
       by_cases below : index < locals.length
       · dsimp only [CallGraphRenderer.renderWithFunctions] at equation
-        rw [if_pos below] at equation
+        rw [ite_eq_left below] at equation
         cases equation
       · cases found : functions[index - locals.length]? with
         | none =>
             dsimp only [CallGraphRenderer.renderWithFunctions] at equation
-            rw [if_neg below, found] at equation
+            rw [ite_eq_right below, found] at equation
             cases equation
         | some callee =>
             dsimp only [CallGraphRenderer.renderWithFunctions] at equation
-            rw [if_neg below, found] at equation
+            rw [ite_eq_right below, found] at equation
             obtain ⟨value, valueEquation, equation⟩ := except_bind_eq_ok equation
             exact ⟨rfl, Nat.le_of_not_lt below, callee, value, rfl, valueEquation,
               (Except.ok.inj equation).symm⟩
@@ -504,12 +504,12 @@ namespace Evm
 
 theorem toSigned_of_lt (word : Nat) (small : word < 2 ^ 255) :
     toSigned word = (word : Int) := by
-  rw [toSigned, if_pos small]
+  rw [toSigned, ite_eq_left small]
 
 theorem toSigned_of_ge (word : Nat) (large : ¬ word < 2 ^ 255)
     (bound : word < 2 ^ 256) :
     toSigned word = Int.negSucc (2 ^ 256 - 1 - word) := by
-  rw [toSigned, if_neg large, Int.negSucc_eq, modulus]
+  rw [toSigned, ite_eq_right large, Int.negSucc_eq, modulus]
   omega
 
 theorem ofSigned_cast (value : Nat) (bound : value < 2 ^ 256) :
@@ -569,9 +569,9 @@ theorem bne_true_true : (true != true) = false := rfl
 theorem bnot_ite_beq_zero (condition : Prop) [Decidable condition] :
     (!((if condition then 1 else 0 : Nat) == 0)) = decide condition := by
   by_cases h : condition
-  · rw [if_pos h, decide_eq_true h]
+  · rw [ite_eq_left h, decide_eq_true h]
     rfl
-  · rw [if_neg h, decide_eq_false h]
+  · rw [ite_eq_right h, decide_eq_false h]
     rfl
 
 end Evm
@@ -600,11 +600,11 @@ theorem signedNegative_of_ge (value : Word) (large : ¬ value.val < 2 ^ 255) :
 
 theorem signedMagnitude_of_lt (value : Word) (small : value.val < 2 ^ 255) :
     value.signedMagnitude = value.val := by
-  rw [signedMagnitude, signedNegative_of_lt value small, if_neg Bool.false_ne_true]
+  rw [signedMagnitude, signedNegative_of_lt value small, ite_eq_right Bool.false_ne_true]
 
 theorem signedMagnitude_of_ge (value : Word) (large : ¬ value.val < 2 ^ 255) :
     value.signedMagnitude = 2 ^ 256 - value.val := by
-  rw [signedMagnitude, signedNegative_of_ge value large, if_pos rfl]
+  rw [signedMagnitude, signedNegative_of_ge value large, ite_eq_left rfl]
   rfl
 
 theorem ofSignedMagnitude_false_val (magnitude : Nat) :
@@ -617,15 +617,15 @@ theorem shiftArithmeticRight_neg_val (value shift : Word) (small : shift.val < 2
     (negative : ¬ value.val < 2 ^ 255) :
     (value.shiftArithmeticRight shift).val =
       (2 ^ 256 - 1 - (2 ^ 256 - 1 - value.val) / 2 ^ shift.val) % 2 ^ 256 := by
-  rw [shiftArithmeticRight, if_pos small, if_neg negative]
+  rw [shiftArithmeticRight, ite_eq_left small, ite_eq_right negative]
   rfl
 
 theorem signExtend_small_clear_val (index value : Word) (small : index.val < 32)
     (clear : value.val % 2 ^ (8 * (index.val + 1)) < 2 ^ (8 * (index.val + 1) - 1)) :
     (index.signExtend value).val = value.val % 2 ^ (8 * (index.val + 1)) % 2 ^ 256 := by
-  rw [signExtend, if_pos small]
+  rw [signExtend, ite_eq_left small]
   dsimp only
-  rw [if_pos clear]
+  rw [ite_eq_left clear]
   rfl
 
 theorem signExtend_small_set_val (index value : Word) (small : index.val < 32)
@@ -633,14 +633,14 @@ theorem signExtend_small_set_val (index value : Word) (small : index.val < 32)
     (index.signExtend value).val =
       (2 ^ 256 - 2 ^ (8 * (index.val + 1)) + value.val % 2 ^ (8 * (index.val + 1))) %
         2 ^ 256 := by
-  rw [signExtend, if_pos small]
+  rw [signExtend, ite_eq_left small]
   dsimp only
-  rw [if_neg set]
+  rw [ite_eq_right set]
   rfl
 
 theorem signExtend_large (index value : Word) (large : ¬ index.val < 32) :
     index.signExtend value = value := by
-  rw [signExtend, if_neg large]
+  rw [signExtend, ite_eq_right large]
 
 theorem modularPowLoop_val (base accumulator exponent : Nat) :
     modularPowLoop base accumulator exponent = accumulator * base ^ exponent % 2 ^ 256 := by
@@ -649,19 +649,19 @@ theorem modularPowLoop_val (base accumulator exponent : Nat) :
     rw [modularPowLoop]
     have modulusEq : wordModulus = 2 ^ 256 := rfl
     by_cases zero : exponent = 0
-    · rw [dif_pos zero, zero, Nat.pow_zero, Nat.mul_one, modulusEq]
-    · rw [dif_neg zero]
+    · rw [dite_eq_left zero, zero, Nat.pow_zero, Nat.mul_one, modulusEq]
+    · rw [dite_eq_right zero]
       dsimp only
       rw [ih (exponent / 2) (Nat.div_lt_self (Nat.pos_of_ne_zero zero) (by decide)),
         modulusEq]
       by_cases odd : exponent % 2 = 1
-      · rw [if_pos odd, Nat.mul_mod, Nat.mod_mod, ← Nat.pow_mod, ← Nat.mul_mod,
+      · rw [ite_eq_left odd, Nat.mul_mod, Nat.mod_mod, ← Nat.pow_mod, ← Nat.mul_mod,
           Nat.mul_pow]
         generalize split : exponent / 2 = half
         rw [(by omega : exponent = Nat.succ (half + half)), Nat.pow_succ base (half + half),
           Nat.pow_add base half half]
         ac_rfl
-      · rw [if_neg odd, Nat.mul_mod, Nat.mod_mod, ← Nat.pow_mod, ← Nat.mul_mod,
+      · rw [ite_eq_right odd, Nat.mul_mod, Nat.mod_mod, ← Nat.pow_mod, ← Nat.mul_mod,
           Nat.mul_pow]
         generalize split : exponent / 2 = half
         rw [(by omega : exponent = half + half), Nat.pow_add base half half]
@@ -675,8 +675,8 @@ theorem evm_sdiv (left right : Word) : Evm.sdiv left.val right.val = (left.sdiv 
   have leftBound : left.val < 2 ^ 256 := left.isLt
   have rightBound : right.val < 2 ^ 256 := right.isLt
   by_cases zero : right.val = 0
-  · rw [Evm.sdiv, if_pos zero, Word.sdiv, if_pos zero, CoreWord.zero_val]
-  · rw [Evm.sdiv, if_neg zero, Word.sdiv, if_neg zero]
+  · rw [Evm.sdiv, ite_eq_left zero, Word.sdiv, ite_eq_left zero, CoreWord.zero_val]
+  · rw [Evm.sdiv, ite_eq_right zero, Word.sdiv, ite_eq_right zero]
     by_cases leftSmall : left.val < 2 ^ 255 <;> by_cases rightSmall : right.val < 2 ^ 255
     · rw [Evm.toSigned_of_lt _ leftSmall, Evm.toSigned_of_lt _ rightSmall, Evm.tdiv_cast_cast,
         Evm.ofSigned_cast _ (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) leftBound),
@@ -716,8 +716,8 @@ theorem evm_smod (left right : Word) : Evm.smod left.val right.val = (left.smod 
   have leftBound : left.val < 2 ^ 256 := left.isLt
   have rightBound : right.val < 2 ^ 256 := right.isLt
   by_cases zero : right.val = 0
-  · rw [Evm.smod, if_pos zero, Word.smod, if_pos zero, CoreWord.zero_val]
-  · rw [Evm.smod, if_neg zero, Word.smod, if_neg zero]
+  · rw [Evm.smod, ite_eq_left zero, Word.smod, ite_eq_left zero, CoreWord.zero_val]
+  · rw [Evm.smod, ite_eq_right zero, Word.smod, ite_eq_right zero]
     by_cases leftSmall : left.val < 2 ^ 255 <;> by_cases rightSmall : right.val < 2 ^ 255
     · rw [Evm.toSigned_of_lt _ leftSmall, Evm.toSigned_of_lt _ rightSmall, Evm.tmod_cast_cast,
         Evm.ofSigned_cast _ (Nat.lt_of_le_of_lt (Nat.mod_le _ _) leftBound),
@@ -754,17 +754,17 @@ theorem evm_sgt (left right : Word) :
   have rightBound : right.val < 2 ^ 256 := right.isLt
   rw [Evm.sgt, Evm.bnot_ite_beq_zero, Word.signedGt]
   by_cases leftSmall : left.val < 2 ^ 255 <;> by_cases rightSmall : right.val < 2 ^ 255
-  · rw [Evm.toSigned_of_lt _ leftSmall, Evm.toSigned_of_lt _ rightSmall, if_pos leftSmall,
-      if_pos rightSmall, decide_eq_decide]
+  · rw [Evm.toSigned_of_lt _ leftSmall, Evm.toSigned_of_lt _ rightSmall, ite_eq_left leftSmall,
+      ite_eq_left rightSmall, decide_eq_decide]
     exact Int.ofNat_lt
   · rw [Evm.toSigned_of_lt _ leftSmall, Evm.toSigned_of_ge _ rightSmall rightBound,
-      if_pos leftSmall, if_neg rightSmall, decide_eq_true_eq, Int.negSucc_eq]
+      ite_eq_left leftSmall, ite_eq_right rightSmall, decide_eq_true_eq, Int.negSucc_eq]
     omega
   · rw [Evm.toSigned_of_ge _ leftSmall leftBound, Evm.toSigned_of_lt _ rightSmall,
-      if_neg leftSmall, if_pos rightSmall, decide_eq_false_iff_not, Int.negSucc_eq]
+      ite_eq_right leftSmall, ite_eq_left rightSmall, decide_eq_false_iff_not, Int.negSucc_eq]
     omega
   · rw [Evm.toSigned_of_ge _ leftSmall leftBound, Evm.toSigned_of_ge _ rightSmall rightBound,
-      if_neg leftSmall, if_neg rightSmall, decide_eq_decide, Int.negSucc_eq, Int.negSucc_eq,
+      ite_eq_right leftSmall, ite_eq_right rightSmall, decide_eq_decide, Int.negSucc_eq, Int.negSucc_eq,
       gt_iff_lt, Fin.lt_def]
     constructor <;> intro h <;> omega
 
@@ -774,11 +774,11 @@ theorem evm_sar (value shift : Word) :
   have valueBound : value.val < 2 ^ 256 := value.isLt
   by_cases small : shift.val < 256
   · by_cases nonnegative : value.val < 2 ^ 255
-    · rw [Evm.sar, if_pos small, Evm.toSigned_of_lt _ nonnegative, Evm.cast_ediv_cast,
+    · rw [Evm.sar, ite_eq_left small, Evm.toSigned_of_lt _ nonnegative, Evm.cast_ediv_cast,
         Evm.ofSigned_cast _ (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) valueBound),
-        Word.shiftArithmeticRight, if_pos small, if_pos nonnegative, CoreWord.ofNatModulo_val,
+        Word.shiftArithmeticRight, ite_eq_left small, ite_eq_left nonnegative, CoreWord.ofNatModulo_val,
         Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) valueBound)]
-    · rw [Evm.sar, if_pos small, Evm.toSigned_of_ge _ nonnegative valueBound,
+    · rw [Evm.sar, ite_eq_left small, Evm.toSigned_of_ge _ nonnegative valueBound,
         Evm.negSucc_ediv_cast _ _ (Nat.two_pow_pos _),
         Evm.ofSigned_negSucc ((2 ^ 256 - 1 - value.val) / 2 ^ shift.val)
           (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) (by omega)),
@@ -786,12 +786,12 @@ theorem evm_sar (value shift : Word) :
         Nat.mod_eq_of_lt
           (Nat.lt_of_le_of_lt (Nat.sub_le _ _) (by omega : 2 ^ 256 - 1 < 2 ^ 256))]
   · by_cases nonnegative : value.val < 2 ^ 255
-    · rw [Evm.sar, if_neg small, Evm.toSigned_of_lt _ nonnegative,
-        if_neg (by omega : ¬ ((value.val : Nat) : Int) < 0),
-        Word.shiftArithmeticRight, if_neg small, if_pos nonnegative, CoreWord.zero_val]
-    · rw [Evm.sar, if_neg small, Evm.toSigned_of_ge _ nonnegative valueBound,
-        if_pos (Int.negSucc_lt_zero _),
-        Word.shiftArithmeticRight, if_neg small, if_neg nonnegative, CoreWord.maximum_val,
+    · rw [Evm.sar, ite_eq_right small, Evm.toSigned_of_lt _ nonnegative,
+        ite_eq_right (by omega : ¬ ((value.val : Nat) : Int) < 0),
+        Word.shiftArithmeticRight, ite_eq_right small, ite_eq_left nonnegative, CoreWord.zero_val]
+    · rw [Evm.sar, ite_eq_right small, Evm.toSigned_of_ge _ nonnegative valueBound,
+        ite_eq_left (Int.negSucc_lt_zero _),
+        Word.shiftArithmeticRight, ite_eq_right small, ite_eq_right nonnegative, CoreWord.maximum_val,
         Evm.modulus]
 
 open Solcore.Core in
@@ -804,25 +804,25 @@ theorem evm_signextend (index value : Word) :
       Nat.pow_le_pow_right (by decide) (by omega)
     have lowLt : value.val % 2 ^ (8 * (index.val + 1)) < 2 ^ (8 * (index.val + 1)) :=
       Nat.mod_lt _ (Nat.two_pow_pos _)
-    rw [Evm.signextend, if_pos small]
+    rw [Evm.signextend, ite_eq_left small]
     dsimp only
     by_cases clear : value.val % 2 ^ (8 * (index.val + 1)) < 2 ^ (8 * (index.val + 1) - 1)
-    · rw [if_pos clear, CoreWord.signExtend_small_clear_val index value small32 clear,
+    · rw [ite_eq_left clear, CoreWord.signExtend_small_clear_val index value small32 clear,
         Nat.mod_eq_of_lt (by omega : value.val % 2 ^ (8 * (index.val + 1)) < 2 ^ 256)]
-    · rw [if_neg clear, CoreWord.signExtend_small_set_val index value small32 clear, Evm.modulus]
+    · rw [ite_eq_right clear, CoreWord.signExtend_small_set_val index value small32 clear, Evm.modulus]
       omega
   · by_cases small32 : index.val < 32
     · have index31 : index.val = 31 := by omega
-      rw [Evm.signextend, if_neg small, Word.signExtend, if_pos small32]
+      rw [Evm.signextend, ite_eq_right small, Word.signExtend, ite_eq_left small32]
       dsimp only
       rw [index31, (rfl : 8 * (31 + 1) = 256), (rfl : 256 - 1 = 255),
         Nat.mod_eq_of_lt valueBound]
       by_cases nonnegative : value.val < 2 ^ 255
-      · rw [if_pos nonnegative, CoreWord.ofNatModulo_val, Nat.mod_eq_of_lt valueBound]
-      · rw [if_neg nonnegative, CoreWord.ofNatModulo_val]
+      · rw [ite_eq_left nonnegative, CoreWord.ofNatModulo_val, Nat.mod_eq_of_lt valueBound]
+      · rw [ite_eq_right nonnegative, CoreWord.ofNatModulo_val]
         have modulusEq : wordModulus = 2 ^ 256 := rfl
         omega
-    · rw [Evm.signextend, if_neg small, CoreWord.signExtend_large index value small32]
+    · rw [Evm.signextend, ite_eq_right small, CoreWord.signExtend_large index value small32]
 
 theorem powMod_spec (base exponent : Nat) :
     Evm.powMod base exponent = base ^ exponent % Evm.modulus := by
@@ -830,14 +830,14 @@ theorem powMod_spec (base exponent : Nat) :
   | ind exponent ih =>
     rw [Evm.powMod]
     by_cases zero : exponent = 0
-    · rw [dif_pos zero, zero, Nat.pow_zero]
-    · rw [dif_neg zero]
+    · rw [dite_eq_left zero, zero, Nat.pow_zero]
+    · rw [dite_eq_right zero]
       dsimp only
       rw [ih (exponent / 2) (Nat.div_lt_self (Nat.pos_of_ne_zero zero) (by decide))]
       by_cases even : exponent % 2 = 0
-      · rw [if_pos even, ← Nat.mul_mod, ← Nat.pow_add,
+      · rw [ite_eq_left even, ← Nat.mul_mod, ← Nat.pow_add,
           (by omega : exponent / 2 + exponent / 2 = exponent)]
-      · rw [if_neg even,
+      · rw [ite_eq_right even,
           ← Nat.mul_mod (base ^ (exponent / 2)) (base ^ (exponent / 2)) Evm.modulus,
           ← Nat.mul_mod, ← Nat.pow_add, ← Nat.pow_succ,
           (by omega : (exponent / 2 + exponent / 2).succ = exponent)]

@@ -1356,7 +1356,7 @@ theorem constructorCalleeCandidates_success_members
                   | ok dataTypes =>
                       simp only [constructorCalleeCandidates, qualified, identifier,
                         binder, taken, found, bind, Except.bind, pure, Pure.pure,
-                        Except.pure, Option.isSome_none, Bool.false_eq_true, if_false] at success
+                        Except.pure, Option.isSome_none, Bool.false_eq_true, ite_false] at success
                       split at success
                       · simp only [Except.ok.injEq] at success
                         subst candidates
@@ -2184,6 +2184,7 @@ def freshTypes : Nat → State → List Ty × State
       let (types, state) := freshTypes count state
       (type :: types, state)
 
+set_option wf.preprocess false in
 mutual
 
   def inferMatchPatternFlatFuel (fuel : Nat) (context : Context)
@@ -5064,7 +5065,7 @@ theorem inferBinaryOperator_shift_result {context : Context}
       integerLiterals state = .ok result) :
     result.requirements = [] ∧ result.type = state.resolve left ∧ result.state = state := by
   unfold inferBinaryOperator at success
-  rw [if_pos shift] at success
+  rw [ite_eq_left shift] at success
   simp only [pure, Except.pure, Except.ok.injEq] at success
   subst success
   exact ⟨rfl, rfl, rfl⟩
@@ -5115,7 +5116,7 @@ theorem inferBinaryOperator_unchecked_result {context : Context}
             isOpenIntegerLiteralTarget state integerLiterals right)
           prepared (prepared.resolve left)) prepared = .ok result := by
   unfold inferBinaryOperator at success
-  rw [if_neg (by simp [isShiftOperator_of_unchecked unchecked])] at success
+  rw [ite_eq_right (by simp [isShiftOperator_of_unchecked unchecked])] at success
   cases unifyResult : unify state left right with
   | error error => simp [unifyResult, bind, Except.bind] at success
   | ok unified =>

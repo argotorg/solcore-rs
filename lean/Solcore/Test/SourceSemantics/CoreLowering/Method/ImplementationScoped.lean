@@ -886,7 +886,7 @@ structure ImplementationShape (program : CheckedProgram) (implementation : Progr
     (implementation.functionSignatureOfMethodWithTrait trait method) type
 
 theorem ImplementationShape.statementTyping {program implementation type}
-    (given : ImplementationShape program implementation type)
+    (givenShape : ImplementationShape program implementation type)
     (admissible : ∀ context, TypeParameterBindersWellFormed context → TypeAdmissible context type)
     {method trait function}
     (member : method ∈ implementation.methods)
@@ -895,13 +895,13 @@ theorem ImplementationShape.statementTyping {program implementation type}
       (implementation.functionSignatureOfMethodWithTrait trait method) 1024 = .ok function) :
     CheckedBodyStatementsHaveType program.signatures
       (implementation.functionSignatureOfMethodWithTrait trait method) function := by
-  rw [given.methods] at member
+  rw [givenShape.methods] at member
   cases List.mem_singleton.mp member
-  have sameTrait := Option.some.inj (lookup.symm.trans given.traitLookup)
+  have sameTrait := Option.some.inj (lookup.symm.trans givenShape.traitLookup)
   subst trait
-  have sameFunction := Except.ok.inj (checked.symm.trans given.checked)
+  have sameFunction := Except.ok.inj (checked.symm.trans givenShape.checked)
   subst function
-  exact given.shape.statementTyping program.signatures admissible
+  exact givenShape.shape.statementTyping program.signatures admissible
 
 def observeImplementation (program : CheckedProgram) (implementation : ProgramImplementationSignature)
     (type : TypeSystem.Ty) : IO (ImplementationShape program implementation type) := do
@@ -1992,9 +1992,9 @@ structure OrdinaryInventory (fixture : CompiledFixture) (observed : ObservedProg
   useBoolSlot : useBoolHeader.header.slot = observed.useBoolRow.index
   useBoolSignature : useBoolHeader.header.named.signature = observed.useBoolRow.global
 
-def OrdinaryInventory.rows {fixture observed} (given : OrdinaryInventory fixture observed) :
-    Inventory [given.wordInput, given.boolInput, given.makeWordInput, given.makeBoolInput, given.relayWordInput, given.relayBoolInput, given.useWordInput, given.useBoolInput] :=
-  .cons given.wordPacket (.cons given.boolPacket (.cons given.makeWordPacket (.cons given.makeBoolPacket (.cons given.relayWordPacket (.cons given.relayBoolPacket (.cons given.useWordPacket (.cons given.useBoolPacket (.nil))))))))
+def OrdinaryInventory.rows {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    Inventory [givenInventory.wordInput, givenInventory.boolInput, givenInventory.makeWordInput, givenInventory.makeBoolInput, givenInventory.relayWordInput, givenInventory.relayBoolInput, givenInventory.useWordInput, givenInventory.useBoolInput] :=
+  .cons givenInventory.wordPacket (.cons givenInventory.boolPacket (.cons givenInventory.makeWordPacket (.cons givenInventory.makeBoolPacket (.cons givenInventory.relayWordPacket (.cons givenInventory.relayBoolPacket (.cons givenInventory.useWordPacket (.cons givenInventory.useBoolPacket (.nil))))))))
 
 theorem ordinary_inventory (fixture : CompiledFixture) (observed : ObservedProgram fixture) :
     Nonempty (OrdinaryInventory fixture observed) := by
@@ -2008,44 +2008,44 @@ theorem ordinary_inventory (fixture : CompiledFixture) (observed : ObservedProgr
   obtain ⟨useBoolInput, useBoolSame, useBoolPacket, useBoolHeader, useBoolAligned, useBoolSlot, useBoolSignature⟩ := observed.useBoolRow.issue
   exact ⟨{wordInput, wordSame, wordPacket, wordHeader, wordAligned, wordSlot, wordSignature, boolInput, boolSame, boolPacket, boolHeader, boolAligned, boolSlot, boolSignature, makeWordInput, makeWordSame, makeWordPacket, makeWordHeader, makeWordAligned, makeWordSlot, makeWordSignature, makeBoolInput, makeBoolSame, makeBoolPacket, makeBoolHeader, makeBoolAligned, makeBoolSlot, makeBoolSignature, relayWordInput, relayWordSame, relayWordPacket, relayWordHeader, relayWordAligned, relayWordSlot, relayWordSignature, relayBoolInput, relayBoolSame, relayBoolPacket, relayBoolHeader, relayBoolAligned, relayBoolSlot, relayBoolSignature, useWordInput, useWordSame, useWordPacket, useWordHeader, useWordAligned, useWordSlot, useWordSignature, useBoolInput, useBoolSame, useBoolPacket, useBoolHeader, useBoolAligned, useBoolSlot, useBoolSignature}⟩
 
-theorem OrdinaryInventory.word_member {fixture observed} (given : OrdinaryInventory fixture observed) :
-    given.wordHeader.header ∈ headers given.rows := by
-  rw [given.wordAligned]
+theorem OrdinaryInventory.word_member {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    givenInventory.wordHeader.header ∈ headers givenInventory.rows := by
+  rw [givenInventory.wordAligned]
   simp [OrdinaryInventory.rows, headers]
 
-theorem OrdinaryInventory.bool_member {fixture observed} (given : OrdinaryInventory fixture observed) :
-    given.boolHeader.header ∈ headers given.rows := by
-  rw [given.boolAligned]
+theorem OrdinaryInventory.bool_member {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    givenInventory.boolHeader.header ∈ headers givenInventory.rows := by
+  rw [givenInventory.boolAligned]
   simp [OrdinaryInventory.rows, headers]
 
-theorem OrdinaryInventory.makeWord_member {fixture observed} (given : OrdinaryInventory fixture observed) :
-    given.makeWordHeader.header ∈ headers given.rows := by
-  rw [given.makeWordAligned]
+theorem OrdinaryInventory.makeWord_member {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    givenInventory.makeWordHeader.header ∈ headers givenInventory.rows := by
+  rw [givenInventory.makeWordAligned]
   simp [OrdinaryInventory.rows, headers]
 
-theorem OrdinaryInventory.makeBool_member {fixture observed} (given : OrdinaryInventory fixture observed) :
-    given.makeBoolHeader.header ∈ headers given.rows := by
-  rw [given.makeBoolAligned]
+theorem OrdinaryInventory.makeBool_member {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    givenInventory.makeBoolHeader.header ∈ headers givenInventory.rows := by
+  rw [givenInventory.makeBoolAligned]
   simp [OrdinaryInventory.rows, headers]
 
-theorem OrdinaryInventory.relayWord_member {fixture observed} (given : OrdinaryInventory fixture observed) :
-    given.relayWordHeader.header ∈ headers given.rows := by
-  rw [given.relayWordAligned]
+theorem OrdinaryInventory.relayWord_member {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    givenInventory.relayWordHeader.header ∈ headers givenInventory.rows := by
+  rw [givenInventory.relayWordAligned]
   simp [OrdinaryInventory.rows, headers]
 
-theorem OrdinaryInventory.relayBool_member {fixture observed} (given : OrdinaryInventory fixture observed) :
-    given.relayBoolHeader.header ∈ headers given.rows := by
-  rw [given.relayBoolAligned]
+theorem OrdinaryInventory.relayBool_member {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    givenInventory.relayBoolHeader.header ∈ headers givenInventory.rows := by
+  rw [givenInventory.relayBoolAligned]
   simp [OrdinaryInventory.rows, headers]
 
-theorem OrdinaryInventory.useWord_member {fixture observed} (given : OrdinaryInventory fixture observed) :
-    given.useWordHeader.header ∈ headers given.rows := by
-  rw [given.useWordAligned]
+theorem OrdinaryInventory.useWord_member {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    givenInventory.useWordHeader.header ∈ headers givenInventory.rows := by
+  rw [givenInventory.useWordAligned]
   simp [OrdinaryInventory.rows, headers]
 
-theorem OrdinaryInventory.useBool_member {fixture observed} (given : OrdinaryInventory fixture observed) :
-    given.useBoolHeader.header ∈ headers given.rows := by
-  rw [given.useBoolAligned]
+theorem OrdinaryInventory.useBool_member {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    givenInventory.useBoolHeader.header ∈ headers givenInventory.rows := by
+  rw [givenInventory.useBoolAligned]
   simp [OrdinaryInventory.rows, headers]
 
 /-- Actual instantiation metadata selects one exact ordinary row even while
@@ -2090,12 +2090,12 @@ theorem ObservedRow.global_slot {fixture : CompiledFixture} {signature : Program
 /-- The four actual public entries are covered by their ordinary Source
 headers; the complete physical cache separately retains both method slots. -/
 theorem OrdinaryInventory.public_coverage {fixture observed}
-    (given : OrdinaryInventory fixture observed) :
+    (givenInventory : OrdinaryInventory fixture observed) :
     RecursiveNamedPublicRootCoverage.Coverage
       (compiled := fixture.recipe.compiled)
       (values := .initial fixture.recipe.compiled.compatible.checked)
       (ambient := CallableIndexedAmbient.ambientDefinitions fixture.recipe.compiled.indexed)
-      (headers given.rows) := by
+      (headers givenInventory.rows) := by
   intro entry member named slot found
   have entryKey : entry.key ∈ [observed.wordRow.row.key, observed.boolRow.row.key,
       observed.useWordRow.row.key, observed.useBoolRow.row.key] := by
@@ -2107,13 +2107,13 @@ theorem OrdinaryInventory.public_coverage {fixture observed}
   simp only [List.mem_cons, List.not_mem_nil, or_false] at entryKey
   rcases entryKey with same | same | same | same
   · have slots := observed.wordRow.global_slot selected (namedKey.trans same)
-    exact ⟨given.wordHeader.header, given.word_member, given.wordSlot.trans slots.2.symm⟩
+    exact ⟨givenInventory.wordHeader.header, givenInventory.word_member, givenInventory.wordSlot.trans slots.2.symm⟩
   · have slots := observed.boolRow.global_slot selected (namedKey.trans same)
-    exact ⟨given.boolHeader.header, given.bool_member, given.boolSlot.trans slots.2.symm⟩
+    exact ⟨givenInventory.boolHeader.header, givenInventory.bool_member, givenInventory.boolSlot.trans slots.2.symm⟩
   · have slots := observed.useWordRow.global_slot selected (namedKey.trans same)
-    exact ⟨given.useWordHeader.header, given.useWord_member, given.useWordSlot.trans slots.2.symm⟩
+    exact ⟨givenInventory.useWordHeader.header, givenInventory.useWord_member, givenInventory.useWordSlot.trans slots.2.symm⟩
   · have slots := observed.useBoolRow.global_slot selected (namedKey.trans same)
-    exact ⟨given.useBoolHeader.header, given.useBool_member, given.useBoolSlot.trans slots.2.symm⟩
+    exact ⟨givenInventory.useBoolHeader.header, givenInventory.useBool_member, givenInventory.useBoolSlot.trans slots.2.symm⟩
 
 end Tests.SourceCoreMethodImplementationScoped
 end
@@ -2949,7 +2949,7 @@ private theorem factory_packet {fixture : CompiledFixture} (observed : ObservedP
 Every supplied packet concerns the identical retained Code and dictionary. -/
 theorem closure_support {fixture : CompiledFixture} (observed : ObservedProgram fixture)
     (sources : ObservedClosureSources fixture observed) (bodies : MethodBodies fixture)
-    (given : OrdinaryInventory fixture observed)
+    (givenInventory : OrdinaryInventory fixture observed)
     (stagePrepared : RecursiveNamedPreparedStageContracts.Prepared fixture.recipe.compiled
       fixture.recipe.compiled.indexed.ancestry.graph.inputs.callable)
     {completion : CallableIndexedOwnedPublicFaultReceivers.Receiver fixture.recipe.compiled.indexed}
@@ -2958,7 +2958,7 @@ theorem closure_support {fixture : CompiledFixture} (observed : ObservedProgram 
     (methods : CallableIndexedOwnedPreparedStagedClosedMethodSelection.Catalog fixture.recipe.compiled.sourceProgram)
     {registry : SourceCoreRawMetadata.Registry} {keys}
     {mapping world function native bindings parameter result}
-    (association : CallableIndexedOwnedPhysicalClosureAssociation.Association (headers given.rows) keys registry
+    (association : CallableIndexedOwnedPhysicalClosureAssociation.Association (headers givenInventory.rows) keys registry
       (CallableIndexedOwnedPublicDecodedCallFaults.faults completion.result.diagnostics)
       mapping world function native bindings parameter result) :
     Nonempty (Σ packet : PacketFor association.original (RecursiveNamedPreparedStageScopes.registry stagePrepared),
@@ -2973,31 +2973,31 @@ theorem closure_support {fixture : CompiledFixture} (observed : ObservedProgram 
           SourceCompilationPlan.exactInstantiationKey fixture.recipe.compiled.indexed.base.plan
             observed.makeWordShape.call.instantiation = .ok signature.key →
           fixture.recipe.compiled.indexed.base.globals[index]? = some signature →
-          ∃ header ∈ headers given.rows, header.slot = index ∧ header.named.signature = signature := by
+          ∃ header ∈ headers givenInventory.rows, header.slot = index ∧ header.named.signature = signature := by
         intro index signature target global
         rw [observed.makeWordRelayInstantiation, observed.relayWordRow.target] at target
         have key := Except.ok.inj target
         obtain ⟨signatureEq, indexEq⟩ := observed.relayWordRow.global_slot global key.symm
-        exact ⟨given.relayWordHeader.header, given.relayWord_member,
-          given.relayWordSlot.trans indexEq.symm, given.relayWordSignature.trans signatureEq.symm⟩
+        exact ⟨givenInventory.relayWordHeader.header, givenInventory.relayWord_member,
+          givenInventory.relayWordSlot.trans indexEq.symm, givenInventory.relayWordSignature.trans signatureEq.symm⟩
       obtain ⟨⟨packet, supported⟩⟩ := factory_packet observed observed.makeWordShape observed.makeWordNodes
         (by rw [fixture.sameProgram, fixture.signatures]; exact .tail _ (.head _))
-        observed.makeWord_supported given.rows covered stagePrepared receiver methods code support provenance (support.source.trans original)
+        observed.makeWord_supported givenInventory.rows covered stagePrepared receiver methods code support provenance (support.source.trans original)
       exact ⟨⟨.terminal packet, supported⟩⟩
     · have covered : ∀ index signature,
           SourceCompilationPlan.exactInstantiationKey fixture.recipe.compiled.indexed.base.plan
             observed.makeBoolShape.call.instantiation = .ok signature.key →
           fixture.recipe.compiled.indexed.base.globals[index]? = some signature →
-          ∃ header ∈ headers given.rows, header.slot = index ∧ header.named.signature = signature := by
+          ∃ header ∈ headers givenInventory.rows, header.slot = index ∧ header.named.signature = signature := by
         intro index signature target global
         rw [observed.makeBoolRelayInstantiation, observed.relayBoolRow.target] at target
         have key := Except.ok.inj target
         obtain ⟨signatureEq, indexEq⟩ := observed.relayBoolRow.global_slot global key.symm
-        exact ⟨given.relayBoolHeader.header, given.relayBool_member,
-          given.relayBoolSlot.trans indexEq.symm, given.relayBoolSignature.trans signatureEq.symm⟩
+        exact ⟨givenInventory.relayBoolHeader.header, givenInventory.relayBool_member,
+          givenInventory.relayBoolSlot.trans indexEq.symm, givenInventory.relayBoolSignature.trans signatureEq.symm⟩
       obtain ⟨⟨packet, supported⟩⟩ := factory_packet observed observed.makeBoolShape observed.makeBoolNodes
         (by rw [fixture.sameProgram, fixture.signatures]; exact .tail _ (.head _))
-        observed.makeBool_supported given.rows covered stagePrepared receiver methods code support provenance (support.source.trans original)
+        observed.makeBool_supported givenInventory.rows covered stagePrepared receiver methods code support provenance (support.source.trans original)
       exact ⟨⟨.terminal packet, supported⟩⟩
   | principal owner captured code history support origin globals leading referenceIndex typed provenance =>
     have found := code.sourceFound
@@ -3908,8 +3908,8 @@ theorem selected_word_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, boolHeader.key] at headerKey
     have distinct : observed.wordRow.index ≠ observed.boolRow.index := by
       intro equal
-      have impossible : 0 = 1 := (List.getElem_inj
-        (i := 0) (j := 1) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 0 = 1 := (List.Nodup.getElem_inj
+        (i := 0) (j := 1) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.wordRow.toObservedRow.keys_ne observed.boolRow.toObservedRow distinct) headerKey.symm)
@@ -3917,8 +3917,8 @@ theorem selected_word_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, makeWordHeader.key] at headerKey
     have distinct : observed.wordRow.index ≠ observed.makeWordRow.index := by
       intro equal
-      have impossible : 0 = 2 := (List.getElem_inj
-        (i := 0) (j := 2) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 0 = 2 := (List.Nodup.getElem_inj
+        (i := 0) (j := 2) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.wordRow.toObservedRow.keys_ne observed.makeWordRow distinct) headerKey.symm)
@@ -3926,8 +3926,8 @@ theorem selected_word_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, makeBoolHeader.key] at headerKey
     have distinct : observed.wordRow.index ≠ observed.makeBoolRow.index := by
       intro equal
-      have impossible : 0 = 3 := (List.getElem_inj
-        (i := 0) (j := 3) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 0 = 3 := (List.Nodup.getElem_inj
+        (i := 0) (j := 3) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.wordRow.toObservedRow.keys_ne observed.makeBoolRow distinct) headerKey.symm)
@@ -3935,8 +3935,8 @@ theorem selected_word_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, relayWordHeader.key] at headerKey
     have distinct : observed.wordRow.index ≠ observed.relayWordRow.index := by
       intro equal
-      have impossible : 0 = 4 := (List.getElem_inj
-        (i := 0) (j := 4) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 0 = 4 := (List.Nodup.getElem_inj
+        (i := 0) (j := 4) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.wordRow.toObservedRow.keys_ne observed.relayWordRow distinct) headerKey.symm)
@@ -3944,8 +3944,8 @@ theorem selected_word_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, relayBoolHeader.key] at headerKey
     have distinct : observed.wordRow.index ≠ observed.relayBoolRow.index := by
       intro equal
-      have impossible : 0 = 5 := (List.getElem_inj
-        (i := 0) (j := 5) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 0 = 5 := (List.Nodup.getElem_inj
+        (i := 0) (j := 5) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.wordRow.toObservedRow.keys_ne observed.relayBoolRow distinct) headerKey.symm)
@@ -3953,8 +3953,8 @@ theorem selected_word_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, useWordHeader.key] at headerKey
     have distinct : observed.wordRow.index ≠ observed.useWordRow.index := by
       intro equal
-      have impossible : 0 = 6 := (List.getElem_inj
-        (i := 0) (j := 6) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 0 = 6 := (List.Nodup.getElem_inj
+        (i := 0) (j := 6) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.wordRow.toObservedRow.keys_ne observed.useWordRow.toObservedRow distinct) headerKey.symm)
@@ -3962,8 +3962,8 @@ theorem selected_word_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, useBoolHeader.key] at headerKey
     have distinct : observed.wordRow.index ≠ observed.useBoolRow.index := by
       intro equal
-      have impossible : 0 = 7 := (List.getElem_inj
-        (i := 0) (j := 7) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 0 = 7 := (List.Nodup.getElem_inj
+        (i := 0) (j := 7) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.wordRow.toObservedRow.keys_ne observed.useBoolRow.toObservedRow distinct) headerKey.symm)
@@ -3991,8 +3991,8 @@ theorem selected_bool_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, wordHeader.key] at headerKey
     have distinct : observed.boolRow.index ≠ observed.wordRow.index := by
       intro equal
-      have impossible : 1 = 0 := (List.getElem_inj
-        (i := 1) (j := 0) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 1 = 0 := (List.Nodup.getElem_inj
+        (i := 1) (j := 0) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.boolRow.toObservedRow.keys_ne observed.wordRow.toObservedRow distinct) headerKey.symm)
@@ -4001,8 +4001,8 @@ theorem selected_bool_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, makeWordHeader.key] at headerKey
     have distinct : observed.boolRow.index ≠ observed.makeWordRow.index := by
       intro equal
-      have impossible : 1 = 2 := (List.getElem_inj
-        (i := 1) (j := 2) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 1 = 2 := (List.Nodup.getElem_inj
+        (i := 1) (j := 2) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.boolRow.toObservedRow.keys_ne observed.makeWordRow distinct) headerKey.symm)
@@ -4010,8 +4010,8 @@ theorem selected_bool_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, makeBoolHeader.key] at headerKey
     have distinct : observed.boolRow.index ≠ observed.makeBoolRow.index := by
       intro equal
-      have impossible : 1 = 3 := (List.getElem_inj
-        (i := 1) (j := 3) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 1 = 3 := (List.Nodup.getElem_inj
+        (i := 1) (j := 3) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.boolRow.toObservedRow.keys_ne observed.makeBoolRow distinct) headerKey.symm)
@@ -4019,8 +4019,8 @@ theorem selected_bool_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, relayWordHeader.key] at headerKey
     have distinct : observed.boolRow.index ≠ observed.relayWordRow.index := by
       intro equal
-      have impossible : 1 = 4 := (List.getElem_inj
-        (i := 1) (j := 4) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 1 = 4 := (List.Nodup.getElem_inj
+        (i := 1) (j := 4) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.boolRow.toObservedRow.keys_ne observed.relayWordRow distinct) headerKey.symm)
@@ -4028,8 +4028,8 @@ theorem selected_bool_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, relayBoolHeader.key] at headerKey
     have distinct : observed.boolRow.index ≠ observed.relayBoolRow.index := by
       intro equal
-      have impossible : 1 = 5 := (List.getElem_inj
-        (i := 1) (j := 5) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 1 = 5 := (List.Nodup.getElem_inj
+        (i := 1) (j := 5) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.boolRow.toObservedRow.keys_ne observed.relayBoolRow distinct) headerKey.symm)
@@ -4037,8 +4037,8 @@ theorem selected_bool_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, useWordHeader.key] at headerKey
     have distinct : observed.boolRow.index ≠ observed.useWordRow.index := by
       intro equal
-      have impossible : 1 = 6 := (List.getElem_inj
-        (i := 1) (j := 6) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 1 = 6 := (List.Nodup.getElem_inj
+        (i := 1) (j := 6) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.boolRow.toObservedRow.keys_ne observed.useWordRow.toObservedRow distinct) headerKey.symm)
@@ -4046,8 +4046,8 @@ theorem selected_bool_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, useBoolHeader.key] at headerKey
     have distinct : observed.boolRow.index ≠ observed.useBoolRow.index := by
       intro equal
-      have impossible : 1 = 7 := (List.getElem_inj
-        (i := 1) (j := 7) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 1 = 7 := (List.Nodup.getElem_inj
+        (i := 1) (j := 7) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.boolRow.toObservedRow.keys_ne observed.useBoolRow.toObservedRow distinct) headerKey.symm)
@@ -4075,8 +4075,8 @@ theorem selected_useWord_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, wordHeader.key] at headerKey
     have distinct : observed.useWordRow.index ≠ observed.wordRow.index := by
       intro equal
-      have impossible : 6 = 0 := (List.getElem_inj
-        (i := 6) (j := 0) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 6 = 0 := (List.Nodup.getElem_inj
+        (i := 6) (j := 0) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useWordRow.toObservedRow.keys_ne observed.wordRow.toObservedRow distinct) headerKey.symm)
@@ -4084,8 +4084,8 @@ theorem selected_useWord_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, boolHeader.key] at headerKey
     have distinct : observed.useWordRow.index ≠ observed.boolRow.index := by
       intro equal
-      have impossible : 6 = 1 := (List.getElem_inj
-        (i := 6) (j := 1) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 6 = 1 := (List.Nodup.getElem_inj
+        (i := 6) (j := 1) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useWordRow.toObservedRow.keys_ne observed.boolRow.toObservedRow distinct) headerKey.symm)
@@ -4093,8 +4093,8 @@ theorem selected_useWord_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, makeWordHeader.key] at headerKey
     have distinct : observed.useWordRow.index ≠ observed.makeWordRow.index := by
       intro equal
-      have impossible : 6 = 2 := (List.getElem_inj
-        (i := 6) (j := 2) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 6 = 2 := (List.Nodup.getElem_inj
+        (i := 6) (j := 2) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useWordRow.toObservedRow.keys_ne observed.makeWordRow distinct) headerKey.symm)
@@ -4102,8 +4102,8 @@ theorem selected_useWord_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, makeBoolHeader.key] at headerKey
     have distinct : observed.useWordRow.index ≠ observed.makeBoolRow.index := by
       intro equal
-      have impossible : 6 = 3 := (List.getElem_inj
-        (i := 6) (j := 3) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 6 = 3 := (List.Nodup.getElem_inj
+        (i := 6) (j := 3) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useWordRow.toObservedRow.keys_ne observed.makeBoolRow distinct) headerKey.symm)
@@ -4111,8 +4111,8 @@ theorem selected_useWord_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, relayWordHeader.key] at headerKey
     have distinct : observed.useWordRow.index ≠ observed.relayWordRow.index := by
       intro equal
-      have impossible : 6 = 4 := (List.getElem_inj
-        (i := 6) (j := 4) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 6 = 4 := (List.Nodup.getElem_inj
+        (i := 6) (j := 4) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useWordRow.toObservedRow.keys_ne observed.relayWordRow distinct) headerKey.symm)
@@ -4120,8 +4120,8 @@ theorem selected_useWord_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, relayBoolHeader.key] at headerKey
     have distinct : observed.useWordRow.index ≠ observed.relayBoolRow.index := by
       intro equal
-      have impossible : 6 = 5 := (List.getElem_inj
-        (i := 6) (j := 5) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 6 = 5 := (List.Nodup.getElem_inj
+        (i := 6) (j := 5) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useWordRow.toObservedRow.keys_ne observed.relayBoolRow distinct) headerKey.symm)
@@ -4130,8 +4130,8 @@ theorem selected_useWord_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, useBoolHeader.key] at headerKey
     have distinct : observed.useWordRow.index ≠ observed.useBoolRow.index := by
       intro equal
-      have impossible : 6 = 7 := (List.getElem_inj
-        (i := 6) (j := 7) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 6 = 7 := (List.Nodup.getElem_inj
+        (i := 6) (j := 7) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useWordRow.toObservedRow.keys_ne observed.useBoolRow.toObservedRow distinct) headerKey.symm)
@@ -4159,8 +4159,8 @@ theorem selected_useBool_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, wordHeader.key] at headerKey
     have distinct : observed.useBoolRow.index ≠ observed.wordRow.index := by
       intro equal
-      have impossible : 7 = 0 := (List.getElem_inj
-        (i := 7) (j := 0) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 7 = 0 := (List.Nodup.getElem_inj
+        (i := 7) (j := 0) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useBoolRow.toObservedRow.keys_ne observed.wordRow.toObservedRow distinct) headerKey.symm)
@@ -4168,8 +4168,8 @@ theorem selected_useBool_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, boolHeader.key] at headerKey
     have distinct : observed.useBoolRow.index ≠ observed.boolRow.index := by
       intro equal
-      have impossible : 7 = 1 := (List.getElem_inj
-        (i := 7) (j := 1) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 7 = 1 := (List.Nodup.getElem_inj
+        (i := 7) (j := 1) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useBoolRow.toObservedRow.keys_ne observed.boolRow.toObservedRow distinct) headerKey.symm)
@@ -4177,8 +4177,8 @@ theorem selected_useBool_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, makeWordHeader.key] at headerKey
     have distinct : observed.useBoolRow.index ≠ observed.makeWordRow.index := by
       intro equal
-      have impossible : 7 = 2 := (List.getElem_inj
-        (i := 7) (j := 2) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 7 = 2 := (List.Nodup.getElem_inj
+        (i := 7) (j := 2) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useBoolRow.toObservedRow.keys_ne observed.makeWordRow distinct) headerKey.symm)
@@ -4186,8 +4186,8 @@ theorem selected_useBool_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, makeBoolHeader.key] at headerKey
     have distinct : observed.useBoolRow.index ≠ observed.makeBoolRow.index := by
       intro equal
-      have impossible : 7 = 3 := (List.getElem_inj
-        (i := 7) (j := 3) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 7 = 3 := (List.Nodup.getElem_inj
+        (i := 7) (j := 3) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useBoolRow.toObservedRow.keys_ne observed.makeBoolRow distinct) headerKey.symm)
@@ -4195,8 +4195,8 @@ theorem selected_useBool_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, relayWordHeader.key] at headerKey
     have distinct : observed.useBoolRow.index ≠ observed.relayWordRow.index := by
       intro equal
-      have impossible : 7 = 4 := (List.getElem_inj
-        (i := 7) (j := 4) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 7 = 4 := (List.Nodup.getElem_inj
+        (i := 7) (j := 4) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useBoolRow.toObservedRow.keys_ne observed.relayWordRow distinct) headerKey.symm)
@@ -4204,8 +4204,8 @@ theorem selected_useBool_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, relayBoolHeader.key] at headerKey
     have distinct : observed.useBoolRow.index ≠ observed.relayBoolRow.index := by
       intro equal
-      have impossible : 7 = 5 := (List.getElem_inj
-        (i := 7) (j := 5) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 7 = 5 := (List.Nodup.getElem_inj
+        (i := 7) (j := 5) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useBoolRow.toObservedRow.keys_ne observed.relayBoolRow distinct) headerKey.symm)
@@ -4213,8 +4213,8 @@ theorem selected_useBool_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, useWordHeader.key] at headerKey
     have distinct : observed.useBoolRow.index ≠ observed.useWordRow.index := by
       intro equal
-      have impossible : 7 = 6 := (List.getElem_inj
-        (i := 7) (j := 6) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 7 = 6 := (List.Nodup.getElem_inj
+        (i := 7) (j := 6) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useBoolRow.toObservedRow.keys_ne observed.useWordRow.toObservedRow distinct) headerKey.symm)
@@ -4395,46 +4395,46 @@ theorem OrdinaryInventory.header_list {fixture observed} (inventory : OrdinaryIn
   simp only [OrdinaryInventory.rows, CallableIndexedOwnedPreparedFiniteNamedInventories.headers,
     inventory.wordAligned, inventory.boolAligned, inventory.makeWordAligned, inventory.makeBoolAligned, inventory.relayWordAligned, inventory.relayBoolAligned, inventory.useWordAligned, inventory.useBoolAligned]
 
-theorem OrdinaryInventory.indices {fixture observed} (given : OrdinaryInventory fixture observed) :
-    [given.wordInput, given.boolInput, given.makeWordInput, given.makeBoolInput, given.relayWordInput, given.relayBoolInput, given.useWordInput, given.useBoolInput].map (fun input => input.prepared.index) =
+theorem OrdinaryInventory.indices {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    [givenInventory.wordInput, givenInventory.boolInput, givenInventory.makeWordInput, givenInventory.makeBoolInput, givenInventory.relayWordInput, givenInventory.relayBoolInput, givenInventory.useWordInput, givenInventory.useBoolInput].map (fun input => input.prepared.index) =
       [observed.wordRow.index, observed.boolRow.index, observed.makeWordRow.index, observed.makeBoolRow.index, observed.relayWordRow.index, observed.relayBoolRow.index, observed.useWordRow.index, observed.useBoolRow.index] := by
-  have word : given.wordInput.prepared.index = observed.wordRow.index := by
-    have same : given.wordHeader.header.slot = given.wordInput.prepared.index := by
-      rw [given.wordAligned]; exact given.wordPacket.aligned.slot
-    exact same.symm.trans given.wordSlot
-  have bool : given.boolInput.prepared.index = observed.boolRow.index := by
-    have same : given.boolHeader.header.slot = given.boolInput.prepared.index := by
-      rw [given.boolAligned]; exact given.boolPacket.aligned.slot
-    exact same.symm.trans given.boolSlot
-  have makeWord : given.makeWordInput.prepared.index = observed.makeWordRow.index := by
-    have same : given.makeWordHeader.header.slot = given.makeWordInput.prepared.index := by
-      rw [given.makeWordAligned]; exact given.makeWordPacket.aligned.slot
-    exact same.symm.trans given.makeWordSlot
-  have makeBool : given.makeBoolInput.prepared.index = observed.makeBoolRow.index := by
-    have same : given.makeBoolHeader.header.slot = given.makeBoolInput.prepared.index := by
-      rw [given.makeBoolAligned]; exact given.makeBoolPacket.aligned.slot
-    exact same.symm.trans given.makeBoolSlot
-  have relayWord : given.relayWordInput.prepared.index = observed.relayWordRow.index := by
-    have same : given.relayWordHeader.header.slot = given.relayWordInput.prepared.index := by
-      rw [given.relayWordAligned]; exact given.relayWordPacket.aligned.slot
-    exact same.symm.trans given.relayWordSlot
-  have relayBool : given.relayBoolInput.prepared.index = observed.relayBoolRow.index := by
-    have same : given.relayBoolHeader.header.slot = given.relayBoolInput.prepared.index := by
-      rw [given.relayBoolAligned]; exact given.relayBoolPacket.aligned.slot
-    exact same.symm.trans given.relayBoolSlot
-  have useWord : given.useWordInput.prepared.index = observed.useWordRow.index := by
-    have same : given.useWordHeader.header.slot = given.useWordInput.prepared.index := by
-      rw [given.useWordAligned]; exact given.useWordPacket.aligned.slot
-    exact same.symm.trans given.useWordSlot
-  have useBool : given.useBoolInput.prepared.index = observed.useBoolRow.index := by
-    have same : given.useBoolHeader.header.slot = given.useBoolInput.prepared.index := by
-      rw [given.useBoolAligned]; exact given.useBoolPacket.aligned.slot
-    exact same.symm.trans given.useBoolSlot
+  have word : givenInventory.wordInput.prepared.index = observed.wordRow.index := by
+    have same : givenInventory.wordHeader.header.slot = givenInventory.wordInput.prepared.index := by
+      rw [givenInventory.wordAligned]; exact givenInventory.wordPacket.aligned.slot
+    exact same.symm.trans givenInventory.wordSlot
+  have bool : givenInventory.boolInput.prepared.index = observed.boolRow.index := by
+    have same : givenInventory.boolHeader.header.slot = givenInventory.boolInput.prepared.index := by
+      rw [givenInventory.boolAligned]; exact givenInventory.boolPacket.aligned.slot
+    exact same.symm.trans givenInventory.boolSlot
+  have makeWord : givenInventory.makeWordInput.prepared.index = observed.makeWordRow.index := by
+    have same : givenInventory.makeWordHeader.header.slot = givenInventory.makeWordInput.prepared.index := by
+      rw [givenInventory.makeWordAligned]; exact givenInventory.makeWordPacket.aligned.slot
+    exact same.symm.trans givenInventory.makeWordSlot
+  have makeBool : givenInventory.makeBoolInput.prepared.index = observed.makeBoolRow.index := by
+    have same : givenInventory.makeBoolHeader.header.slot = givenInventory.makeBoolInput.prepared.index := by
+      rw [givenInventory.makeBoolAligned]; exact givenInventory.makeBoolPacket.aligned.slot
+    exact same.symm.trans givenInventory.makeBoolSlot
+  have relayWord : givenInventory.relayWordInput.prepared.index = observed.relayWordRow.index := by
+    have same : givenInventory.relayWordHeader.header.slot = givenInventory.relayWordInput.prepared.index := by
+      rw [givenInventory.relayWordAligned]; exact givenInventory.relayWordPacket.aligned.slot
+    exact same.symm.trans givenInventory.relayWordSlot
+  have relayBool : givenInventory.relayBoolInput.prepared.index = observed.relayBoolRow.index := by
+    have same : givenInventory.relayBoolHeader.header.slot = givenInventory.relayBoolInput.prepared.index := by
+      rw [givenInventory.relayBoolAligned]; exact givenInventory.relayBoolPacket.aligned.slot
+    exact same.symm.trans givenInventory.relayBoolSlot
+  have useWord : givenInventory.useWordInput.prepared.index = observed.useWordRow.index := by
+    have same : givenInventory.useWordHeader.header.slot = givenInventory.useWordInput.prepared.index := by
+      rw [givenInventory.useWordAligned]; exact givenInventory.useWordPacket.aligned.slot
+    exact same.symm.trans givenInventory.useWordSlot
+  have useBool : givenInventory.useBoolInput.prepared.index = observed.useBoolRow.index := by
+    have same : givenInventory.useBoolHeader.header.slot = givenInventory.useBoolInput.prepared.index := by
+      rw [givenInventory.useBoolAligned]; exact givenInventory.useBoolPacket.aligned.slot
+    exact same.symm.trans givenInventory.useBoolSlot
   simp only [List.map_cons, List.map_nil, word, bool, makeWord, makeBool, relayWord, relayBool, useWord, useBool]
 
-theorem OrdinaryInventory.distinct {fixture observed} (given : OrdinaryInventory fixture observed) :
-    ([given.wordInput, given.boolInput, given.makeWordInput, given.makeBoolInput, given.relayWordInput, given.relayBoolInput, given.useWordInput, given.useBoolInput].map (fun input => input.prepared.index)).Nodup := by
-  rw [given.indices]
+theorem OrdinaryInventory.distinct {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    ([givenInventory.wordInput, givenInventory.boolInput, givenInventory.makeWordInput, givenInventory.makeBoolInput, givenInventory.relayWordInput, givenInventory.relayBoolInput, givenInventory.useWordInput, givenInventory.useBoolInput].map (fun input => input.prepared.index)).Nodup := by
+  rw [givenInventory.indices]
   exact observed.ordinarySlotsDistinct
 
 end Tests.SourceCoreMethodImplementationScoped
@@ -5212,63 +5212,63 @@ theorem static_supports (fixture : CompiledFixture) (observed : ObservedProgram 
     (receiver : CallableIndexedOwnedPublicFaultReceiverTables.IssuedAt fixture.recipe.compiled.indexed
       completion.entry completion.result.context.registry completion.result.extension completion.result.diagnostics) :
     Nonempty (StaticSupportPackage fixture observed completion) := by
-  obtain ⟨given⟩ := ordinary_inventory fixture observed
-  obtain ⟨wordTerminal, ⟨wordSupport⟩⟩ := ActualHeader.direct_support given.rows receiver methods
+  obtain ⟨givenInventory⟩ := ordinary_inventory fixture observed
+  obtain ⟨wordTerminal, ⟨wordSupport⟩⟩ := ActualHeader.direct_support givenInventory.rows receiver methods
     observed.wordRow.toObservedRow observed.wordShape observed.wordNodes observed.noLocals observed.word_supported
-    given.wordHeader (by
+    givenInventory.wordHeader (by
       intro index signature target global
       rw [observed.wordInstantiation, observed.makeWordRow.target] at target
       have same := observed.makeWordRow.global_slot global (Except.ok.inj target).symm
-      exact ⟨given.makeWordHeader.header, given.makeWord_member, given.makeWordSlot.trans same.2.symm,
-        given.makeWordSignature.trans same.1.symm⟩)
-  obtain ⟨boolTerminal, ⟨boolSupport⟩⟩ := ActualHeader.direct_support given.rows receiver methods
+      exact ⟨givenInventory.makeWordHeader.header, givenInventory.makeWord_member, givenInventory.makeWordSlot.trans same.2.symm,
+        givenInventory.makeWordSignature.trans same.1.symm⟩)
+  obtain ⟨boolTerminal, ⟨boolSupport⟩⟩ := ActualHeader.direct_support givenInventory.rows receiver methods
     observed.boolRow.toObservedRow observed.boolShape observed.boolNodes observed.noLocals observed.bool_supported
-    given.boolHeader (by
+    givenInventory.boolHeader (by
       intro index signature target global
       rw [observed.boolInstantiation, observed.makeBoolRow.target] at target
       have same := observed.makeBoolRow.global_slot global (Except.ok.inj target).symm
-      exact ⟨given.makeBoolHeader.header, given.makeBool_member, given.makeBoolSlot.trans same.2.symm,
-        given.makeBoolSignature.trans same.1.symm⟩)
+      exact ⟨givenInventory.makeBoolHeader.header, givenInventory.makeBool_member, givenInventory.makeBoolSlot.trans same.2.symm,
+        givenInventory.makeBoolSignature.trans same.1.symm⟩)
   obtain ⟨makeWordTerminal, ⟨makeWordSupport⟩⟩ := ActualHeader.factory_support observed
-    observed.makeWordRow observed.makeWordShape factories.word given.makeWordHeader
+    observed.makeWordRow observed.makeWordShape factories.word givenInventory.makeWordHeader
     (registry := completion.result.context.registry)
     (faults := CallableIndexedOwnedPublicDecodedCallFaults.faults completion.result.diagnostics)
     (stages := RecursiveNamedPreparedStageScopes.registry (actualStagePrepared fixture))
   obtain ⟨makeBoolTerminal, ⟨makeBoolSupport⟩⟩ := ActualHeader.factory_support observed
-    observed.makeBoolRow observed.makeBoolShape factories.bool given.makeBoolHeader
+    observed.makeBoolRow observed.makeBoolShape factories.bool givenInventory.makeBoolHeader
     (registry := completion.result.context.registry)
     (faults := CallableIndexedOwnedPublicDecodedCallFaults.faults completion.result.diagnostics)
     (stages := RecursiveNamedPreparedStageScopes.registry (actualStagePrepared fixture))
-  obtain ⟨⟨relayWordBody, relayWordSupport⟩⟩ := given.relayWordHeader.relayWord_support
-    observed given.rows receiver methods (actualStagePrepared fixture)
-  obtain ⟨⟨relayBoolBody, relayBoolSupport⟩⟩ := given.relayBoolHeader.relayBool_support
-    observed given.rows receiver methods (actualStagePrepared fixture)
-  obtain ⟨useWordTerminal, ⟨useWordSupport⟩⟩ := ActualHeader.use_support given.rows receiver methods
-    observed.useWordRow.toObservedRow observed.useWordShape observed.useWordNodes observed.noLocals given.useWordHeader
-  obtain ⟨useBoolTerminal, ⟨useBoolSupport⟩⟩ := ActualHeader.use_support given.rows receiver methods
-    observed.useBoolRow.toObservedRow observed.useBoolShape observed.useBoolNodes observed.noLocals given.useBoolHeader
+  obtain ⟨⟨relayWordBody, relayWordSupport⟩⟩ := givenInventory.relayWordHeader.relayWord_support
+    observed givenInventory.rows receiver methods (actualStagePrepared fixture)
+  obtain ⟨⟨relayBoolBody, relayBoolSupport⟩⟩ := givenInventory.relayBoolHeader.relayBool_support
+    observed givenInventory.rows receiver methods (actualStagePrepared fixture)
+  obtain ⟨useWordTerminal, ⟨useWordSupport⟩⟩ := ActualHeader.use_support givenInventory.rows receiver methods
+    observed.useWordRow.toObservedRow observed.useWordShape observed.useWordNodes observed.noLocals givenInventory.useWordHeader
+  obtain ⟨useBoolTerminal, ⟨useBoolSupport⟩⟩ := ActualHeader.use_support givenInventory.rows receiver methods
+    observed.useBoolRow.toObservedRow observed.useBoolShape observed.useBoolNodes observed.noLocals givenInventory.useBoolHeader
   let property := fun header => Σ body : Body header,
-    NamedSupport (headers given.rows) completion.result.context.registry
+    NamedSupport (headers givenInventory.rows) completion.result.context.registry
       (RecursiveNamedPreparedStageScopes.registry (actualStagePrepared fixture))
       (CallableIndexedOwnedPublicDecodedCallFaults.faults completion.result.diagnostics)
       header body
-  have present : ∀ header, header ∈ headers given.rows → Nonempty (property header) := by
+  have present : ∀ header, header ∈ headers givenInventory.rows → Nonempty (property header) := by
     intro header member
-    rw [given.header_list] at member
+    rw [givenInventory.header_list] at member
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · exact ⟨⟨of_terminal wordTerminal, .terminal wordTerminal wordSupport⟩⟩
     · exact ⟨⟨of_terminal boolTerminal, .terminal boolTerminal boolSupport⟩⟩
-    · exact ⟨⟨of_terminal makeWordTerminal, .formation makeWordTerminal makeWordSupport given.makeWordHeader.aligned.globals⟩⟩
-    · exact ⟨⟨of_terminal makeBoolTerminal, .formation makeBoolTerminal makeBoolSupport given.makeBoolHeader.aligned.globals⟩⟩
+    · exact ⟨⟨of_terminal makeWordTerminal, .formation makeWordTerminal makeWordSupport givenInventory.makeWordHeader.aligned.globals⟩⟩
+    · exact ⟨⟨of_terminal makeBoolTerminal, .formation makeBoolTerminal makeBoolSupport givenInventory.makeBoolHeader.aligned.globals⟩⟩
     · exact ⟨⟨relayWordBody, relayWordSupport⟩⟩
     · exact ⟨⟨relayBoolBody, relayBoolSupport⟩⟩
     · exact ⟨⟨of_terminal useWordTerminal, .terminal useWordTerminal useWordSupport⟩⟩
     · exact ⟨⟨of_terminal useBoolTerminal, .terminal useBoolTerminal useBoolSupport⟩⟩
   let choose := fun header member => Classical.choice (present header member)
   exact ⟨{
-    toOrdinaryInventory := given
-    distinct := by rw [given.indices]; exact observed.ordinarySlotsDistinct
+    toOrdinaryInventory := givenInventory
+    distinct := by rw [givenInventory.indices]; exact observed.ordinarySlotsDistinct
     bodies := fun header member => (choose header member).1
     supports := fun header member => (choose header member).2
   }⟩

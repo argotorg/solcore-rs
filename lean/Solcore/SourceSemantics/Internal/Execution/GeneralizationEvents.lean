@@ -677,7 +677,7 @@ private theorem inferFuel_origins_progress_internal :
     have original := accepted
     have notBoolean : (name.value == "true" || name.value == "false") = false := by simpa using notBool
     unfold inferExprFuel at accepted
-    simp only [allocation, form, lookupNone, notBool, Bool.false_eq_true, if_false, bind, Except.bind]
+    simp only [allocation, form, lookupNone, notBool, Bool.false_eq_true, ite_false, bind, Except.bind]
       at accepted
     cases functions : functionsNamed context name.value with
     | error error => simp [functions] at accepted

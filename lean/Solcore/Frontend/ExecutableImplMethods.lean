@@ -267,7 +267,7 @@ theorem validateEvidencePremises_goals {implementation : Resolved.DeclarationId}
     (ok : validateEvidencePremises implementation goals trees = .ok ()) :
     trees.map (·.goal) = goals := by
   by_cases lengths : goals.length = trees.length
-  · simp only [validateEvidencePremises, lengths, if_true, bind, Except.bind] at ok
+  · simp only [validateEvidencePremises, lengths, ite_true, bind, Except.bind] at ok
     generalize (0 : Nat) = index at ok
     induction goals generalizing trees index with
     | nil => cases trees <;> simp_all
@@ -276,7 +276,7 @@ theorem validateEvidencePremises_goals {implementation : Resolved.DeclarationId}
       | nil => simp at lengths
       | cons t ts =>
         by_cases same : t.goal = g
-        · simp only [validateEvidencePremiseGoals, same, if_true, bind, Except.bind] at ok
+        · simp only [validateEvidencePremiseGoals, same, ite_true, bind, Except.bind] at ok
           rw [List.map_cons, same, ih (by simpa using lengths) (index + 1) ok]
         · simp [validateEvidencePremiseGoals, same, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at ok
   · simp [validateEvidencePremises, lengths, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at ok

@@ -3823,11 +3823,11 @@ theorem patternName_success_ordinary_sound
       name output.declarativeRemainder := by
   unfold patternName at result
   by_cases starts : isBooleanValue input = true
-  · simp only [starts, if_true] at result
+  · simp only [starts, ite_true] at result
     exact .boolean (booleanIdentifier_success_sound result)
   · have startsFalse : isBooleanValue input = false :=
       Bool.eq_false_iff.mpr starts
-    simp only [startsFalse, Bool.false_eq_true, if_false] at result
+    simp only [startsFalse, Bool.false_eq_true, ite_false] at result
     have absences : isKeyword input .trueKw = false ∧
         isKeyword input .falseKw = false :=
       Bool.or_eq_false_iff.mp (by
@@ -3846,12 +3846,12 @@ theorem patternName_reject_ordinary_sound
       rejected.declarativeRemainder := by
   unfold patternName at result
   by_cases starts : isBooleanValue input = true
-  · simp only [starts, if_true] at result
+  · simp only [starts, ite_true] at result
     exact False.elim
       (booleanIdentifier_ne_reject_of_isBooleanValue starts result)
   · have startsFalse : isBooleanValue input = false :=
       Bool.eq_false_iff.mpr starts
-    simp only [startsFalse, Bool.false_eq_true, if_false] at result
+    simp only [startsFalse, Bool.false_eq_true, ite_false] at result
     have rejectedEq := identifier_reject_state_eq .pattern result
     subst rejected
     have absences : isKeyword input .trueKw = false ∧
@@ -4013,13 +4013,13 @@ theorem recoverPatternAux_success_ordinary_sound (first : SourceSpan) :
       intro last input pattern output result
       unfold recoverPatternAux at result
       by_cases boundary : isPatternBoundary input = true
-      · simp only [boundary, if_true] at result
+      · simp only [boundary, ite_true] at result
         unfold finishRecoveredPattern at result
         cases result
         exact .stop (patternRecoveryStops_of_isPatternBoundary input boundary)
       · have boundaryFalse : isPatternBoundary input = false :=
           Bool.eq_false_iff.mpr boundary
-        simp only [boundaryFalse, Bool.false_eq_true, if_false] at result
+        simp only [boundaryFalse, Bool.false_eq_true, ite_false] at result
         cases advanced : input.advance? with
         | none =>
             simp only [advanced] at result
@@ -4258,7 +4258,7 @@ theorem patternLayer_reject_ordinaryOutcome_sound
           | none => .reject coreFailure rewound) =
             .reject failure rejected at result
       by_cases boundary : PatternInternals.isPatternBoundary rewound = true
-      · simp only [boundary, if_true] at result
+      · simp only [boundary, ite_true] at result
         have rejectedEq : rewound = rejected := by injection result
         subst rejected
         have stops :=
@@ -4269,7 +4269,7 @@ theorem patternLayer_reject_ordinaryOutcome_sound
           DeclarativeGrammar.PatternLayerRejects.boundary coreRejected stops
       · have boundaryFalse : PatternInternals.isPatternBoundary rewound =
             false := Bool.eq_false_iff.mpr boundary
-        simp only [boundaryFalse, Bool.false_eq_true, if_false] at result
+        simp only [boundaryFalse, Bool.false_eq_true, ite_false] at result
         have continues :=
           PatternInternals.no_patternBoundaryStops_of_isPatternBoundary_eq_false
             rewound boundaryFalse
@@ -4370,7 +4370,7 @@ theorem patternLayer_success_ordinaryOutcome_sound
       · simp [boundary] at result
       · have boundaryFalse : PatternInternals.isPatternBoundary rewound =
             false := Bool.eq_false_iff.mpr boundary
-        simp only [boundaryFalse, Bool.false_eq_true, if_false] at result
+        simp only [boundaryFalse, Bool.false_eq_true, ite_false] at result
         have continues :=
           PatternInternals.no_patternBoundaryStops_of_isPatternBoundary_eq_false
             rewound boundaryFalse

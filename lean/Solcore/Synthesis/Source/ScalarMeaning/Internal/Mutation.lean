@@ -733,16 +733,16 @@ theorem apply_ok {index : Nat} {argument : CoreExpr}
         some (temporary argumentRendered.nextId), argumentRendered.nextId + 1⟩ := by
   by_cases below : index < bindings.length
   · dsimp only [MutationRenderer.render] at equation
-    rw [if_pos below] at equation
+    rw [ite_eq_left below] at equation
     cases equation
   · cases found : functions[index - bindings.length]? with
     | none =>
         dsimp only [MutationRenderer.render] at equation
-        rw [if_neg below, found] at equation
+        rw [ite_eq_right below, found] at equation
         cases equation
     | some callee =>
         dsimp only [MutationRenderer.render] at equation
-        rw [if_neg below, found] at equation
+        rw [ite_eq_right below, found] at equation
         obtain ⟨argumentRendered, argumentEquation, equation⟩ := except_bind_eq_ok equation
         obtain ⟨value, valueEquation, equation⟩ := except_bind_eq_ok equation
         exact ⟨Nat.le_of_not_lt below, callee, argumentRendered, value, rfl, argumentEquation,
@@ -765,7 +765,7 @@ theorem ifE_unit_ok {condition yes no : CoreExpr}
   obtain ⟨tested, testedEquation, equation⟩ := except_bind_eq_ok equation
   obtain ⟨conditionValue, conditionEquation, equation⟩ := except_bind_eq_ok equation
   have unitTest : ((.unit : MTarget) == .unit) = true := rfl
-  rw [if_pos unitTest] at equation
+  rw [ite_eq_left unitTest] at equation
   obtain ⟨selected, selectedEquation, equation⟩ := except_bind_eq_ok equation
   obtain ⟨fallback, fallbackEquation, equation⟩ := except_bind_eq_ok equation
   exact ⟨tested, conditionValue, selected, fallback, testedEquation,
@@ -798,7 +798,7 @@ theorem ifE_value_ok {condition yes no : CoreExpr} (scalar : target = .word ∨ 
   · simp only [MutationRenderer.render] at equation
     obtain ⟨tested, testedEquation, equation⟩ := except_bind_eq_ok equation
     obtain ⟨conditionValue, conditionEquation, equation⟩ := except_bind_eq_ok equation
-    rw [if_neg (by decide)] at equation
+    rw [ite_eq_right (by decide)] at equation
     obtain ⟨resultValue, resultEquation, equation⟩ := except_bind_eq_ok equation
     obtain ⟨selected, selectedEquation, equation⟩ := except_bind_eq_ok equation
     obtain ⟨selectedValue, selectedValueEquation, equation⟩ := except_bind_eq_ok equation
@@ -1018,7 +1018,7 @@ theorem unary {locals : List Local} {prior : Nat} {op : Solcore.Core.Wire.UnaryO
       result = scalarKind (Target.unaryResult op) := by
   have notInteger : integerUnary op = false := by
     cases op <;> simp_all [sourceUnary?, integerUnary]
-  rw [unary_eq, if_neg (by simp [notInteger])] at inferred
+  rw [unary_eq, ite_eq_right (by simp [notInteger])] at inferred
   simp only [Option.bind_eq_some_iff] at inferred
   obtain ⟨found, operandKind, checked, check, last⟩ := inferred
   have same : found = scalarKind (Target.unaryOperand op) := by
@@ -1038,7 +1038,7 @@ theorem binary {locals : List Local} {prior : Nat} {op : Solcore.Core.Wire.Binar
       result = scalarKind (Target.binaryResult op) := by
   have notInteger : integerBinary op = false := by
     cases op <;> simp_all [sourceBinary?, integerBinary]
-  rw [binary_eq, if_neg (by simp [notInteger])] at inferred
+  rw [binary_eq, ite_eq_right (by simp [notInteger])] at inferred
   simp only [Option.bind_eq_some_iff] at inferred
   obtain ⟨found, leftKind, checked, check, found', rightKind, checked', check', last⟩ := inferred
   cases found <;> simp [local_beq] at check
@@ -1056,14 +1056,14 @@ theorem apply {locals : List Local} {prior index : Nat} {argument : CoreExpr} {r
           (if found == Local.word then some () else none).bind fun _ => some Local.word
       else none) = some result := inferred
   by_cases range : (decide (locals.length ≤ index) && decide (index < locals.length + prior)) = true
-  · rw [if_pos range] at unfolded
+  · rw [ite_eq_left range] at unfolded
     simp only [Bool.and_eq_true, decide_eq_true_eq] at range
     simp only [Option.bind_eq_some_iff] at unfolded
     obtain ⟨found, argumentKind, checked, check, last⟩ := unfolded
     cases found <;> simp [local_beq] at check
     cases last
     exact ⟨range.1, range.2, argumentKind, rfl⟩
-  · rw [if_neg range] at unfolded
+  · rw [ite_eq_right range] at unfolded
     cases unfolded
 
 end MutationKinds
@@ -1144,7 +1144,7 @@ theorem BindingsAgree.declare {scope : Scope} {outer : Frames} {bindings : List 
     (fresh : ∀ index found, nameAt bindings index = some found → found ≠ name) (value : Value) :
     BindingsAgree (((name, value) :: scope) :: outer) bindings environment store :=
   agree.transfer (fun index found named => by
-      rw [Frames.lookup_declared, if_neg (fun same => fresh index found named same.symm)])
+      rw [Frames.lookup_declared, ite_eq_right (fun same => fresh index found named same.symm)])
     (fun _ _ _ => rfl)
 
 theorem BindingsAgree.enter {scope : Scope} {outer : Frames} {bindings : List Binding}
@@ -1222,14 +1222,14 @@ theorem mresult_simulates {expression : CoreExpr} {target : MTarget}
     tempIn_temporary le (Nat.lt_succ_self _)
   refine ⟨coreValue, store', (temporary middle, value) :: scope₁, outer₁,
     temporary middle :: added, evaluates, ?_, ?_, ?_, frame, ?_, shape, ?_, ?_⟩
-  · simp only [Option.bind_some, Frames.lookup_declared, if_pos]
+  · simp only [Option.bind_some, Frames.lookup_declared, ite_eq_left]
     exact represents
   · rw [Stmt.execList_append, exec]
     simp [Stmt.execList, Stmt.exec, initialized, represents.admits scalar, Frames.declare]
   · exact agree₁.declare (fresh.ne_temp temp) value
   · intro name notTemp notCell
     have different : temporary middle ≠ name := fun same => notTemp (same ▸ temp)
-    rw [Frames.lookup_declared, if_neg different,
+    rw [Frames.lookup_declared, ite_eq_right different,
       keeps name (fun inRange => notTemp (tempIn_mono inRange (Nat.le_refl _) (Nat.le_succ _)))
         notCell]
   · show temporary middle :: scope₁.names = (temporary middle :: added) ++ scope.names
@@ -1616,7 +1616,7 @@ theorem mRenderIH_newCellLet {inner body : CoreExpr} (innerIH : MRenderIH admits
     · intro name notTemp notCell
       rw [keeps₂ name (fun temp => notTemp (tempIn_mono temp (by omega) (Nat.le_refl _)))
           (fun index found => ?_),
-        Frames.lookup_declared, if_neg (cellOutside name notTemp),
+        Frames.lookup_declared, ite_eq_right (cellOutside name notTemp),
         keeps₁ name (fun temp => notTemp (tempIn_mono temp (Nat.le_refl _) (by omega))) notCell]
       cases index with
       | zero =>
@@ -1837,7 +1837,7 @@ theorem mRenderIH_letE {initializer body : CoreExpr}
       · intro name notTemp notCell
         rw [keeps₂ name (fun temp => notTemp (tempIn_mono temp (by omega) (Nat.le_refl _)))
             (fun index found => ?_),
-          Frames.lookup_declared, if_neg (outside name notTemp),
+          Frames.lookup_declared, ite_eq_right (outside name notTemp),
           keeps₁ name (fun temp => notTemp (tempIn_mono temp (Nat.le_refl _) (by omega)))
             notCell]
         cases index with
@@ -1881,7 +1881,7 @@ theorem BindingsAgree.write {frames frames' : Frames} {bindings : List Binding}
     rw [inEnvironment] at inEnvironment'
     cases inEnvironment'
     exact ⟨elementType, location, word, rfl, Solcore.Core.Store.write?_reads_written written,
-      by rw [lookups name, if_pos rfl]⟩
+      by rw [lookups name, ite_eq_left rfl]⟩
   · have otherName : ∀ found, bindingName? binding = some found → name ≠ found := by
       intro found named sameName
       subst sameName
@@ -1891,10 +1891,10 @@ theorem BindingsAgree.write {frames frames' : Frames} {bindings : List Binding}
     cases binding with
     | word other =>
         obtain ⟨value, rfl, lookup⟩ := holds
-        exact ⟨value, rfl, by rw [lookups other, if_neg (otherName other rfl)]; exact lookup⟩
+        exact ⟨value, rfl, by rw [lookups other, ite_eq_right (otherName other rfl)]; exact lookup⟩
     | bool other =>
         obtain ⟨flag, rfl, lookup⟩ := holds
-        exact ⟨flag, rfl, by rw [lookups other, if_neg (otherName other rfl)]; exact lookup⟩
+        exact ⟨flag, rfl, by rw [lookups other, ite_eq_right (otherName other rfl)]; exact lookup⟩
     | unit => exact holds
     | cellWord other =>
         obtain ⟨elementType', location', value, rfl, read, lookup⟩ := holds
@@ -1905,7 +1905,7 @@ theorem BindingsAgree.write {frames frames' : Frames} {bindings : List Binding}
             inEnvironment'⟩ ⟨⟨name, found⟩, _, inEnvironment⟩)
         exact ⟨elementType', location', value, rfl,
           by rw [Solcore.Core.Store.write?_preserves_other written otherLocation]; exact read,
-          by rw [lookups other, if_neg (otherName other rfl)]; exact lookup⟩
+          by rw [lookups other, ite_eq_right (otherName other rfl)]; exact lookup⟩
 
 /-- `storeCell` assigns the cell's `sc_c<n>` local after evaluating the value. -/
 theorem mRenderIH_storeCell (index : Nat) {value : CoreExpr} (valueIH : MRenderIH admits value) :
@@ -1979,7 +1979,7 @@ theorem mRenderIH_storeCell (index : Nat) {value : CoreExpr} (valueIH : MRenderI
       exact Solcore.Core.Store.write?_preserves_other written otherLocation
     · intro other notTemp notCell
       have different : name ≠ other := fun same => notCell index (same ▸ found)
-      rw [lookups other, if_neg different, keeps₁ other notTemp notCell]
+      rw [lookups other, ite_eq_right different, keeps₁ other notTemp notCell]
 
 /-! ### Operations and calls -/
 
@@ -2364,7 +2364,7 @@ theorem mbranch_value {expression : CoreExpr} {target : MTarget} {functions : Li
   · refine agree₁.transfer (fun index found named => ?_) (fun _ _ _ => rfl)
     have notTemp := not_tempIn_of_fresh (last := high) (fresh index found named) (Nat.le_refl _)
     rw [← Frames.lookup_cons_of_not_mem (scope' :: outer') (absent found notTemp), lookups found,
-      if_neg (resultNotBinding index found named).symm]
+      ite_eq_right (resultNotBinding index found named).symm]
   · intro name notTemp notCell
     rw [← Frames.lookup_cons_of_not_mem (scope' :: outer') (absent name notTemp), lookups name,
       keeps name notTemp notCell, Frames.lookup_nil_cons]
@@ -2517,7 +2517,7 @@ theorem mRenderIH_ifE {condition yes no : CoreExpr} (conditionIH : MRenderIH adm
           distinct cLe).1 (same ▸ tempIn_temporary (Nat.le_refl _) (Nat.lt_succ_self _))
       have conditionLookup : Frames.lookup (((temporary tested.nextId, zeroValue target.scalar) ::
           scope₁) :: outer₁) conditionValue = some (.bool flag) := by
-        rw [Frames.lookup_declared, if_neg conditionSurvives]
+        rw [Frames.lookup_declared, ite_eq_right conditionSurvives]
         exact cLookup
       have prefixExec : Stmt.execList context (scope :: outer) (cStatements ++
           [.letDecl (temporary tested.nextId) (MTarget.localType target)
@@ -2533,7 +2533,7 @@ theorem mRenderIH_ifE {condition yes no : CoreExpr} (conditionIH : MRenderIH adm
         intro name notTemp notCell
         have different : temporary tested.nextId ≠ name := fun same =>
           notTemp (same ▸ result _ (by omega))
-        rw [Frames.lookup_declared, if_neg different,
+        rw [Frames.lookup_declared, ite_eq_right different,
           keeps₁ name (fun temp => notTemp (tempIn_mono temp (Nat.le_refl _) (by omega))) notCell]
       have scopeNames₁ :
           Scope.names ((temporary tested.nextId, zeroValue target.scalar) :: scope₁) =
@@ -2560,7 +2560,7 @@ theorem mRenderIH_ifE {condition yes no : CoreExpr} (conditionIH : MRenderIH adm
           · simp only [Solcore.Core.Wire.Expr.toCore]
             exact .ifTrue cEvaluates branchEvaluates
           · rw [Option.bind_some, lookups _ (not_tempIn_of_tempIn resultTemp
-              (Or.inl (Nat.le_refl _))) (fresh.not_cell resultTemp), if_pos rfl]
+              (Or.inl (Nat.le_refl _))) (fresh.not_cell resultTemp), ite_eq_left rfl]
             exact branchRepresents
           · rw [List.append_cons, Stmt.execList_append, prefixExec]
             simp [Stmt.execList, Stmt.exec, Expr.eval, conditionLookup, branchExec]
@@ -2568,7 +2568,7 @@ theorem mRenderIH_ifE {condition yes no : CoreExpr} (conditionIH : MRenderIH adm
             have different : temporary tested.nextId ≠ name := fun same =>
               notTemp (same ▸ result _ (by omega))
             rw [lookups name (fun temp => notTemp (tempIn_mono temp (by omega) (by omega)))
-              notCell, if_neg different, keepsOutside name notTemp notCell]
+              notCell, ite_eq_right different, keepsOutside name notTemp notCell]
       | false =>
           obtain ⟨branchCore, value, store₂, top, scope₂, outer₂, branchEvaluates,
             branchRepresents, branchExec, agree₂, frame₂, scopeNames, outerShape, lookups⟩ :=
@@ -2581,7 +2581,7 @@ theorem mRenderIH_ifE {condition yes no : CoreExpr} (conditionIH : MRenderIH adm
           · simp only [Solcore.Core.Wire.Expr.toCore]
             exact .ifFalse cEvaluates branchEvaluates
           · rw [Option.bind_some, lookups _ (not_tempIn_of_tempIn resultTemp
-              (Or.inl (by omega))) (fresh.not_cell resultTemp), if_pos rfl]
+              (Or.inl (by omega))) (fresh.not_cell resultTemp), ite_eq_left rfl]
             exact branchRepresents
           · rw [List.append_cons, Stmt.execList_append, prefixExec]
             simp [Stmt.execList, Stmt.exec, Expr.eval, conditionLookup, branchExec]
@@ -2589,7 +2589,7 @@ theorem mRenderIH_ifE {condition yes no : CoreExpr} (conditionIH : MRenderIH adm
             have different : temporary tested.nextId ≠ name := fun same =>
               notTemp (same ▸ result _ (by omega))
             rw [lookups name (fun temp => notTemp (tempIn_mono temp (by omega) (Nat.le_refl _)))
-              notCell, if_neg different, keepsOutside name notTemp notCell]
+              notCell, ite_eq_right different, keepsOutside name notTemp notCell]
 
 /-! ### The structural induction -/
 

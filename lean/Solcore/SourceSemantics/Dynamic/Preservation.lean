@@ -266,7 +266,7 @@ theorem signed_canonical_bitNot {type : TypeSystem.FixedInteger}
     (canonical : type.canonical value.val = true) :
     type.canonical value.bitNot.val = true := by
   unfold TypeSystem.FixedInteger.canonical at canonical ⊢
-  simp only [signed, if_true, Bool.or_eq_true, decide_eq_true_eq] at canonical ⊢
+  simp only [signed, ite_true, Bool.or_eq_true, decide_eq_true_eq] at canonical ⊢
   rw [word_bitNot_val]
   have bound := value.isLt
   have positive : 0 < 2 ^ (type.width.bits - 1) := Nat.two_pow_pos _

@@ -1540,7 +1540,7 @@ theorem patternTupleTail_reject_ordinary_sound
           have commaParsed := symbol_success_exactTokenParses .comma
             .pattern commaResult
           by_cases closingPresent : isSymbol afterComma .rightParen
-          · simp only [closingPresent, if_true] at result
+          · simp only [closingPresent, ite_true] at result
             rcases symbol_eq_ok_of_isSymbol_eq_true .rightParen .pattern
                 closingPresent with ⟨closing, closingResult⟩
             unfold closePatternTuple at result
@@ -1554,7 +1554,7 @@ theorem patternTupleTail_reject_ordinary_sound
           · have closingAbsentBool :
                 isSymbol afterComma .rightParen = false :=
               Bool.eq_false_iff.mpr closingPresent
-            simp only [closingAbsentBool, Bool.false_eq_true, if_false]
+            simp only [closingAbsentBool, Bool.false_eq_true, ite_false]
               at result
             have closingAbsent := symbolAbsentAt_of_isSymbol_eq_false
               .rightParen closingAbsentBool
@@ -1570,14 +1570,14 @@ theorem patternTupleTail_reject_ordinary_sound
                 by_cases noProgress :
                     afterElement.cursor ≤ afterComma.cursor
                 · simp [noProgress] at result
-                · simp only [noProgress, if_false] at result
+                · simp only [noProgress, ite_false] at result
                   have elementParsed := nestedSuccessSound elementResult
                   have progress : afterComma.declarativeRemainder.cursor <
                       afterElement.declarativeRemainder.cursor := by
                     simpa [State.declarativeRemainder] using
                       (Nat.lt_of_not_ge noProgress)
                   by_cases commaAgain : isSymbol afterElement .comma
-                  · simp only [commaAgain, if_true] at result
+                  · simp only [commaAgain, ite_true] at result
                     exact .laterRejected comma.span commaParsed closingAbsent
                       elementParsed progress
                       (inductionHypothesis (element :: elementsRev)
@@ -1585,7 +1585,7 @@ theorem patternTupleTail_reject_ordinary_sound
                   · have commaAbsentBool :
                         isSymbol afterElement .comma = false :=
                       Bool.eq_false_iff.mpr commaAgain
-                    simp only [commaAbsentBool, Bool.false_eq_true, if_false]
+                    simp only [commaAbsentBool, Bool.false_eq_true, ite_false]
                       at result
                     rcases closePatternTuple_reject_ordinary_sound opening
                         (element :: elementsRev) result with
@@ -1631,7 +1631,7 @@ theorem parenthesizedPattern_reject_ordinary_sound
       have openingParsed := symbol_success_exactTokenParses .leftParen
         .pattern openingResult
       by_cases closingPresent : isSymbol afterOpening .rightParen
-      · simp only [closingPresent, if_true] at result
+      · simp only [closingPresent, ite_true] at result
         rcases symbol_eq_ok_of_isSymbol_eq_true .rightParen .pattern
             closingPresent with ⟨closing, closingResult⟩
         unfold closePatternTuple at result
@@ -1639,7 +1639,7 @@ theorem parenthesizedPattern_reject_ordinary_sound
       · have closingAbsentBool :
             isSymbol afterOpening .rightParen = false :=
           Bool.eq_false_iff.mpr closingPresent
-        simp only [closingAbsentBool, Bool.false_eq_true, if_false] at result
+        simp only [closingAbsentBool, Bool.false_eq_true, ite_false] at result
         have closingAbsent := symbolAbsentAt_of_isSymbol_eq_false .rightParen
           closingAbsentBool
         cases firstResult : nested afterOpening with
@@ -1653,14 +1653,14 @@ theorem parenthesizedPattern_reject_ordinary_sound
             simp only [firstResult] at result
             by_cases noProgress : afterFirst.cursor ≤ afterOpening.cursor
             · simp [noProgress] at result
-            · simp only [noProgress, if_false] at result
+            · simp only [noProgress, ite_false] at result
               have firstParsed := nestedSuccessSound firstResult
               have progress : afterOpening.declarativeRemainder.cursor <
                   afterFirst.declarativeRemainder.cursor := by
                 simpa [State.declarativeRemainder] using
                   (Nat.lt_of_not_ge noProgress)
               by_cases commaPresent : isSymbol afterFirst .comma
-              · simp only [commaPresent, if_true] at result
+              · simp only [commaPresent, ite_true] at result
                 exact .tailRejected opening.span openingParsed closingAbsent
                   firstParsed progress
                   (patternTupleTail_reject_ordinary_sound nested
@@ -1670,7 +1670,7 @@ theorem parenthesizedPattern_reject_ordinary_sound
                           failure rejected commaPresent result)
               · have commaAbsentBool : isSymbol afterFirst .comma = false :=
                   Bool.eq_false_iff.mpr commaPresent
-                simp only [commaAbsentBool, Bool.false_eq_true, if_false]
+                simp only [commaAbsentBool, Bool.false_eq_true, ite_false]
                   at result
                 rcases closePatternTuple_reject_ordinary_sound opening [first]
                     result with ⟨rejectedEq, rightParenAbsent⟩
@@ -1962,7 +1962,7 @@ theorem optionalConstructorArguments_success_sound
         next.declarativeRemainder := by
   unfold optionalConstructorArguments at result
   by_cases present : isSymbol input .leftParen = true
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     unfold orElse at result
     cases argumentsResult : constructorArguments nested input with
     | invariant error => simp [bind, argumentsResult] at result
@@ -1980,7 +1980,7 @@ theorem optionalConstructorArguments_success_sound
           nestedReflects nestedSound nestedShape diagnosticFree argumentsResult)
   · have absentBool : isSymbol input .leftParen = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absentBool, Bool.false_eq_true, if_false, pure] at result
+    simp only [absentBool, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent
       (symbolAbsentAt_of_isSymbol_eq_false .leftParen absentBool)

@@ -328,7 +328,7 @@ theorem optionalSemicolon_invariantFreeOnValid :
     Parser.getState_invariantFreeOnValid
   intro observed
   by_cases present : isSymbol observed .semicolon
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     exact Parser.bind_invariantFreeOnValid
       (symbol_validFor .semicolon .statement)
       (symbol_ordinary .semicolon .statement).invariantFreeOnValid
@@ -376,13 +376,13 @@ private theorem finishAssignmentOrExpression_invariantFreeOnValid
       cases tail with
       | value operator right =>
           by_cases missing : semicolon.isNone
-          · simp only [missing, if_true]
+          · simp only [missing, ite_true]
             exact Or.inl ⟨_, input.emit _, rfl⟩
           · simp only [missing]
             exact Or.inl ⟨_, input, rfl⟩
       | bitNot operator =>
           by_cases missing : semicolon.isNone
-          · simp only [missing, if_true]
+          · simp only [missing, ite_true]
             exact Or.inl ⟨_, input.emit _, rfl⟩
           · simp only [missing]
             exact Or.inl ⟨_, input, rfl⟩
@@ -628,7 +628,7 @@ theorem assignmentOrExpressionStatement_ordinary_of_expressionFuel
                         .assignmentRequiresSemicolon
                     }, by
                     simp only [assignmentOrExpressionStatement, leftResult,
-                      tailResult, semicolonResult, missing, if_true,
+                      tailResult, semicolonResult, missing, ite_true,
                       emitDiagnostic, modifyState, bind, pure]
                     rfl⟩
                 · exact Or.inl ⟨statement, afterSemicolon, by
@@ -647,7 +647,7 @@ theorem assignmentOrExpressionStatement_ordinary_of_expressionFuel
                         .assignmentRequiresSemicolon
                     }, by
                     simp only [assignmentOrExpressionStatement, leftResult,
-                      tailResult, semicolonResult, missing, if_true,
+                      tailResult, semicolonResult, missing, ite_true,
                       emitDiagnostic, modifyState, bind, pure]
                     rfl⟩
                 · exact Or.inl ⟨statement, afterSemicolon, by

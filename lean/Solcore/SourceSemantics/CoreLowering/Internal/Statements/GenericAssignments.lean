@@ -440,7 +440,7 @@ theorem prepared_operands_target {source : TypedSource} {first : Nat} {table : T
   obtain ⟨site, _, _, _, kind, reason, diagnostic⟩ :=
     Certificates.prepare_operand prepared member occurs different (target.resolve_left different)
   refine ⟨site.diagnostic, site.rhsType, ?_, ?_⟩
-  · simpa only [token, if_neg different, reason] using diagnostic
+  · simpa only [token, ite_eq_right different, reason] using diagnostic
   · simp only [Site.diagnostic, kind]
 
 theorem prepared_operands {source : TypedSource} {first : Nat} {table : Table}

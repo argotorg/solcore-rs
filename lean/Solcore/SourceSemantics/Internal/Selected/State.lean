@@ -1789,11 +1789,11 @@ private theorem finishOperator_supported
       Resolved cutoff roots result.state result.type := by
   unfold finishOperator at success
   by_cases builtinMatch : operand = builtin
-  · simp only [builtinMatch, if_true] at success
+  · simp only [builtinMatch, ite_true] at success
     injection success with resultEq
     subst result
     exact ⟨.refl _ _ _, builtinSupported⟩
-  · simp only [builtinMatch, if_false] at success
+  · simp only [builtinMatch, ite_false] at success
     cases dispatch with
     | function name =>
         cases deferredResult :
@@ -1804,7 +1804,7 @@ private theorem finishOperator_supported
         | false =>
           simp [deferredResult] at success
         | true =>
-          simp only [deferredResult, if_true] at success
+          simp only [deferredResult, ite_true] at success
           injection success with resultEq
           subst result
           exact ⟨.refl _ _ _, resultSupported⟩
@@ -1824,7 +1824,7 @@ private theorem finishOperator_supported
                 | false =>
                   simp [deferredResult] at success
                 | true =>
-                  simp only [deferredResult, if_true] at success
+                  simp only [deferredResult, ite_true] at success
                   injection success with resultEq
                   subst result
                   exact ⟨.refl _ _ _, resultSupported⟩
@@ -1974,7 +1974,7 @@ theorem inferUnaryOperator
             (state.resolve operandType).freeVariables.isEmpty ||
               !hasOpenLiteralOperand) with
       | true =>
-          simp only [hasOpenLiteralOperand, skipResult, if_true, bind,
+          simp only [hasOpenLiteralOperand, skipResult, ite_true, bind,
             Except.bind, pure, Pure.pure, Except.pure] at success
           have tailSuccess : finishUnaryOperator context operator operandType
               hasOpenLiteralOperand state = .ok result := by
@@ -1985,7 +1985,7 @@ theorem inferUnaryOperator
             tailSuccess
       | false =>
           simp only [hasOpenLiteralOperand, skipResult, Bool.false_eq_true,
-            if_false] at success
+            ite_false] at success
           cases unifyResult : Detail.unify state (state.resolve operandType)
               expectedType with
           | error error =>
@@ -2072,7 +2072,7 @@ theorem inferBinaryOperator
       exact ⟨transport.trans (secondTransport.trans tailProperties.1),
         tailProperties.2⟩
   unfold Detail.inferBinaryOperator Detail.binaryOperatorTail at success
-  rw [if_neg shift] at success
+  rw [ite_eq_right shift] at success
   simp only [Detail.binaryDefers_of_not_unchecked unchecked] at success
   cases unifyResult : Detail.unify state left right with
   | error error =>
@@ -2110,7 +2110,7 @@ theorem inferBinaryOperator
                 (unifiedState.resolve left).freeVariables.isEmpty ||
                   !hasOpenLiteralOperand) with
           | true =>
-              simp only [hasOpenLiteralOperand, skipResult, if_true,
+              simp only [hasOpenLiteralOperand, skipResult, ite_true,
                 pure, Pure.pure, Except.pure] at success
               have tailSuccess : finishBinaryOperator context operator left
                   hasOpenLiteralOperand unifiedState = .ok result := by
@@ -2123,7 +2123,7 @@ theorem inferBinaryOperator
                 tailProperties.2⟩
           | false =>
               simp only [hasOpenLiteralOperand, skipResult,
-                Bool.false_eq_true, if_false] at success
+                Bool.false_eq_true, ite_false] at success
               have resolvedLeftBelow :
                   (unifiedState.resolve left).VariablesBelow
                     unifiedState.inference.next :=

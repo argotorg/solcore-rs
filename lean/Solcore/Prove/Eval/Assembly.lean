@@ -129,6 +129,7 @@ private theorem searchAssembly_of_run {block : Block} {start : Source} {state : 
     (finished : r ≠ .outOfFuel) (n : Nat) (le : n ≤ fuel) :
     searchAssembly block start state n = some ⟨r, fuel, run⟩ := by
   rw [searchAssembly.eq_1]
+  dsimp only
   split
   · next short =>
     have empty : block.run n start state = .outOfFuel := by

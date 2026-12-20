@@ -122,7 +122,7 @@ theorem inferExprFuelLedgerPreservation_step
               | ok candidates =>
                 unfold Detail.inferExprFuel at accepted
                 simp only [allocation, form, found, boolean, functions, builtin, discovery,
-                  Bool.false_eq_true, if_false, bind, Except.bind] at accepted
+                  Bool.false_eq_true, ite_false, bind, Except.bind] at accepted
                 repeat' first | split at accepted
                 all_goals try contradiction
                 all_goals

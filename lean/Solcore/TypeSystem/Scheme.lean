@@ -609,7 +609,7 @@ private theorem mem_foldl_insertVariable_iff
       rw [List.foldl_cons, induction]
       unfold insertVariable
       by_cases present : head ∈ initial
-      · simp only [if_pos present, List.mem_cons]
+      · simp only [ite_eq_left present, List.mem_cons]
         constructor
         · rintro (member | member)
           · exact Or.inl member

@@ -5659,9 +5659,9 @@ private theorem inference_anchoredNodePrefixExtends :
                                   Prod.eta] at success
                                 cases methodEq : lengthMethodCall callee arguments
                                 case true =>
-                                  simp only [methodEq, if_true] at success
+                                  simp only [methodEq, ite_true] at success
                                   exact finishMethod inferredCallee calleeState calleeResult success
-                                simp only [methodEq, Bool.false_eq_true, if_false] at success
+                                simp only [methodEq, Bool.false_eq_true, ite_false] at success
                                 cases applicationResult : applyFunctionType
                                     context id inferredCallee.type arguments
                                     expected calleeState with
@@ -5736,7 +5736,7 @@ private theorem inference_anchoredNodePrefixExtends :
                                     simp only [typedefEq] at success
                                     cases lengthEq : lengthCall namespacePath name
                                     case true =>
-                                      simp only [lengthEq, if_true] at success
+                                      simp only [lengthEq, ite_true] at success
                                       cases argumentResult : arrayLengthArgument arguments
                                           argumentState with
                                       | error error => simp [argumentResult, bind, Except.bind] at success
@@ -5744,20 +5744,20 @@ private theorem inference_anchoredNodePrefixExtends :
                                         simp only [argumentResult, bind, Except.bind] at success
                                         exact throughArguments.trans
                                           (recordExpressionWithExpected_anchoredNodePrefixExtends success)
-                                    simp only [lengthEq, Bool.false_eq_true, if_false] at success
+                                    simp only [lengthEq, Bool.false_eq_true, ite_false] at success
                                     cases loadEq : loadCall namespacePath name
                                     case true =>
-                                      simp only [loadEq, if_true] at success
+                                      simp only [loadEq, ite_true] at success
                                       cases loadResult : memrefLoadArgument arguments argumentState with
                                       | error error => simp [loadResult, bind, Except.bind] at success
                                       | ok loaded =>
                                         simp only [loadResult, bind, Except.bind] at success
                                         exact throughArguments.trans
                                           (recordExpressionWithExpected_anchoredNodePrefixExtends success)
-                                    simp only [loadEq, Bool.false_eq_true, if_false] at success
+                                    simp only [loadEq, Bool.false_eq_true, ite_false] at success
                                     cases storeEq : storeCall namespacePath name
                                     case true =>
-                                      simp only [storeEq, if_true] at success
+                                      simp only [storeEq, ite_true] at success
                                       cases storeResult : memrefStoreArguments arguments argumentState with
                                       | error error => simp [storeResult, bind, Except.bind] at success
                                       | ok stored =>
@@ -5768,7 +5768,7 @@ private theorem inference_anchoredNodePrefixExtends :
                                           simp only [unifyResult, bind, Except.bind] at success
                                           exact throughArguments.trans ((unify_anchoredNodePrefixExtends unifyResult).trans
                                             (recordExpressionWithExpected_anchoredNodePrefixExtends success))
-                                    simp only [storeEq, Bool.false_eq_true, if_false] at success
+                                    simp only [storeEq, Bool.false_eq_true, ite_false] at success
                                     cases calleeResult : inferExprFuel fuel
                                         context callee none argumentState with
                                     | error error =>
@@ -5822,9 +5822,9 @@ private theorem inference_anchoredNodePrefixExtends :
                                   Prod.eta] at success
                                 cases methodEq : lengthMethodCall callee arguments
                                 case true =>
-                                  simp only [methodEq, if_true] at success
+                                  simp only [methodEq, ite_true] at success
                                   exact finishMethod inferredCallee calleeState calleeResult success
-                                simp only [methodEq, Bool.false_eq_true, if_false] at success
+                                simp only [methodEq, Bool.false_eq_true, ite_false] at success
                                 cases applicationResult : applyFunctionType
                                     context id inferredCallee.type arguments
                                     expected calleeState with
@@ -5896,14 +5896,14 @@ private theorem inference_anchoredNodePrefixExtends :
                                               cases refEq : lidxCall name
                                               case false =>
                                                 simp [refEq] at success
-                                              simp only [refEq, if_true] at success
+                                              simp only [refEq, ite_true] at success
                                               cases refResult : elementRefArguments arguments argumentState with
                                               | error error => simp [refResult, bind, Except.bind] at success
                                               | ok reference =>
                                                 simp only [refResult, bind, Except.bind] at success
                                                 exact throughArguments.trans
                                                   (recordExpressionWithExpected_anchoredNodePrefixExtends success)
-                                            simp only [copyEq, if_true] at success
+                                            simp only [copyEq, ite_true] at success
                                             cases copyResult : sliceCopyArgument arguments argumentState with
                                             | error error => simp [copyResult, bind, Except.bind] at success
                                             | ok copied =>
@@ -5943,7 +5943,7 @@ private theorem inference_anchoredNodePrefixExtends :
     have allocationExtends :=
       allocateExpressionId_success_anchoredNodePrefixExtends allocationEq
     unfold inferExprFuel at success
-    simp only [allocationEq, expressionEq, lookupNone, notBool, Bool.false_eq_true, if_false, bind,
+    simp only [allocationEq, expressionEq, lookupNone, notBool, Bool.false_eq_true, ite_false, bind,
       Except.bind] at success
     cases functionsResult : functionsNamed context name.value with
     | error error => simp [functionsResult] at success

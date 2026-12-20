@@ -282,7 +282,7 @@ theorem qualified_components_keep_their_meaning_and_do_not_flatten (type : Core.
   refine ⟨elaboration, elaboration.complete, ?_⟩
   have unused : "z" ∉ (seed type).names.map Prod.fst := by change "z" ∉ ["seed"]; decide
   have missing : interpretStructuralType? [(["Pkg.Token"], type)] qualified = none := by simp only [qualified, interpretStructuralType?_named_eq_typeName]; rfl
-  simp only [qualifiedBody, elaborateTypedLetReturnTree?, if_pos unused, missing]
+  simp only [qualifiedBody, elaborateTypedLetReturnTree?, ite_eq_left unused, missing]
   rfl
 
 theorem singleton_option_and_bare_unit_are_unchanged (table : TypeNameTable) (initial : LocalTypeInputs)

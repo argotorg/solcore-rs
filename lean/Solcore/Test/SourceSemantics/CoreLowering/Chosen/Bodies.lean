@@ -2530,7 +2530,7 @@ theorem binder_monomorphic (fixture : AcceptedFixture) :
   | false =>
     have prepared := fixture.calls.binderPrepared
     unfold binderAction SourceCoreGeneralFunctions.contextualBinder at prepared
-    rw [polymorphic, if_neg Bool.false_ne_true] at prepared
+    rw [polymorphic, ite_eq_right Bool.false_ne_true] at prepared
     have missing : fixture.packet.compiled.indexed.base.locals.bindings.filter (fun entry =>
         decide (entry.caller = fixture.packet.named.signature.key ∧ entry.binder.id = fixture.graph.binder.id)) = [] := by
       rw [List.filter_eq_nil_iff]
@@ -2585,7 +2585,7 @@ theorem of_body (fixture : AcceptedFixture) : Nonempty (Receipt fixture) := by
   have resultMatch := ensure_same resultMatch
   have tailEq : tail = returned fixture := Except.ok.inj tailGenerated.symm
   subst tail
-  rw [if_pos (binder_monomorphic fixture)] at generated
+  rw [ite_eq_left (binder_monomorphic fixture)] at generated
   simp only [SourceCoreSourceCells.letInitialized, cells] at generated
   obtain ⟨allocationCode, allocationAccepted, generated⟩ := bind_ok generated
   obtain ⟨allocation, annotation, same, allocationEq⟩ :=

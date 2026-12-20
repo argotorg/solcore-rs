@@ -2494,7 +2494,7 @@ private theorem validateContained_success
   | cons head tail induction =>
       simp only [validateContained] at success
       by_cases member : head ∈ available
-      · simp only [member, if_true] at success
+      · simp only [member, ite_true] at success
         intro candidate candidateMember
         simp only [List.mem_cons] at candidateMember
         rcases candidateMember with rfl | candidateMember

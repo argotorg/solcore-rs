@@ -696,10 +696,10 @@ theorem node_of_scope {left right : Substitution} {node : Node}
     apply type_congr
     intro metavariable occurs
     by_cases quantified : metavariable ∈ binder.scheme.quantified
-    · simp only [Substitution.apply, lookup_without, if_pos quantified]
+    · simp only [Substitution.apply, lookup_without, ite_eq_left quantified]
     · have inScope : metavariable ∈ variables :=
         (binders binder member type inspected metavariable occurs).resolve_right quantified
-      simpa only [Substitution.apply, lookup_without, if_neg quantified] using same metavariable inScope
+      simpa only [Substitution.apply, lookup_without, ite_eq_right quantified] using same metavariable inScope
 
 /-- The catalog entry and accepted Packet supply the real source validation.
 This endpoint does not ask for a separate residual-formation law. -/

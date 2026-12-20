@@ -780,7 +780,7 @@ theorem receiver_lookup (compiled : SourceCoreUnifiedCompilation.Compiled)
     rwa [sameEscaped] at notEscaped
   rw [sameReceiver, appendCallable, callablePresent]
   simp only [SourceCoreFaultSites.Table.diagnostic?, nonzero, notEscaped,
-    originalNotEscaped, if_false, List.find?_append, additionalAbsent,
+    originalNotEscaped, ite_false, List.find?_append, additionalAbsent,
     Option.none_or, filtered_find high, sameReads, sameOwner] at decoded ⊢
   exact decoded
 

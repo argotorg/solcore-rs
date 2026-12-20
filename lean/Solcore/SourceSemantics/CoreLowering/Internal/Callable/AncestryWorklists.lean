@@ -651,7 +651,7 @@ theorem lambda_complete {checked : Checked} {base : Base checked} {owned : Owned
   simp only [SourceCoreCallableAncestryPreparation.lambdaAllowed, templates_eq owned inputs,
     callable_eq owned inputs, receipt.selected, receipt.descriptorSelected, receipt.origin,
     nativeState, metadata.owner, metadata.active, and_self, ↓reduceIte, metadata.found]
-  rw [if_pos metadata.sameForm, metadata.shape]
+  rw [ite_eq_left metadata.sameForm, metadata.shape]
   rfl
 
 private theorem lambdaAt_exists {checked : Checked} {base : Base checked} {owned : Owned base}
@@ -671,7 +671,7 @@ private theorem lambdaAt_exists {checked : Checked} {base : Base checked} {owned
     · next actual found =>
       have same := Option.some.inj (found.symm.trans descriptor)
       subst actual
-      rw [dif_pos origin]
+      rw [dite_eq_left origin]
       exact ⟨_, rfl, rfl, rfl⟩
 
 private theorem lambdaSource_exists {checked : Checked} {base : Base checked} {owned : Owned base}
@@ -683,13 +683,13 @@ private theorem lambdaSource_exists {checked : Checked} {base : Base checked} {o
     (shape : node.form = .lambda parameters result body) : Nonempty (LambdaSource receipt state) := by
   have success : ∃ metadata, lambdaSource receipt state = .ok metadata := by
     unfold lambdaSource
-    rw [dif_pos owner, dif_pos active]
+    rw [dite_eq_left owner, dite_eq_left active]
     split
     · next missing => rw [found] at missing; cases missing
     · next actual selected =>
       have same := Option.some.inj (selected.symm.trans found)
       subst actual
-      rw [dif_pos sameForm]
+      rw [dite_eq_left sameForm]
       split
       · exact ⟨_, rfl⟩
       · next impossible => exact (impossible _ _ _ shape).elim
@@ -760,7 +760,7 @@ private theorem viewAt_exists {checked : Checked} {base : Base checked} {owned :
     have same := Option.some.inj (found.symm.trans selected)
     subst actual
     simp only [generated, bind, Except.bind]
-    rw [dif_pos origin, dif_pos generalized]
+    rw [dite_eq_left origin, dite_eq_left generalized]
     exact ⟨_, rfl, rfl⟩
 
 private theorem prepareStep_exists {checked : Checked} {base : Base checked} {owned : Owned base}
@@ -783,7 +783,7 @@ private theorem prepareStep_exists {checked : Checked} {base : Base checked} {ow
       SourceTypedRuntime.rewriteLocalRequirements witnesses (state.source.applySubstitution substitution)⟩ := by
   have success : ∃ step, prepareStep receipt state = .ok step := by
     unfold prepareStep
-    rw [dif_pos owner, dif_pos active]
+    rw [dite_eq_left owner, dite_eq_left active]
     split
     · next error failed => rw [callerFound] at failed; cases failed
     · next actual selected =>
@@ -799,7 +799,7 @@ private theorem prepareStep_exists {checked : Checked} {base : Base checked} {ow
           have same := ExpressionForm.reference.inj (shape.symm.trans reference)
           obtain ⟨rfl, same⟩ := same
           cases same
-          rw [dif_pos rfl, dif_pos declaration]
+          rw [dite_eq_left rfl, dite_eq_left declaration]
           split
           · next missing => rw [requirementLayout] at missing; cases missing
           · next actual selected =>
@@ -810,7 +810,7 @@ private theorem prepareStep_exists {checked : Checked} {base : Base checked} {ow
             · next result generated =>
               have same := Except.ok.inj (generated.symm.trans factory)
               cases same
-              rw [dif_pos substitutionExact]
+              rw [dite_eq_left substitutionExact]
               exact ⟨_, rfl⟩
         · next excluded => exact (excluded _ _ reference).elim
   obtain ⟨step, _⟩ := success
@@ -1486,7 +1486,7 @@ private theorem intern_total {checked : Checked} {base : Base checked} {owned : 
     obtain ⟨frame, stateAuth⟩ := authentic
     have same := native_key_injective previousAuth stateAuth keySame
     dsimp only
-    rw [if_pos same]
+    rw [ite_eq_left same]
     exact ⟨index, states, rfl, valid, fun _ member => member, same ▸ included⟩
 
 private theorem bind_ok {α β ε : Type} {computation : Except ε α} {next : α → Except ε β} {result : β}

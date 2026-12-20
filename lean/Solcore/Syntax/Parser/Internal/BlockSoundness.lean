@@ -919,27 +919,27 @@ theorem coreBlockItems_success_ordinary_sound
       unfold coreBlockItems at result
       cases closingPresent : isSymbol input .rightBrace with
       | true =>
-          simp only [closingPresent, if_true] at result
+          simp only [closingPresent, ite_true] at result
           rcases closeCoreBlock_success_ordinary_sound opening policy bodyRev
               result with ⟨closingSpan, bodyEq, closingParsed⟩
           exact ⟨closingSpan, [], by simpa using bodyEq,
             .close closingSpan closingParsed⟩
       | false =>
-          simp only [closingPresent, Bool.false_eq_true, if_false] at result
+          simp only [closingPresent, Bool.false_eq_true, ite_false] at result
           cases ended : input.atEnd with
           | true =>
-              simp only [ended, if_true] at result
+              simp only [ended, ite_true] at result
               cases closingResult : symbol .rightBrace .statement input <;>
                 simp [closingResult] at result
           | false =>
-              simp only [ended, Bool.false_eq_true, if_false] at result
+              simp only [ended, Bool.false_eq_true, ite_false] at result
               cases statementResult : statement input with
               | invariant error => simp [statementResult] at result
               | reject failure rejected => simp [statementResult] at result
               | ok value afterStatement =>
                   simp only [statementResult] at result
                   by_cases progress : afterStatement.cursor > input.cursor
-                  · simp only [progress, if_true] at result
+                  · simp only [progress, ite_true] at result
                     rcases inductionHypothesis (value :: bodyRev)
                         afterStatement body output result with
                       ⟨closingSpan, suffix, bodyEq, tailParsed⟩
@@ -953,7 +953,7 @@ theorem coreBlockItems_success_ordinary_sound
                         (statementSuccessSound statementResult) progress
                         tailParsed⟩
                     simpa [List.reverse_cons, List.append_assoc] using bodyEq
-                  · simp only [progress, if_false] at result
+                  · simp only [progress, ite_false] at result
                     contradiction
 
 /-- Every successful raw Core block follows the diagnostic-inclusive ordinary
@@ -1032,17 +1032,17 @@ theorem coreBlockItems_reject_ordinary_sound
       unfold coreBlockItems at result
       cases closingPresent : isSymbol input .rightBrace with
       | true =>
-          simp only [closingPresent, if_true] at result
+          simp only [closingPresent, ite_true] at result
           rcases symbol_eq_ok_of_isSymbol_eq_true .rightBrace .statement
               closingPresent with ⟨closing, closingResult⟩
           unfold closeCoreBlock at result
           simp only [bind, closingResult, modifyState, pure] at result
           contradiction
       | false =>
-          simp only [closingPresent, Bool.false_eq_true, if_false] at result
+          simp only [closingPresent, Bool.false_eq_true, ite_false] at result
           cases ended : input.atEnd with
           | true =>
-              simp only [ended, if_true] at result
+              simp only [ended, ite_true] at result
               cases closingResult : symbol .rightBrace .statement input with
               | invariant error => simp [closingResult] at result
               | ok closing afterClosing => simp [closingResult] at result
@@ -1058,7 +1058,7 @@ theorem coreBlockItems_reject_ordinary_sound
                     (by simpa [State.atEnd, State.declarativeRemainder]
                       using ended)
           | false =>
-              simp only [ended, Bool.false_eq_true, if_false] at result
+              simp only [ended, Bool.false_eq_true, ite_false] at result
               have notAtEnd : input.cursor < input.window.endIndex := by
                 simpa [State.atEnd] using ended
               have closingAbsent :=
@@ -1073,12 +1073,12 @@ theorem coreBlockItems_reject_ordinary_sound
               | ok value afterStatement =>
                   simp only [statementResult] at result
                   by_cases progress : afterStatement.cursor > input.cursor
-                  · simp only [progress, if_true] at result
+                  · simp only [progress, ite_true] at result
                     exact .laterRejected notAtEnd closingAbsent
                       (statementSuccessSound statementResult) progress
                       (inductionHypothesis (value :: bodyRev) afterStatement
                         failure rejected result)
-                  · simp only [progress, if_false] at result
+                  · simp only [progress, ite_false] at result
                     contradiction
 
 /-- Every rejected raw Core block follows opening failure or the exact
@@ -1721,7 +1721,7 @@ private theorem coreBlockItems_success_sound_strong
       unfold coreBlockItems at result
       cases closingPresent : isSymbol input .rightBrace with
       | true =>
-          simp only [closingPresent, if_true] at result
+          simp only [closingPresent, ite_true] at result
           rcases closeCoreBlock_success_sound_and_reflects opening policy
               bodyRev diagnosticFree result with
             ⟨closingSpan, bodyEq, closingGrammar, tailsValid, inputFree⟩
@@ -1729,21 +1729,21 @@ private theorem coreBlockItems_success_sound_strong
             .close closingSpan closingGrammar, by simpa using tailsValid,
             inputFree⟩
       | false =>
-          simp only [closingPresent, Bool.false_eq_true, if_false] at result
+          simp only [closingPresent, Bool.false_eq_true, ite_false] at result
           cases ended : input.atEnd with
           | true =>
-              simp only [ended, if_true] at result
+              simp only [ended, ite_true] at result
               cases closingResult : symbol .rightBrace .statement input <;>
                 simp [closingResult] at result
           | false =>
-              simp only [ended, Bool.false_eq_true, if_false] at result
+              simp only [ended, Bool.false_eq_true, ite_false] at result
               cases statementResult : statement input with
               | invariant error => simp [statementResult] at result
               | reject failure rejected => simp [statementResult] at result
               | ok value afterStatement =>
                   simp only [statementResult] at result
                   by_cases progress : afterStatement.cursor > input.cursor
-                  · simp only [progress, if_true] at result
+                  · simp only [progress, ite_true] at result
                     rcases inductionHypothesis (value :: bodyRev)
                         afterStatement body next diagnosticFree result with
                       ⟨statements, closingSpan, bodyEq, tailGrammar,
@@ -1764,7 +1764,7 @@ private theorem coreBlockItems_success_sound_strong
                     · simpa [List.reverse_cons, List.append_assoc] using bodyEq
                     · simpa [List.reverse_cons, List.append_assoc] using
                         tailsValid
-                  · simp only [progress, if_false] at result
+                  · simp only [progress, ite_false] at result
                     contradiction
 
 /-- Raw Core-block parsing cannot erase an incoming diagnostic. -/

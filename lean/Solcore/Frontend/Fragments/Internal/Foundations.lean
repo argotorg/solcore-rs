@@ -213,11 +213,11 @@ theorem lookup?_iff {table : LocalNameTable} {spelling : String} {id : Resolved.
           simp only [lookup?, ↓reduceIte, Option.some.injEq] at result
           subst candidateId
           exact .head
-        · exact .tail same (ih (by simpa only [lookup?, if_neg same] using result))
+        · exact .tail same (ih (by simpa only [lookup?, ite_eq_right same] using result))
   · intro found
     induction found with
     | head => simp [lookup?]
-    | tail different _ ih => simpa only [lookup?, if_neg different] using ih
+    | tail different _ ih => simpa only [lookup?, ite_eq_right different] using ih
 
 theorem Lookup.id_unique {table : LocalNameTable} {spelling : String}
     {left right : Resolved.LocalId} (leftFound : Lookup table spelling left)
@@ -808,11 +808,11 @@ theorem lookup?_iff {table : TypeNameTable} {key : List String} {type : Core.Ty}
           simp only [lookup?, ↓reduceIte, Option.some.injEq] at result
           subst candidateType
           exact .head
-        · exact .tail same (ih (by simpa only [lookup?, if_neg same] using result))
+        · exact .tail same (ih (by simpa only [lookup?, ite_eq_right same] using result))
   · intro found
     induction found with
     | head => simp [lookup?]
-    | tail different _ ih => simpa only [lookup?, if_neg different] using ih
+    | tail different _ ih => simpa only [lookup?, ite_eq_right different] using ih
 
 theorem Lookup.type_unique {table : TypeNameTable} {key : List String}
     {left right : Core.Ty} (leftFound : Lookup table key left)

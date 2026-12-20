@@ -171,7 +171,7 @@ include ext
       (memoryWritten h.evm a.val (Evm.rangeEnd a.val c.val) (copySlice h.evm.returndata b.val c.val)) := by
   have step : Evm.returndatacopy a b c h.evm = .next none
       (memoryWritten h.evm a.val (Evm.rangeEnd a.val c.val) (copySlice h.evm.returndata b.val c.val)) := by
-    rw [Evm.returndatacopy, if_pos inside]
+    rw [Evm.returndatacopy, ite_eq_left inside]
     exact copy_written h.evm.returndata a b c h.evm fits
   solcore_opcode OpReturndatacopy fuel 0 [step]
 
@@ -181,7 +181,7 @@ include ext
     CallOutcome (applyFunction p OpReturndatacopy.instantiation [] [.word a, .word b, .word c]) h
       (.error (.fault (.halted .invalid))) h.evm := by
   have step : Evm.returndatacopy a b c h.evm = .halt .invalid h.evm := by
-    rw [Evm.returndatacopy, if_neg past]
+    rw [Evm.returndatacopy, ite_eq_right past]
   solcore_opcode OpReturndatacopy fuel 0 [step]
 
 @[solcore_law] theorem returndatacopy_invalid (a b c : Word) (h : Heap)
@@ -240,8 +240,8 @@ theorem withMemory_next {o n : Nat} {s : Evm.State} {k : Evm.State → Evm.Resul
     ∃ t, Evm.withMemory o n s k = .next none t := by
   unfold Evm.withMemory
   by_cases z : n = 0
-  · rw [if_pos z]; exact cont s
-  · rw [if_neg z, if_pos fits]; exact cont _
+  · rw [ite_eq_left z]; exact cont s
+  · rw [ite_eq_right z, ite_eq_left fits]; exact cont _
 
 theorem nextState_of {r : Evm.Result} {s t : Evm.State} (e : r = .next none t) : nextState r s = t := by
   rw [e]; rfl

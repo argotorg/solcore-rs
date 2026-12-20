@@ -95,8 +95,11 @@ pure move.
     module reaches an axiom beyond `propext`, `Classical.choice` and `Quot.sound`, and no theorem
     reaches a project constant whose executed code may differ from its checked definition (not
     marked safe, without a checked body, opaque, with an alternative or external implementation,
-    or without executable code). The few that Lean's `deriving` generates under a theorem are
-    listed there with their reason.
+    or without executable code). Two kinds that Lean generates are admitted, each identified by
+    Lean's own data rather than by its name: the `T.ctorIdx` of an inductive type `T` with its
+    alternative implementation, which reads the constructor's tag, and the `_functional` of a
+    definition by `partial_fixpoint`, which has no executable code. The few that Lean's
+    `deriving` generates under a theorem are listed there with their reason.
   - **Tests.** `#solcore_check_axioms` makes the same check from the declarations it names, and
     checks again with the kernel those of the current file they reach. Tests outside the protected
     modules may decide a fixture with `native_decide`.

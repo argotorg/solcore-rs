@@ -54,11 +54,11 @@ theorem comptimeGuard_true_iff {input : State} :
       { span := nameSpan, value := .identifier spelling } at nameToken
     have markerPresent : isContextual input .comptime = true := by
       unfold isContextual State.peekKind? State.peek?
-      simp only [markerToken.1, if_true, markerToken.2, Option.map_some, TokenKind.isContextual]
+      simp only [markerToken.1, ite_true, markerToken.2, Option.map_some, TokenKind.isContextual]
       exact beq_iff_eq.mpr rfl
     have namePresent : (match input.peekOffsetKind? 1 with
         | some (.identifier _) => true | _ => false) = true := by
-      simp only [State.peekOffsetKind?, State.peekOffset?, nameToken.1, if_true,
+      simp only [State.peekOffsetKind?, State.peekOffset?, nameToken.1, ite_true,
         nameToken.2, Option.map_some]
     exact Bool.and_eq_true_iff.mpr ⟨markerPresent, namePresent⟩
 
@@ -133,8 +133,8 @@ theorem parameterNameFinishing_eq_ok_of_trace (name : Identifier) (input : State
       emitDiagnostic { span := name.span, kind := .constraintViolation .comptimeUsedAsParameterName }
     else pure ()) input = .ok () { input with diagnosticsRev := trace.reverse ++ input.diagnosticsRev } := by
   cases events with
-  | ordinary spelling => simp only [beq_eq_false_iff_ne.mpr spelling, Bool.false_eq_true, if_false]; rfl
-  | comptime spelling => simp only [spelling, beq_self_eq_true, if_true]; rfl
+  | ordinary spelling => simp only [beq_eq_false_iff_ne.mpr spelling, Bool.false_eq_true, ite_false]; rfl
+  | comptime spelling => simp only [spelling, beq_self_eq_true, ite_true]; rfl
 
 theorem parameterNameFinishing_success_trace_sound (name : Identifier)
     {input output : State} {value : Unit}
@@ -173,8 +173,8 @@ theorem parameterNameFinishing_continue_of_trace {α : Type} (name : Identifier)
       emitDiagnostic { span := name.span, kind := .constraintViolation .comptimeUsedAsParameterName } >>= fun _ => next
     else next) input = next { input with diagnosticsRev := trace.reverse ++ input.diagnosticsRev } := by
   cases events with
-  | ordinary spelling => simp only [beq_eq_false_iff_ne.mpr spelling, Bool.false_eq_true, if_false]; rfl
-  | comptime spelling => simp only [spelling, beq_self_eq_true, if_true]; rfl
+  | ordinary spelling => simp only [beq_eq_false_iff_ne.mpr spelling, Bool.false_eq_true, ite_false]; rfl
+  | comptime spelling => simp only [spelling, beq_self_eq_true, ite_true]; rfl
 
 /-- Combine the real checked identifier with the subsequent inline spelling
 check. Identifier events precede finishing events for every incoming State;
@@ -712,7 +712,7 @@ theorem namedParameterTail_eq_of_absent {input : State}
     namedParameterTail start marker name errorSpan input =
       errorParameter errorSpan .namedParameterRequiresType input := by
   simp only [namedParameterTail, getState, bind,
-    DelimitedTraceInternals.symbol_absent .colon absent, Bool.false_eq_true, if_false]
+    DelimitedTraceInternals.symbol_absent .colon absent, Bool.false_eq_true, ite_false]
 
 theorem namedParameterTail_eq_of_present {input : State} {span : SourceSpan}
     (colon : TokenAt input.tokens input.window.endIndex input.cursor
@@ -725,7 +725,7 @@ theorem namedParameterTail_eq_of_present {input : State} {span : SourceSpan}
   have parsed : ExactTokenParses (.symbol .colon) input.declarativeRemainder span
       { input.declarativeRemainder with cursor := input.cursor + 1 } := ⟨colon, rfl⟩
   simp only [namedParameterTail, getState, bind,
-    DelimitedTraceInternals.symbol_present .colon parsed, if_true,
+    DelimitedTraceInternals.symbol_present .colon parsed, ite_true,
     symbol_eq_ok_of_exactTokenParses .colon .parameter parsed]
   cases typeExpr { input with cursor := input.cursor + 1 } <;> rfl
 
@@ -1030,11 +1030,11 @@ theorem ordinaryNamedParameter_preservesFile : Parser.PreservesFile ordinaryName
   apply Parser.bind_preservesFile (identifier_preservesFile .parameter)
   intro name
   by_cases warned : name.value == ContextualKeyword.comptime.spelling
-  · simp only [warned, if_true]
+  · simp only [warned, ite_true]
     apply Parser.bind_preservesFile (emitDiagnostic_preservesFile _)
     intro ignored
     exact namedParameterTail_preservesFile name.span none name name.span
-  · simp only [warned, Bool.false_eq_true, if_false]
+  · simp only [warned, Bool.false_eq_true, ite_false]
     exact namedParameterTail_preservesFile name.span none name name.span
 
 theorem comptimeNamedParameter_preservesFile : Parser.PreservesFile comptimeNamedParameter := by
@@ -1054,7 +1054,7 @@ theorem namedParameterCore_preservesFile : Parser.PreservesFile namedParameterCo
     split
     · exact comptimeNamedParameter_preservesFile input
     · exact ordinaryNamedParameter_preservesFile input
-  · simpa only [Bool.and_false, Bool.false_eq_true, if_false] using ordinaryNamedParameter_preservesFile input
+  · simpa only [Bool.and_false, Bool.false_eq_true, ite_false] using ordinaryNamedParameter_preservesFile input
 
 end FunctionParameterInternals
 
@@ -1093,11 +1093,11 @@ theorem ordinaryLambdaParameter_preservesFile : Parser.PreservesFile ordinaryLam
   apply Parser.bind_preservesFile (identifier_preservesFile .parameter)
   intro name
   by_cases warned : name.value == ContextualKeyword.comptime.spelling
-  · simp only [warned, if_true]
+  · simp only [warned, ite_true]
     apply Parser.bind_preservesFile (emitDiagnostic_preservesFile _)
     intro ignored
     exact ordinaryLambdaParameterTail_preservesFile name
-  · simp only [warned, Bool.false_eq_true, if_false]
+  · simp only [warned, Bool.false_eq_true, ite_false]
     exact ordinaryLambdaParameterTail_preservesFile name
 
 theorem comptimeLambdaParameter_preservesFile : Parser.PreservesFile comptimeLambdaParameter := by
@@ -1116,7 +1116,7 @@ theorem lambdaParameterCore_preservesFile : Parser.PreservesFile lambdaParameter
     split
     · exact comptimeLambdaParameter_preservesFile input
     · exact ordinaryLambdaParameter_preservesFile input
-  · simpa only [Bool.and_false, Bool.false_eq_true, if_false] using ordinaryLambdaParameter_preservesFile input
+  · simpa only [Bool.and_false, Bool.false_eq_true, ite_false] using ordinaryLambdaParameter_preservesFile input
 
 end LambdaParameterInternals
 
@@ -1144,7 +1144,7 @@ theorem ordinaryLambdaParameterTail_eq_of_absent (name : Identifier) {input : St
     (absent : TokenKindAbsentAt input.tokens input.window.endIndex input.cursor (.symbol .colon)) :
     ordinaryLambdaParameterTail name input = .ok { span := name.span, value := .inferred name } input := by
   simp only [ordinaryLambdaParameterTail, getState, bind,
-    DelimitedTraceInternals.symbol_absent .colon absent, Bool.false_eq_true, if_false, pure]
+    DelimitedTraceInternals.symbol_absent .colon absent, Bool.false_eq_true, ite_false, pure]
 
 theorem ordinaryLambdaParameterTail_eq_of_present (name : Identifier) {input : State}
     (present : ∃ span, TokenAt input.tokens input.window.endIndex input.cursor { span, value := .symbol .colon }) :
@@ -1157,7 +1157,7 @@ theorem ordinaryLambdaParameterTail_eq_of_present (name : Identifier) {input : S
   have colon : ExactTokenParses (.symbol .colon) input.declarativeRemainder span
       { input.declarativeRemainder with cursor := input.cursor + 1 } := ⟨token, rfl⟩
   simp only [ordinaryLambdaParameterTail, getState, bind,
-    DelimitedTraceInternals.symbol_present .colon colon, if_true, pure, ofFunctionParameter_eq_traceValue]
+    DelimitedTraceInternals.symbol_present .colon colon, ite_true, pure, ofFunctionParameter_eq_traceValue]
   cases namedParameterTail name.span none name name.span input <;> rfl
 
 theorem ordinaryLambdaParameterTail_trace_success_sound (name : Identifier) :
@@ -1221,7 +1221,7 @@ theorem comptimeLambdaParameterTail_eq_of_absent (marker : Token) (name : Identi
       | .reject failure rejected => .reject failure rejected
       | .invariant error => .invariant error := by
   simp only [comptimeLambdaParameterTail, getState, bind,
-    DelimitedTraceInternals.symbol_absent .colon absent, Bool.false_eq_true, if_false, pure,
+    DelimitedTraceInternals.symbol_absent .colon absent, Bool.false_eq_true, ite_false, pure,
     ofFunctionParameter_eq_traceValue]
   rfl
 
@@ -1236,7 +1236,7 @@ theorem comptimeLambdaParameterTail_eq_of_present (marker : Token) (name : Ident
   have colon : ExactTokenParses (.symbol .colon) input.declarativeRemainder span
       { input.declarativeRemainder with cursor := input.cursor + 1 } := ⟨token, rfl⟩
   simp only [comptimeLambdaParameterTail, getState, bind,
-    DelimitedTraceInternals.symbol_present .colon colon, if_true, pure, ofFunctionParameter_eq_traceValue]
+    DelimitedTraceInternals.symbol_present .colon colon, ite_true, pure, ofFunctionParameter_eq_traceValue]
   cases namedParameterTail marker.span (some marker.span) name (SourceSpan.cover marker.span name.span) input <;> rfl
 
 theorem comptimeLambdaParameterTail_trace_success_sound (marker : Token) (name : Identifier) :

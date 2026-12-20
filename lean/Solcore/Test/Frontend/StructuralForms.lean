@@ -487,7 +487,7 @@ theorem inferred_annotations_are_absent_while_written_annotations_still_mean_som
   have unused : "x" ∉ (seed type).names.map Prod.fst := by change "x" ∉ ["seed"]; decide
   have missing : interpretStructuralType? [] annotation = none := by simp only [annotation, interpretStructuralType?_named_eq_typeName]; rfl
   exact ⟨original.complete, by simp [bind, returned, elaborateTypedLetReturnBody?, elaborateTerminalReturnTree?],
-    by simp only [bind, elaborateTypedLetReturnTree?, if_pos unused, missing]; rfl⟩
+    by simp only [bind, elaborateTypedLetReturnTree?, ite_eq_left unused, missing]; rfl⟩
 
 private def bad := bind "unused" (some annotation) (ref "x") (returned "x")
 private def skipped : Syntax.Block := ⟨span, [⟨span, .ifThen (ref "y") strict (some bad)⟩]⟩

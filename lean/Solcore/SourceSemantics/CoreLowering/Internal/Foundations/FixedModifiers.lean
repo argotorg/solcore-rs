@@ -119,7 +119,7 @@ theorem udiv_unsigned {left right : Word} (nonzero : right ≠ Word.zero) :
   apply Fin.ext
   have small : left.val / right.val < wordModulus := Nat.lt_of_le_of_lt (Nat.div_le_self _ _) left.isLt
   rw [ofNatModulo_val small]
-  simp only [Word.udiv, nonzero_val nonzero, if_false]
+  simp only [Word.udiv, nonzero_val nonzero, ite_false]
   rfl
 
 theorem umod_unsigned {left right : Word} (nonzero : right ≠ Word.zero) :
@@ -128,7 +128,7 @@ theorem umod_unsigned {left right : Word} (nonzero : right ≠ Word.zero) :
   apply Fin.ext
   have small : left.val % right.val < wordModulus := Nat.lt_of_le_of_lt (Nat.mod_le _ _) left.isLt
   rw [ofNatModulo_val small]
-  simp only [Word.umod, nonzero_val nonzero, if_false, Fin.val_mod]
+  simp only [Word.umod, nonzero_val nonzero, ite_false, Fin.val_mod]
 
 private theorem signedMagnitude_le (word : Word) : word.signedMagnitude ≤ wordModulus := by
   have bound := word.isLt
@@ -142,9 +142,9 @@ private theorem wordSigned_eq (word : Word) :
   unfold Dynamic.wordSigned Word.signedMagnitude Word.signedNegative
   by_cases small : word.val < 2 ^ 255
   · have notNegative : decide (2 ^ 255 ≤ word.val) = false := by simp only [decide_eq_false_iff_not]; omega
-    simp only [small, notNegative, if_true, Bool.false_eq_true, if_false]
+    simp only [small, notNegative, ite_true, Bool.false_eq_true, ite_false]
   · have negative : decide (2 ^ 255 ≤ word.val) = true := by simp only [decide_eq_true_eq]; omega
-    simp only [small, negative, if_true, if_false]
+    simp only [small, negative, ite_true, ite_false]
     simp only [wordModulus, Nat.reducePow] at bound ⊢
     omega
 
@@ -155,7 +155,7 @@ private theorem ofSignedMagnitude_eq (negative : Bool) {magnitude : Nat} (bound 
   · rfl
   · apply Fin.ext
     have value := ofIntModulo_val (-(magnitude : Int))
-    simp only [Word.ofSignedMagnitude, if_true, Word.ofNatModulo]
+    simp only [Word.ofSignedMagnitude, ite_true, Word.ofNatModulo]
     simp only [wordModulus, Nat.reducePow] at value bound ⊢
     omega
 
@@ -173,14 +173,14 @@ theorem sdiv_signed {left right : Word} (nonzero : right ≠ Word.zero) :
     left.sdiv right = Word.ofIntModulo ((Dynamic.wordSigned left).tdiv (Dynamic.wordSigned right)) := by
   rw [wordSigned_eq left, wordSigned_eq right, tdiv_signs]
   unfold Word.sdiv
-  rw [if_neg (nonzero_val nonzero)]
+  rw [ite_eq_right (nonzero_val nonzero)]
   exact ofSignedMagnitude_eq _ (Nat.le_trans (Nat.div_le_self _ _) (signedMagnitude_le left))
 
 theorem smod_signed {left right : Word} (nonzero : right ≠ Word.zero) :
     left.smod right = Word.ofIntModulo ((Dynamic.wordSigned left).tmod (Dynamic.wordSigned right)) := by
   rw [wordSigned_eq left, wordSigned_eq right, tmod_signs]
   unfold Word.smod
-  rw [if_neg (nonzero_val nonzero)]
+  rw [ite_eq_right (nonzero_val nonzero)]
   exact ofSignedMagnitude_eq _ (Nat.le_trans (Nat.mod_le _ _) (signedMagnitude_le left))
 
 /-- Word's division at a fixed-width type, by a nonzero divisor, is the word of the quotient
@@ -224,7 +224,7 @@ private theorem signExtend_val (word : Word) {index : Nat} (small : index < 32) 
   have below : 2 ^ (8 * (index + 1)) ≤ wordModulus := Nat.pow_le_pow_right (by decide) (by omega)
   have low := Nat.mod_lt word.val (Nat.two_pow_pos (8 * (index + 1)))
   unfold Word.signExtend
-  simp only [indexValue, small, if_true]
+  simp only [indexValue, small, ite_true]
   generalize 2 ^ (8 * (index + 1)) = width at below low ⊢
   split
   · exact ofNatModulo_val (by omega)
@@ -239,21 +239,21 @@ theorem wrapWord_fixed (type : TypeSystem.FixedInteger) (word : Word) :
   obtain ⟨signed, width⟩ := type
   cases signed
   · have mask := bitAnd_mask word (TypeSystem.IntegerWidth.bits_le width)
-    simp only [wrapWord, Bool.false_eq_true, if_false] at mask ⊢
+    simp only [wrapWord, Bool.false_eq_true, ite_false] at mask ⊢
     rw [mask]
     unfold Dynamic.fixedWrap Dynamic.fixedValue
-    simp only [Bool.false_eq_true, if_false]
+    simp only [Bool.false_eq_true, ite_false]
     generalize word.val = n at bound ⊢
     cases width <;> simp only [TypeSystem.IntegerWidth.bits, wordModulus, Nat.reducePow] at bound ⊢ <;> omega
   · have small : width.bits / 8 - 1 < 32 := by cases width <;> decide
-    simp only [wrapWord, if_true]
+    simp only [wrapWord, ite_true]
     rw [signExtend_val word small]
     unfold Dynamic.fixedWrap Dynamic.fixedValue Dynamic.wordSigned
-    simp only [if_true]
+    simp only [ite_true]
     generalize word.val = n at bound ⊢
     by_cases low : n % 2 ^ (8 * (width.bits / 8 - 1 + 1)) < 2 ^ (8 * (width.bits / 8 - 1 + 1) - 1) <;>
       by_cases positive : n < 2 ^ 255 <;>
-      simp only [low, positive, if_true, if_false] <;>
+      simp only [low, positive, ite_true, ite_false] <;>
       cases width <;>
       simp only [TypeSystem.IntegerWidth.bits, wordModulus, Nat.reducePow, Nat.reduceDiv, Nat.reduceSub,
         Nat.reduceAdd, Nat.reduceMul, Int.reducePow] at bound low positive ⊢ <;>
@@ -265,7 +265,7 @@ theorem fixedWrap_congr (type : TypeSystem.FixedInteger) {left right : Int}
   obtain ⟨signed, width⟩ := type
   simp only [wordModulus, Nat.reducePow] at same
   cases signed <;> cases width <;>
-    simp only [Dynamic.fixedWrap, TypeSystem.IntegerWidth.bits, Bool.false_eq_true, if_false, if_true,
+    simp only [Dynamic.fixedWrap, TypeSystem.IntegerWidth.bits, Bool.false_eq_true, ite_false, ite_true,
       Nat.reducePow, Nat.reduceSub] <;>
     omega
 
@@ -294,7 +294,7 @@ theorem canonical_ofIntModulo {type : TypeSystem.FixedInteger} {value : Int}
   obtain ⟨signed, width⟩ := type
   cases signed <;> cases width <;>
     simp only [Dynamic.FixedInRange, TypeSystem.FixedInteger.min, TypeSystem.FixedInteger.max,
-      TypeSystem.IntegerWidth.bits, Bool.false_eq_true, if_false, if_true, wordModulus, Nat.reducePow,
+      TypeSystem.IntegerWidth.bits, Bool.false_eq_true, ite_false, ite_true, wordModulus, Nat.reducePow,
       Nat.reduceSub] at inRange word ⊢ <;>
     omega
 
@@ -302,7 +302,7 @@ private theorem canonical_signed_iff (width : TypeSystem.IntegerWidth) {value : 
     TypeSystem.FixedInteger.canonical ⟨true, width⟩ value = true ↔
       (value / 2 ^ (width.bits - 1) = 0 ∨ value / 2 ^ (width.bits - 1) = 2 ^ (257 - width.bits) - 1) := by
   rw [canonical_true_iff]
-  simp only [if_true]
+  simp only [ite_true]
   simp only [wordModulus, Nat.reducePow] at bound
   cases width <;> simp only [TypeSystem.IntegerWidth.bits, Nat.reducePow, Nat.reduceSub] <;> omega
 
@@ -338,7 +338,7 @@ theorem canonical_bitwise {type : TypeSystem.FixedInteger} {left right : Word}
   have andVal : (left.bitAnd right).val = left.val &&& right.val := Fin.and_val _ _
   obtain ⟨signed, width⟩ := type
   cases signed
-  · simp only [canonical_true_iff, Bool.false_eq_true, if_false] at leftCanonical rightCanonical ⊢
+  · simp only [canonical_true_iff, Bool.false_eq_true, ite_false] at leftCanonical rightCanonical ⊢
     rw [andVal, or_val, xor_val]
     exact ⟨Nat.and_lt_two_pow _ rightCanonical, Nat.or_lt_two_pow leftCanonical rightCanonical,
       Nat.xor_lt_two_pow leftCanonical rightCanonical⟩
@@ -381,7 +381,7 @@ theorem checkedInRange_division {type : TypeSystem.FixedInteger} {binary : Synta
   cases kind <;>
     simp only [SourceCorePrimitive.checkedInRange, value, SourceCorePrimitive.checkedIntegerValue,
       SourceCorePrimitive.divisionIntegerValue, Dynamic.divisionResult, Dynamic.FixedInRange, decide_eq_true_eq,
-      divisor, if_false]
+      divisor, ite_false]
 
 end Solcore.SourceSemantics.CoreLowering.FixedCompoundModifier
 end
@@ -1189,9 +1189,9 @@ theorem bitNot_modified_evaluates {type : TypeSystem.FixedInteger} {environment 
   · obtain ⟨signed, width⟩ := type
     obtain ⟨unsigned, narrowWidth⟩ := narrow
     cases unsigned
-    rw [bitNotWrap_narrow narrowWidth, bitNotLeaf, if_pos ⟨rfl, narrowWidth⟩]
+    rw [bitNotWrap_narrow narrowWidth, bitNotLeaf, ite_eq_left ⟨rfl, narrowWidth⟩]
     exact .caseRight (snapshotSelected.evaluates store) (.inRight (.binary (.unary (.var rfl) rfl) .word rfl))
-  · rw [bitNotWrap_wide narrow, bitNotLeaf, if_neg narrow]
+  · rw [bitNotWrap_wide narrow, bitNotLeaf, ite_eq_right narrow]
     exact .caseRight (snapshotSelected.evaluates store) (.inRight (.unary (.var rfl) rfl))
 
 /-- So does the compatible compiler's. -/
@@ -1206,9 +1206,9 @@ theorem bitNot_compatible_modified_evaluates {type : TypeSystem.FixedInteger} {e
   · obtain ⟨signed, width⟩ := type
     obtain ⟨unsigned, narrowWidth⟩ := narrow
     cases unsigned
-    rw [bitNotWrap_narrow narrowWidth, bitNotLeaf, if_pos ⟨rfl, narrowWidth⟩]
+    rw [bitNotWrap_narrow narrowWidth, bitNotLeaf, ite_eq_left ⟨rfl, narrowWidth⟩]
     exact .caseRight (snapshotSelected.evaluates store) (.inRight (.binary (.unary (.var rfl) rfl) .word rfl))
-  · rw [bitNotWrap_wide narrow, bitNotLeaf, if_neg narrow]
+  · rw [bitNotWrap_wide narrow, bitNotLeaf, ite_eq_right narrow]
     exact .caseRight (snapshotSelected.evaluates store) (.inRight (.unary (.var rfl) rfl))
 
 /-- The source's in-place `~` at a fixed-width target gives the leaf. -/
@@ -1220,21 +1220,21 @@ theorem bitNot_applies_leaf {type : TypeSystem.FixedInteger} {word : Word} {resu
     cases applies
     have wide : ¬ (type.signed = false ∧ type.width ≠ .w256) :=
       fun narrow => plain type rfl (.bitNot narrow.1 narrow.2)
-    rw [bitNotLeaf, if_neg wide]
+    rw [bitNotLeaf, ite_eq_right wide]
   | narrow same applies =>
     cases fixed_inj same
     cases applies with
     | narrowBitNot unsigned narrow =>
-      rw [bitNotLeaf, if_pos ⟨unsigned, narrow⟩]
+      rw [bitNotLeaf, ite_eq_left ⟨unsigned, narrow⟩]
       rfl
 
 /-- The source's in-place `~` at a fixed-width target applies, with the leaf. -/
 theorem bitNot_applies (type : TypeSystem.FixedInteger) (word : Word) :
     Dynamic.BitNotAssignmentApplies (.fixed type) (some (.word word)) (.word (bitNotLeaf type word)) := by
   by_cases narrow : type.signed = false ∧ type.width ≠ .w256
-  · rw [bitNotLeaf, if_pos narrow]
+  · rw [bitNotLeaf, ite_eq_left narrow]
     exact .narrow rfl (.narrowBitNot narrow.1 narrow.2 word)
-  · rw [bitNotLeaf, if_neg narrow]
+  · rw [bitNotLeaf, ite_eq_right narrow]
     refine .primitive (fun other same kind => ?_) (.word word)
     cases fixed_inj same
     cases kind with
@@ -1244,9 +1244,9 @@ theorem bitNot_applies (type : TypeSystem.FixedInteger) (word : Word) :
 theorem bitNot_canonical {type : TypeSystem.FixedInteger} {word : Word}
     (canonical : type.canonical word.val = true) : type.canonical (bitNotLeaf type word).val = true := by
   by_cases narrow : type.signed = false ∧ type.width ≠ .w256
-  · rw [bitNotLeaf, if_pos narrow]
+  · rw [bitNotLeaf, ite_eq_left narrow]
     exact Dynamic.fixed_canonical_narrowBitNot narrow.1 narrow.2 word
-  · rw [bitNotLeaf, if_neg narrow]
+  · rw [bitNotLeaf, ite_eq_right narrow]
     refine Dynamic.fixed_canonical_bitNot ?_ canonical
     cases signed : type.signed
     · by_cases full : type.width = .w256

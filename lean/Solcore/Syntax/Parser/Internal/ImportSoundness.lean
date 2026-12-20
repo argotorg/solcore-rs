@@ -320,12 +320,12 @@ theorem importDecl_success_ordinaryOutcome_sound
   have keywordParsed :=
     keyword_success_exactTokenParses .importKw .importDecl keywordResult
   by_cases starPresent : isSymbol afterKeyword .star = true
-  · simp only [starPresent, if_true] at branchResult
+  · simp only [starPresent, ite_true] at branchResult
     have starParsed :=
       importDispatchSymbolPresentAt_of_isSymbol_eq_true .star starPresent
     by_cases asPresent :
         (afterKeyword.peekOffsetKind? 1 == some (.keyword .asKw)) = true
-    · simp only [asPresent, if_true] at branchResult
+    · simp only [asPresent, ite_true] at branchResult
       exact .namespaceImport keywordToken.span keywordParsed starParsed
         (importDispatchAsPresentAt_of_peekOffsetKind_eq_true asPresent)
         (namespaceImport_success_ordinaryOutcome_sound keywordToken.span
@@ -333,20 +333,20 @@ theorem importDecl_success_ordinaryOutcome_sound
     · have asAbsent :
           (afterKeyword.peekOffsetKind? 1 == some (.keyword .asKw)) = false :=
         Bool.eq_false_iff.mpr asPresent
-      simp only [asAbsent, Bool.false_eq_true, if_false] at branchResult
+      simp only [asAbsent, Bool.false_eq_true, ite_false] at branchResult
       exact .wildcardImport keywordToken.span keywordParsed starParsed
         (asAbsentAt_of_peekOffsetKind_eq_false asAbsent)
         (wildcardImport_success_ordinaryOutcome_sound keywordToken.span
           branchResult)
   · have starAbsent : isSymbol afterKeyword .star = false :=
       Bool.eq_false_iff.mpr starPresent
-    simp only [starAbsent, Bool.false_eq_true, if_false] at branchResult
+    simp only [starAbsent, Bool.false_eq_true, ite_false] at branchResult
     have starMissing : DeclarativeGrammar.TokenKindAbsentAt
         afterKeyword.tokens afterKeyword.window.endIndex
           (afterKeyword.cursor + 0) (.symbol .star) := by
       simpa using symbolAbsentAt_of_isSymbol_eq_false .star starAbsent
     by_cases leftBracePresent : isSymbol afterKeyword .leftBrace = true
-    · simp only [leftBracePresent, if_true] at branchResult
+    · simp only [leftBracePresent, ite_true] at branchResult
       exact .selectiveImport keywordToken.span keywordParsed starMissing
         (importDispatchSymbolPresentAt_of_isSymbol_eq_true .leftBrace
           leftBracePresent)
@@ -354,7 +354,7 @@ theorem importDecl_success_ordinaryOutcome_sound
           branchResult)
     · have leftBraceAbsent : isSymbol afterKeyword .leftBrace = false :=
         Bool.eq_false_iff.mpr leftBracePresent
-      simp only [leftBraceAbsent, Bool.false_eq_true, if_false]
+      simp only [leftBraceAbsent, Bool.false_eq_true, ite_false]
         at branchResult
       have leftBraceMissing : DeclarativeGrammar.TokenKindAbsentAt
           afterKeyword.tokens afterKeyword.window.endIndex
@@ -518,12 +518,12 @@ theorem importDecl_reject_ordinaryOutcome_sound
       have keywordParsed := keyword_success_exactTokenParses .importKw
         .importDecl keywordResult
       by_cases starPresent : isSymbol afterKeyword .star
-      · simp only [starPresent, if_true] at result
+      · simp only [starPresent, ite_true] at result
         have starGuard := dispatchSymbolPresentAt_of_isSymbol_eq_true .star
           starPresent
         by_cases asPresent :
             afterKeyword.peekOffsetKind? 1 == some (.keyword .asKw)
-        · simp only [asPresent, if_true] at result
+        · simp only [asPresent, ite_true] at result
           exact .namespaceImportRejected keyword.span keywordParsed starGuard
             (importDispatchAsPresentAt_of_peekOffsetKind_eq_true asPresent)
             (namespaceImport_reject_ordinaryOutcome_sound keyword.span result)
@@ -531,20 +531,20 @@ theorem importDecl_reject_ordinaryOutcome_sound
               (afterKeyword.peekOffsetKind? 1 ==
                 some (.keyword .asKw)) = false :=
             Bool.eq_false_iff.mpr asPresent
-          simp only [asAbsent, Bool.false_eq_true, if_false] at result
+          simp only [asAbsent, Bool.false_eq_true, ite_false] at result
           exact .wildcardImportRejected keyword.span keywordParsed starGuard
             (asAbsentAt_of_peekOffsetKind_eq_false asAbsent)
             (wildcardImport_reject_ordinaryOutcome_sound keyword.span result)
       · have starAbsentBool : isSymbol afterKeyword .star = false :=
           Bool.eq_false_iff.mpr starPresent
-        simp only [starAbsentBool, Bool.false_eq_true, if_false] at result
+        simp only [starAbsentBool, Bool.false_eq_true, ite_false] at result
         have starAbsent : DeclarativeGrammar.TokenKindAbsentAt
             afterKeyword.tokens afterKeyword.window.endIndex
               (afterKeyword.cursor + 0) (.symbol .star) := by
           simpa using
             symbolAbsentAt_of_isSymbol_eq_false .star starAbsentBool
         by_cases leftBracePresent : isSymbol afterKeyword .leftBrace
-        · simp only [leftBracePresent, if_true] at result
+        · simp only [leftBracePresent, ite_true] at result
           exact .selectiveImportRejected keyword.span keywordParsed
             starAbsent
             (dispatchSymbolPresentAt_of_isSymbol_eq_true .leftBrace
@@ -553,7 +553,7 @@ theorem importDecl_reject_ordinaryOutcome_sound
         · have leftBraceAbsentBool :
               isSymbol afterKeyword .leftBrace = false :=
             Bool.eq_false_iff.mpr leftBracePresent
-          simp only [leftBraceAbsentBool, Bool.false_eq_true, if_false] at result
+          simp only [leftBraceAbsentBool, Bool.false_eq_true, ite_false] at result
           have leftBraceAbsent : DeclarativeGrammar.TokenKindAbsentAt
               afterKeyword.tokens afterKeyword.window.endIndex
                 (afterKeyword.cursor + 0) (.symbol .leftBrace) := by

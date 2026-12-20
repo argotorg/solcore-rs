@@ -50,8 +50,8 @@ theorem storageImport_eq (bodies : List CoreExpr) :
       storageImportLine (aggregateAliases bodies) := by
   unfold AggregateRenderer.opcodeImportWith storageImportLine aggregateAliases
   by_cases used : bodies.any AggregateRenderer.usesOpcodeAliases = true
-  · simp only [used, if_true, primitiveAliases_printed]
-  · simp only [used, Bool.false_eq_true, if_false, List.map_nil]
+  · simp only [used, ite_true, primitiveAliases_printed]
+  · simp only [used, Bool.false_eq_true, ite_false, List.map_nil]
 
 theorem Storage.emit_success {plan : CheckedPlan} {emitted : EmittedProgram}
     (emitted_eq : Storage.emit plan = .ok emitted) :
@@ -583,7 +583,7 @@ theorem Storage.emit_preserves_meaning {plan : CheckedPlan} {emitted : EmittedPr
   have aliasesOk : uses = true → aggregateAliases bodies = primitiveAliases := by
     intro used
     simp only [aggregateAliases]
-    rw [if_pos used]
+    rw [ite_eq_left used]
   have bodyUses : ∀ body ∈ bodies, AggregateRenderer.usesOpcodeAliases body = true →
       uses = true := fun body mem used => List.any_eq_true.mpr ⟨body, mem, used⟩
   have startPrimitive : uses = true → PrimitiveContext ⟨[], aggregateAliases bodies⟩ := by
@@ -721,7 +721,7 @@ theorem Storage.emit_preserves_meaning {plan : CheckedPlan} {emitted : EmittedPr
       (second.add (Solcore.Core.Word.ofNatModulo 1)).val, ?_, ?_⟩
   · show (if file.method.name = "run" then file.method.run file.context
       (accountStorage installed.account) [input.val] else none) = _
-    rw [if_pos (show file.method.name = "run" from rfl)]
+    rw [ite_eq_left (show file.method.name = "run" from rfl)]
     exact storageMethod_run file.context _ input first second computed sourceStep rfl rfl
   · let context := TopLevelExecution.initialTransactionContext installed
     have stepEvaluates := dag_evaluates plan.step.entry plan.step.helpers
@@ -841,8 +841,8 @@ theorem rollbackImport_eq (bodies : List CoreExpr) :
       rollbackImportLine (aggregateAliases bodies) := by
   unfold AggregateRenderer.opcodeImportWith rollbackImportLine aggregateAliases
   by_cases used : bodies.any AggregateRenderer.usesOpcodeAliases = true
-  · simp only [used, if_true, primitiveAliases_printed]
-  · simp only [used, Bool.false_eq_true, if_false, List.map_nil]
+  · simp only [used, ite_true, primitiveAliases_printed]
+  · simp only [used, Bool.false_eq_true, ite_false, List.map_nil]
 
 theorem StorageRollback.emit_success {plan : CheckedPlan} {emitted : EmittedProgram}
     (emitted_eq : StorageRollback.emit plan = .ok emitted) :
@@ -1346,7 +1346,7 @@ theorem StorageRollback.emit_preserves_meaning {plan : CheckedPlan} {emitted : E
   have aliasesOk : uses = true → aggregateAliases bodies = primitiveAliases := by
     intro used
     simp only [aggregateAliases]
-    rw [if_pos used]
+    rw [ite_eq_left used]
   have bodyUses : ∀ body ∈ bodies, AggregateRenderer.usesOpcodeAliases body = true →
       uses = true := fun body mem used => List.any_eq_true.mpr ⟨body, mem, used⟩
   have startPrimitive : uses = true → PrimitiveContext ⟨[], aggregateAliases bodies⟩ := by
@@ -1484,7 +1484,7 @@ theorem StorageRollback.emit_preserves_meaning {plan : CheckedPlan} {emitted : E
   refine ⟨rollbackOutcome (accountStorage installed.account) input second computed, ?_, ?_, ?_⟩
   · show (if file.method.name = "run" then file.method.run file.context
       (accountStorage installed.account) [input.val] else none) = _
-    rw [if_pos (show file.method.name = "run" from rfl)]
+    rw [ite_eq_left (show file.method.name = "run" from rfl)]
     exact rollbackMethod_run file.context _ input first second computed sourceStep rfl rfl
   · unfold rollbackOutcome
     rw [rollback_parity]
@@ -2121,7 +2121,7 @@ theorem KeyedStorage.emit_preserves_meaning {plan : CheckedPlan} {emitted : Emit
   have aliasesOk : uses = true → aggregateAliases bodies = primitiveAliases := by
     intro used
     simp only [aggregateAliases]
-    rw [if_pos used]
+    rw [ite_eq_left used]
   have bodyUses : ∀ body ∈ bodies, AggregateRenderer.usesOpcodeAliases body = true →
       uses = true := fun body mem used => List.any_eq_true.mpr ⟨body, mem, used⟩
   have startPrimitive : uses = true → PrimitiveContext ⟨[], aggregateAliases bodies⟩ := by
@@ -2276,7 +2276,7 @@ theorem KeyedStorage.emit_preserves_meaning {plan : CheckedPlan} {emitted : Emit
     ?_⟩
   · show (if file.method.name = "run" then file.method.run file.context
       (accountStorage installed.account) [key.val, input.val] else none) = _
-    rw [if_pos (show file.method.name = "run" from rfl)]
+    rw [ite_eq_left (show file.method.name = "run" from rfl)]
     exact keyedMethod_run file.context _ key input old count computed sourceStep
       (by simp [accountStorage, word_ofNatModulo_val, old]) rfl
   · unfold keyedOutcome
@@ -2430,9 +2430,9 @@ theorem logImport_eq (sites : List Site) (bodies : List CoreExpr) :
       logImportLine (logAliases sites ++ aggregateAliases bodies) := by
   unfold AggregateRenderer.opcodeImportWith logImportLine aggregateAliases logAliases
   by_cases used : bodies.any AggregateRenderer.usesOpcodeAliases = true
-  · simp only [used, if_true, primitiveAliases_printed, List.map_append, List.map_map,
+  · simp only [used, ite_true, primitiveAliases_printed, List.map_append, List.map_map,
       Function.comp_def, List.append_assoc]
-  · simp only [used, Bool.false_eq_true, if_false, List.append_nil, List.map_map,
+  · simp only [used, Bool.false_eq_true, ite_false, List.append_nil, List.map_map,
       Function.comp_def]
 
 theorem EventLog.emit_success {plan : CheckedPlan} {emitted : EmittedProgram}
@@ -3035,9 +3035,9 @@ theorem frame_stable {store : Solcore.Core.Store} {value result : Solcore.Core.W
     intro index _
     intro count
     by_cases zero : index = 0
-    · simp only [zero, if_true, Solcore.Core.Wire.Expr.toCore]
+    · simp only [zero, ite_true, Solcore.Core.Wire.Expr.toCore]
       exact valueStable count
-    · simp only [zero, if_false, Solcore.Core.Wire.Expr.toCore]
+    · simp only [zero, ite_false, Solcore.Core.Wire.Expr.toCore]
       rw [show depth + 1 + count - 1 - 6 = count + (depth - 6) by omega]
       refine .var ?_
       rw [replicate_unit_get, show depth - 6 = (depth - 7) + 1 by omega]
@@ -4343,7 +4343,7 @@ theorem EventLog.emit_preserves_meaning {plan : CheckedPlan} {emitted : EmittedP
     intro used
     have same : aggregateAliases bodies = primitiveAliases := by
       simp only [aggregateAliases]
-      rw [if_pos used]
+      rw [ite_eq_left used]
     show PrimitiveContext ⟨[], logAliases plan.sites ++ aggregateAliases bodies⟩
     rw [same]
     exact primitiveContext_logAliases plan.sites
@@ -4509,7 +4509,7 @@ theorem EventLog.emit_preserves_meaning {plan : CheckedPlan} {emitted : EmittedP
     ?_, ?_⟩
   · show (if file.method.name = "run" then file.method.run file.context
       (accountStorage installed.account) memory [flags.val, input.val] else none) = _
-    rw [if_pos (show file.method.name = "run" from rfl)]
+    rw [ite_eq_left (show file.method.name = "run" from rfl)]
     exact logMethod_run file.context _ memory f plan.sites flags input old counter pointer
       sourceStep ready (by simp [accountStorage, old]) (by simp [accountStorage, counter]) free room
   · unfold logOutcome

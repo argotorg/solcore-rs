@@ -880,11 +880,11 @@ theorem valid_reject_ordinaryOutcome_sound
                           closingResult)
                   | ok closing afterClosing =>
                       by_cases empty : targets.elements.isEmpty
-                      · simp only [closingResult, empty, if_true,
+                      · simp only [closingResult, empty, ite_true,
                           emitDiagnostic, modifyState, pure] at result
                         cases result
                       · simp only [closingResult, empty, Bool.false_eq_true,
-                          if_false, pure] at result
+                          ite_false, pure] at result
                         cases result
 
 end DeriveAttributeInternals
@@ -1462,7 +1462,7 @@ theorem deriveAttributeValid_success_sound {input next : State}
           value := { targets }
         } := by
     by_cases empty : targets.elements.isEmpty
-    · simp only [empty, if_true, emitDiagnostic, modifyState, bind, pure] at rest
+    · simp only [empty, ite_true, emitDiagnostic, modifyState, bind, pure] at rest
       cases rest
       exact ⟨rfl, rfl⟩
     · simp only [empty, pure] at rest

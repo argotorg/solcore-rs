@@ -144,7 +144,7 @@ private theorem parseFunctionReturns_cursorMonotoneOnSuccess
   apply Parser.bind_cursorMonotoneOnSuccess getState_cursorMonotoneOnSuccess
   intro observed
   by_cases present : isContextual observed .returns
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_cursorMonotoneOnSuccess
       (contextual_cursorMonotoneOnSuccess .returns .typeExpr)
     intro marker
@@ -1063,7 +1063,7 @@ theorem parseNamedTypeArguments_success_sound
   unfold parseNamedTypeArguments getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .less
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     rcases namedTypeBind_success_components result with
       ⟨parsed, afterParsed, parsedResult, rest⟩
     rcases namedTypeBind_success_components rest with
@@ -1078,7 +1078,7 @@ theorem parseNamedTypeArguments_success_sound
     simpa only [shape.2.1, shape.2.2] using parsedGrammar
   · have absent : isSymbol input .less = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent (symbolAbsentAt_of_isSymbol_eq_false .less absent)
 
@@ -1236,7 +1236,7 @@ theorem arraySuffixAbsentAt_of_suffixAt? {input : State}
   have current : input.peek? = some { span := openingSpan, value := .symbol .leftBracket } := by
     have inside : input.cursor < input.window.endIndex := openingToken.1
     unfold State.peek?
-    rw [if_pos inside]
+    rw [ite_eq_left inside]
     exact openingToken.2
   unfold suffixAt? at missing
   split at missing

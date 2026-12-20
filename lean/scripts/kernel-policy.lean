@@ -13,7 +13,7 @@ so the kernel sees an opaque constant; a proof holds for whatever that constant 
 check no longer meets is an error, so that the list stays exact. -/
 def accepted : List (Name × String) := [
   (`Solcore.Core.instReprValue.repr, "derived Repr: its value is only text"),
-  (`Solcore.Evm.Yul.instReprBlock.repr_2, "derived Repr: its value is only text"),
+  (`Solcore.Evm.Yul.instReprStmt.repr_2, "derived Repr: its value is only text"),
   (`Solcore.Frontend.SourceInference.instReprConstantValue.repr_1,
     "derived Repr: its value is only text"),
   (`Solcore.Frontend.SourcePrelude.Callable.instBEqShape.beq,

@@ -181,10 +181,10 @@ theorem apply (functions : List String) (target : Target) (locals : List String)
                 temporary value.nextId, value.nextId + 1⟩ := by
   simp only [ScalarRenderer.renderWithFunctions]
   by_cases rejected : (functions.isEmpty || decide (index < locals.length)) = true
-  · simp only [rejected, if_true]
+  · simp only [rejected, ite_true]
     rfl
   · simp only [Bool.not_eq_true] at rejected
-    simp only [rejected, Bool.false_eq_true, if_false]
+    simp only [rejected, Bool.false_eq_true, ite_false]
     cases functions[index - locals.length]? <;> rfl
 
 end RendererEquations
@@ -746,7 +746,7 @@ theorem declare_simulates {admits : Context → Prop} {expression : CoreExpr}
   · intro name notAllocated
     have different : temporary first ≠ name := fun same =>
       notAllocated (same ▸ allocated_temporary (Nat.le_refl first) (Nat.lt_succ_self first))
-    rw [Frames.lookup_declared, if_neg different]
+    rw [Frames.lookup_declared, ite_eq_right different]
   · intro name mem
     simp only [List.mem_singleton] at mem
     subst mem
@@ -894,7 +894,7 @@ theorem renderIH_letE (inversion : LetInversion render) {initializer body : Core
             have := fresh name mem value.nextId same.symm
             omega
           refine ⟨other, by simpa using inEnvironment, ?_⟩
-          rw [Frames.lookup_declared, if_neg different, keepsLocals name mem]
+          rw [Frames.lookup_declared, ite_eq_right different, keepsLocals name mem]
           exact lookup
     obtain ⟨bodyCore, bodySource, scope₂, outer₂, added₂, bodyEvaluates, bodyRepresents,
       bodyExec, bodyLookup, bodyKeeps, bodyShape, bodyScope, bodyAdded⟩ :=
@@ -915,7 +915,7 @@ theorem renderIH_letE (inversion : LetInversion render) {initializer body : Core
         notAllocated (allocated_mono allocated (Nat.le_refl _) (by omega))
       have different : temporary value.nextId ≠ name := fun same =>
         notAllocated (same ▸ allocated_temporary initializerLe (by omega))
-      rw [bodyKeeps name notBody, Frames.lookup_declared, if_neg different,
+      rw [bodyKeeps name notBody, Frames.lookup_declared, ite_eq_right different,
         initializerKeeps name notInitializer]
     · rw [bodyScope, show Scope.names ((temporary value.nextId, .word word.val) :: scope₁) =
         temporary value.nextId :: scope₁.names from rfl, initializerScope]
@@ -941,7 +941,7 @@ theorem result_keeps {first index : Nat} {scope₁ : Scope} {outer₁ : Frames}
     notAllocated (allocated_mono allocated (Nat.le_refl _) (by omega))
   have different : temporary index ≠ name := fun same =>
     notAllocated (same ▸ allocated_temporary fresh (Nat.lt_succ_self _))
-  rw [Frames.lookup_declared, if_neg different, keeps name notEarlier]
+  rw [Frames.lookup_declared, ite_eq_right different, keeps name notEarlier]
 
 /-- The common tail of operations and calls: a fresh temporary declared from
 earlier names, with a result computed by `compute` in every admitted context. -/
@@ -1283,7 +1283,7 @@ theorem renderIH_ifE (inversion : IfInversion render) {condition yes no : CoreEx
         ([] :: ((temporary tested.nextId, zeroValue target) :: scope₁) :: outer₁)
         locals environment := by
       refine agree.transfer fun name mem => ?_
-      rw [Frames.lookup_nil_cons, Frames.lookup_declared, if_neg (resultOlder name mem),
+      rw [Frames.lookup_nil_cons, Frames.lookup_declared, ite_eq_right (resultOlder name mem),
         conditionKeeps name (not_allocated_of_older (fresh name mem) (Nat.le_refl _))]
     have declared : Frames.lookup (((temporary tested.nextId, zeroValue target) :: scope₁) ::
         outer₁) (temporary tested.nextId) = some (zeroValue target) := by
@@ -1295,7 +1295,7 @@ theorem renderIH_ifE (inversion : IfInversion render) {condition yes no : CoreEx
         rcases conditionValue with mem | allocated
         · exact resultOlder _ mem same
         · exact temporary_not_allocated (Or.inr (Nat.le_refl _)) (same ▸ allocated)
-      rw [Frames.lookup_declared, if_neg different]
+      rw [Frames.lookup_declared, ite_eq_right different]
       exact conditionLookup
     have prefixExec : Stmt.execList context (scope :: outer) (conditionStatements ++
         [.letDecl (temporary tested.nextId) (LocalType.ofTarget target) (zeroExpr target)]) =
@@ -1308,7 +1308,7 @@ theorem renderIH_ifE (inversion : IfInversion render) {condition yes no : CoreEx
       intro name notAllocated
       have different : temporary tested.nextId ≠ name := fun same =>
         notAllocated (same ▸ allocated_temporary conditionLe (by omega))
-      rw [Frames.lookup_declared, if_neg different, conditionKeeps name fun allocated =>
+      rw [Frames.lookup_declared, ite_eq_right different, conditionKeeps name fun allocated =>
         notAllocated (allocated_mono allocated (Nat.le_refl _) (by omega))]
     have resultScope : Scope.names ((temporary tested.nextId, zeroValue target) :: scope₁) =
         (temporary tested.nextId :: added₁) ++ scope.names := by
@@ -1341,7 +1341,7 @@ theorem renderIH_ifE (inversion : IfInversion render) {condition yes no : CoreEx
             fun allocated => notAllocated (allocated_mono allocated (by omega) (by omega))
           have different : temporary tested.nextId ≠ name := fun same =>
             notAllocated (same ▸ allocated_temporary conditionLe (by omega))
-          rw [branchLookup name notBranch, if_neg different, keepsOutside name notAllocated]
+          rw [branchLookup name notBranch, ite_eq_right different, keepsOutside name notAllocated]
     | false =>
         obtain ⟨branchCore, branchValue, top, scope', outer', branchEvaluates, branchRepresents,
           branchExec, scopeNames, outerShape, branchLookup⟩ :=
@@ -1361,7 +1361,7 @@ theorem renderIH_ifE (inversion : IfInversion render) {condition yes no : CoreEx
             fun allocated => notAllocated (allocated_mono allocated (by omega) (Nat.le_refl _))
           have different : temporary tested.nextId ≠ name := fun same =>
             notAllocated (same ▸ allocated_temporary conditionLe (by omega))
-          rw [branchLookup name notBranch, if_neg different, keepsOutside name notAllocated]
+          rw [branchLookup name notBranch, ite_eq_right different, keepsOutside name notAllocated]
 
 theorem renderIH_rejected (expression : CoreExpr)
     (rejected : ∀ (depth prior : Nat) (target : Target),
@@ -1439,9 +1439,9 @@ theorem scalar_apply : ApplyInversion ScalarRenderer.renderWithFunctions := by
   intro functions target locals indent first index argument rendered equation
   rw [RendererEquations.apply] at equation
   by_cases rejected : (functions.isEmpty || decide (index < locals.length)) = true
-  · rw [if_pos rejected] at equation
+  · rw [ite_eq_left rejected] at equation
     cases equation
-  · rw [if_neg rejected] at equation
+  · rw [ite_eq_right rejected] at equation
     simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, Nat.not_lt] at rejected
     cases found : functions[index - locals.length]? with
     | none =>

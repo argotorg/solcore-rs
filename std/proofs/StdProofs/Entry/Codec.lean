@@ -465,7 +465,7 @@ private def wordFacts (ws cs : Array Ident) (leaves : Array Leaf) : CommandElabM
     match leaves[i]! with
     | .address =>
       tactics := tactics.push (← `(tactic| have $r : AddressDecode.shape.read h.evm $o = some (addressValue $w) := by
-        rw [FlatArgs.read_address, $x:ident, if_pos ((addressClean_iff $w).mp $(cs[i]!))]))
+        rw [FlatArgs.read_address, $x:ident, ite_eq_left ((addressClean_iff $w).mp $(cs[i]!))]))
     | _ =>
       tactics := tactics.push (← `(tactic| have $r : UintDecode.shape.read h.evm $o = some (uintValue $w) := by
         rw [FlatArgs.read_uint, $x:ident]))
@@ -735,7 +735,7 @@ def entryCodec (method : Ident) : CommandElabM Unit := do
           rw [calldataSize_wire wire]; $(← lengthLemmas ws.size):tactic; decide
         have val : ($(field inline `shape)).read h.evm ((Word.ofNatModulo 4).val + Word.zero.val) = some $v := $read
         have tuple (cells : List Cell) := $(field inline `model) ext (Word.ofNatModulo 4) Word.zero ⟨cells, h.evm⟩ bound
-        simp only [val, decodedResult, decodedState, Option.isSome, if_true] at tuple
+        simp only [val, decodedResult, decodedState, Option.isSome, ite_true] at tuple
         have dec (cells : List Cell) := $(field decoder `law) ext (Word.ofNatModulo 4) Word.zero _ ⟨cells, h.evm⟩ h.evm tuple
         rw [applyFunction_of_instance ($(field A `instance_eq) p ext)]
         simp only [decoderValue, calldataReader, TypeSystem.Ty.nominal, TypeSystem.Ty.applyMany, List.foldl_cons,
@@ -757,7 +757,7 @@ def entryCodec (method : Ident) : CommandElabM Unit := do
         have val : ($(shapeOf (field C `Decode) dec)).read h.evm 4 = some $v := $read
         have bound : 4 + ($(shapeOf (field C `Decode) dec)).width ≤ (Evm.calldatasize h.evm).val := by
           rw [calldataSize_wire wire]; $(← lengthLemmas ws.size):tactic; decide
-        simpa only [val, decodedResult, decodedState, Option.isSome, if_true]
+        simpa only [val, decodedResult, decodedState, Option.isSome, ite_true]
           using $(field A `law) ext args rdr h bound))
       let some params := dec.params plan.arity | throwError "expected {plan.arity} parameters"
       let mut values := #[]

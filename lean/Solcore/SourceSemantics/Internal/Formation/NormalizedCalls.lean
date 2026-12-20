@@ -423,9 +423,9 @@ theorem inferExprFuel_call_formation
                         simp only [calleeResult] at success
                         cases methodEq : lengthMethodCall callee arguments
                         case true =>
-                          simp only [methodEq, if_true] at success
+                          simp only [methodEq, ite_true] at success
                           exact finishMethod inferredCallee calleeState calleeResult success
-                        simp only [methodEq, Bool.false_eq_true, if_false] at success
+                        simp only [methodEq, Bool.false_eq_true, ite_false] at success
                         cases applicationResult : applyFunctionType
                             context id inferredCallee.type arguments
                             expected calleeState with
@@ -527,7 +527,7 @@ theorem inferExprFuel_call_formation
                             simp only [typedefEq] at success
                             cases lengthEq : lengthCall namespacePath name
                             case true =>
-                              simp only [lengthEq, if_true] at success
+                              simp only [lengthEq, ite_true] at success
                               cases argumentResult : arrayLengthArgument arguments argumentState with
                               | error error => simp [argumentResult] at success
                               | ok array =>
@@ -546,10 +546,10 @@ theorem inferExprFuel_call_formation
                                   (TypeAdmissible.builtin formation.scope.binders (.fixed .uint256)) expectedFormed success
                                 exact ⟨produced.1, argumentFormation.2.of_new_rows (congrArg LexicalScope.binders
                                   (localReadScope_recordExpressionWithExpected_lexicalScope success)) produced.2⟩
-                            simp only [lengthEq, Bool.false_eq_true, if_false] at success
+                            simp only [lengthEq, Bool.false_eq_true, ite_false] at success
                             cases loadEq : loadCall namespacePath name
                             case true =>
-                              simp only [loadEq, if_true] at success
+                              simp only [loadEq, ite_true] at success
                               cases loadResult : memrefLoadArgument arguments argumentState with
                               | error error => simp [loadResult] at success
                               | ok loaded =>
@@ -570,10 +570,10 @@ theorem inferExprFuel_call_formation
                                   expectedFormed success
                                 exact ⟨produced.1, argumentFormation.2.of_new_rows (congrArg LexicalScope.binders
                                   (localReadScope_recordExpressionWithExpected_lexicalScope success)) produced.2⟩
-                            simp only [loadEq, Bool.false_eq_true, if_false] at success
+                            simp only [loadEq, Bool.false_eq_true, ite_false] at success
                             cases storeEq : storeCall namespacePath name
                             case true =>
-                              simp only [storeEq, if_true] at success
+                              simp only [storeEq, ite_true] at success
                               cases storeResult : memrefStoreArguments arguments argumentState with
                               | error error => simp [storeResult] at success
                               | ok stored =>
@@ -607,7 +607,7 @@ theorem inferExprFuel_call_formation
                                     (unify_requirements_eq unifyResult)
                                   exact ⟨produced.1, unifiedFormation.of_new_rows (congrArg LexicalScope.binders
                                     (localReadScope_recordExpressionWithExpected_lexicalScope success)) produced.2⟩
-                            simp only [storeEq, Bool.false_eq_true, if_false] at success
+                            simp only [storeEq, Bool.false_eq_true, ite_false] at success
                             cases calleeResult : inferExprFuel fuel
                                 context callee none argumentState with
                             | error error =>
@@ -671,9 +671,9 @@ theorem inferExprFuel_call_formation
                         simp only [calleeResult] at success
                         cases methodEq : lengthMethodCall callee arguments
                         case true =>
-                          simp only [methodEq, if_true] at success
+                          simp only [methodEq, ite_true] at success
                           exact finishMethod inferredCallee calleeState calleeResult success
-                        simp only [methodEq, Bool.false_eq_true, if_false] at success
+                        simp only [methodEq, Bool.false_eq_true, ite_false] at success
                         cases applicationResult : applyFunctionType
                             context id inferredCallee.type arguments
                             expected calleeState with
@@ -753,7 +753,7 @@ theorem inferExprFuel_call_formation
                                       cases refEq : lidxCall name
                                       case false =>
                                         simp [refEq] at success
-                                      simp only [refEq, if_true] at success
+                                      simp only [refEq, ite_true] at success
                                       cases refResult : elementRefArguments arguments argumentState with
                                       | error error => simp [refResult] at success
                                       | ok reference =>
@@ -774,7 +774,7 @@ theorem inferExprFuel_call_formation
                                           expectedFormed success
                                         exact ⟨produced.1, argumentFormation.2.of_new_rows (congrArg LexicalScope.binders
                                           (localReadScope_recordExpressionWithExpected_lexicalScope success)) produced.2⟩
-                                    simp only [copyEq, if_true] at success
+                                    simp only [copyEq, ite_true] at success
                                     cases copyResult : sliceCopyArgument arguments argumentState with
                                     | error error => simp [copyResult] at success
                                     | ok copied =>
@@ -2038,7 +2038,7 @@ private theorem inferFuel_formation_internal (semantic : SourceSemantics.Context
     simp_all [InferExprFuelFormation, inferExprFuel]
   case case26 =>
     simp_all [InferConstructorApplicationFuelFormation,
-      inferConstructorApplicationFuel, bind, Except.bind]
+      inferConstructorApplicationFuel.eq_def, bind, Except.bind]
   case case29 =>
     simp_all [InferConstructorArgumentsFuelFormation,
       inferConstructorArgumentsFuel]
@@ -2475,7 +2475,7 @@ private theorem inferFuel_formation_internal (semantic : SourceSemantics.Context
     unfold InferPlaceFuelFormation
     intro ready nodes formed formation result success continuation captures
     unfold inferPlaceFuel at success
-    simp only [targetEq, lookupEq, monomorphic, if_true] at success
+    simp only [targetEq, lookupEq, monomorphic, ite_true] at success
     injection success with resultEq
     subst result
     have binderFormed := formed.binders binder (State.lookupBinder?_eq_some_facts lookupEq).1
@@ -2582,7 +2582,7 @@ private theorem inferFuel_formation_internal (semantic : SourceSemantics.Context
     intro ready nodes formed formation returnBelow returnFormed result success continuation captures
     have allocation := statement_allocation_normalized allocationEq ready nodes formed
     unfold inferStatementFuel at success
-    simp only [allocationEq, statementEq, loopNonzero, if_false] at success
+    simp only [allocationEq, statementEq, loopNonzero, ite_false] at success
     injection success with resultEq
     subst result
     exact ⟨.unit formation.scope.binders, allocation.2.2.1.recordNode _⟩
@@ -2592,7 +2592,7 @@ private theorem inferFuel_formation_internal (semantic : SourceSemantics.Context
     intro ready nodes formed formation returnBelow returnFormed result success continuation captures
     have allocation := statement_allocation_normalized allocationEq ready nodes formed
     unfold inferStatementFuel at success
-    simp only [allocationEq, statementEq, loopNonzero, if_false] at success
+    simp only [allocationEq, statementEq, loopNonzero, ite_false] at success
     injection success with resultEq
     subst result
     exact ⟨.unit formation.scope.binders, allocation.2.2.1.recordNode _⟩

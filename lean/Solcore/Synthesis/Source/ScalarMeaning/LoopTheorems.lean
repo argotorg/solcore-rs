@@ -1195,7 +1195,7 @@ theorem Generic.emit_preserves_meaning {plan : CheckedPlan} {emitted : EmittedPr
   have aliasesOk : uses = true → aggregateAliases bodies = primitiveAliases := by
     intro used
     simp only [aggregateAliases]
-    rw [if_pos used]
+    rw [ite_eq_left used]
   have bodyUses : ∀ body ∈ bodies, AggregateRenderer.usesOpcodeAliases body = true →
       uses = true := fun body mem used => List.any_eq_true.mpr ⟨body, mem, used⟩
   have startPrimitive : uses = true →
@@ -1369,7 +1369,7 @@ theorem Generic.emit_preserves_meaning {plan : CheckedPlan} {emitted : EmittedPr
     runStateful_of_evaluates_store (store := store₂) ?_⟩
   · show (if file.method.name = "run" then file.method.run file.context [input.val]
       else none) = _
-    rw [if_pos (show file.method.name = "run" from rfl)]
+    rw [ite_eq_left (show file.method.name = "run" from rfl)]
     exact genericMethod_run file.context plan.variant input left right leftSource rightSource
       selectCall
   · show Solcore.Core.Evaluates [] []
@@ -1651,7 +1651,7 @@ theorem Loop.emit_preserves_meaning {plan : CheckedPlan} {emitted : EmittedProgr
   have aliasesOk : uses = true → aggregateAliases bodies = primitiveAliases := by
     intro used
     simp only [aggregateAliases]
-    rw [if_pos used]
+    rw [ite_eq_left used]
   have bodyUses : ∀ body ∈ bodies, AggregateRenderer.usesOpcodeAliases body = true →
       uses = true := fun body mem used => List.any_eq_true.mpr ⟨body, mem, used⟩
   have startPrimitive : uses = true → PrimitiveContext ⟨[], aggregateAliases bodies⟩ := by

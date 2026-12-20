@@ -936,7 +936,7 @@ theorem away_after_install (saved : State headers keys index) (selected : Fin ke
   change ((install saved selected current).rows i).authority.ghost = _ at ghost
   obtain ⟨metadata, history⟩ := stable i
   refine ⟨metadata, ?_⟩
-  erw [native, ghost, if_neg different, if_neg different]
+  erw [native, ghost, ite_eq_right different, ite_eq_right different]
   exact history
 
 /-- The child replaces every alias of its physical frame, while other rows
@@ -954,11 +954,11 @@ theorem install_rows (saved : State headers keys index) (selected : Fin keys.len
   change ((install saved selected (.stable history)).rows i).authority.ghost = _ at actualGhost
   by_cases same : keys[i.val].frameLocation = keys[selected.val].frameLocation
   · refine ⟨metadata, ?_⟩
-    erw [current, actualGhost, if_pos same, if_pos same]
+    erw [current, actualGhost, ite_eq_left same, ite_eq_left same]
     exact history
   · obtain ⟨oldMetadata, oldHistory⟩ := stable i same
     refine ⟨oldMetadata, ?_⟩
-    erw [current, actualGhost, if_neg same, if_neg same]
+    erw [current, actualGhost, ite_eq_right same, ite_eq_right same]
     exact oldHistory
 
 theorem after_parameters (saved : State headers keys index) (reached : State headers keys reachedIndex)
@@ -1575,7 +1575,7 @@ private theorem parameter_projections {checked : SourceCoreCompatibleCatalog.Che
   | nil => simp
   | @cons scope finalScope parameter parameters type bindings head tail ih =>
     rw [binderPolicy, SourceCoreGeneralFunctions.contextualBinder,
-      monomorphic parameter (by simp), List.isEmpty_nil, if_pos rfl, ordinaryPolicy] at head
+      monomorphic parameter (by simp), List.isEmpty_nil, ite_eq_left rfl, ordinaryPolicy] at head
     intro binding member
     rcases List.mem_cons.mp member with rfl | member
     · exact binder_projection head

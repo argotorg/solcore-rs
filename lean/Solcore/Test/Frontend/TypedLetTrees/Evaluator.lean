@@ -232,7 +232,7 @@ theorem an_unknown_unused_annotation_has_a_strict_raw_path_but_no_whole_acceptan
   refine ⟨evaluateTypedLetReturnTreeWithCost?_complete raw, ?_⟩
   have unused : "unused" ∉ (initial type).names.map Prod.fst := by change "unused" ∉ ["seed"]; decide
   have missing : interpretStructuralType? (types type) (annotation "Unknown") = none := by simp only [annotation, interpretStructuralType?_named_eq_typeName]; rfl
-  simp only [unknown, binding, elaborateTypedLetReturnTree?, if_pos unused, missing]; rfl
+  simp only [unknown, binding, elaborateTypedLetReturnTree?, ite_eq_left unused, missing]; rfl
 
 private def other : Resolved.DeclarationId := { owner with declarationIndex := 9 }
 private def collidingInputs : LocalTypeInputs :=

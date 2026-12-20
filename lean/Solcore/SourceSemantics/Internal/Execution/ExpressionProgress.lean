@@ -223,7 +223,7 @@ theorem ChildStep.lifetime_expression
         change inferExprFuel (fuel + 1) context source expected initial = .ok (value, final) at accepted
         unfold inferExprFuel at accepted
         simp only [allocation, form, unbound, notBoolean, functions, builtin, Bool.false_eq_true,
-          if_false, selected, fresh, childRun, bind, Except.bind] at accepted
+          ite_false, selected, fresh, childRun, bind, Except.bind] at accepted
         exact Except.ok.inj accepted
       cases sameResult
       exact life.weaken_entry (by simpa only [sameNext, CallIndex.initial] using properties.1.next_le)
@@ -930,7 +930,7 @@ theorem ChildStep.progress_expression
         change inferExprFuel (fuel + 1) context source expected initial = .ok (value, final) at accepted
         unfold inferExprFuel at accepted
         simp only [allocation, form, unbound, notBoolean, functions, builtin, Bool.false_eq_true,
-          if_false, selected, fresh, childAccepted, bind, Except.bind] at accepted
+          ite_false, selected, fresh, childAccepted, bind, Except.bind] at accepted
         exact Except.ok.inj accepted
       cases same
       exact .refl childProperties.2.1.solved

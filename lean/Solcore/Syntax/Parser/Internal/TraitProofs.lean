@@ -211,16 +211,16 @@ private theorem traitMethods_reject_ordinaryOutcome_sound
       unfold traitMethods at result
       cases closingPresent : isSymbol input .rightBrace with
       | true =>
-          simp only [closingPresent, if_true] at result
+          simp only [closingPresent, ite_true] at result
           rcases symbol_eq_ok_of_isSymbol_eq_true .rightBrace .topItem
               closingPresent with ⟨closing, closingResult⟩
           unfold closeTraitBody at result
           simp [bind, closingResult, pure] at result
       | false =>
-          simp only [closingPresent, Bool.false_eq_true, if_false] at result
+          simp only [closingPresent, Bool.false_eq_true, ite_false] at result
           cases functionPresent : isKeyword input .functionKw with
           | false =>
-              simp only [functionPresent, Bool.false_eq_true, if_false]
+              simp only [functionPresent, Bool.false_eq_true, ite_false]
                 at result
               unfold rejectAt at result
               cases result
@@ -230,7 +230,7 @@ private theorem traitMethods_reject_ordinaryOutcome_sound
                 (keywordAbsentAt_of_isKeyword_eq_false .functionKw
                   functionPresent)
           | true =>
-              simp only [functionPresent, if_true] at result
+              simp only [functionPresent, ite_true] at result
               cases methodResult : traitMethod input with
               | invariant error => simp [methodResult] at result
               | reject methodFailure methodRejected =>
@@ -245,7 +245,7 @@ private theorem traitMethods_reject_ordinaryOutcome_sound
               | ok method afterMethod =>
                   simp only [methodResult] at result
                   by_cases progress : afterMethod.cursor > input.cursor
-                  · simp only [progress, if_true] at result
+                  · simp only [progress, ite_true] at result
                     exact .laterRejected
                       (symbolAbsentAt_of_isSymbol_eq_false .rightBrace
                         closingPresent)
@@ -361,24 +361,24 @@ private theorem traitMethods_success_ordinary_sound_strong
       unfold traitMethods at result
       cases closingPresent : isSymbol input .rightBrace with
       | true =>
-          simp only [closingPresent, if_true] at result
+          simp only [closingPresent, ite_true] at result
           rcases closeTraitBody_success_ordinary_sound opening methodsRev
               result with ⟨closingSpan, bodyEq, closingParsed⟩
           exact ⟨[], closingSpan, by simpa using bodyEq,
             .close closingSpan closingParsed⟩
       | false =>
-          simp only [closingPresent, Bool.false_eq_true, if_false] at result
+          simp only [closingPresent, Bool.false_eq_true, ite_false] at result
           cases functionPresent : isKeyword input .functionKw with
           | false => simp [functionPresent, rejectAt] at result
           | true =>
-              simp only [functionPresent, if_true] at result
+              simp only [functionPresent, ite_true] at result
               cases methodResult : traitMethod input with
               | invariant error => simp [methodResult] at result
               | reject failure rejected => simp [methodResult] at result
               | ok method afterMethod =>
                   simp only [methodResult] at result
                   by_cases progress : afterMethod.cursor > input.cursor
-                  · simp only [progress, if_true] at result
+                  · simp only [progress, ite_true] at result
                     rcases inductionHypothesis (method :: methodsRev)
                         afterMethod body output result with
                       ⟨methods, closingSpan, bodyEq, tailParsed⟩
@@ -1438,7 +1438,7 @@ theorem traitMethods_ordinary_of_remainingCount_lt (opening : Token) :
       intro methodsRev input inputValid adequate
       unfold traitMethods
       by_cases closes : isSymbol input .rightBrace
-      · simpa only [closes, if_true] using
+      · simpa only [closes, ite_true] using
           closeTraitBody_ordinary opening methodsRev input
       · by_cases methodPresent : isKeyword input .functionKw
         · rcases traitMethod_ordinary input inputValid with
@@ -1453,14 +1453,14 @@ theorem traitMethods_ordinary_of_remainingCount_lt (opening : Token) :
             have nextAdequate : next.remainingCount < fuel :=
               remainingCount_lt_after_strict_progress methodReply.2.1
                 methodWindow.2 progress adequate
-            simpa only [closes, Bool.false_eq_true, if_false,
-              methodPresent, if_true, methodResult, if_pos progress] using
+            simpa only [closes, Bool.false_eq_true, ite_false,
+              methodPresent, ite_true, methodResult, ite_eq_left progress] using
                 inductionHypothesis (method :: methodsRev) next
                   methodReply.2.1 nextAdequate
           · exact Or.inr ⟨failure, rejected, by
-              simp only [closes, Bool.false_eq_true, if_false,
-                methodPresent, if_true, methodResult]⟩
-        · simpa only [closes, Bool.false_eq_true, if_false,
+              simp only [closes, Bool.false_eq_true, ite_false,
+                methodPresent, ite_true, methodResult]⟩
+        · simpa only [closes, Bool.false_eq_true, ite_false,
             methodPresent] using
               (Parser.rejectAt_invariantFreeOnValid
                 (alpha := TraitBody)
@@ -1748,25 +1748,25 @@ private theorem traitMethods_success_sound_strong (opening : Token) :
       unfold traitMethods at result
       cases closingPresent : isSymbol input .rightBrace with
       | true =>
-          simp only [closingPresent, if_true] at result
+          simp only [closingPresent, ite_true] at result
           rcases closeTraitBody_success_sound_and_reflects opening methodsRev
               diagnosticFree result with
             ⟨closingSpan, bodyEq, closingGrammar, inputFree⟩
           exact ⟨[], closingSpan, by simpa using bodyEq,
             .close closingSpan closingGrammar, inputFree⟩
       | false =>
-          simp only [closingPresent, Bool.false_eq_true, if_false] at result
+          simp only [closingPresent, Bool.false_eq_true, ite_false] at result
           cases methodPresent : isKeyword input .functionKw with
           | false => simp [methodPresent, rejectAt] at result
           | true =>
-              simp only [methodPresent, if_true] at result
+              simp only [methodPresent, ite_true] at result
               cases methodResult : traitMethod input with
               | invariant error => simp [methodResult] at result
               | reject failure rejected => simp [methodResult] at result
               | ok method afterMethod =>
                   simp only [methodResult] at result
                   by_cases progress : afterMethod.cursor > input.cursor
-                  · simp only [progress, if_true] at result
+                  · simp only [progress, ite_true] at result
                     rcases inductionHypothesis (method :: methodsRev)
                         afterMethod body next diagnosticFree result with
                       ⟨methods, closingSpan, bodyEq, tailGrammar,
@@ -1783,7 +1783,7 @@ private theorem traitMethods_success_sound_strong (opening : Token) :
                         methodGrammar tailGrammar,
                       inputFree⟩
                     simpa [List.reverse_cons, List.append_assoc] using bodyEq
-                  · simp only [progress, if_false] at result
+                  · simp only [progress, ite_false] at result
                     contradiction
 
 /-- Every diagnostic-free trait body follows its exact forward method grammar. -/

@@ -1541,7 +1541,7 @@ private theorem residual_append_variables {left right : List TypeVarId}
       change metavariable ∈ appendVariables (if left.contains head then left else left ++ [head]) tail ↔ _
       rw [ih]
       by_cases present : head ∈ left
-      · simp only [List.contains_iff_mem.mpr present, if_true, List.mem_cons]
+      · simp only [List.contains_iff_mem.mpr present, ite_true, List.mem_cons]
         constructor
         · intro member
           exact member.elim Or.inl (fun later => Or.inr (Or.inr later))
@@ -1551,7 +1551,7 @@ private theorem residual_append_variables {left right : List TypeVarId}
           · exact Or.inl (same ▸ present)
           · exact Or.inr later
       · have absent : left.contains head = false := Bool.eq_false_iff.mpr (by simpa using present)
-        simp only [absent, Bool.false_eq_true, if_false, List.mem_append, List.mem_cons, List.not_mem_nil, or_false]
+        simp only [absent, Bool.false_eq_true, ite_false, List.mem_append, List.mem_cons, List.not_mem_nil, or_false]
         constructor
         · intro member
           rcases member with old | later

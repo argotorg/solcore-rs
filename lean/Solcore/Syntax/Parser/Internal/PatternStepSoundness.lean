@@ -289,7 +289,7 @@ theorem optionalConstructorArguments_success_ordinary_sound
         output.declarativeRemainder := by
   unfold optionalConstructorArguments at result
   by_cases present : isSymbol input .leftParen = true
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     unfold orElse at result
     cases argumentsResult : constructorArguments nested input with
     | invariant error => simp [bind, argumentsResult] at result
@@ -312,7 +312,7 @@ theorem optionalConstructorArguments_success_ordinary_sound
             nestedOrdinary nestedSuccessSound nestedShape argumentsResult)
   · have absent : isSymbol input .leftParen = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false] at result
+    simp only [absent, Bool.false_eq_true, ite_false] at result
     cases result
     exact .absent
       (symbolAbsentAt_of_isSymbol_eq_false .leftParen absent)
@@ -328,7 +328,7 @@ theorem optionalConstructorArguments_reject_ordinary_sound
   unfold DeclarativeGrammar.OptionalConstructorArgumentsRejects
   unfold optionalConstructorArguments at result
   by_cases present : isSymbol input .leftParen = true
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     unfold orElse at result
     cases argumentsResult : constructorArguments nested input with
     | invariant error => simp [bind, argumentsResult] at result

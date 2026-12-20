@@ -141,7 +141,7 @@ theorem TypedLetReturnBodyElaborates.complete
       have initializerAccepted := elaborateLocalExpression?_complete resolution
         (by simpa only [LocalTypeInputs.context_ids] using lowered) typing
       rw [elaborateTypedLetReturnBody?]
-      simp only [if_pos unused, meaning.complete, initializerAccepted, ih, bind,
+      simp only [ite_eq_left unused, meaning.complete, initializerAccepted, ih, bind,
         Option.bind_some, ite_true, pure, Pure.pure]
 
 theorem elaborateTypedLetReturnBody?_elaborates
@@ -1681,13 +1681,13 @@ theorem TypedLetReturnTreeElaborates.complete
       have initializerAccepted := elaborateLocalExpression?_complete resolution
         (by simpa only [LocalTypeInputs.context_ids] using lowered) typing
       rw [elaborateTypedLetReturnTree?]
-      simp only [if_pos unused, meaning.complete, initializerAccepted, ih, bind,
+      simp only [ite_eq_left unused, meaning.complete, initializerAccepted, ih, bind,
         Option.bind_some, ite_true, pure, Pure.pure]
   | inferred unused resolution lowered typing _ ih =>
       have initializerAccepted := elaborateLocalExpression?_complete resolution
         (by simpa only [LocalTypeInputs.context_ids] using lowered) typing
       rw [elaborateTypedLetReturnTree?]
-      simp only [if_pos unused, initializerAccepted, ih, bind, Option.bind_some, pure, Pure.pure]
+      simp only [ite_eq_left unused, initializerAccepted, ih, bind, Option.bind_some, pure, Pure.pure]
   | discard resolution lowered typing _ ih =>
       have expressionAccepted := elaborateLocalExpression?_complete resolution
         (by simpa only [LocalTypeInputs.context_ids] using lowered) typing
@@ -2507,8 +2507,8 @@ private theorem lookup_bind_fresh (owner : Resolved.DeclarationId)
         (Resolved.LocalScope.lookup? ((Resolved.freshLocalId owner (table.map Prod.snd), value) :: environment)) =
       if binder = spelling then some value else (table.lookup? spelling).bind environment.lookup? := by
   by_cases same : binder = spelling
-  · simp only [LocalNameTable.lookup?, if_pos same, Option.bind_some, Resolved.LocalScope.lookup?, ↓reduceIte]
-  · simp only [LocalNameTable.lookup?, if_neg same]
+  · simp only [LocalNameTable.lookup?, ite_eq_left same, Option.bind_some, Resolved.LocalScope.lookup?, ↓reduceIte]
+  · simp only [LocalNameTable.lookup?, ite_eq_right same]
     cases found : table.lookup? spelling with
     | none => rfl
     | some id =>
@@ -2517,7 +2517,7 @@ private theorem lookup_bind_fresh (owner : Resolved.DeclarationId)
           apply Resolved.freshLocalId_not_mem owner (table.map Prod.snd)
           rw [equal]
           exact List.mem_map_of_mem (f := Prod.snd) (LocalNameTable.lookup?_iff.mp found).mem
-        simp only [Option.bind_some, Resolved.LocalScope.lookup?, if_neg different]
+        simp only [Option.bind_some, Resolved.LocalScope.lookup?, ite_eq_right different]
 
 private theorem lookup_fresh_congr
     (leftOwner rightOwner : Resolved.DeclarationId) (leftTable rightTable : LocalNameTable)

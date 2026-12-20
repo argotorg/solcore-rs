@@ -29,7 +29,7 @@ theorem readBytes_writeBytes_inner (m : Nat → Evm.Byte) (o i n : Nat) (bytes :
     simp only [Evm.readBytes, List.getElem_map, List.getElem_range, Evm.writeBytes, List.getElem_take,
       List.getElem_drop]
     simp at h1
-    rw [dif_pos (by omega)]
+    rw [dite_eq_left (by omega)]
     congr 1; omega
 
 theorem land_mask (n : Nat) (h : n < 2^256) : n &&& (2^256 - 1 - 31) = n / 32 * 32 := by
@@ -104,7 +104,7 @@ def HoldsBytes (m : Nat → Evm.Byte) (ptr : Nat) (bs : Evm.Bytes) : Prop :=
 
 theorem writeBytes_outside (m : Nat → Evm.Byte) (o i : Nat) (bytes : Evm.Bytes)
     (out : i < o ∨ o + bytes.length ≤ i) : Evm.writeBytes m o bytes i = m i := by
-  unfold Evm.writeBytes; rw [dif_neg (by omega)]
+  unfold Evm.writeBytes; rw [dite_eq_right (by omega)]
 
 theorem readBytes_congr {m m' : Nat → Evm.Byte} {o n : Nat} (same : ∀ i, o ≤ i → i < o + n → m i = m' i) :
     Evm.readBytes m o n = Evm.readBytes m' o n := by
@@ -201,7 +201,7 @@ theorem bytesLike_canonical (ptr off : Word) (s : Evm.State) (bs : Evm.Bytes) (t
     dsimp only [bytesLikeCopied]
     rw [calldatacopy_eq]
     unfold Evm.withMemory
-    rw [if_neg (by rw [totV]; omega), if_pos (by rw [totV]; omega)]
+    rw [ite_eq_right (by rw [totV]; omega), ite_eq_left (by rw [totV]; omega)]
     simp only [nextState, storeAt, grow]
     rw [sliceEq]
   -- Below the zeros' start, the state's memory is the copy's.
@@ -439,9 +439,9 @@ theorem canon_address (w : Word) : Canon AddressDecode.read AddressDecode.fits (
   · show ptr.val + off.val + 32 ≤ (Evm.calldatasize s).val
     rw [show (Evm.calldatasize s).val = s.call.calldata.length from wordVal short]; omega
   · show decodedResult (FlatArgs.address.read s (ptr.val + off.val)) = _
-    rw [FlatArgs.read_address, if_pos c, word]; rfl
+    rw [FlatArgs.read_address, ite_eq_left c, word]; rfl
   · show Arg.Post _ s (decodedState (FlatArgs.address.read s (ptr.val + off.val)) s)
-    rw [FlatArgs.read_address, if_pos c]
+    rw [FlatArgs.read_address, ite_eq_left c]
     exact Arg.post_self rfl trivial
 
 /-- A bytes-like node: `decodeBytesLike`'s outcome (`solcore_abi_decode_bytes_like`). -/

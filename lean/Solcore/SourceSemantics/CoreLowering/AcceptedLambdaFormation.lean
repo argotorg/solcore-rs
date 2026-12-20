@@ -360,7 +360,7 @@ private theorem lookup_mem {scope : SourceCoreLocalCell.Scope} {id : Resolved.Lo
         simpa [SourceCoreLocalCell.lookup?] using found
       cases same
       exact List.mem_cons_self ..
-    · simp only [SourceCoreLocalCell.lookup?, if_neg same] at found
+    · simp only [SourceCoreLocalCell.lookup?, ite_eq_right same] at found
       obtain ⟨⟨restIndex, restPayload⟩, restFound, same⟩ := Option.map_eq_some_iff.mp found
       cases same
       exact List.mem_cons_of_mem _ (ih restFound)
@@ -580,7 +580,7 @@ theorem accepted_member (generation : Compilation whole.indexed caller.named dia
       (finalCanonical.take (scope.length + (rowPrefix).length)) := by
     intro slot signature found
     have bound := (List.getElem?_eq_some_iff.mp found).1
-    rw [List.getElem?_take, if_pos (by omega), kept _ (by omega)]
+    rw [List.getElem?_take, ite_eq_left (by omega), kept _ (by omega)]
     exact slots slot signature found
   cases resultTyped with
   | inRight typed =>

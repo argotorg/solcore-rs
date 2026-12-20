@@ -71,7 +71,7 @@ example (ptr : Word) (h : Heap) :
       (.ok (nominalWord Sol.Std.std.bytes32.id (Evm.hashBytes []))) (UnitABI.grow h.evm 0) := by
   have law := keccak_ref_law ext ptr Word.zero h (by have := ptr.isLt; exact Nat.le_of_lt this)
   rw [show (Word.zero : Word).val = 0 from rfl, Evm.readBytes_zero,
-    show Evm.rangeEnd ptr.val 0 = 0 from if_pos rfl] at law
+    show Evm.rangeEnd ptr.val 0 = 0 from ite_eq_left rfl] at law
   exact law
 
 /-- The EIP-712 domain separator, from a free pointer with 160 bytes above it. -/

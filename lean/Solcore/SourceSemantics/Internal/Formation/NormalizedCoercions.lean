@@ -1228,10 +1228,10 @@ theorem inferUnaryOperator_normalized_issuance
     cases skip : (operator == Syntax.UnaryOp.logicalNot ||
         (state.resolve operandType).freeVariables.isEmpty || !openLiteral) with
     | true =>
-      simp only [openLiteral, skip, if_true, bind, Except.bind, pure, Pure.pure, Except.pure] at accepted
+      simp only [openLiteral, skip, ite_true, bind, Except.bind, pure, Pure.pure, Except.pure] at accepted
       exact finish accepted
     | false =>
-      simp only [openLiteral, skip, Bool.false_eq_true, if_false] at accepted
+      simp only [openLiteral, skip, Bool.false_eq_true, ite_false] at accepted
       cases unified : Detail.unify state (state.resolve operandType) expectedType with
       | error error => simp [unified, bind, Except.bind] at accepted
       | ok fitted =>
@@ -1278,7 +1278,7 @@ theorem inferBinaryOperator_normalized_issuance
     · simpa only [unify_requirements unified] using tail
     · simpa only [unify_requirements unified, unify_requirements expectedResult] using tail
   unfold Detail.inferBinaryOperator Detail.binaryOperatorTail at accepted
-  rw [if_neg shift] at accepted
+  rw [ite_eq_right shift] at accepted
   simp only [Detail.binaryDefers_of_not_unchecked unchecked] at accepted
   cases unified : Detail.unify state left right with
   | error error => simp [unified, bind, Except.bind] at accepted
@@ -1293,10 +1293,10 @@ theorem inferBinaryOperator_normalized_issuance
       cases skip : (Detail.binaryResultIsBool operator ||
           (unifiedState.resolve left).freeVariables.isEmpty || !openLiteral) with
       | true =>
-        simp only [openLiteral, skip, if_true, pure, Pure.pure, Except.pure] at accepted
+        simp only [openLiteral, skip, ite_true, pure, Pure.pure, Except.pure] at accepted
         exact finish accepted
       | false =>
-        simp only [openLiteral, skip, Bool.false_eq_true, if_false] at accepted
+        simp only [openLiteral, skip, Bool.false_eq_true, ite_false] at accepted
         cases fitted : Detail.unify unifiedState (unifiedState.resolve left) expectedType with
         | error error => simp [fitted] at accepted
         | ok fittedState =>

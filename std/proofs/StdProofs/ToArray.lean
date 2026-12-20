@@ -97,7 +97,7 @@ theorem newArray_holdsPrefix (n : Word) (s : Evm.State) (short : n < arrayLimit)
     · rw [Nat.mod_eq_sub_mod over, Nat.mod_eq_of_lt (by omega)] at le
       omega
   refine ⟨?_, fun i lt => absurd lt (Nat.not_lt_zero _), by omega, Nat.zero_le _⟩
-  simp only [newArrayState, if_true, storeAt, Evm.readWord_writeWord]
+  simp only [newArrayState, ite_true, storeAt, Evm.readWord_writeWord]
   exact (Fin.ext (Nat.mod_eq_of_lt n.isLt)).symm
 
 /-- `toArray`'s final state holds the copied array at the free pointer. -/
@@ -137,14 +137,14 @@ theorem copyPrefix_call (s : Evm.State) (ptr : Word) (xs : List Word) : ∀ k, (
 /-- `newArray(n)`'s state when it succeeds, the length word last. -/
 theorem newArrayState_ok (n : Word) (s : Evm.State) :
     newArrayState true true n s = storeAt (zeroedState true (arraySize n) s) (freePtr s).val n := by
-  simp only [newArrayState, if_true]
+  simp only [newArrayState, ite_true]
 
 theorem newArrayState_call (n : Word) (s : Evm.State) : (newArrayState true true n s).call = s.call := by
-  simp only [newArrayState, zeroedState, zeroFill, storeAt, grow, if_true]; split <;> rfl
+  simp only [newArrayState, zeroedState, zeroFill, storeAt, grow, ite_true]; split <;> rfl
 
 theorem newArrayState_extent (n : Word) (s : Evm.State) :
     ((freePtr s).val + 32 + 31) / 32 * 32 ≤ (newArrayState true true n s).memorySize := by
-  simp only [newArrayState, if_true, storeAt, Evm.expandedSize]; omega
+  simp only [newArrayState, ite_true, storeAt, Evm.expandedSize]; omega
 
 /-- A frame's local holding `v` at type `t`, as a loop's law reads it. -/
 abbrev toArrayCell (t : TypeSystem.Ty) (v : Value) : Cell := ⟨t, some v, none⟩
@@ -239,7 +239,7 @@ elab_rules : command
         have room : ptr.val + 32 ≤ wordModulus := by omega
         have grown := copyPrefix_grow s ptr xs i.val extent
         have lidx (c : List Cell) := $(part (memArrayNames M).lidx `law) ext ptr i ⟨c, copyPrefix s ptr xs i.val⟩ room
-        simp only [inside, decide_true, indexResult, indexState, if_true, grown] at lidx
+        simp only [inside, decide_true, indexResult, indexState, ite_true, grown] at lidx
         have elem := elementAt_val ptr i n.val less fits
         have roomE : (elementAt ptr i).val + 32 ≤ wordModulus := by rw [elem]; omega
         have ridx (c : List Cell) := $(part L `Ridx.law) ext base start n i ⟨c, copyPrefix s ptr xs i.val⟩
@@ -283,7 +283,7 @@ in any state with the same call, copies into a new array at the free pointer. -/
           (copyPrefix (newArrayState true true n h.evm) (freePtr h.evm) xs n.val) := by
       have new (cells : List Cell) := $(part (memArrayNames M).new `law) ext n ⟨cells, h.evm⟩ calldata
       have ok' : decide (AddFits (freePtr h.evm) (arraySize n)) = true := decide_eq_true fits
-      simp only [short, ok', decide_true, Bool.true_and, arrayResult, newArrayState, if_true] at new
+      simp only [short, ok', decide_true, Bool.true_and, arrayResult, newArrayState, ite_true] at new
       have holds := newArray_holdsPrefix n h.evm short fits
       have extent := newArrayState_extent n h.evm
       have call := newArrayState_call n h.evm
@@ -310,7 +310,7 @@ in any state with the same call, copies into a new array at the free pointer. -/
         CallOutcome (applyFunction p $(part L `instantiation) $(part L `evidence) [sliceValue $coll base start n]) h
           $panicked (panicState allocationCode (grow h.evm 96)) := by
       have new (cells : List Cell) := $(part (memArrayNames M).new `law) ext n ⟨cells, h.evm⟩ calldata
-      simp only [short, wraps, decide_true, decide_false, Bool.true_and, arrayResult, newArrayState, if_true] at new
+      simp only [short, wraps, decide_true, decide_false, Bool.true_and, arrayResult, newArrayState, ite_true] at new
       solcore_run $L:ident [sliceValue]))
 
 /-! A slice of a calldata array of `uint256`. -/

@@ -521,7 +521,7 @@ theorem parseItemsItem_contract (contract : ContractDeclInputs) :
   · intro input inputValid
     unfold parseItemsItem topItem
     by_cases attributed : isSymbol input .hash
-    · simp only [attributed, if_true]
+    · simp only [attributed, ite_true]
       have deriveReply := deriveAttribute_validFor input inputValid
       cases deriveResult : deriveAttribute input with
       | invariant error => simp only [Reply.ValidFor]
@@ -1231,12 +1231,12 @@ theorem topItem_reflectsDiagnosticFreeOnSuccess
   unfold topItem at result
   cases hashPresent : isSymbol input .hash with
   | false =>
-      simp only [hashPresent, Bool.false_eq_true, if_false] at result
+      simp only [hashPresent, Bool.false_eq_true, ite_false] at result
       exact plainTopItem_reflectsDiagnosticFreeOnSuccess expressionReflects
         allowBodyReflects requiredBodyReflects input item next result
           diagnosticFree
   | true =>
-      simp only [hashPresent, if_true] at result
+      simp only [hashPresent, ite_true] at result
       cases deriveResult : deriveAttribute input with
       | reject failure rejected => simp [deriveResult] at result
       | invariant error => simp [deriveResult] at result
@@ -1298,14 +1298,14 @@ theorem topItem_success_sound
   unfold topItem at result
   cases hashPresent : isSymbol input .hash with
   | false =>
-      simp only [hashPresent, Bool.false_eq_true, if_false] at result
+      simp only [hashPresent, Bool.false_eq_true, ite_false] at result
       exact .plain (symbolAbsentAt_of_isSymbol_eq_false .hash hashPresent)
         (plainTopItem_success_sound expressionParses allowBodyParses
           requiredBodyParses expressionReflects expressionSound
           allowBodyReflects allowBodySound requiredBodyReflects
           requiredBodySound diagnosticFree result)
   | true =>
-      simp only [hashPresent, if_true] at result
+      simp only [hashPresent, ite_true] at result
       cases deriveResult : deriveAttribute input with
       | reject failure rejected => simp [deriveResult] at result
       | invariant error => simp [deriveResult] at result
@@ -2765,12 +2765,12 @@ theorem topItem_success_ordinaryOutcome_sound
   unfold topItem at result
   cases hashPresent : isSymbol input .hash with
   | false =>
-      simp only [hashPresent, Bool.false_eq_true, if_false] at result
+      simp only [hashPresent, Bool.false_eq_true, ite_false] at result
       exact .plain
         (symbolAbsentAt_of_isSymbol_eq_false .hash hashPresent)
         (plainTopItem_ordinaryOutcome_sound.1 result)
   | true =>
-      simp only [hashPresent, if_true] at result
+      simp only [hashPresent, ite_true] at result
       cases deriveResult : deriveAttribute input with
       | invariant error => simp [deriveResult] at result
       | reject failure rejected => simp [deriveResult] at result
@@ -2811,12 +2811,12 @@ theorem topItem_reject_ordinaryOutcome_sound
   unfold topItem at result
   cases hashPresent : isSymbol input .hash with
   | false =>
-      simp only [hashPresent, Bool.false_eq_true, if_false] at result
+      simp only [hashPresent, Bool.false_eq_true, ite_false] at result
       exact .plainRejected
         (symbolAbsentAt_of_isSymbol_eq_false .hash hashPresent)
         (plainTopItem_ordinaryOutcome_sound.2 result)
   | true =>
-      simp only [hashPresent, if_true] at result
+      simp only [hashPresent, ite_true] at result
       cases deriveResult : deriveAttribute input with
       | invariant error => simp [deriveResult] at result
       | reject deriveFailure deriveRejected =>
@@ -2986,12 +2986,12 @@ theorem tokens_eq_result_of_validationScans
   | done => rfl
   | rejected invalid =>
       simp only [LexedValidation.tokens]
-      rw [if_neg (fun accepted =>
+      rw [ite_eq_right (fun accepted =>
         invalid ((orderedSpanCondition_true_iff _ _ _).mp accepted))]
       rfl
   | continues accepted tail inductionHypothesis =>
       simp only [LexedValidation.tokens]
-      rw [if_pos ((orderedSpanCondition_true_iff _ _ _).mpr accepted)]
+      rw [ite_eq_left ((orderedSpanCondition_true_iff _ _ _).mpr accepted)]
       exact inductionHypothesis
 
 /-- A declarative comment scan computes the identical executable result. -/
@@ -3006,12 +3006,12 @@ theorem comments_eq_result_of_validationScans
   | done => rfl
   | rejected invalid =>
       simp only [LexedValidation.comments]
-      rw [if_neg (fun accepted =>
+      rw [ite_eq_right (fun accepted =>
         invalid ((orderedSpanCondition_true_iff _ _ _).mp accepted))]
       rfl
   | continues accepted tail inductionHypothesis =>
       simp only [LexedValidation.comments]
-      rw [if_pos ((orderedSpanCondition_true_iff _ _ _).mpr accepted)]
+      rw [ite_eq_left ((orderedSpanCondition_true_iff _ _ _).mpr accepted)]
       exact inductionHypothesis
 
 /-- A declarative lexical-diagnostic scan computes the identical result. -/
@@ -3027,12 +3027,12 @@ theorem lexicalDiagnostics_eq_result_of_validationScans
   | done => rfl
   | rejected invalid =>
       simp only [LexedValidation.lexicalDiagnostics]
-      rw [if_neg (fun accepted =>
+      rw [ite_eq_right (fun accepted =>
         invalid ((SourceSpan.isValidFor_eq_true_iff _ _).mp accepted))]
       rfl
   | continues accepted tail inductionHypothesis =>
       simp only [LexedValidation.lexicalDiagnostics]
-      rw [if_pos ((SourceSpan.isValidFor_eq_true_iff _ _).mpr accepted)]
+      rw [ite_eq_left ((SourceSpan.isValidFor_eq_true_iff _ _).mpr accepted)]
       exact inductionHypothesis
 
 /-- The token validator always reflects one exact declarative scan. -/
@@ -3086,29 +3086,29 @@ theorem validateLexed_eq_result_of_outcome
   cases outcome with
   | sourceRejected mismatch =>
       unfold validateLexed
-      rw [if_pos mismatch]
+      rw [ite_eq_left mismatch]
       rfl
   | tokenRejected sourceAccepted tokens =>
       unfold validateLexed
-      rw [if_neg (fun mismatch => mismatch sourceAccepted)]
+      rw [ite_eq_right (fun mismatch => mismatch sourceAccepted)]
       rw [tokens_eq_result_of_validationScans tokens]
       rfl
   | commentRejected sourceAccepted tokens comments =>
       unfold validateLexed
-      rw [if_neg (fun mismatch => mismatch sourceAccepted)]
+      rw [ite_eq_right (fun mismatch => mismatch sourceAccepted)]
       rw [tokens_eq_result_of_validationScans tokens]
       rw [comments_eq_result_of_validationScans comments]
       rfl
   | diagnosticRejected sourceAccepted tokens comments diagnostics =>
       unfold validateLexed
-      rw [if_neg (fun mismatch => mismatch sourceAccepted)]
+      rw [ite_eq_right (fun mismatch => mismatch sourceAccepted)]
       rw [tokens_eq_result_of_validationScans tokens]
       rw [comments_eq_result_of_validationScans comments]
       rw [lexicalDiagnostics_eq_result_of_validationScans diagnostics]
       rfl
   | accepted sourceAccepted tokens comments diagnostics =>
       unfold validateLexed
-      rw [if_neg (fun mismatch => mismatch sourceAccepted)]
+      rw [ite_eq_right (fun mismatch => mismatch sourceAccepted)]
       rw [tokens_eq_result_of_validationScans tokens]
       rw [comments_eq_result_of_validationScans comments]
       rw [lexicalDiagnostics_eq_result_of_validationScans diagnostics]
@@ -3356,7 +3356,7 @@ private theorem validateTokens_complete (file : SourceFile)
           SourceSpan.isValidFor_eq_true_iff]
         exact ⟨⟨spanValid, decide_eq_true afterPrevious⟩,
           decide_eq_true nonempty⟩
-      rw [if_pos accepted]
+      rw [ite_eq_left accepted]
       exact ih (index := index + 1)
         (previousEnd := token.span.endByte) restValid
 
@@ -3380,7 +3380,7 @@ private theorem validateComments_complete (file : SourceFile)
           SourceSpan.isValidFor_eq_true_iff]
         exact ⟨⟨spanValid, decide_eq_true afterPrevious⟩,
           decide_eq_true nonempty⟩
-      rw [if_pos accepted]
+      rw [ite_eq_left accepted]
       exact ih (index := index + 1)
         (previousEnd := comment.span.endByte) restValid
 
@@ -3396,7 +3396,7 @@ private theorem validateLexicalDiagnostics_complete (file : SourceFile)
       have headValid : head.span.isValidFor file = true :=
         (SourceSpan.isValidFor_eq_true_iff head.span file).mpr
           (valid head (by simp))
-      rw [if_pos headValid]
+      rw [ite_eq_left headValid]
       apply ih (index := index + 1)
       intro diagnostic member
       exact valid diagnostic (by simp [member])
@@ -3448,7 +3448,7 @@ theorem validateLexed_validFor_ok (file : SourceFile) (lexed : LexedFile)
   have sourceAccepted : ¬ lexed.source ≠ file.id := by
     intro rejected
     exact rejected valid.source_eq
-  rw [if_neg sourceAccepted]
+  rw [ite_eq_right sourceAccepted]
   rw [validateTokens_complete file 0 0 lexed.tokens valid.tokens]
   rw [validateComments_complete file 0 0 lexed.comments valid.comments]
   exact validateLexicalDiagnostics_complete file 0

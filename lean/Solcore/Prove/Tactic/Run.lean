@@ -203,7 +203,7 @@ private def respelledContext (stx : Syntax) (respell : Array Syntax) : TacticM M
   let r ← mkSimpContext stx (eraseLocal := false)
   let mut extra : SimpTheorems := {}
   if let some ext ← getSimpExtension? `solcore_law then
-    for origin in (← ext.getTheorems).lemmaNames do
+    for origin in (← ext.getTheorems).lemmaNames.toList do
       let .decl n post inv := origin | continue
       let info ← getConstInfo n
       let proof := mkConst n (info.levelParams.map mkLevelParam)

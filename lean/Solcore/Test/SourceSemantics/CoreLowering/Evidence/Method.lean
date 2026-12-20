@@ -367,7 +367,7 @@ structure ImplementationShape (program : CheckedProgram) (implementation : Progr
     (implementation.functionSignatureOfMethodWithTrait trait method) type
 
 theorem ImplementationShape.statementTyping {program implementation type}
-    (given : ImplementationShape program implementation type)
+    (givenShape : ImplementationShape program implementation type)
     (admissible : ∀ context, TypeParameterBindersWellFormed context → TypeAdmissible context type)
     {method trait function}
     (member : method ∈ implementation.methods)
@@ -376,13 +376,13 @@ theorem ImplementationShape.statementTyping {program implementation type}
       (implementation.functionSignatureOfMethodWithTrait trait method) 1024 = .ok function) :
     CheckedBodyStatementsHaveType program.signatures
       (implementation.functionSignatureOfMethodWithTrait trait method) function := by
-  rw [given.methods] at member
+  rw [givenShape.methods] at member
   cases List.mem_singleton.mp member
-  have sameTrait := Option.some.inj (lookup.symm.trans given.traitLookup)
+  have sameTrait := Option.some.inj (lookup.symm.trans givenShape.traitLookup)
   subst trait
-  have sameFunction := Except.ok.inj (checked.symm.trans given.checked)
+  have sameFunction := Except.ok.inj (checked.symm.trans givenShape.checked)
   subst function
-  exact given.shape.statementTyping program.signatures admissible
+  exact givenShape.shape.statementTyping program.signatures admissible
 
 def observeImplementation (program : CheckedProgram) (implementation : ProgramImplementationSignature)
     (type : TypeSystem.Ty) : IO (ImplementationShape program implementation type) := do
@@ -1072,9 +1072,9 @@ structure OrdinaryInventory (fixture : CompiledFixture) (observed : ObservedProg
   viaBoolSlot : viaBoolHeader.header.slot = observed.viaBoolRow.index
   viaBoolSignature : viaBoolHeader.header.named.signature = observed.viaBoolRow.global
 
-def OrdinaryInventory.rows {fixture observed} (given : OrdinaryInventory fixture observed) :
-    Inventory [given.wordInput, given.boolInput, given.viaWordInput, given.viaBoolInput] :=
-  .cons given.wordPacket (.cons given.boolPacket (.cons given.viaWordPacket (.cons given.viaBoolPacket .nil)))
+def OrdinaryInventory.rows {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    Inventory [givenInventory.wordInput, givenInventory.boolInput, givenInventory.viaWordInput, givenInventory.viaBoolInput] :=
+  .cons givenInventory.wordPacket (.cons givenInventory.boolPacket (.cons givenInventory.viaWordPacket (.cons givenInventory.viaBoolPacket .nil)))
 
 theorem ordinary_inventory (fixture : CompiledFixture) (observed : ObservedProgram fixture) :
     Nonempty (OrdinaryInventory fixture observed) := by
@@ -1084,24 +1084,24 @@ theorem ordinary_inventory (fixture : CompiledFixture) (observed : ObservedProgr
   obtain ⟨viaBoolInput, viaBoolSame, viaBoolPacket, viaBoolHeader, viaBoolAligned, viaBoolSlot, viaBoolSignature⟩ := observed.viaBoolRow.issue
   exact ⟨{wordInput, wordSame, wordPacket, wordHeader, wordAligned, wordSlot, wordSignature, boolInput, boolSame, boolPacket, boolHeader, boolAligned, boolSlot, boolSignature, viaWordInput, viaWordSame, viaWordPacket, viaWordHeader, viaWordAligned, viaWordSlot, viaWordSignature, viaBoolInput, viaBoolSame, viaBoolPacket, viaBoolHeader, viaBoolAligned, viaBoolSlot, viaBoolSignature}⟩
 
-theorem OrdinaryInventory.word_member {fixture observed} (given : OrdinaryInventory fixture observed) :
-    given.wordHeader.header ∈ headers given.rows := by
-  rw [given.wordAligned]
+theorem OrdinaryInventory.word_member {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    givenInventory.wordHeader.header ∈ headers givenInventory.rows := by
+  rw [givenInventory.wordAligned]
   simp [OrdinaryInventory.rows, headers]
 
-theorem OrdinaryInventory.bool_member {fixture observed} (given : OrdinaryInventory fixture observed) :
-    given.boolHeader.header ∈ headers given.rows := by
-  rw [given.boolAligned]
+theorem OrdinaryInventory.bool_member {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    givenInventory.boolHeader.header ∈ headers givenInventory.rows := by
+  rw [givenInventory.boolAligned]
   simp [OrdinaryInventory.rows, headers]
 
-theorem OrdinaryInventory.viaWord_member {fixture observed} (given : OrdinaryInventory fixture observed) :
-    given.viaWordHeader.header ∈ headers given.rows := by
-  rw [given.viaWordAligned]
+theorem OrdinaryInventory.viaWord_member {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    givenInventory.viaWordHeader.header ∈ headers givenInventory.rows := by
+  rw [givenInventory.viaWordAligned]
   simp [OrdinaryInventory.rows, headers]
 
-theorem OrdinaryInventory.viaBool_member {fixture observed} (given : OrdinaryInventory fixture observed) :
-    given.viaBoolHeader.header ∈ headers given.rows := by
-  rw [given.viaBoolAligned]
+theorem OrdinaryInventory.viaBool_member {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    givenInventory.viaBoolHeader.header ∈ headers givenInventory.rows := by
+  rw [givenInventory.viaBoolAligned]
   simp [OrdinaryInventory.rows, headers]
 
 /-- Actual instantiation metadata selects one exact ordinary row even while
@@ -1146,12 +1146,12 @@ theorem ObservedRow.global_slot {fixture : CompiledFixture} {signature : Program
 /-- Public entries cover the two actual public roots. The method cache slots
 need physical authority, and do not acquire ordinary Source declarations. -/
 theorem OrdinaryInventory.public_coverage {fixture observed}
-    (given : OrdinaryInventory fixture observed) :
+    (givenInventory : OrdinaryInventory fixture observed) :
     RecursiveNamedPublicRootCoverage.Coverage
       (compiled := fixture.recipe.compiled)
       (values := .initial fixture.recipe.compiled.compatible.checked)
       (ambient := CallableIndexedAmbient.ambientDefinitions fixture.recipe.compiled.indexed)
-      (headers given.rows) := by
+      (headers givenInventory.rows) := by
   intro entry member named slot found
   have entryKey : entry.key ∈ [observed.wordRow.row.key, observed.boolRow.row.key] := by
     rw [← observed.entryKeys]
@@ -1162,9 +1162,9 @@ theorem OrdinaryInventory.public_coverage {fixture observed}
   simp only [List.mem_cons, List.not_mem_nil, or_false] at entryKey
   rcases entryKey with same | same
   · have slots := observed.wordRow.global_slot selected (namedKey.trans same)
-    exact ⟨given.wordHeader.header, given.word_member, given.wordSlot.trans slots.2.symm⟩
+    exact ⟨givenInventory.wordHeader.header, givenInventory.word_member, givenInventory.wordSlot.trans slots.2.symm⟩
   · have slots := observed.boolRow.global_slot selected (namedKey.trans same)
-    exact ⟨given.boolHeader.header, given.bool_member, given.boolSlot.trans slots.2.symm⟩
+    exact ⟨givenInventory.boolHeader.header, givenInventory.bool_member, givenInventory.boolSlot.trans slots.2.symm⟩
 
 end Tests.SourceCoreEvidenceMethod
 end
@@ -2583,21 +2583,21 @@ structure StaticSupportPackage (fixture : CompiledFixture) (observed : ObservedP
   boolDescriptor : SourceCoreCallableContracts.Descriptor fixture.recipe.compiled.indexed.ancestry.graph.inputs.callable.table
     (.named boolHeader.header.named.signature.key)
 
-theorem OrdinaryInventory.indices {fixture observed} (given : OrdinaryInventory fixture observed) :
-    given.wordInput.prepared.index = 5 ∧ given.boolInput.prepared.index = 4 ∧
-      given.viaWordInput.prepared.index = 3 ∧ given.viaBoolInput.prepared.index = 2 := by
-  have word : given.wordHeader.header.slot = given.wordInput.prepared.index := by
-    rw [given.wordAligned]; exact given.wordPacket.aligned.slot
-  have bool : given.boolHeader.header.slot = given.boolInput.prepared.index := by
-    rw [given.boolAligned]; exact given.boolPacket.aligned.slot
-  have viaWord : given.viaWordHeader.header.slot = given.viaWordInput.prepared.index := by
-    rw [given.viaWordAligned]; exact given.viaWordPacket.aligned.slot
-  have viaBool : given.viaBoolHeader.header.slot = given.viaBoolInput.prepared.index := by
-    rw [given.viaBoolAligned]; exact given.viaBoolPacket.aligned.slot
-  exact ⟨word.symm.trans (given.wordSlot.trans observed.wordIndex),
-    bool.symm.trans (given.boolSlot.trans observed.boolIndex),
-    viaWord.symm.trans (given.viaWordSlot.trans observed.viaWordIndex),
-    viaBool.symm.trans (given.viaBoolSlot.trans observed.viaBoolIndex)⟩
+theorem OrdinaryInventory.indices {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    givenInventory.wordInput.prepared.index = 5 ∧ givenInventory.boolInput.prepared.index = 4 ∧
+      givenInventory.viaWordInput.prepared.index = 3 ∧ givenInventory.viaBoolInput.prepared.index = 2 := by
+  have word : givenInventory.wordHeader.header.slot = givenInventory.wordInput.prepared.index := by
+    rw [givenInventory.wordAligned]; exact givenInventory.wordPacket.aligned.slot
+  have bool : givenInventory.boolHeader.header.slot = givenInventory.boolInput.prepared.index := by
+    rw [givenInventory.boolAligned]; exact givenInventory.boolPacket.aligned.slot
+  have viaWord : givenInventory.viaWordHeader.header.slot = givenInventory.viaWordInput.prepared.index := by
+    rw [givenInventory.viaWordAligned]; exact givenInventory.viaWordPacket.aligned.slot
+  have viaBool : givenInventory.viaBoolHeader.header.slot = givenInventory.viaBoolInput.prepared.index := by
+    rw [givenInventory.viaBoolAligned]; exact givenInventory.viaBoolPacket.aligned.slot
+  exact ⟨word.symm.trans (givenInventory.wordSlot.trans observed.wordIndex),
+    bool.symm.trans (givenInventory.boolSlot.trans observed.boolIndex),
+    viaWord.symm.trans (givenInventory.viaWordSlot.trans observed.viaWordIndex),
+    viaBool.symm.trans (givenInventory.viaBoolSlot.trans observed.viaBoolIndex)⟩
 
 /-- Four ordinary headers are issued at their real physical slots. The two
 implementation slots are supplied by the separate method selection support. -/
@@ -2609,35 +2609,35 @@ theorem static_supports (fixture : CompiledFixture) (observed : ObservedProgram 
     (receiver : CallableIndexedOwnedPublicFaultReceiverTables.IssuedAt fixture.recipe.compiled.indexed
       completion.entry completion.result.context.registry completion.result.extension completion.result.diagnostics) :
     Nonempty (StaticSupportPackage fixture observed completion) := by
-  obtain ⟨given⟩ := ordinary_inventory fixture observed
-  obtain ⟨wordTerminal, ⟨wordSupport⟩⟩ := ActualHeader.direct_support given.rows receiver methods
+  obtain ⟨givenInventory⟩ := ordinary_inventory fixture observed
+  obtain ⟨wordTerminal, ⟨wordSupport⟩⟩ := ActualHeader.direct_support givenInventory.rows receiver methods
     observed.wordRow.toObservedRow observed.wordShape observed.wordNodes observed.noLocals observed.word_supported
-    given.wordHeader (by
+    givenInventory.wordHeader (by
       intro index signature target global
       rw [observed.wordInstantiation, observed.viaWordRow.target] at target
       have same := observed.viaWordRow.global_slot global (Except.ok.inj target).symm
-      exact ⟨given.viaWordHeader.header, given.viaWord_member, given.viaWordSlot.trans same.2.symm,
-        given.viaWordSignature.trans same.1.symm⟩)
-  obtain ⟨boolTerminal, ⟨boolSupport⟩⟩ := ActualHeader.direct_support given.rows receiver methods
+      exact ⟨givenInventory.viaWordHeader.header, givenInventory.viaWord_member, givenInventory.viaWordSlot.trans same.2.symm,
+        givenInventory.viaWordSignature.trans same.1.symm⟩)
+  obtain ⟨boolTerminal, ⟨boolSupport⟩⟩ := ActualHeader.direct_support givenInventory.rows receiver methods
     observed.boolRow.toObservedRow observed.boolShape observed.boolNodes observed.noLocals observed.bool_supported
-    given.boolHeader (by
+    givenInventory.boolHeader (by
       intro index signature target global
       rw [observed.boolInstantiation, observed.viaBoolRow.target] at target
       have same := observed.viaBoolRow.global_slot global (Except.ok.inj target).symm
-      exact ⟨given.viaBoolHeader.header, given.viaBool_member, given.viaBoolSlot.trans same.2.symm,
-        given.viaBoolSignature.trans same.1.symm⟩)
-  obtain ⟨viaWordTerminal, ⟨viaWordSupport⟩⟩ := ActualHeader.operator_support given.rows receiver methods
-    observed.viaWordRow observed.viaWordShape observed.viaWordNodes observed.noLocals given.viaWordHeader
-  obtain ⟨viaBoolTerminal, ⟨viaBoolSupport⟩⟩ := ActualHeader.operator_support given.rows receiver methods
-    observed.viaBoolRow observed.viaBoolShape observed.viaBoolNodes observed.noLocals given.viaBoolHeader
+      exact ⟨givenInventory.viaBoolHeader.header, givenInventory.viaBool_member, givenInventory.viaBoolSlot.trans same.2.symm,
+        givenInventory.viaBoolSignature.trans same.1.symm⟩)
+  obtain ⟨viaWordTerminal, ⟨viaWordSupport⟩⟩ := ActualHeader.operator_support givenInventory.rows receiver methods
+    observed.viaWordRow observed.viaWordShape observed.viaWordNodes observed.noLocals givenInventory.viaWordHeader
+  obtain ⟨viaBoolTerminal, ⟨viaBoolSupport⟩⟩ := ActualHeader.operator_support givenInventory.rows receiver methods
+    observed.viaBoolRow observed.viaBoolShape observed.viaBoolNodes observed.noLocals givenInventory.viaBoolHeader
   let property := fun header => Σ terminal : Terminal header,
-    Support (headers := headers given.rows)
+    Support (headers := headers givenInventory.rows)
       (stages := RecursiveNamedPreparedStageScopes.registry (actualStagePrepared fixture))
       (semanticFaults := CallableIndexedOwnedPublicDecodedCallFaults.faults completion.result.diagnostics)
       header terminal
-  have present : ∀ header, header ∈ headers given.rows → Nonempty (property header) := by
+  have present : ∀ header, header ∈ headers givenInventory.rows → Nonempty (property header) := by
     intro header member
-    rw [given.header_list] at member
+    rw [givenInventory.header_list] at member
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl | rfl | rfl
     · exact ⟨⟨wordTerminal, wordSupport⟩⟩
@@ -2646,13 +2646,13 @@ theorem static_supports (fixture : CompiledFixture) (observed : ObservedProgram 
     · exact ⟨⟨viaBoolTerminal, viaBoolSupport⟩⟩
   let choose := fun header member => Classical.choice (present header member)
   exact ⟨{
-    toOrdinaryInventory := given
-    distinct := by simp only [List.map_cons, List.map_nil, given.indices.1, given.indices.2.1,
-      given.indices.2.2.1, given.indices.2.2.2]; decide
+    toOrdinaryInventory := givenInventory
+    distinct := by simp only [List.map_cons, List.map_nil, givenInventory.indices.1, givenInventory.indices.2.1,
+      givenInventory.indices.2.2.1, givenInventory.indices.2.2.2]; decide
     terminals := fun header member => (choose header member).1
     supports := fun header member => (choose header member).2
-    wordDescriptor := by rw [given.wordSignature, observed.wordRow.globalKey]; exact wordStages.descriptor
-    boolDescriptor := by rw [given.boolSignature, observed.boolRow.globalKey]; exact boolStages.descriptor
+    wordDescriptor := by rw [givenInventory.wordSignature, observed.wordRow.globalKey]; exact wordStages.descriptor
+    boolDescriptor := by rw [givenInventory.boolSignature, observed.boolRow.globalKey]; exact boolStages.descriptor
   }⟩
 
 end Tests.SourceCoreEvidenceMethod

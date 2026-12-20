@@ -1256,7 +1256,7 @@ theorem recordBuiltinFunctionCall_normalized_fields
       result.2.nodes.flatMap Node.initializedLetBinders = state.nodes.flatMap Node.initializedLetBinders := by
   unfold recordBuiltinFunctionCall at accepted
   by_cases arity : arguments.length = function.parameterTypes.length
-  · simp only [if_pos arity,bind,Except.bind,pure,Pure.pure,Except.pure] at accepted
+  · simp only [ite_eq_left arity,bind,Except.bind,pure,Pure.pure,Except.pure] at accepted
     cases argumentRun : unifyBuiltinFunctionArgumentsEqual arguments function.parameterTypes state with
     | error error => simp [argumentRun] at accepted
     | ok middle =>
@@ -1669,7 +1669,7 @@ theorem inferExprFuel_identifierConstructor_formation
   have allocatedNodes := State.allocateExpressionId_preserves_nodesBelowNextOccurrence initial nodes
   have allocatedFormed : NormalizedStateFormation semantic outer allocated := formed.congr rfl rfl
   unfold inferExprFuel at success
-  simp only [allocationEq, form, lookupAllocated, notBool, Bool.false_eq_true, if_false, functionsResult,
+  simp only [allocationEq, form, lookupAllocated, notBool, Bool.false_eq_true, ite_false, functionsResult,
     builtinResult, bind, Except.bind]
     at success
   cases candidatesResult : constructorCalleeCandidates context allocated expression with

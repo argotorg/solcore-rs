@@ -385,7 +385,7 @@ theorem yulNamesTail_success_ordinary_sound (first : YulIdentifier) :
       intro last tailRev input next names result
       unfold yulNamesTail at result
       by_cases commaPresent : isSymbol input .comma = true
-      · simp only [commaPresent, if_true] at result
+      · simp only [commaPresent, ite_true] at result
         rcases symbol_eq_ok_of_isSymbol_eq_true .comma .yulStatement
             commaPresent with ⟨comma, commaResult⟩
         simp only [commaResult] at result
@@ -409,7 +409,7 @@ theorem yulNamesTail_success_ordinary_sound (first : YulIdentifier) :
               nameInput tailParsed
       · have commaFalse : isSymbol input .comma = false :=
           Bool.eq_false_iff.mpr commaPresent
-        simp only [commaFalse, Bool.false_eq_true, if_false] at result
+        simp only [commaFalse, Bool.false_eq_true, ite_false] at result
         exact .done
           (symbolAbsentAt_of_isSymbol_eq_false .comma commaFalse)
           (finishYulNames_success_ordinary_sound first last tailRev result)
@@ -431,7 +431,7 @@ theorem yulNamesTail_reject_sound (first : YulIdentifier) :
       intro last tailRev input rejected failure result
       unfold yulNamesTail at result
       by_cases commaPresent : isSymbol input .comma = true
-      · simp only [commaPresent, if_true] at result
+      · simp only [commaPresent, ite_true] at result
         rcases symbol_eq_ok_of_isSymbol_eq_true .comma .yulStatement
             commaPresent with ⟨comma, commaResult⟩
         simp only [commaResult] at result
@@ -544,31 +544,31 @@ theorem yulBlockItems_reflectsDiagnosticFreeOnSuccess
       unfold yulBlockItems at result
       cases closingPresent : isSymbol input .rightBrace with
       | true =>
-          simp only [closingPresent, if_true] at result
+          simp only [closingPresent, ite_true] at result
           exact closeYulBlock_reflectsDiagnosticFreeOnSuccess opening bodyRev
             input body next result diagnosticFree
       | false =>
-          simp only [closingPresent, Bool.false_eq_true, if_false] at result
+          simp only [closingPresent, Bool.false_eq_true, ite_false] at result
           cases ended : input.atEnd with
           | true =>
-              simp only [ended, if_true] at result
+              simp only [ended, ite_true] at result
               cases closingResult : symbol .rightBrace .yulStatement input <;>
                 simp [closingResult] at result
           | false =>
-              simp only [ended, Bool.false_eq_true, if_false] at result
+              simp only [ended, Bool.false_eq_true, ite_false] at result
               cases statementResult : statement input with
               | invariant error => simp [statementResult] at result
               | reject failure rejected => simp [statementResult] at result
               | ok item afterItem =>
                   simp only [statementResult] at result
                   by_cases progress : afterItem.cursor > input.cursor
-                  · simp only [progress, if_true] at result
+                  · simp only [progress, ite_true] at result
                     have afterItemFree := inductionHypothesis
                       (item :: bodyRev) afterItem body next result
                         diagnosticFree
                     exact statementReflects input item afterItem
                       statementResult afterItemFree
-                  · simp only [progress, if_false] at result
+                  · simp only [progress, ite_false] at result
                     contradiction
 
 theorem yulBlock_reflectsDiagnosticFreeOnSuccess
@@ -665,7 +665,7 @@ theorem yulBlockItems_success_sound
       unfold yulBlockItems at result
       cases closingPresent : isSymbol input .rightBrace with
       | true =>
-          simp only [closingPresent, if_true] at result
+          simp only [closingPresent, ite_true] at result
           rcases closeYulBlock_success_sound opening bodyRev result with
             ⟨closingSpan, bodyEq, _closeGrammar, closingParsed⟩
           have inputFree := closeYulBlock_reflectsDiagnosticFreeOnSuccess
@@ -674,21 +674,21 @@ theorem yulBlockItems_success_sound
             by simpa using bodyEq, .close closingSpan closingParsed,
             inputFree⟩
       | false =>
-          simp only [closingPresent, Bool.false_eq_true, if_false] at result
+          simp only [closingPresent, Bool.false_eq_true, ite_false] at result
           cases ended : input.atEnd with
           | true =>
-              simp only [ended, if_true] at result
+              simp only [ended, ite_true] at result
               cases closingResult : symbol .rightBrace .yulStatement input <;>
                 simp [closingResult] at result
           | false =>
-              simp only [ended, Bool.false_eq_true, if_false] at result
+              simp only [ended, Bool.false_eq_true, ite_false] at result
               cases statementResult : statement input with
               | invariant error => simp [statementResult] at result
               | reject failure rejected => simp [statementResult] at result
               | ok item afterItem =>
                   simp only [statementResult] at result
                   by_cases progress : afterItem.cursor > input.cursor
-                  · simp only [progress, if_true] at result
+                  · simp only [progress, ite_true] at result
                     rcases inductionHypothesis (item :: bodyRev) afterItem
                         body next diagnosticFree result with
                       ⟨bodySpan, suffix, bodyEq, tailGrammar,
@@ -706,7 +706,7 @@ theorem yulBlockItems_success_sound
                         itemGrammar progress tailGrammar,
                       inputFree⟩
                     simpa [List.reverse_cons, List.append_assoc] using bodyEq
-                  · simp only [progress, if_false] at result
+                  · simp only [progress, ite_false] at result
                     contradiction
 
 /-- Every diagnostic-free public success follows the abstract block grammar. -/
@@ -785,27 +785,27 @@ theorem yulBlockItems_success_ordinary_sound
       unfold yulBlockItems at result
       cases closingPresent : isSymbol input .rightBrace with
       | true =>
-          simp only [closingPresent, if_true] at result
+          simp only [closingPresent, ite_true] at result
           rcases closeYulBlock_success_sound opening bodyRev result with
             ⟨closingSpan, bodyEq, closeGrammar, closingParsed⟩
           exact ⟨SourceSpan.cover opening.span closingSpan, [],
             by simpa using bodyEq, .close closingSpan closingParsed⟩
       | false =>
-          simp only [closingPresent, Bool.false_eq_true, if_false] at result
+          simp only [closingPresent, Bool.false_eq_true, ite_false] at result
           cases ended : input.atEnd with
           | true =>
-              simp only [ended, if_true] at result
+              simp only [ended, ite_true] at result
               cases closingResult : symbol .rightBrace .yulStatement input <;>
                 simp [closingResult] at result
           | false =>
-              simp only [ended, Bool.false_eq_true, if_false] at result
+              simp only [ended, Bool.false_eq_true, ite_false] at result
               cases statementResult : statement input with
               | invariant error => simp [statementResult] at result
               | reject failure rejected => simp [statementResult] at result
               | ok value afterStatement =>
                   simp only [statementResult] at result
                   by_cases progress : afterStatement.cursor > input.cursor
-                  · simp only [progress, if_true] at result
+                  · simp only [progress, ite_true] at result
                     rcases inductionHypothesis (value :: bodyRev)
                         afterStatement body output result with
                       ⟨bodySpan, suffix, bodyEq, tailGrammar⟩
@@ -819,7 +819,7 @@ theorem yulBlockItems_success_ordinary_sound
                         (statementSuccessSound statementResult) progress
                         tailGrammar⟩
                     simpa [List.reverse_cons, List.append_assoc] using bodyEq
-                  · simp only [progress, if_false] at result
+                  · simp only [progress, ite_false] at result
                     contradiction
 
 /-- Every successful complete block follows the ordinary block grammar. -/
@@ -883,16 +883,16 @@ theorem yulBlockItems_reject_ordinary_sound
       unfold yulBlockItems at result
       cases closingPresent : isSymbol input .rightBrace with
       | true =>
-          simp only [closingPresent, if_true] at result
+          simp only [closingPresent, ite_true] at result
           rcases symbol_eq_ok_of_isSymbol_eq_true .rightBrace .yulStatement
               closingPresent with ⟨closing, closingResult⟩
           unfold closeYulBlock at result
           simp [closingResult] at result
       | false =>
-          simp only [closingPresent, Bool.false_eq_true, if_false] at result
+          simp only [closingPresent, Bool.false_eq_true, ite_false] at result
           cases ended : input.atEnd with
           | true =>
-              simp only [ended, if_true] at result
+              simp only [ended, ite_true] at result
               cases closingResult : symbol .rightBrace .yulStatement input with
               | invariant error => simp [closingResult] at result
               | ok closing afterClosing => simp [closingResult] at result
@@ -908,7 +908,7 @@ theorem yulBlockItems_reject_ordinary_sound
                     (by simpa [State.atEnd, State.declarativeRemainder]
                       using ended)
           | false =>
-              simp only [ended, Bool.false_eq_true, if_false] at result
+              simp only [ended, Bool.false_eq_true, ite_false] at result
               have notAtEnd : input.cursor < input.window.endIndex := by
                 simpa [State.atEnd] using ended
               have closingAbsent :=
@@ -923,12 +923,12 @@ theorem yulBlockItems_reject_ordinary_sound
               | ok value afterStatement =>
                   simp only [statementResult] at result
                   by_cases progress : afterStatement.cursor > input.cursor
-                  · simp only [progress, if_true] at result
+                  · simp only [progress, ite_true] at result
                     exact .laterRejected notAtEnd closingAbsent
                       (statementSuccessSound statementResult) progress
                       (inductionHypothesis (value :: bodyRev) afterStatement
                         failure rejected result)
-                  · simp only [progress, if_false] at result
+                  · simp only [progress, ite_false] at result
                     contradiction
 
 /-- Every rejected complete block follows opening failure or the exact
@@ -1440,7 +1440,7 @@ theorem yulReturns_validFor : YulControl.returns.ValidFor
   apply Parser.bind_validFor getState_validFor
   intro observed
   by_cases present : isSymbol observed .arrow
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_validFor_of_value yulReturnClause_validFor
     intro clause input inputValid clauseValid
     exact ⟨by simpa only [Option.ValidFor] using clauseValid,
@@ -1463,7 +1463,7 @@ theorem yulReturns_preservesTokensOnSuccess : Parser.PreservesTokensOnSuccess Yu
   apply Parser.bind_preservesTokensOnSuccess getState_preservesTokensOnSuccess
   intro observed
   by_cases present : isSymbol observed .arrow
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_preservesTokensOnSuccess
       yulReturnClause_preservesTokensOnSuccess
     intro clause
@@ -1485,7 +1485,7 @@ theorem yulReturns_cursorMonotoneOnSuccess : Parser.CursorMonotoneOnSuccess YulC
   apply Parser.bind_cursorMonotoneOnSuccess getState_cursorMonotoneOnSuccess
   intro observed
   by_cases present : isSymbol observed .arrow
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_cursorMonotoneOnSuccess
       yulReturnClause_cursorMonotoneOnSuccess
     intro clause
@@ -1947,7 +1947,7 @@ theorem optionalYulDefault_some_ordered_after
   unfold YulControl.optionalDefault getState at result
   simp only [bind] at result
   by_cases present : isKeyword input .defaultKw
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     rcases yulBind_ok_components result with
       ⟨marker, afterMarker, markerResult, rest⟩
     rcases yulBind_ok_components rest with
@@ -1967,7 +1967,7 @@ theorem optionalYulDefault_some_ordered_after
           (· == .keyword .defaultKw) markerResult
       simpa [shape.2] using
         Nat.lt_trans anchorBeforeCursor (Nat.lt_succ_self input.cursor)
-  · simp only [present, Bool.false_eq_true, if_false] at result
+  · simp only [present, Bool.false_eq_true, ite_false] at result
     cases result
 
 /-- A successful Yul switch arm starts at its current `case` token. -/
@@ -2010,7 +2010,7 @@ theorem optionalYulDefault_validFor (statement : Parser YulStmt)
   apply Parser.bind_validFor getState_validFor
   intro observed
   by_cases present : isKeyword observed .defaultKw
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_validFor (keyword_validFor .defaultKw .yulStatement)
     intro marker
     apply Parser.bind_validFor_of_value
@@ -2031,7 +2031,7 @@ theorem optionalYulDefault_preservesTokensOnSuccess
   apply Parser.bind_preservesTokensOnSuccess getState_preservesTokensOnSuccess
   intro observed
   by_cases present : isKeyword observed .defaultKw
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_preservesTokensOnSuccess
       (keyword_preservesTokensOnSuccess .defaultKw .yulStatement)
     intro marker
@@ -2052,7 +2052,7 @@ theorem optionalYulDefault_cursorMonotoneOnSuccess
   apply Parser.bind_cursorMonotoneOnSuccess getState_cursorMonotoneOnSuccess
   intro observed
   by_cases present : isKeyword observed .defaultKw
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_cursorMonotoneOnSuccess
       (keyword_cursorMonotoneOnSuccess .defaultKw .yulStatement)
     intro marker
@@ -2123,7 +2123,7 @@ theorem yulReturns_preservesTokenWindow :
   apply Parser.bind_preservesTokenWindow yulControl_getState_preservesTokenWindow
   intro observed
   by_cases present : isSymbol observed .arrow
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_preservesTokenWindow yulReturnClause_preservesTokenWindow
     intro clause
     exact Parser.pure_preservesTokenWindow _
@@ -2205,7 +2205,7 @@ theorem optionalYulDefault_preservesTokenWindow
   apply Parser.bind_preservesTokenWindow yulControl_getState_preservesTokenWindow
   intro observed
   by_cases present : isKeyword observed .defaultKw
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_preservesTokenWindow
       (keyword_preservesTokenWindow .defaultKw .yulStatement)
     intro marker
@@ -2363,14 +2363,14 @@ theorem returns_success_sound {input next : State}
   unfold returns getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .arrow
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     rcases bind_ok_components result with
       ⟨clause, afterClause, clauseResult, finished⟩
     cases finished
     exact .present (returnClause_success_sound diagnosticFree clauseResult)
   · have absent : isSymbol input .arrow = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent (symbolAbsentAt_of_isSymbol_eq_false .arrow absent)
 

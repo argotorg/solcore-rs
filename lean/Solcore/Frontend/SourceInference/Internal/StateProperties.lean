@@ -579,7 +579,7 @@ private theorem map_modifyExpressionNode_eq_self_of_fresh
         intro tail member
         exact below tail (by simp [member])
       simp only [List.map_cons]
-      rw [if_neg idNe]
+      rw [ite_eq_right idNe]
       exact congrArg (.expression node :: ·)
         (map_modifyExpressionNode_eq_self_of_fresh id modify cutoff idFresh
           nodes tailBelow)

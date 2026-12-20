@@ -142,7 +142,7 @@ def prepareEntry (contract label : Ident) : CommandElabM (Array Ident) := do
   let guardProof ← if payable then `(by
       intro p ext s
       have declared : ($contract).fallback.any (·.payable) = true := rfl
-      rw [if_pos (Or.inl declared)]
+      rw [ite_eq_left (Or.inl declared)]
       exact $returnsStop ext s)
     else `(by
       intro p ext s

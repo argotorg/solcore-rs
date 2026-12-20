@@ -151,13 +151,13 @@ private theorem stores_ok (ws : List Word) (p : Word) (s : State)
     have remaining : 0 < ws.length := List.length_pos_iff.mpr last
     have addr : (ofNatModulo (p.val + 32)).val = p.val + 32 := atAddr (by omega)
     rw [ih _ _ (by rw [addr]; omega)]
-    simp only [addr, List.isEmpty_cons, Bool.false_eq_true, if_false, List.length_cons,
+    simp only [addr, List.isEmpty_cons, Bool.false_eq_true, ite_false, List.length_cons,
       List.flatMap_cons, writeWord]
     rw [show p.val + 32 = p.val + (wordBytes w).length by simp, writeBytes_append]
     cases ws with
     | nil => simp
     | cons a rest =>
-      simp only [List.isEmpty_cons, Bool.false_eq_true, if_false, List.length_cons, wordBytes_length]
+      simp only [List.isEmpty_cons, Bool.false_eq_true, ite_false, List.length_cons, wordBytes_length]
       rw [show p.val + 32 + 32 * (rest.length + 1) = p.val + 32 * (rest.length + 1 + 1) by omega,
         expand_up _ _ _ (by omega)]
 
@@ -179,7 +179,7 @@ private theorem allocation_state (bs : Bytes) (s : State) (p : Word)
   simp only [allocWord, load]
   rw [stores_ok (ofNatModulo bs.length :: payloadWords bs) p _ (by simp only [List.length_cons, payloadWords_length]; omega)]
   simp only [afterStore, List.flatMap_cons, payloadEncoding, List.isEmpty_cons, Bool.false_eq_true,
-    if_false, List.length_cons, payloadWords_length]
+    ite_false, List.length_cons, payloadWords_length]
   rw [bump _ _ _ (by omega), store_ok _ (ofNatModulo 64) _ (by decide)]
   simp only [show (ofNatModulo 64).val = 64 by decide, Nat.reduceAdd]
   rw [← writeBytes_append, wordBytes_length, Nat.add_comm (slots bs) 1,
@@ -256,14 +256,14 @@ theorem revertBytes?_eq (bs : Bytes) (s : State) (fits : bs.length < wordModulus
       simp [readBytes, writeBytes, padded, List.rightpad, show i < bs.length + (revertExtent bs - bs.length) by omega,
         List.getElem_append_left hi]
   have start : (ofNatModulo 0).val = 0 := by decide
-  rw [revertBytes?, if_pos fits]
+  rw [revertBytes?, ite_eq_left fits]
   change some (afterStore (storeWords (ofNatModulo 0) ws s) _) = _
   rw [stores_ok ws _ _ (by simpa only [start, Nat.zero_add, len] using fitsStores)]
-  simp only [len, nonempty, Bool.false_eq_true, if_false, start, Nat.zero_add, encoded, afterStore,
+  simp only [len, nonempty, Bool.false_eq_true, ite_false, start, Nat.zero_add, encoded, afterStore,
     revert, withMemory, atAddr fits]
   by_cases empty : bs.length = 0
-  · simp only [if_pos empty, read]; rfl
-  · simp only [if_neg empty, if_pos (Nat.le_of_lt fits), read,
+  · simp only [ite_eq_left empty, read]; rfl
+  · simp only [ite_eq_right empty, ite_eq_left (Nat.le_of_lt fits), read,
       expand_down s.memorySize bs.length (32 * count) (length_le_revertExtent bs)]
     rfl
 

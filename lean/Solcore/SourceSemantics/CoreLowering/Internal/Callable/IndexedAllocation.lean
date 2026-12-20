@@ -184,7 +184,7 @@ theorem ordinary_history {checked : Checked} {base : Base checked}
   | state stored history =>
     rw [plainRows_eq]
     change Carries _ _ (if graph.table.lambdaAllowed position origin then _ else _) _ _
-    rw [allowed, if_pos rfl, checkedState_eq stored]
+    rw [allowed, ite_eq_left rfl, checkedState_eq stored]
     exact .state stored (.lambda history
       ((CallableAncestryPairedValidation.valid_sound graph.inputs graph.validated).lambda stored allowed))
 
@@ -382,7 +382,7 @@ theorem plainDispatch_evaluates {layout : Layout} {environment : Environment} {l
   | nil => exact .construct .unit
   | cons edge rest ih =>
     by_cases owned : edge.origin = origin
-    · simp only [plainDispatch, if_pos owned]
+    · simp only [plainDispatch, ite_eq_left owned]
       by_cases same : index = Int.ofNat edge.state
       · simp only [plainRows, owned, same, and_self, ↓reduceIte]
         exact .ifTrue (by simpa [same] using integerEq_evaluates selected (Int.ofNat edge.state) store)
@@ -404,7 +404,7 @@ theorem viewDispatch_evaluates {layout : Layout} {environment : Environment}
   | nil => exact .construct .unit
   | cons edge rest ih =>
     by_cases owned : edge.target = origin
-    · simp only [viewDispatch, if_pos owned]
+    · simp only [viewDispatch, ite_eq_left owned]
       by_cases viewSame : edge.view = view
       · by_cases callerSame : callerIndex = Int.ofNat edge.caller
         · by_cases lexicalSame : lexicalIndex = Int.ofNat edge.lexical
@@ -452,11 +452,11 @@ theorem lambdaFrame_evaluates {layout : Layout} {environment : Environment} {lex
       have targetSelected : Selects (.pair (.word id) (.pair (.word target) (.integer caller)) :: .integer index :: environment)
           (.first (.second (.var 0))) (.word target) := .first (.second (.var rfl))
       by_cases same : target = origin
-      · simp only [selectedFrame, if_pos same]
+      · simp only [selectedFrame, ite_eq_left same]
         exact .ifTrue (by simpa [same] using wordEq_evaluates targetSelected origin store)
           (viewDispatch_evaluates table origin (.first (.var rfl))
             (.second (.second (.var rfl))) (.var rfl) _ store)
-      · simp only [selectedFrame, if_neg same]
+      · simp only [selectedFrame, ite_eq_right same]
         exact .ifFalse (by simpa only [beq_eq_false_iff_ne.mpr same] using wordEq_evaluates targetSelected origin store)
           (plainDispatch_evaluates table origin (.var rfl) _ store)
 
@@ -533,12 +533,12 @@ theorem lambdaFrame_read {layout : Layout} {environment : Environment} {store : 
   | view id target caller =>
     apply Evaluates.matchData currentRead rfl rfl
     by_cases same : target = origin
-    · simp only [selectedFrame, if_pos same]
+    · simp only [selectedFrame, ite_eq_left same]
       apply Evaluates.ifTrue (.binary (.first (.second (.var rfl))) .word ?_)
       · exact CallableIndexedContextFrames.viewDispatch_evaluates table origin
           (.first (.var rfl)) (.second (.second (.var rfl))) (.var rfl) _ store
       · simp [BinaryOp.apply, same]
-    · simp only [selectedFrame, if_neg same]
+    · simp only [selectedFrame, ite_eq_right same]
       apply Evaluates.ifFalse (.binary (.first (.second (.var rfl))) .word ?_)
       · exact CallableIndexedContextFrames.plainDispatch_evaluates table origin (.var rfl) _ store
       · simp [BinaryOp.apply, same]

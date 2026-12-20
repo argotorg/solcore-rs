@@ -161,7 +161,7 @@ theorem arity_and_type_order_reject_before_any_machine_execution
     rcases member with rfl | rfl | rfl | rfl <;> decide
   refine ⟨mixedCompiles.complete, ?_⟩
   rw [runRuntimeFunction?_factorization, mixedCompiles.complete]
-  simp only [bind, Option.bind_some, if_neg mismatch]
+  simp only [bind, Option.bind_some, ite_eq_right mismatch]
 
 private def forged : CompiledRuntimeFunction := { identityCompiled .bool with core := .bool false }
 
@@ -395,7 +395,7 @@ private theorem mismatch_rejects {types : TypeNameTable} {id : Resolved.Declarat
     (mismatch : args.map (·.type) ≠ output.inputs.context.values.reverse) (fuel : Nat) (store : Core.Store) :
     runRuntimeFunction? types id decl args fuel store = none := by
   rw [runRuntimeFunction?_factorization, compilation.complete]
-  simp only [bind, Option.bind_some, if_neg mismatch]
+  simp only [bind, Option.bind_some, ite_eq_right mismatch]
 
 private def guardTable : TypeNameTable := [(["Word"], .word), (["Bool"], .bool)]
 private def guardEntry (swapped : Bool) := declaration false

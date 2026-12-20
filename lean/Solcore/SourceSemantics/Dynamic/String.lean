@@ -188,7 +188,7 @@ theorem revert_halts {bs : Evm.Bytes} {h : Heap} {t : Evm.State}
 theorem revert_unrepresentable {bs : Evm.Bytes} (large : Core.wordModulus ≤ bs.length) (h : Heap) :
     run? .revert [.string bs] h = none := by
   change revertResult h (revertBytes? bs h.evm) = _
-  rw [revertBytes?, if_neg (Nat.not_lt_of_ge large)]
+  rw [revertBytes?, ite_eq_right (Nat.not_lt_of_ge large)]
   rfl
 
 theorem revertFault (bs : Evm.Bytes) (h : Heap) (representable : bs.length < Core.wordModulus) :

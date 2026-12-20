@@ -77,11 +77,11 @@ theorem lookup?_iff {α : Type} {scope : LocalScope α} {id : LocalId} {value : 
           simp only [lookup?, ↓reduceIte, Option.some.injEq] at result
           subst entryValue
           exact .head
-        · exact .tail same (ih (by simpa only [lookup?, if_neg same] using result))
+        · exact .tail same (ih (by simpa only [lookup?, ite_eq_right same] using result))
   · intro found
     induction found with
     | head => simp [lookup?]
-    | tail different found ih => simpa only [lookup?, if_neg different] using ih
+    | tail different found ih => simpa only [lookup?, ite_eq_right different] using ih
 
 theorem index?_iff {scope : List LocalId} {id : LocalId} {index : Nat} :
     index? scope id = some index ↔ IndexOf scope id index := by
@@ -98,13 +98,13 @@ theorem index?_iff {scope : List LocalId} {id : LocalId} {index : Nat} :
         · cases tailResult : index? rest id with
           | none => simp [index?, same, tailResult] at result
           | some next =>
-              simp only [index?, if_neg same, tailResult, Option.map_some, Option.some.injEq] at result
+              simp only [index?, ite_eq_right same, tailResult, Option.map_some, Option.some.injEq] at result
               subst index
               exact .tail same (ih tailResult)
   · intro found
     induction found with
     | head => simp [index?]
-    | tail different found ih => simp only [index?, if_neg different, ih, Option.map_some]
+    | tail different found ih => simp only [index?, ite_eq_right different, ih, Option.map_some]
 
 theorem Lookup.indexed {α : Type} {scope : LocalScope α} {id : LocalId} {value : α}
     (found : Lookup scope id value) :

@@ -1653,10 +1653,10 @@ theorem inferUnaryOperator_private {protectedVars : List TypeVarId}
     cases skip : (operator == Syntax.UnaryOp.logicalNot ||
         (state.resolve operandType).freeVariables.isEmpty || !openLiteral) with
     | true =>
-      simp only [openLiteral, skip, if_true, bind, Except.bind, pure, Pure.pure, Except.pure] at accepted
+      simp only [openLiteral, skip, ite_true, bind, Except.bind, pure, Pure.pure, Except.pure] at accepted
       exact finishUnary_private catalog ready operandSafe live accepted
     | false =>
-      simp only [openLiteral, skip, Bool.false_eq_true, if_false] at accepted
+      simp only [openLiteral, skip, Bool.false_eq_true, ite_false] at accepted
       cases unified : Detail.unify state (state.resolve operandType) expectedType with
       | error error => simp [unified, bind, Except.bind] at accepted
       | ok fitted =>
@@ -1742,7 +1742,7 @@ theorem inferBinaryOperator_private {protectedVars : List TypeVarId}
         (finishBinary_private catalog fittedReady (fittedPrivacy _ operandSafe) fittedLive
           (show finishBinary context operator left _ prepared = .ok result from tailSuccess))
   unfold Detail.inferBinaryOperator Detail.binaryOperatorTail at accepted
-  rw [if_neg shift] at accepted
+  rw [ite_eq_right shift] at accepted
   simp only [Detail.binaryDefers_of_not_unchecked unchecked] at accepted
   cases unified : Detail.unify state left right with
   | error error => simp [unified, bind, Except.bind] at accepted
@@ -1764,10 +1764,10 @@ theorem inferBinaryOperator_private {protectedVars : List TypeVarId}
       cases skip : (Detail.binaryResultIsBool operator ||
           (unifiedState.resolve left).freeVariables.isEmpty || !openLiteral) with
       | true =>
-        simp only [openLiteral, skip, if_true, pure, Pure.pure, Except.pure] at accepted
+        simp only [openLiteral, skip, ite_true, pure, Pure.pure, Except.pure] at accepted
         exact finishBinary_private catalog unifiedReady operandSafe unifiedLive accepted
       | false =>
-        simp only [openLiteral, skip, Bool.false_eq_true, if_false] at accepted
+        simp only [openLiteral, skip, Bool.false_eq_true, ite_false] at accepted
         cases fitted : Detail.unify unifiedState (unifiedState.resolve left) expectedType with
         | error error => simp [fitted] at accepted
         | ok fittedState =>

@@ -83,7 +83,7 @@ theorem approve_dirty (s : Evm.State) (fits : s.call.calldata.length < Core.word
     rwa [Nat.mod_eq_of_lt fits]
   · change AddressUintDecode.shape.read s 4 = none
     simp only [addressClean_iff] at dirty
-    rw [FlatArgs.read_pair, FlatArgs.read_address, if_neg dirty]
+    rw [FlatArgs.read_pair, FlatArgs.read_address, ite_eq_right dirty]
     rfl
 
 theorem transferFrom_dirty (s : Evm.State) (fits : s.call.calldata.length < Core.wordModulus)
@@ -102,11 +102,11 @@ theorem transferFrom_dirty (s : Evm.State) (fits : s.call.calldata.length < Core
     simp only [addressClean_iff] at dirty
     by_cases src : (wordAt s 4).val < 2^160
     · have dst := dirty.resolve_left (fun h => h src)
-      rw [FlatArgs.read_pair, FlatArgs.read_address, if_pos src]
+      rw [FlatArgs.read_pair, FlatArgs.read_address, ite_eq_left src]
       change (AddressUintDecode.shape.read s 36).map _ = none
-      rw [FlatArgs.read_pair, FlatArgs.read_address, if_neg dst]
+      rw [FlatArgs.read_pair, FlatArgs.read_address, ite_eq_right dst]
       rfl
-    · rw [FlatArgs.read_pair, FlatArgs.read_address, if_neg src]
+    · rw [FlatArgs.read_pair, FlatArgs.read_address, ite_eq_right src]
       rfl
 
 end ERC20

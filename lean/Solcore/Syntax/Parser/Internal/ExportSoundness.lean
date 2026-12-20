@@ -223,7 +223,7 @@ theorem constructorSelection_reject_ordinaryOutcome_sound
   simp only [bind] at result
   by_cases allPresent :
       (input.peekOffsetKind? 1 == some (.symbol .star)) = true
-  · simp only [allPresent, if_true] at result
+  · simp only [allPresent, ite_true] at result
     rcases markerPresentAt_one_of_guard_eq_true allPresent with
       ⟨guardMarkerSpan, guardMarkerToken⟩
     cases openingResult : symbol .leftParen .exportDecl input with
@@ -269,7 +269,7 @@ theorem constructorSelection_reject_ordinaryOutcome_sound
   · have namedGuard :
         (input.peekOffsetKind? 1 == some (.symbol .star)) = false :=
       Bool.eq_false_iff.mpr allPresent
-    simp only [namedGuard, Bool.false_eq_true, if_false] at result
+    simp only [namedGuard, Bool.false_eq_true, ite_false] at result
     cases namesResult : delimitedNoTrailing .leftParen .rightParen false
         (identifier .exportDecl) .exportDecl .topLevel input with
     | invariant error => simp [namesResult] at result
@@ -326,10 +326,10 @@ theorem exportName_reject_ordinaryOutcome_sound
     simp [starPresent, markerResult] at result
   · have starAbsent : isSymbol input .star = false :=
       Bool.eq_false_iff.mpr starPresent
-    simp only [starAbsent, Bool.false_eq_true, if_false] at result
+    simp only [starAbsent, Bool.false_eq_true, ite_false] at result
     have starMissing := symbolAbsentAt_of_isSymbol_eq_false .star starAbsent
     by_cases openingPresent : isSymbol input .leftParen = true
-    · simp only [openingPresent, if_true] at result
+    · simp only [openingPresent, ite_true] at result
       have openingToken := exportNameTokenPresentAt_of_isSymbol_eq_true
         .leftParen openingPresent
       cases selectorResult : operatorSelector .exportDecl input with
@@ -338,7 +338,7 @@ theorem exportName_reject_ordinaryOutcome_sound
           have selectorReply : selectorName .exportDecl input =
               .reject selectorFailure selectorRejected := by
             unfold selectorName
-            simp only [openingPresent, if_true]
+            simp only [openingPresent, ite_true]
             exact selectorResult
           have selectorGrammar :=
             selectorName_reject_ordinaryOutcome_sound .exportDecl
@@ -351,7 +351,7 @@ theorem exportName_reject_ordinaryOutcome_sound
           cases selectorValue <;> simp [selectorResult] at result
     · have openingAbsent : isSymbol input .leftParen = false :=
         Bool.eq_false_iff.mpr openingPresent
-      simp only [openingAbsent, Bool.false_eq_true, if_false] at result
+      simp only [openingAbsent, Bool.false_eq_true, ite_false] at result
       have openingMissing := symbolAbsentAt_of_isSymbol_eq_false
         .leftParen openingAbsent
       cases nameResult : identifier .exportDecl input with
@@ -366,7 +366,7 @@ theorem exportName_reject_ordinaryOutcome_sound
           simp only [nameResult] at result
           by_cases constructorsPresent :
               isSymbol afterName .leftParen = true
-          · simp only [constructorsPresent, if_true] at result
+          · simp only [constructorsPresent, ite_true] at result
             have constructorsToken :=
               exportNameTokenPresentAt_of_isSymbol_eq_true .leftParen
                 constructorsPresent
@@ -483,7 +483,7 @@ theorem exportSelection_reject_ordinaryOutcome_sound
     simp [starPresent, markerResult] at result
   · have starAbsent : isSymbol input .star = false :=
       Bool.eq_false_iff.mpr starPresent
-    simp only [starAbsent, Bool.false_eq_true, if_false] at result
+    simp only [starAbsent, Bool.false_eq_true, ite_false] at result
     have starMissing := symbolAbsentAt_of_isSymbol_eq_false .star starAbsent
     cases itemsResult : delimited .leftBrace .rightBrace true
         ExportInternals.exportName .exportDecl .topLevel input with
@@ -607,7 +607,7 @@ theorem pathExport_reject_ordinaryOutcome_sound (start : SourceSpan)
         have dotGuard : DeclarativeGrammar.PathExportTokenPresentAt
             afterPath.declarativeRemainder (.symbol .dot) :=
           ⟨dot.span, dotParsed.1⟩
-        simp only [dotPresent, if_true, dotResult] at result
+        simp only [dotPresent, ite_true, dotResult] at result
         cases selectionResult : ExportInternals.exportSelection
             { afterPath with cursor := afterPath.cursor + 1 } with
         | invariant error => simp [selectionResult] at result
@@ -626,7 +626,7 @@ theorem pathExport_reject_ordinaryOutcome_sound (start : SourceSpan)
                 (.itemsFrom path selection) result)
       · have dotAbsentBool : isSymbol afterPath .dot = false :=
           Bool.eq_false_iff.mpr dotPresent
-        simp only [dotAbsentBool, Bool.false_eq_true, if_false] at result
+        simp only [dotAbsentBool, Bool.false_eq_true, ite_false] at result
         have dotAbsent := symbolAbsentAt_of_isSymbol_eq_false .dot
           dotAbsentBool
         by_cases asPresent : isKeyword afterPath .asKw = true
@@ -637,7 +637,7 @@ theorem pathExport_reject_ordinaryOutcome_sound (start : SourceSpan)
           have asGuard : DeclarativeGrammar.PathExportTokenPresentAt
               afterPath.declarativeRemainder (.keyword .asKw) :=
             ⟨asToken.span, asParsed.1⟩
-          simp only [asPresent, if_true, asResult] at result
+          simp only [asPresent, ite_true, asResult] at result
           cases aliasResult : identifier .exportDecl
               { afterPath with cursor := afterPath.cursor + 1 } with
           | invariant error => simp [aliasResult] at result
@@ -656,7 +656,7 @@ theorem pathExport_reject_ordinaryOutcome_sound (start : SourceSpan)
                   (.moduleAs path alias) result)
         · have asAbsentBool : isKeyword afterPath .asKw = false :=
             Bool.eq_false_iff.mpr asPresent
-          simp only [asAbsentBool, Bool.false_eq_true, if_false] at result
+          simp only [asAbsentBool, Bool.false_eq_true, ite_false] at result
           exact .moduleFinishRejected pathParsed dotAbsent
             (keywordAbsentAt_of_isKeyword_eq_false .asKw asAbsentBool)
             (finishExport_reject_ordinaryOutcome_sound start (.module path)
@@ -807,7 +807,7 @@ theorem localExportItem_reject_ordinaryOutcome_sound
   unfold ExportInternals.localExportItem at result
   by_cases qualified : (isIdentifier input && isSymbol
       { input with cursor := input.cursor + 1 } .dot) = true
-  · simp only [qualified, if_true] at result
+  · simp only [qualified, ite_true] at result
     have qualifiedStart :=
       localExportItemQualifiedStartAt_of_dispatcher_eq_true qualified
     have identifierPresent := (Bool.and_eq_true_iff.mp qualified).1
@@ -850,7 +850,7 @@ theorem localExportItem_reject_ordinaryOutcome_sound
   · have qualifiedAbsent : (isIdentifier input && isSymbol
         { input with cursor := input.cursor + 1 } .dot) = false :=
       Bool.eq_false_iff.mpr qualified
-    simp only [qualifiedAbsent, Bool.false_eq_true, if_false] at result
+    simp only [qualifiedAbsent, Bool.false_eq_true, ite_false] at result
     have qualifiedMissing :=
       identifierDotAbsentAt_of_dispatcher_eq_false qualifiedAbsent
     cases nameResult : ExportInternals.exportName input with
@@ -1108,13 +1108,13 @@ theorem exportDecl_reject_ordinaryOutcome_sound
         .exportDecl keywordResult
       simp only [bind, keywordResult, getState] at result
       by_cases leftBracePresent : isSymbol afterKeyword .leftBrace = true
-      · simp only [leftBracePresent, if_true] at result
+      · simp only [leftBracePresent, ite_true] at result
         exact .localRejected keyword.span keywordParsed
           (exportDeclLeftBracePresentAt_of_isSymbol_eq_true leftBracePresent)
           (localExport_reject_ordinaryOutcome_sound keyword.span result)
       · have leftBraceAbsent : isSymbol afterKeyword .leftBrace = false :=
           Bool.eq_false_iff.mpr leftBracePresent
-        simp only [leftBraceAbsent, Bool.false_eq_true, if_false] at result
+        simp only [leftBraceAbsent, Bool.false_eq_true, ite_false] at result
         exact .pathRejected keyword.span keywordParsed
           (symbolAbsentAt_of_isSymbol_eq_false .leftBrace leftBraceAbsent)
           (pathExport_reject_ordinaryOutcome_sound keyword.span result)
@@ -1323,12 +1323,12 @@ theorem pragmaItemsTail_success_ordinaryOutcome_sound_of_remainingCount_lt :
       unfold pragmaItemsTail at result
       cases commaPresent : isSymbol input .comma with
       | false =>
-          simp only [commaPresent, Bool.false_eq_true, if_false] at result
+          simp only [commaPresent, Bool.false_eq_true, ite_false] at result
           cases result
           exact ⟨[], by simp,
             .done (symbolAbsentAt_of_isSymbol_eq_false .comma commaPresent)⟩
       | true =>
-          simp only [commaPresent, if_true] at result
+          simp only [commaPresent, ite_true] at result
           cases commaResult : symbol .comma .pragmaDecl input with
           | invariant error => simp [commaResult] at result
           | reject failure rejected =>
@@ -1340,7 +1340,7 @@ theorem pragmaItemsTail_success_ordinaryOutcome_sound_of_remainingCount_lt :
               simp only [commaResult] at result
               cases semicolonPresent : isSymbol afterComma .semicolon with
               | true =>
-                  simp only [semicolonPresent, if_true] at result
+                  simp only [semicolonPresent, ite_true] at result
                   cases result
                   exact ⟨[], by simp,
                     .trailing comma.span
@@ -1351,7 +1351,7 @@ theorem pragmaItemsTail_success_ordinaryOutcome_sound_of_remainingCount_lt :
                       (pragmaItemsTokenPresentAt_of_isSymbol_eq_true
                         .semicolon semicolonPresent)⟩
               | false =>
-                  simp only [semicolonPresent, Bool.false_eq_true, if_false]
+                  simp only [semicolonPresent, Bool.false_eq_true, ite_false]
                     at result
                   cases itemResult : identifier .pragmaDecl afterComma with
                   | invariant error => simp [itemResult] at result
@@ -1400,13 +1400,13 @@ theorem pragmaItems_success_ordinaryOutcome_sound
   unfold pragmaItems at result
   cases semicolonPresent : isSymbol input .semicolon with
   | true =>
-      simp only [semicolonPresent, if_true] at result
+      simp only [semicolonPresent, ite_true] at result
       cases result
       exact .empty
         (pragmaItemsTokenPresentAt_of_isSymbol_eq_true .semicolon
           semicolonPresent)
   | false =>
-      simp only [semicolonPresent, Bool.false_eq_true, if_false] at result
+      simp only [semicolonPresent, Bool.false_eq_true, ite_false] at result
       cases firstResult : identifier .pragmaDecl input with
       | invariant error => simp [firstResult] at result
       | reject failure rejected => simp [firstResult] at result
@@ -1484,7 +1484,7 @@ theorem pragmaItemsTail_reject_ordinaryOutcome_sound_of_remainingCount_lt :
       cases commaPresent : isSymbol input .comma with
       | false => simp [commaPresent] at result
       | true =>
-          simp only [commaPresent, if_true] at result
+          simp only [commaPresent, ite_true] at result
           cases commaResult : symbol .comma .pragmaDecl input with
           | invariant error => simp [commaResult] at result
           | reject commaFailure commaRejected =>
@@ -1497,7 +1497,7 @@ theorem pragmaItemsTail_reject_ordinaryOutcome_sound_of_remainingCount_lt :
               cases semicolonPresent : isSymbol afterComma .semicolon with
               | true => simp [semicolonPresent] at result
               | false =>
-                  simp only [semicolonPresent, Bool.false_eq_true, if_false]
+                  simp only [semicolonPresent, Bool.false_eq_true, ite_false]
                     at result
                   cases itemResult : identifier .pragmaDecl afterComma with
                   | invariant error => simp [itemResult] at result
@@ -1552,7 +1552,7 @@ theorem pragmaItems_reject_ordinaryOutcome_sound
   cases semicolonPresent : isSymbol input .semicolon with
   | true => simp [semicolonPresent] at result
   | false =>
-      simp only [semicolonPresent, Bool.false_eq_true, if_false] at result
+      simp only [semicolonPresent, Bool.false_eq_true, ite_false] at result
       have semicolonAbsent :=
         symbolAbsentAt_of_isSymbol_eq_false .semicolon semicolonPresent
       cases firstResult : identifier .pragmaDecl input with

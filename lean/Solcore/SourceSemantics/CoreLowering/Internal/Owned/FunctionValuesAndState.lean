@@ -735,8 +735,8 @@ theorem restored_same_frame (saved : Pool headers keys mapping world heap store)
     ((restored_pool saved reached selected).rows i).authority.ghost =
       (saved.rows selected).authority.ghost := by
   constructor
-  · simpa only [if_pos same] using restored_current saved reached selected i
-  · simpa only [if_pos same] using restored_ghost saved reached selected i
+  · simpa only [ite_eq_left same] using restored_current saved reached selected i
+  · simpa only [ite_eq_left same] using restored_ghost saved reached selected i
 
 theorem restored_other_frame (saved : Pool headers keys mapping world heap store)
     (reached : Pool headers keys futureMap futureWorld after futureStore)
@@ -747,8 +747,8 @@ theorem restored_other_frame (saved : Pool headers keys mapping world heap store
     ((restored_pool saved reached selected).rows i).authority.ghost =
       (reached.rows i).authority.ghost := by
   constructor
-  · simpa only [if_neg different] using restored_current saved reached selected i
-  · simpa only [if_neg different] using restored_ghost saved reached selected i
+  · simpa only [ite_eq_right different] using restored_current saved reached selected i
+  · simpa only [ite_eq_right different] using restored_ghost saved reached selected i
 
 /-- Every reached record retains its actual snapshot read, administrative
 separation and carried metadata after restoration. -/

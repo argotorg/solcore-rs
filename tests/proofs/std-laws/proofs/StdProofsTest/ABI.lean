@@ -69,7 +69,7 @@ theorem second_address_dirty (sel w : Word) (s : Evm.State) (cells : List Cell) 
     rw [FlatArgs.read_pair, FlatArgs.read_pair, FlatArgs.read_address, FlatArgs.read_address, first]
     change (if Word.zero.val < 2^160 then some (addressValue Word.zero) else none).bind
       (fun a => Option.map (Value.product a) ((if (wordAt h.evm 36).val < 2^160 then some (addressValue (wordAt h.evm 36)) else none).bind _)) = none
-    rw [second, if_neg (show ¬ bad.val < 2^160 by decide)]
+    rw [second, ite_eq_right (show ¬ bad.val < 2^160 by decide)]
     rfl
   have bytes : selectorBytes dirtyAddressSelector = [0x7c,0xc0,0x4f,0xa7] := by decide +kernel
   simpa only [selectorFault, bytes]

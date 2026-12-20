@@ -76,7 +76,7 @@ theorem checked_name_type_with_positive_fuel
       .ok (namedTypeTraceValue (tracedQualifiedName name []) none) afterName := by
     simpa only [parseNamedType, bind, nameResult, argumentsResult] using finishResult
   have current : input.peek? = some { span := name.span, value := .identifier name.value } := by
-    simp only [State.peek?, token.1, if_true, token.2]
+    simp only [State.peek?, token.1, ite_true, token.2]
   have noComptime : isContextual input .comptime = false := by
     simp [isContextual, State.peekKind?, current, TokenKind.isContextual, notComptime]
   have noMapping : isContextual input .mapping = false := by
@@ -91,7 +91,7 @@ theorem checked_name_type_with_positive_fuel
     simp only [isIdentifier, State.peekKind?, current, Option.map_some]
   apply typeExprWithFuel_succ_eq_of_base _ bracketAbsent
   simpa only [typeExprBase, noFunction, noComptime, noMapping, noProxy, noTuple,
-    named, Bool.false_and, Bool.false_eq_true, if_false, if_true] using namedResult
+    named, Bool.false_and, Bool.false_eq_true, ite_false, ite_true] using namedResult
 
 theorem checked_name_type
     {input : State} {name : Identifier} {trace : List ParseDiagnostic}
@@ -164,7 +164,7 @@ theorem singleton_trailing_checked_type_list
     (input := input) ⟨opening, rfl⟩
   have first : ({ input with cursor := input.cursor + 1 } : State).peek? =
       some { span := name.span, value := .identifier name.value } := by
-    simp only [State.peek?, nameAt.1, if_true, nameAt.2]
+    simp only [State.peek?, nameAt.1, ite_true, nameAt.2]
   have noClose : isSymbol { input with cursor := input.cursor + 1 } .rightParen = false := by
     simp only [isSymbol, State.peekKind?, first, Option.map_some]
     rfl
@@ -177,7 +177,7 @@ theorem singleton_trailing_checked_type_list
     (commaSpan := commaSpan) (closingSpan := closingSpan)
     ⟨comma, rfl⟩ ⟨closing, rfl⟩
   simp only [delimited, delimitedWithPolicy, marker, Bool.true_and, noClose,
-    Bool.false_eq_true, if_false, child, progress, if_true]
+    Bool.false_eq_true, ite_false, child, progress, ite_true]
   exact tail
 
 theorem checked_type_list_missing_separator
@@ -217,13 +217,13 @@ theorem checked_type_list_missing_separator
     (input := input) ⟨opening, rfl⟩
   have first : ({ input with cursor := input.cursor + 1 } : State).peek? =
       some { span := name.span, value := .identifier name.value } := by
-    simp only [State.peek?, nameAt.1, if_true, nameAt.2]
+    simp only [State.peek?, nameAt.1, ite_true, nameAt.2]
   have noClose : isSymbol { input with cursor := input.cursor + 1 } .rightParen = false := by
     simp only [isSymbol, State.peekKind?, first, Option.map_some]
     rfl
   let next : State := { input with cursor := input.cursor + 2, diagnosticsRev := trace.reverse ++ input.diagnosticsRev }
   have nextFound : next.peek? = some { span := badSpan, value := .symbol .plus } := by
-    simp only [next, State.peek?, bad.1, if_true, bad.2]
+    simp only [next, State.peek?, bad.1, ite_true, bad.2]
   have noComma : isSymbol next .comma = false := by
     simp only [isSymbol, State.peekKind?, nextFound, Option.map_some]
     rfl
@@ -232,11 +232,11 @@ theorem checked_type_list_missing_separator
     rfl
   have progress : input.cursor + 1 + 1 > input.cursor + 1 := by omega
   simp only [delimited, delimitedWithPolicy, marker, Bool.true_and, noClose,
-    Bool.false_eq_true, if_false, child, progress, if_true]
+    Bool.false_eq_true, ite_false, child, progress, ite_true]
   change afterDelimitedElement typeExpr .rightParen true .typeExpr .typeExpr
     { span := openingSpan, value := .symbol .leftParen }
     (({ input with cursor := input.cursor + 1 } : State).remainingCount + 1) [_] next = _
-  simp only [afterDelimitedElement, noComma, noFinish, Bool.false_eq_true, if_false]
+  simp only [afterDelimitedElement, noComma, noFinish, Bool.false_eq_true, ite_false]
   simp only [rejectAt, State.currentSpan, State.peekKind?, nextFound, Option.map_some]
   rfl
 
@@ -1823,7 +1823,7 @@ theorem stopped_tail_keeps_arbitrary_accumulator (context : ParseContext) (phase
     QualifiedNameInternals.qualifiedNameTail context phase first (fuel + 1) last tailRev input =
       .ok (qualifiedNameFromSuffix first last tailRev.reverse []) input := by
   simp only [QualifiedNameInternals.qualifiedNameTail, DelimitedTraceInternals.symbol_absent .dot noDot,
-    Bool.false_eq_true, if_false, QualifiedNameInternals.finishQualifiedName,
+    Bool.false_eq_true, ite_false, QualifiedNameInternals.finishQualifiedName,
     qualifiedNameFromSuffix, finalIdentifier, List.append_nil]
 
 theorem complete_name_events_survive_filtering (normalizationFile : SourceFile)

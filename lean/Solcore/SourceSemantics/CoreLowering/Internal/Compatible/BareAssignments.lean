@@ -1007,7 +1007,7 @@ theorem absent_evaluates (layout : Layout prepared) {index : Nat}
       simp only [shift, List.range, List.range.loop, List.foldl, Expr.weakenAt, LanguageResult.success]
       exact .inRight .unit)
   apply LanguageResult.bind_failure
-  simp only [modified, if_true]
+  simp only [modified, ite_true]
   exact .caseLeft (.var rfl) (.inLeft .word)
 
 /-- Completed absent-root runs return exactly that failure and the original
@@ -1367,11 +1367,11 @@ theorem prepare_prefix {context : SourceCoreCompatibleDataPlaceFaultSites.Contex
       obtain ⟨owner, source⟩ := item
       dsimp only at ran
       by_cases ownerMismatch : source.owner ≠ owner.declaration
-      · rw [if_pos ownerMismatch] at ran
+      · rw [ite_eq_left ownerMismatch] at ran
         change (Except.error (.sourceOwnerMismatch owner.declaration source.owner) :
           Except SourceCoreCompatibleDataPlaceFaultSites.Error _) = .ok outcome at ran
         cases ran
-      · rw [if_neg ownerMismatch] at ran
+      · rw [ite_eq_right ownerMismatch] at ran
         obtain ⟨current, nodesLoop, finished⟩ := bind_ok ran
         refine ⟨_, (Except.ok.inj finished).symm, ?_⟩
         let nodeInvariant := fun (_ : List Node)
@@ -1391,25 +1391,25 @@ theorem prepare_prefix {context : SourceCoreCompatibleDataPlaceFaultSites.Contex
             | skip
           case index mapping key =>
             by_cases nodeOwner : node.id.occurrence.owner ≠ source.owner
-            · rw [if_pos nodeOwner] at ran
+            · rw [ite_eq_left nodeOwner] at ran
               change (Except.error (.ownerMismatch node.id) : Except SourceCoreCompatibleDataPlaceFaultSites.Error _) = .ok outcome at ran
               cases ran
-            · rw [if_neg nodeOwner] at ran
+            · rw [ite_eq_right nodeOwner] at ran
               by_cases mappingOwner : mapping.occurrence.owner ≠ source.owner
-              · rw [if_pos mappingOwner] at ran
+              · rw [ite_eq_left mappingOwner] at ran
                 change (Except.error (.ownerMismatch mapping) : Except SourceCoreCompatibleDataPlaceFaultSites.Error _) = .ok outcome at ran
                 cases ran
-              · rw [if_neg mappingOwner] at ran
+              · rw [ite_eq_right mappingOwner] at ran
                 by_cases keyOwner : key.occurrence.owner ≠ source.owner
-                · rw [if_pos keyOwner] at ran
+                · rw [ite_eq_left keyOwner] at ran
                   change (Except.error (.ownerMismatch key) : Except SourceCoreCompatibleDataPlaceFaultSites.Error _) = .ok outcome at ran
                   cases ran
-                · rw [if_neg keyOwner] at ran
+                · rw [ite_eq_right keyOwner] at ran
                   by_cases duplicate : seenIndices.contains node.id = true
-                  · rw [if_pos duplicate] at ran
+                  · rw [ite_eq_left duplicate] at ran
                     change (Except.error (.duplicateOccurrence node.id) : Except SourceCoreCompatibleDataPlaceFaultSites.Error _) = .ok outcome at ran
                     cases ran
-                  · rw [if_neg duplicate] at ran
+                  · rw [ite_eq_right duplicate] at ran
                     split at ran
                     · rename_i _prior _found
                       try dsimp only [pure, Except.pure, bind, Except.bind] at ran

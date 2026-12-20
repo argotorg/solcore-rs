@@ -83,7 +83,7 @@ example (ptr off : Word) (h : Heap) (bound : ptr.val + off.val + 32 ≤ (Evm.cal
   have law := BoolDecode.law ext ptr off h bound
   have bytes : errorBytes dirtyBool = [0x05, 0x57, 0xdb, 0xbf] := by decide +kernel
   have dirty : ¬ BoolClean (Word.ofNatModulo 2) := by decide
-  simpa only [two, guardedResult, guardedState, decide_eq_false dirty, bytes, Bool.false_eq_true, if_false] using law
+  simpa only [two, guardedResult, guardedState, decide_eq_false dirty, bytes, Bool.false_eq_true, ite_false] using law
 
 -- A static tuple encodes in place: `uint256` at the head, `bool` one word on.
 example (w base off tail : Word) (b : Bool) (s : Evm.State) :

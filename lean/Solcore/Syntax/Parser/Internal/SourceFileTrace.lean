@@ -701,8 +701,8 @@ theorem parseItems_pragmaPrefixBoundary_trace_of_length_lt
               simp only [List.length_cons] at adequate; omega) with
             ⟨output, result, remainderEq, traceEq⟩
           refine ⟨output, ?_, remainderEq, ?_⟩
-          · simp only [parseItems, notEnded, Bool.false_eq_true, if_false,
-              itemResult, progress, if_true]
+          · simp only [parseItems, notEnded, Bool.false_eq_true, ite_false,
+              itemResult, progress, ite_true]
             simpa only [List.reverse_cons, List.append_assoc,
               List.singleton_append, List.map_cons] using result
           · rw [traceEq, nextTrace]

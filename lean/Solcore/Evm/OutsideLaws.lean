@@ -21,10 +21,10 @@ namespace CallArgs
 variable (m : CallArgs) (s : State)
 
 @[simp] theorem run_valid (h : m.extent ≤ wordModulus) :
-    m.run s = .next (some (m.reply s).word) (m.after s) := if_pos h
+    m.run s = .next (some (m.reply s).word) (m.after s) := ite_eq_left h
 
 @[simp] theorem run_invalid (h : wordModulus < m.extent) : m.run s = .halt .invalid s :=
-  if_neg (by omega)
+  ite_eq_right (by omega)
 
 /-- Extract the result word and every parent projection directly from an observed step. -/
 theorem next_iff (v : Option Word) (t : State) : m.run s = .next v t ↔

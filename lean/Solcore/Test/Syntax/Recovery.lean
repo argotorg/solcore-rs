@@ -176,7 +176,7 @@ theorem window_end_keeps_duplicate_comma_expectations {α : Type} (element : Par
   rcases (rejectAt_reports_iff (alpha := DelimitedList α)).mp reported with ⟨failure, result, reportEq⟩
   cases Failure.toDiagnostic_injective reportEq
   simp only [afterDelimitedElement, DelimitedTraceInternals.symbol_absent .comma absent,
-    Bool.false_eq_true, if_false, result]
+    Bool.false_eq_true, ite_false, result]
 
 /-- A diagnosed rejecting child follows a diagnosed successful child without
 deduplication. The arbitrary reverse prefix is not replayed and the final
@@ -235,7 +235,7 @@ theorem trailing_close_bypasses_any_child {α : Type} (element : Parser α)
   rcases comma with ⟨_, rfl⟩
   have finishResult := symbol_eq_ok_of_exactTokenParses closing context
     (input := { input with cursor := input.cursor + 1 }) finish
-  simp only [afterDelimitedElement, commaPresent, if_true, commaResult, Bool.true_and,
+  simp only [afterDelimitedElement, commaPresent, ite_true, commaResult, Bool.true_and,
     symbol_present closing (input := { input with cursor := input.cursor + 1 }) finish,
     closeDelimited, finishResult]
 
@@ -264,7 +264,7 @@ theorem empty_list_bypasses_any_child {α : Type} (element : Parser α)
     (input := { input with cursor := input.cursor + 1 }) finish
   simp only [delimited, delimitedWithPolicy, markerResult, Bool.true_and,
     symbol_present closing (input := { input with cursor := input.cursor + 1 }) finish,
-    if_true, closeDelimited, finishResult, List.reverse_nil]
+    ite_true, closeDelimited, finishResult, List.reverse_nil]
 
 /-- A single comma selects the child when the following token is not the
 comma-valued closing delimiter; the child's exact failure and state escape. -/
@@ -280,9 +280,9 @@ theorem single_comma_invokes_child {α : Type} (element : Parser α)
   have commaResult := symbol_eq_ok_of_exactTokenParses .comma context comma
   have commaPresent := symbol_present .comma comma
   rcases comma with ⟨_, rfl⟩
-  simp only [afterDelimitedElement, commaPresent, if_true, commaResult, Bool.true_and,
+  simp only [afterDelimitedElement, commaPresent, ite_true, commaResult, Bool.true_and,
     symbol_absent .comma (input := { input with cursor := input.cursor + 1 }) absent,
-    Bool.false_eq_true, if_false, child]
+    Bool.false_eq_true, ite_false, child]
 
 end Solcore.Test.SyntaxDelimitedTrailingSuccessTraceProperties
 end
@@ -779,7 +779,7 @@ theorem empty_comma_close_bypasses_any_child {α : Type} (child : Parser α)
   have result := symbol_eq_ok_of_exactTokenParses .comma context
     (input := { input with cursor := input.cursor + 1 }) finish
   simp only [delimitedNoTrailing, delimitedWithPolicy, markerResult, Bool.true_and,
-    present, if_true, closeDelimited, result, List.reverse_nil]
+    present, ite_true, closeDelimited, result, List.reverse_nil]
 
 /-- Once a first value has been read, a comma is never interpreted as closing. -/
 theorem comma_closing_never_completes_a_tail {α : Type} {child : Parser α}

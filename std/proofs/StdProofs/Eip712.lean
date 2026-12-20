@@ -17,14 +17,14 @@ theorem writeWord_over (m : Nat → Evm.Byte) (o k : Nat) (bs : Evm.Bytes) (w : 
   simp only [Evm.writeWord, Evm.writeBytes, List.length_append, Evm.wordBytes_length, List.length_take,
     Nat.min_eq_left le]
   by_cases inWord : o + k ≤ i ∧ i < o + k + 32
-  · rw [dif_pos inWord, dif_pos (by omega), List.getElem_append_right (by simp; omega)]
+  · rw [dite_eq_left inWord, dite_eq_left (by omega), List.getElem_append_right (by simp; omega)]
     congr 1
     simp only [List.length_take, Nat.min_eq_left le]
     omega
-  · rw [dif_neg inWord]
+  · rw [dite_eq_right inWord]
     by_cases inBytes : o ≤ i ∧ i < o + bs.length
-    · rw [dif_pos inBytes, dif_pos (by omega), List.getElem_append_left (by simp; omega), List.getElem_take]
-    · rw [dif_neg inBytes, dif_neg (by omega)]
+    · rw [dite_eq_left inBytes, dite_eq_left (by omega), List.getElem_append_left (by simp; omega), List.getElem_take]
+    · rw [dite_eq_right inBytes, dite_eq_right (by omega)]
 
 /-- Five words written one after another at `o` read back as their bytes. -/
 theorem readBytes_fiveWords (m : Nat → Evm.Byte) (o : Nat) (a b c d e : Word) :
@@ -109,7 +109,7 @@ theorem eip712DomainSeparator_fits (name version chainId contract : Word) (h : H
       (.ok (.word (domainSeparator name version chainId contract))) (domainState name version chainId contract h.evm) := by
     apply OpcodeLaw.keccak256 ext
     simp only [Evm.keccak256, Evm.withMemory, show (Word.ofNatModulo 160 : Word).val = 160 from rfl,
-      if_neg (show (160 : Nat) ≠ 0 by decide), if_pos fits]
+      ite_eq_right (show (160 : Nat) ≠ 0 by decide), ite_eq_left fits]
     rw [domainSeparator, ← fiveWords_read _ _ _ _ _ h.evm fits]
     rfl
   simp only [fiveWords, eip712DomainTypeHash] at keccak
@@ -188,7 +188,7 @@ theorem eip712Digest_fits (separator structHash : Word) (h : Heap)
       (.ok (.word (eip712DigestOf separator structHash))) (digestState separator structHash h.evm) := by
     apply OpcodeLaw.keccak256 ext
     simp only [Evm.keccak256, Evm.withMemory, show (Word.ofNatModulo 66 : Word).val = 66 from rfl,
-      if_neg (show (66 : Nat) ≠ 0 by decide), if_pos fits]
+      ite_eq_right (show (66 : Nat) ≠ 0 by decide), ite_eq_left fits]
     rw [eip712DigestOf, ← digestWrites_read _ _ h.evm fits]
     rfl
   simp only [digestWrites] at keccak

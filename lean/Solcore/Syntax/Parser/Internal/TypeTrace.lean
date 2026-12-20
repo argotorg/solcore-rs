@@ -45,7 +45,7 @@ theorem parseFunctionReturns_eq_none_of_absent (nested : Parser TypeExpr)
     intro present
     rcases contextual_eq_ok_of_isContextual_eq_true .returns .typeExpr present with ⟨marker, result⟩
     exact absent ⟨marker.span, (contextual_success_exactTokenParses .returns .typeExpr result).1⟩
-  simp only [parseFunctionReturns, getState, bind, guard, Bool.false_eq_true, if_false, pure]
+  simp only [parseFunctionReturns, getState, bind, guard, Bool.false_eq_true, ite_false, pure]
 
 theorem parseFunctionReturns_eq_of_present (nested : Parser TypeExpr)
     {input : State} {span : SourceSpan} {after : DeclarativeGrammar.Remainder}
@@ -61,10 +61,10 @@ theorem parseFunctionReturns_eq_of_present (nested : Parser TypeExpr)
     have current := marker.1
     change input.cursor < input.window.endIndex ∧
       input.tokens[input.cursor]? = some { span, value := .identifier ContextualKeyword.returns.spelling } at current
-    simp only [isContextual, State.peekKind?, State.peek?, current.1, if_true, current.2,
+    simp only [isContextual, State.peekKind?, State.peek?, current.1, ite_true, current.2,
       Option.map_some, TokenKind.isContextual, beq_self_eq_true]
   have markerResult := contextual_eq_ok_of_exactTokenParses .returns .typeExpr marker
-  simp only [parseFunctionReturns, getState, bind, present, if_true, markerResult, pure]
+  simp only [parseFunctionReturns, getState, bind, present, ite_true, markerResult, pure]
   cases delimited .leftParen .rightParen true nested .typeExpr .typeExpr
     { input with cursor := input.cursor + 1 } <;> rfl
 
@@ -943,7 +943,7 @@ theorem identifier_success_diagnosticTrace (context : ParseContext)
       by_cases hyphen : DeclarativeGrammar.IdentifierHyphenSpelling parsed.value
       · have contains :=
           (DeclarativeGrammar.identifierHyphenSpelling_iff_contains parsed.value).mp hyphen
-        simp only [contains, if_true] at result
+        simp only [contains, ite_true] at result
         cases result
         refine ⟨_, .hyphen hyphen, ?_⟩
         simpa only [State.diagnostics, State.emit, List.reverse_cons] using
@@ -955,7 +955,7 @@ theorem identifier_success_diagnosticTrace (context : ParseContext)
           exact hyphen
             ((DeclarativeGrammar.identifierHyphenSpelling_iff_contains parsed.value).mpr
               contains)
-        simp only [absent, Bool.false_eq_true, if_false] at result
+        simp only [absent, Bool.false_eq_true, ite_false] at result
         cases result
         exact ⟨[], .clean hyphen, by simpa only [List.append_nil] using previous⟩
 
@@ -1647,7 +1647,7 @@ theorem parseNamedTypeArguments_eq_none_of_absent (nested : Parser TypeExpr)
       input.cursor (.symbol .less)) :
     parseNamedTypeArguments nested input = .ok none input := by
   simp only [parseNamedTypeArguments, getState, bind,
-    DelimitedTraceInternals.symbol_absent .less absent, Bool.false_eq_true, if_false, pure]
+    DelimitedTraceInternals.symbol_absent .less absent, Bool.false_eq_true, ite_false, pure]
 
 theorem parseNamedTypeArguments_eq_of_present (nested : Parser TypeExpr)
     {input : State} {span : SourceSpan}
@@ -1664,7 +1664,7 @@ theorem parseNamedTypeArguments_eq_of_present (nested : Parser TypeExpr)
       | .invariant error => .invariant error := by
   have present := DelimitedTraceInternals.symbol_present .less
     (input := input) (after := { input.declarativeRemainder with cursor := input.cursor + 1 }) ⟨opening, rfl⟩
-  simp only [parseNamedTypeArguments, getState, bind, present, if_true, pure]
+  simp only [parseNamedTypeArguments, getState, bind, present, ite_true, pure]
   cases delimited .less .greater false nested .typeExpr .typeExpr input with
   | reject => rfl
   | invariant => rfl
@@ -1817,7 +1817,7 @@ theorem finishNamedType_eq_ok_of_trace (name : QualifiedName)
   cases events with
   | canonicalRequired spelling =>
       have selected := (mapping_guard_iff name).mpr spelling
-      simp only [finishNamedType, selected, if_true, emitDiagnostic, modifyState, bind,
+      simp only [finishNamedType, selected, ite_true, emitDiagnostic, modifyState, bind,
         pure, State.emit, makeNamedType_eq_traceValue]
       rfl
   | ordinary spelling =>
@@ -1825,7 +1825,7 @@ theorem finishNamedType_eq_ok_of_trace (name : QualifiedName)
         apply Bool.eq_false_iff.mpr
         intro selected
         exact spelling ((mapping_guard_iff name).mp selected)
-      simp only [finishNamedType, absent, Bool.false_eq_true, if_false, bind, pure,
+      simp only [finishNamedType, absent, Bool.false_eq_true, ite_false, bind, pure,
         makeNamedType_eq_traceValue]
       rfl
 
@@ -2306,7 +2306,7 @@ theorem qualifiedNameTail_trace_reject_complete
               (input := { input with cursor := input.cursor + 1 })).mp ⟨absent, reported⟩ with
             ⟨failure, childResult, reportEq⟩
           exact ⟨failure, { input with cursor := input.cursor + 1 },
-            by simp only [qualifiedNameTail, present, if_true, dotResult, childResult],
+            by simp only [qualifiedNameTail, present, ite_true, dotResult, childResult],
             rfl, reportEq, by simp only [List.append_nil]; rfl⟩
       | laterRejected dotSpan dot name tail =>
           rename_i afterDot afterComponent component headTrace tailTrace
@@ -2330,7 +2330,7 @@ theorem qualifiedNameTail_trace_reject_complete
           rcases ih component (component :: tailRev) tailAtNext nextAdequate with
             ⟨failure, rejected, result, finalEq, reportEq, events⟩
           refine ⟨failure, rejected, ?_, finalEq, reportEq, ?_⟩
-          · simpa only [qualifiedNameTail, present, if_true, dotResult, childResult] using result
+          · simpa only [qualifiedNameTail, present, ite_true, dotResult, childResult] using result
           · rw [events, headEvents]; exact List.append_assoc _ _ _
 
 theorem qualifiedNameTail_production_trace_reject_complete
@@ -2601,7 +2601,7 @@ theorem qualifiedNameTail_trace_success_complete
       cases parsed with
       | done stopped =>
           exact ⟨input, by simp only [qualifiedNameTail, symbol_absent .dot stopped,
-            Bool.false_eq_true, if_false, finishQualifiedName, DeclarativeGrammar.qualifiedNameFromSuffix,
+            Bool.false_eq_true, ite_false, finishQualifiedName, DeclarativeGrammar.qualifiedNameFromSuffix,
             DeclarativeGrammar.finalIdentifier, List.append_nil], rfl, by simp⟩
       | next dotSpan dot name tail =>
           rename_i afterDot afterComponent component components headTrace tailTrace
@@ -2625,7 +2625,7 @@ theorem qualifiedNameTail_trace_success_complete
           rcases ih component (component :: tailRev) tailAtNext nextAdequate with
             ⟨output, result, finalEq, events⟩
           refine ⟨output, ?_, finalEq, ?_⟩
-          · simp only [qualifiedNameTail, dotPresent, if_true, dotResult, childResult]
+          · simp only [qualifiedNameTail, dotPresent, ite_true, dotResult, childResult]
             simpa only [DeclarativeGrammar.qualifiedNameFromSuffix, DeclarativeGrammar.finalIdentifier,
               List.reverse_cons, List.append_assoc, List.singleton_append] using result
           · rw [events, childEvents]; exact List.append_assoc _ _ _

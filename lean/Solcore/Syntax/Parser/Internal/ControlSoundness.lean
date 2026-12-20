@@ -61,7 +61,7 @@ theorem forItemsTail_validFor
       intro itemsRev input inputValid itemsValid
       unfold forItemsTail
       by_cases commaPresent : isSymbol input .comma
-      · simp only [commaPresent, if_true]
+      · simp only [commaPresent, ite_true]
         cases commaResult : symbol .comma .statement input with
         | invariant error => trivial
         | reject failure rejected =>
@@ -73,7 +73,7 @@ theorem forItemsTail_validFor
             rw [commaResult] at commaReply
             simp only
             by_cases stopped : isSymbol afterComma stop
-            · simp only [stopped, if_true]
+            · simp only [stopped, ite_true]
               have rejected := rejectAt_reject_validFor
                 (α := List ForItem) commaReply.2.1
                 { head := .expression, tail := [] } .statement rfl
@@ -90,7 +90,7 @@ theorem forItemsTail_validFor
                   have itemReply := itemContract afterComma commaReply.2.1
                   rw [itemResult] at itemReply
                   by_cases progress : next.cursor > afterComma.cursor
-                  · simp only [progress, if_true]
+                  · simp only [progress, ite_true]
                     have accumulated : List.ValidFor
                         (ForItem.ValidFor expressionValueValid) next.file
                         (item :: itemsRev) := by
@@ -123,7 +123,7 @@ theorem forItemsTail_preservesTokenWindow
       intro itemsRev input
       unfold forItemsTail
       by_cases commaPresent : isSymbol input .comma
-      · simp only [commaPresent, if_true]
+      · simp only [commaPresent, ite_true]
         have commaWindow := symbol_preservesTokenWindow .comma .statement input
         cases commaResult : symbol .comma .statement input with
         | invariant error => trivial
@@ -134,7 +134,7 @@ theorem forItemsTail_preservesTokenWindow
             rw [commaResult] at commaWindow
             simp only
             by_cases stopped : isSymbol afterComma stop
-            · simp only [stopped, if_true]
+            · simp only [stopped, ite_true]
               exact (rejectAt_preservesTokenWindow afterComma _ _).trans
                 commaWindow
             · simp only [stopped]
@@ -147,7 +147,7 @@ theorem forItemsTail_preservesTokenWindow
               | ok item next =>
                   rw [itemResult] at itemShape
                   by_cases progress : next.cursor > afterComma.cursor
-                  · simp only [progress, if_true]
+                  · simp only [progress, ite_true]
                     exact ((inductionHypothesis (item :: itemsRev) next).trans
                       itemShape).trans commaWindow
                   · simp only [progress]
@@ -172,7 +172,7 @@ theorem forItemsTail_cursorMonotoneOnSuccess
       intro itemsRev input items next parsed
       unfold forItemsTail at parsed
       by_cases commaPresent : isSymbol input .comma
-      · simp only [commaPresent, if_true] at parsed
+      · simp only [commaPresent, ite_true] at parsed
         cases commaResult : symbol .comma .statement input with
         | invariant error => simp [commaResult] at parsed
         | reject failure rejected => simp [commaResult] at parsed
@@ -187,7 +187,7 @@ theorem forItemsTail_cursorMonotoneOnSuccess
               | ok item afterItem =>
                   simp only [itemResult] at parsed
                   by_cases progress : afterItem.cursor > afterComma.cursor
-                  · simp only [progress, if_true] at parsed
+                  · simp only [progress, ite_true] at parsed
                     exact Nat.le_trans
                       (symbol_cursorMonotoneOnSuccess .comma .statement input
                         comma afterComma commaResult)
@@ -212,7 +212,7 @@ theorem forItems_validFor
   intro input inputValid
   unfold forItems
   by_cases stopped : isSymbol input stop
-  · simp only [stopped, if_true]
+  · simp only [stopped, ite_true]
     exact ⟨by simp [List.ValidFor], inputValid, rfl⟩
   · simp only [stopped]
     cases itemResult : forItem expression input with
@@ -237,7 +237,7 @@ theorem forItems_preservesTokenWindow
   intro input
   unfold forItems
   by_cases stopped : isSymbol input stop
-  · simp only [stopped, if_true]
+  · simp only [stopped, ite_true]
     exact ⟨rfl, rfl⟩
   · simp only [stopped]
     have itemShape := itemWindow input
@@ -264,7 +264,7 @@ theorem forItems_cursorMonotoneOnSuccess
   intro input items next parsed
   unfold forItems at parsed
   by_cases stopped : isSymbol input stop
-  · simp only [stopped, if_true] at parsed
+  · simp only [stopped, ite_true] at parsed
     cases parsed
     exact Nat.le_refl _
   · simp only [stopped] at parsed
@@ -899,7 +899,7 @@ theorem optionalElseBody_validFor
   apply Parser.bind_validFor getState_validFor
   intro observed
   by_cases present : isKeyword observed .elseKw
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_validFor (keyword_validFor .elseKw .statement)
     intro marker
     apply Parser.bind_validFor_of_value bodyValid
@@ -922,7 +922,7 @@ theorem optionalElseBody_preservesTokenWindow
     getWindow
   intro observed
   by_cases present : isKeyword observed .elseKw
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_preservesTokenWindow
       (keyword_preservesTokenWindow .elseKw .statement)
     intro marker
@@ -949,7 +949,7 @@ theorem optionalElseBody_cursorMonotoneOnSuccess
   apply Parser.bind_cursorMonotoneOnSuccess getState_cursorMonotoneOnSuccess
   intro observed
   by_cases present : isKeyword observed .elseKw
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_cursorMonotoneOnSuccess
       (keyword_cursorMonotoneOnSuccess .elseKw .statement)
     intro marker
@@ -971,7 +971,7 @@ theorem optionalElseBody_some_startsAfterKeyword
   unfold optionalElseBody getState at parsed
   simp only [bind] at parsed
   by_cases present : isKeyword input .elseKw
-  · simp only [present, if_true] at parsed
+  · simp only [present, ite_true] at parsed
     rcases controlBind_ok_components parsed with
       ⟨marker, afterMarker, markerResult, rest⟩
     rcases controlBind_ok_components rest with
@@ -1623,7 +1623,7 @@ theorem optionalElseBody_success_ordinary_sound
   unfold optionalElseBody getState at result
   simp only [bind] at result
   by_cases present : isKeyword input .elseKw
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     cases markerResult : keyword .elseKw .statement input with
     | invariant error => simp [markerResult] at result
     | reject failure rejected =>
@@ -1647,7 +1647,7 @@ theorem optionalElseBody_success_ordinary_sound
                   statementRejectSound).1 bodyResult)
   · have absent : isKeyword input .elseKw = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent (keywordAbsentAt_of_isKeyword_eq_false .elseKw absent)
 
@@ -1673,7 +1673,7 @@ theorem optionalElseBody_reject_ordinary_sound
   unfold optionalElseBody getState at result
   simp only [bind] at result
   by_cases present : isKeyword input .elseKw
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     cases markerResult : keyword .elseKw .statement input with
     | invariant error => simp [markerResult] at result
     | reject markerFailure markerRejected =>
@@ -2208,7 +2208,7 @@ theorem optionalElseBody_success_sound
   unfold optionalElseBody getState at result
   simp only [bind] at result
   by_cases present : isKeyword input .elseKw
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     rcases bind_ok_components result with
       ⟨marker, afterMarker, markerResult, rest⟩
     rcases bind_ok_components rest with
@@ -2220,7 +2220,7 @@ theorem optionalElseBody_success_sound
         statementReflects statementSound diagnosticFree bodyResult)
   · have absent : isKeyword input .elseKw = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent (keywordAbsentAt_of_isKeyword_eq_false .elseKw absent)
 
@@ -2871,26 +2871,26 @@ theorem forItemsTail_reflectsDiagnosticFreeOnSuccess
       intro itemsRev input items next result diagnosticFree
       unfold forItemsTail at result
       by_cases commaPresent : isSymbol input .comma
-      · simp only [commaPresent, if_true] at result
+      · simp only [commaPresent, ite_true] at result
         cases commaResult : symbol .comma .statement input with
         | invariant error => simp [commaResult] at result
         | reject failure rejected => simp [commaResult] at result
         | ok comma afterComma =>
             simp only [commaResult] at result
             by_cases stopPresent : isSymbol afterComma stop
-            · simp only [stopPresent, if_true] at result
+            · simp only [stopPresent, ite_true] at result
               unfold rejectAt at result
               contradiction
             · have stopAbsent : isSymbol afterComma stop = false :=
                 Bool.eq_false_iff.mpr stopPresent
-              simp only [stopAbsent, Bool.false_eq_true, if_false] at result
+              simp only [stopAbsent, Bool.false_eq_true, ite_false] at result
               cases itemResult : forItem expression afterComma with
               | invariant error => simp [itemResult] at result
               | reject failure rejected => simp [itemResult] at result
               | ok item afterItem =>
                   simp only [itemResult] at result
                   by_cases progress : afterItem.cursor > afterComma.cursor
-                  · simp only [progress, if_true] at result
+                  · simp only [progress, ite_true] at result
                     have afterItemFree := inductionHypothesis
                       (item :: itemsRev) afterItem items next result
                         diagnosticFree
@@ -2901,11 +2901,11 @@ theorem forItemsTail_reflectsDiagnosticFreeOnSuccess
                     exact symbol_reflectsDiagnosticFreeOnSuccess .comma
                       .statement input comma afterComma commaResult
                         afterCommaFree
-                  · simp only [progress, if_false] at result
+                  · simp only [progress, ite_false] at result
                     contradiction
       · have commaAbsent : isSymbol input .comma = false :=
           Bool.eq_false_iff.mpr commaPresent
-        simp only [commaAbsent, Bool.false_eq_true, if_false] at result
+        simp only [commaAbsent, Bool.false_eq_true, ite_false] at result
         cases result
         exact diagnosticFree
 
@@ -2916,12 +2916,12 @@ theorem forItems_reflectsDiagnosticFreeOnSuccess
   intro input items next result diagnosticFree
   unfold forItems at result
   by_cases stopPresent : isSymbol input stop
-  · simp only [stopPresent, if_true] at result
+  · simp only [stopPresent, ite_true] at result
     cases result
     exact diagnosticFree
   · have stopAbsent : isSymbol input stop = false :=
       Bool.eq_false_iff.mpr stopPresent
-    simp only [stopAbsent, Bool.false_eq_true, if_false] at result
+    simp only [stopAbsent, Bool.false_eq_true, ite_false] at result
     cases itemResult : forItem expression input with
     | invariant error => simp [itemResult] at result
     | reject failure rejected => simp [itemResult] at result

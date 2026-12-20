@@ -2479,7 +2479,7 @@ theorem optionalYulCallArguments_success_sound
       input.declarativeRemainder arguments next.declarativeRemainder := by
   unfold optionalYulCallArguments at result
   by_cases present : isSymbol input .leftParen = true
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     unfold orElse at result
     cases argumentsResult : delimited .leftParen .rightParen true nested
         .yulExpression .yul input with
@@ -2502,7 +2502,7 @@ theorem optionalYulCallArguments_success_sound
             argumentsResult)
   · have absentBool : isSymbol input .leftParen = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absentBool, Bool.false_eq_true, if_false] at result
+    simp only [absentBool, Bool.false_eq_true, ite_false] at result
     cases result
     exact .absent
       (symbolAbsentAt_of_isSymbol_eq_false .leftParen absentBool)

@@ -747,7 +747,7 @@ private theorem write_next (before previous remaining : Store) (old value : Valu
     (before ++ previous ++ old :: remaining).write? (before.length + previous.length) value =
       some (before ++ previous ++ value :: remaining) := by
   have bound : before.length + previous.length < (before ++ previous ++ old :: remaining).length := by simp
-  rw [Store.write?, if_pos bound]
+  rw [Store.write?, ite_eq_left bound]
   congr 1
   rw [List.set_append_right _ _ (by simp), List.length_append, Nat.sub_self]
   rfl

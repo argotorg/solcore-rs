@@ -174,10 +174,10 @@ theorem of_accepted {catalog : Catalog} {caller : Key} {active : Substitution}
   unfold lowerRead at accepted
   dsimp only at accepted
   by_cases sourceOwner : source.owner = caller.declaration
-  · rw [if_neg (not_not_intro sourceOwner)] at accepted
+  · rw [ite_eq_right (not_not_intro sourceOwner)] at accepted
     try dsimp only [bind, Except.bind, pure, Except.pure] at accepted
     by_cases readOwner : id.occurrence.owner = source.owner
-    · rw [if_neg (not_not_intro readOwner)] at accepted
+    · rw [ite_eq_right (not_not_intro readOwner)] at accepted
       try dsimp only [bind, Except.bind, pure, Except.pure] at accepted
       cases nodeFound : source.lookupExpression? id with
       | none => simp [nodeFound, throw, throwThe, MonadExceptOf.throw] at accepted
@@ -191,7 +191,7 @@ theorem of_accepted {catalog : Catalog} {caller : Key} {active : Substitution}
           next binder =>
             simp only [nodeForm] at accepted
             by_cases binderOwner : binder.owner = source.owner
-            · rw [if_neg (not_not_intro binderOwner)] at accepted
+            · rw [ite_eq_right (not_not_intro binderOwner)] at accepted
               try dsimp only [bind, Except.bind, pure, Except.pure] at accepted
               obtain ⟨binding, bindingFound, accepted⟩ := bind_ok accepted
               try dsimp only at accepted
@@ -212,7 +212,7 @@ theorem of_accepted {catalog : Catalog} {caller : Key} {active : Substitution}
                       · have valid : (decide (binder ≠ binder) ||
                             decide (active.apply original.rawType ≠ node.rawType)) ≠ true := by
                           simp [rawType]
-                        rw [if_neg valid] at accepted
+                        rw [ite_eq_right valid] at accepted
                         try dsimp only [bind, Except.bind, pure, Except.pure] at accepted
                         cases matched : SourceSpecialization.matchClosedSchemeInstance?
                             (Scheme.apply active binding.binder.scheme) (active.apply original.rawType) with
@@ -230,7 +230,7 @@ theorem of_accepted {catalog : Catalog} {caller : Key} {active : Substitution}
                               simp only [selected] at accepted
                               by_cases resultType : node.type =
                                   candidate.origin.substitution.apply binding.binder.scheme.body
-                              · rw [if_neg (not_not_intro resultType)] at accepted
+                              · rw [ite_eq_right (not_not_intro resultType)] at accepted
                                 try dsimp only [bind, Except.bind, pure, Except.pure] at accepted
                                 cases slot : SourceCoreLocalCell.lookup? scope binder with
                                 | none => simp [slot, throw, throwThe, MonadExceptOf.throw] at accepted

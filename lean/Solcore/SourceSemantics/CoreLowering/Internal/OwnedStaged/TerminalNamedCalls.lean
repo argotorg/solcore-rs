@@ -2205,7 +2205,7 @@ theorem packet_take
       simp only [nativePrefix, List.length_cons, List.length_append, List.length_map, List.length_nil]
       omega)
   refine ⟨observed.globals, observed.reference, ?_, packet.carried⟩
-  rw [List.map_take, List.getElem?_take, if_pos]
+  rw [List.map_take, List.getElem?_take, ite_eq_left]
   · exact packet.bundle
   · simp only [nativePrefix, List.length_cons, List.length_append, List.length_map, List.length_nil]
     omega

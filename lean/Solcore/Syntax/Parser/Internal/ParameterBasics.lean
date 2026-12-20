@@ -705,7 +705,7 @@ theorem whereClause_validFor :
     apply Parser.bind_validFor getState_validFor
     intro observed
     by_cases present : isContextual observed .where
-    · simp only [present, if_true]
+    · simp only [present, ite_true]
       apply Parser.bind_validFor (contextual_validFor .where .typeExpr)
       intro marker
       apply Parser.bind_validFor PredicateInternals.predicateSequence_validFor
@@ -726,7 +726,7 @@ theorem whereClause_validFor :
       unfold whereClause getState at stages
       simp only [bind] at stages
       by_cases present : isContextual input .where
-      · simp only [present, if_true] at stages
+      · simp only [present, ite_true] at stages
         rcases predicateBind_ok_components stages with
           ⟨marker, afterMarker, markerResult, rest⟩
         rcases predicateBind_ok_components rest with
@@ -770,7 +770,7 @@ theorem whereClause_validFor :
               } from ⟨outerValid, by
                 simpa [NonemptyList.ValidFor] using predicatesValidInput.2⟩),
           weakResult.2.1, weakResult.2.2⟩
-      · simp only [present, Bool.false_eq_true, if_false] at stages
+      · simp only [present, Bool.false_eq_true, ite_false] at stages
         cases stages
         exact ⟨trivial, inputValid, rfl⟩
 
@@ -782,7 +782,7 @@ theorem whereClause_preservesTokenWindow :
     getState_preservesTokenWindow
   intro observed
   by_cases present : isContextual observed .where
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_preservesTokenWindow
       (contextual_preservesTokenWindow .where .typeExpr)
     intro marker
@@ -804,7 +804,7 @@ theorem whereClause_cursorMonotoneOnSuccess :
   apply Parser.bind_cursorMonotoneOnSuccess getState_cursorMonotoneOnSuccess
   intro observed
   by_cases present : isContextual observed .where
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_cursorMonotoneOnSuccess
       (contextual_cursorMonotoneOnSuccess .where .typeExpr)
     intro marker
@@ -824,7 +824,7 @@ theorem whereClause_some_startsAtCurrentTokenOnSuccess
   unfold whereClause getState at parsed
   simp only [bind] at parsed
   by_cases present : isContextual input .where
-  · simp only [present, if_true] at parsed
+  · simp only [present, ite_true] at parsed
     rcases predicateBind_ok_components parsed with
       ⟨marker, afterMarker, markerResult, rest⟩
     rcases predicateBind_ok_components rest with
@@ -833,7 +833,7 @@ theorem whereClause_some_startsAtCurrentTokenOnSuccess
         marker afterMarker markerResult with ⟨token, found, start⟩
     cases finished
     exact ⟨token, found, by simpa [SourceSpan.cover] using start⟩
-  · simp only [present, Bool.false_eq_true, if_false] at parsed
+  · simp only [present, Bool.false_eq_true, ite_false] at parsed
     cases parsed
 
 end Solcore.Syntax.Parser
@@ -994,7 +994,7 @@ theorem namedParameterTail_validFor (start : SourceSpan)
   unfold namedParameterTail getState
   simp only [bind]
   by_cases typed : isSymbol input .colon
-  · simp only [typed, if_true]
+  · simp only [typed, ite_true]
     cases colonResult : symbol .colon .parameter input with
     | invariant error => trivial
     | reject failure rejected =>
@@ -1080,7 +1080,7 @@ theorem ordinaryNamedParameter_validFor :
         simpa only [Located.ValidFor, nameReply.2.2] using nameReply.1
       by_cases warned :
           name.value == ContextualKeyword.comptime.spelling
-      · simp only [warned, if_true, emitDiagnostic, modifyState]
+      · simp only [warned, ite_true, emitDiagnostic, modifyState]
         let diagnostic : ParseDiagnostic := {
           span := name.span
           kind := .constraintViolation .comptimeUsedAsParameterName
@@ -1202,7 +1202,7 @@ theorem namedParameterTail_preservesTokenWindow (start : SourceSpan)
     getState_preservesTokenWindowForParameter
   intro observed
   by_cases typed : isSymbol observed .colon
-  · simp only [typed, if_true]
+  · simp only [typed, ite_true]
     apply Parser.bind_preservesTokenWindow
       (symbol_preservesTokenWindow .colon .parameter)
     intro _
@@ -1220,7 +1220,7 @@ theorem ordinaryNamedParameter_preservesTokenWindow :
     (identifier_preservesTokenWindow .parameter)
   intro name
   by_cases warned : name.value == ContextualKeyword.comptime.spelling
-  · simp only [warned, if_true]
+  · simp only [warned, ite_true]
     apply Parser.bind_preservesTokenWindow
       (emitDiagnostic_preservesTokenWindowForParameter _)
     intro _
@@ -1252,7 +1252,7 @@ theorem namedParameterCore_validFor :
     split
     · exact comptimeNamedParameter_validFor input inputValid
     · exact ordinaryNamedParameter_validFor input inputValid
-  · simp only [Bool.and_false, Bool.false_eq_true, if_false]
+  · simp only [Bool.and_false, Bool.false_eq_true, ite_false]
     exact ordinaryNamedParameter_validFor input inputValid
 
 theorem namedParameterCore_preservesTokenWindow :
@@ -1264,7 +1264,7 @@ theorem namedParameterCore_preservesTokenWindow :
     split
     · exact comptimeNamedParameter_preservesTokenWindow input
     · exact ordinaryNamedParameter_preservesTokenWindow input
-  · simp only [Bool.and_false, Bool.false_eq_true, if_false]
+  · simp only [Bool.and_false, Bool.false_eq_true, ite_false]
     exact ordinaryNamedParameter_preservesTokenWindow input
 
 theorem recoverParameterAux_preservesTokenWindow
@@ -1327,7 +1327,7 @@ theorem namedParameterTail_ok_state_shape (start : SourceSpan)
   unfold namedParameterTail getState at parsed
   simp only [bind] at parsed
   by_cases typed : isSymbol input .colon
-  · simp only [typed, if_true] at parsed
+  · simp only [typed, ite_true] at parsed
     cases colonResult : symbol .colon .parameter input with
     | ok colon afterColon =>
         simp only [colonResult] at parsed
@@ -1435,7 +1435,7 @@ theorem ordinaryLambdaParameterTail_validFor (name : Identifier)
   unfold ordinaryLambdaParameterTail getState
   simp only [bind]
   by_cases typed : isSymbol input .colon
-  · simp only [typed, if_true]
+  · simp only [typed, ite_true]
     have valid := FunctionParameterInternals.namedParameterTail_validFor name.span
       none name name.span input inputValid nameValid (by simp) nameValid
       nameValid firstFound firstSpan firstBefore
@@ -1455,13 +1455,13 @@ theorem comptimeLambdaParameterTail_validFor (marker : Token)
   unfold comptimeLambdaParameterTail getState
   simp only [bind]
   by_cases typed : isSymbol input .colon
-  · simp only [typed, if_true]
+  · simp only [typed, ite_true]
     have valid := FunctionParameterInternals.namedParameterTail_validFor marker.span
       (some marker.span) name (SourceSpan.cover marker.span name.span)
       input inputValid markerValid (by simp [markerValid]) nameValid spanValid
       firstFound rfl firstBefore
     exact mappedFunctionParameter_validFor _ valid
-  · simp only [typed, Bool.false_eq_true, if_false]
+  · simp only [typed, Bool.false_eq_true, ite_false]
     have valid := FunctionParameterInternals.errorParameter_validFor
       (SourceSpan.cover marker.span name.span)
       .comptimeParameterRequiresType input inputValid spanValid
@@ -1490,7 +1490,7 @@ theorem ordinaryLambdaParameter_validFor :
       have nameValid : name.span.ValidFor afterName.file := by
         simpa only [Located.ValidFor, nameReply.2.2] using nameReply.1
       by_cases warned : name.value == ContextualKeyword.comptime.spelling
-      · simp only [warned, if_true, emitDiagnostic, modifyState]
+      · simp only [warned, ite_true, emitDiagnostic, modifyState]
         let diagnostic : ParseDiagnostic := {
           span := name.span
           kind := .constraintViolation .comptimeUsedAsParameterName
@@ -1570,7 +1570,7 @@ theorem lambdaParameterCore_validFor :
     split
     · exact comptimeLambdaParameter_validFor input inputValid
     · exact ordinaryLambdaParameter_validFor input inputValid
-  · simp only [Bool.and_false, Bool.false_eq_true, if_false]
+  · simp only [Bool.and_false, Bool.false_eq_true, ite_false]
     exact ordinaryLambdaParameter_validFor input inputValid
 
 theorem recoverLambdaParameter_validFor (input : State)
@@ -1595,7 +1595,7 @@ theorem ordinaryLambdaParameterTail_preservesTokenWindow (name : Identifier) :
     getState_preservesTokenWindow
   intro observed
   by_cases typed : isSymbol observed .colon
-  · simp only [typed, if_true]
+  · simp only [typed, ite_true]
     apply Parser.bind_preservesTokenWindow
       (FunctionParameterInternals.namedParameterTail_preservesTokenWindow
         name.span none name name.span)
@@ -1612,7 +1612,7 @@ theorem comptimeLambdaParameterTail_preservesTokenWindow (marker : Token)
     getState_preservesTokenWindow
   intro observed
   by_cases typed : isSymbol observed .colon
-  · simp only [typed, if_true]
+  · simp only [typed, ite_true]
     apply Parser.bind_preservesTokenWindow
       (FunctionParameterInternals.namedParameterTail_preservesTokenWindow
         marker.span (some marker.span) name
@@ -1633,7 +1633,7 @@ theorem ordinaryLambdaParameter_preservesTokenWindow :
     (identifier_preservesTokenWindow .parameter)
   intro name
   by_cases warned : name.value == ContextualKeyword.comptime.spelling
-  · simp only [warned, if_true]
+  · simp only [warned, ite_true]
     apply Parser.bind_preservesTokenWindow
       (emitDiagnostic_preservesTokenWindow _)
     intro _
@@ -1661,7 +1661,7 @@ theorem lambdaParameterCore_preservesTokenWindow :
     split
     · exact comptimeLambdaParameter_preservesTokenWindow input
     · exact ordinaryLambdaParameter_preservesTokenWindow input
-  · simp only [Bool.and_false, Bool.false_eq_true, if_false]
+  · simp only [Bool.and_false, Bool.false_eq_true, ite_false]
     exact ordinaryLambdaParameter_preservesTokenWindow input
 
 theorem recoverLambdaParameter_preservesTokenWindow :
@@ -1680,7 +1680,7 @@ private theorem ordinaryLambdaParameterTail_ok_state_shape (name : Identifier)
   unfold ordinaryLambdaParameterTail getState at parsed
   simp only [bind] at parsed
   by_cases typed : isSymbol input .colon
-  · simp only [typed, if_true] at parsed
+  · simp only [typed, ite_true] at parsed
     cases tailResult : FunctionParameterInternals.namedParameterTail
         name.span none name name.span input with
     | ok parameter afterParameter =>
@@ -1702,7 +1702,7 @@ private theorem comptimeLambdaParameterTail_ok_state_shape (marker : Token)
   unfold comptimeLambdaParameterTail getState at parsed
   simp only [bind] at parsed
   by_cases typed : isSymbol input .colon
-  · simp only [typed, if_true] at parsed
+  · simp only [typed, ite_true] at parsed
     cases tailResult : FunctionParameterInternals.namedParameterTail marker.span
         (some marker.span) name (SourceSpan.cover marker.span name.span) input with
     | ok parameter afterParameter =>
@@ -1740,7 +1740,7 @@ private theorem ordinaryLambdaParameter_ok_state_shape {input final : State}
       have nameMonotone := identifier_cursorMonotoneOnSuccess .parameter
         input name afterName nameResult
       by_cases warned : name.value == ContextualKeyword.comptime.spelling
-      · simp only [warned, if_true, emitDiagnostic, modifyState] at parsed
+      · simp only [warned, ite_true, emitDiagnostic, modifyState] at parsed
         have tail := ordinaryLambdaParameterTail_ok_state_shape name parsed
         exact ⟨Nat.le_trans nameMonotone (by
           simpa [State.emit] using tail.1), token, found,
@@ -1792,7 +1792,7 @@ theorem lambdaParameterCore_ok_state_shape {input final : State}
     split at parsed
     · exact comptimeLambdaParameter_ok_state_shape parsed
     · exact ordinaryLambdaParameter_ok_state_shape parsed
-  · simp only [Bool.and_false, Bool.false_eq_true, if_false] at parsed
+  · simp only [Bool.and_false, Bool.false_eq_true, ite_false] at parsed
     exact ordinaryLambdaParameter_ok_state_shape parsed
 
 theorem recoverLambdaParameter_ok_state_shape {input final : State}

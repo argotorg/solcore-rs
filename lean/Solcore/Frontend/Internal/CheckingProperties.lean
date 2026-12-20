@@ -301,7 +301,7 @@ inductive ResolutionEvidenceValid
         (.byImpl goal implId premiseEvidence)
   | byAssumption
       {goal : Predicate Trait Ty}
-      (given : goal ∈ program.givens) :
+      (givenMem : goal ∈ program.givens) :
       ResolutionEvidenceValid program goal (.byAssumption goal)
 
 /-- Pointwise validity of a premise goal/evidence spine. -/
@@ -443,7 +443,7 @@ theorem lookupMemo?_sound [DecidableEq Trait] [DecidableEq Ty]
           simpa [lookupMemo?] using found
         have cached_valid := valid goal cachedOutcome (by simp)
         simpa [outcome_eq] using cached_valid
-      · simp only [lookupMemo?, if_neg same] at found
+      · simp only [lookupMemo?, ite_eq_right same] at found
         apply induction
         · intro otherGoal otherOutcome member
           exact valid otherGoal otherOutcome (by simp [member])
@@ -627,32 +627,32 @@ theorem resolveAux_sound [DecidableEq Trait] [DecidableEq Ty]
   | zero =>
       intro active state goal state_valid
       by_cases given : goal ∈ program.givens
-      · rw [resolveAux, if_pos (decide_eq_true given)]
+      · rw [resolveAux, ite_eq_left (decide_eq_true given)]
         exact ⟨ResolutionEvidenceValid.byAssumption given, state_valid⟩
       have notGiven : decide (goal ∈ program.givens) = false := decide_eq_false given
       cases memoResult : lookupMemo? goal state.memo with
       | some outcome =>
-          rw [resolveAux, if_neg (by simp [notGiven]), memoResult]
+          rw [resolveAux, ite_eq_right (by simp [notGiven]), memoResult]
           exact ⟨lookupMemo?_sound state_valid memoResult, state_valid⟩
       | none =>
           by_cases activeGoal : isActive goal active = true
-          · rw [resolveAux, if_neg (by simp [notGiven]), memoResult, if_pos activeGoal]
+          · rw [resolveAux, ite_eq_right (by simp [notGiven]), memoResult, ite_eq_left activeGoal]
             exact ⟨True.intro, state_valid⟩
-          · rw [resolveAux, if_neg (by simp [notGiven]), memoResult, if_neg activeGoal]
+          · rw [resolveAux, ite_eq_right (by simp [notGiven]), memoResult, ite_eq_right activeGoal]
             exact ⟨True.intro, state_valid⟩
   | succ remaining induction =>
       intro active state goal state_valid
       by_cases given : goal ∈ program.givens
-      · rw [resolveAux, if_pos (decide_eq_true given)]
+      · rw [resolveAux, ite_eq_left (decide_eq_true given)]
         exact ⟨ResolutionEvidenceValid.byAssumption given, state_valid⟩
       have notGiven : decide (goal ∈ program.givens) = false := decide_eq_false given
       cases memoResult : lookupMemo? goal state.memo with
       | some outcome =>
-          rw [resolveAux, if_neg (by simp [notGiven]), memoResult]
+          rw [resolveAux, ite_eq_right (by simp [notGiven]), memoResult]
           exact ⟨lookupMemo?_sound state_valid memoResult, state_valid⟩
       | none =>
           by_cases activeGoal : isActive goal active = true
-          · rw [resolveAux, if_neg (by simp [notGiven]), memoResult, if_pos activeGoal]
+          · rw [resolveAux, ite_eq_right (by simp [notGiven]), memoResult, ite_eq_left activeGoal]
             exact ⟨True.intro, state_valid⟩
           · let expanded : SearchState Trait Ty ImplId :=
               { state with
@@ -677,13 +677,13 @@ theorem resolveAux_sound [DecidableEq Trait] [DecidableEq Ty]
                 | success evidence =>
                     have cached := cacheConclusive_valid ordinarySound.2
                       ordinarySound.1
-                    rw [resolveAux, if_neg (by simp [notGiven]), memoResult, if_neg activeGoal]
+                    rw [resolveAux, ite_eq_right (by simp [notGiven]), memoResult, ite_eq_right activeGoal]
                     simpa [expanded, resolveChild, ordinaryResult] using
                       And.intro ordinarySound.1 cached
                 | inconclusive reason =>
                     have cached := cacheConclusive_valid ordinarySound.2
                       ordinarySound.1
-                    rw [resolveAux, if_neg (by simp [notGiven]), memoResult, if_neg activeGoal]
+                    rw [resolveAux, ite_eq_right (by simp [notGiven]), memoResult, ite_eq_right activeGoal]
                     simpa [expanded, resolveChild, ordinaryResult] using
                       And.intro ordinarySound.1 cached
                 | noSolution =>
@@ -697,7 +697,7 @@ theorem resolveAux_sound [DecidableEq Trait] [DecidableEq Ty]
                         rw [defaultResult] at defaultSound
                         have cached := cacheConclusive_valid defaultSound.2
                           defaultSound.1
-                        rw [resolveAux, if_neg (by simp [notGiven]), memoResult, if_neg activeGoal]
+                        rw [resolveAux, ite_eq_right (by simp [notGiven]), memoResult, ite_eq_right activeGoal]
                         simpa [expanded, resolveChild, ordinaryResult,
                           defaultResult] using
                           And.intro defaultSound.1 cached

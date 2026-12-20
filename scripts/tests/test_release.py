@@ -222,10 +222,10 @@ class NativeTests(unittest.TestCase):
             "LICENSE": "license\n",
             "README.md": "readme\n",
             "std/std.sol": "pragma solcore;\n",
-            "std/proofs/lean-toolchain": "leanprover/lean4:v4.33.1\n",
-            "lean/lean-toolchain": "leanprover/lean4:v4.33.1\n",
+            "std/proofs/lean-toolchain": "leanprover/lean4:v4.37.0\n",
+            "lean/lean-toolchain": "leanprover/lean4:v4.37.0\n",
             "examples/template/solcore.toml": '[package]\nname = "example"\n',
-            "examples/template/proofs/lean-toolchain": "leanprover/lean4:v4.33.1\n",
+            "examples/template/proofs/lean-toolchain": "leanprover/lean4:v4.37.0\n",
         }.items():
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             (self.root / name).write_text(text)
@@ -264,7 +264,7 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(kind, "native")
         self.assertEqual(info["commit"], self.metadata["commit"])
         self.assertEqual(set(info), {*self.metadata, "target", "rustc", "e2e", "lean_toolchain"})
-        self.assertEqual(info["lean_toolchain"], "leanprover/lean4:v4.33.1")
+        self.assertEqual(info["lean_toolchain"], "leanprover/lean4:v4.37.0")
         extracted = self.root.parent / "extracted"
         release.unpack(archive, extracted)
         name = "solcore-v0.1.0-x86_64-unknown-linux-gnu"

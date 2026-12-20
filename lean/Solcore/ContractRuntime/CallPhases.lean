@@ -412,7 +412,7 @@ theorem toCallResume_run_ofCallResume
       · dsimp only
         by_cases bounded : (resumeInputBytes (CallResumeExecution.request contract.keptWords bytes)
             child.status child.data).size < Core.wordModulus
-        · rw [dif_pos bounded, dif_pos bounded]
+        · rw [dite_eq_left bounded, dite_eq_left bounded]
           generalize phase? contract.resume (withCodeAt child.world parent contract.resume.code)
             (parentInvocation parent caller ⟨_, bounded⟩) fuel = resumedRun
           rcases resumedRun with _ | (resumed | _)
@@ -421,7 +421,7 @@ theorem toCallResume_run_ofCallResume
             generalize resumed.outcome = last
             rcases last with returned | reverted | reason <;> rfl
           · rfl
-        · rw [dif_neg bounded, dif_neg bounded]
+        · rw [dite_eq_right bounded, dite_eq_right bounded]
           rfl
     · rfl
     · rfl
@@ -615,7 +615,7 @@ theorem resumeFrom_ofChain (registry : CheckedContractRegistry) (contract : Call
       · rfl
       · dsimp only
         by_cases bounded : (resumeInputBytes request child.status child.data).size < Core.wordModulus
-        · rw [dif_pos bounded, dif_pos bounded]
+        · rw [dite_eq_left bounded, dite_eq_left bounded]
           generalize phase? contract.last (withCodeAt child.world parent contract.last.code)
             (parentInvocation parent caller ⟨_, bounded⟩) fuel = resumedRun
           rcases resumedRun with _ | (resumed | _)
@@ -624,7 +624,7 @@ theorem resumeFrom_ofChain (registry : CheckedContractRegistry) (contract : Call
             generalize resumed.outcome = last
             rcases last with returned | reverted | reason <;> rfl
           · rfl
-        · rw [dif_neg bounded, dif_neg bounded]
+        · rw [dite_eq_right bounded, dite_eq_right bounded]
           rfl
   | cons middle rest ih =>
       intro index calls request world
@@ -635,7 +635,7 @@ theorem resumeFrom_ofChain (registry : CheckedContractRegistry) (contract : Call
       · rfl
       · dsimp only
         by_cases bounded : (resumeInputBytes request child.status child.data).size < Core.wordModulus
-        · rw [dif_pos bounded, dif_pos bounded]
+        · rw [dite_eq_left bounded, dite_eq_left bounded]
           generalize phase? middle (withCodeAt child.world parent middle.code)
             (parentInvocation parent caller ⟨_, bounded⟩) fuel = resumedRun
           rcases resumedRun with _ | (resumed | _)
@@ -647,7 +647,7 @@ theorem resumeFrom_ofChain (registry : CheckedContractRegistry) (contract : Call
             · rfl
             · rfl
           · rfl
-        · rw [dif_neg bounded, dif_neg bounded]
+        · rw [dite_eq_right bounded, dite_eq_right bounded]
           rfl
 
 /-- The call chain is the special case of request phases and one last finish

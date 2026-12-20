@@ -929,7 +929,7 @@ structure ImplementationShape (program : CheckedProgram) (implementation : Progr
   genericMember : shape.generic ∈ program.signatures.functions
 
 theorem ImplementationShape.statementTyping {program implementation type}
-    (given : ImplementationShape program implementation type)
+    (givenShape : ImplementationShape program implementation type)
     (catalog : SignatureCatalogWellFormed program.signatures)
     (implementationMember : implementation ∈ program.signatures.implementations)
     {method trait function}
@@ -939,46 +939,46 @@ theorem ImplementationShape.statementTyping {program implementation type}
       (implementation.functionSignatureOfMethodWithTrait trait method) 1024 = .ok function) :
     CheckedBodyStatementsHaveType program.signatures
       (implementation.functionSignatureOfMethodWithTrait trait method) function := by
-  rw [given.methods] at member
+  rw [givenShape.methods] at member
   cases List.mem_singleton.mp member
-  have sameTrait := Option.some.inj (lookup.symm.trans given.traitLookup)
+  have sameTrait := Option.some.inj (lookup.symm.trans givenShape.traitLookup)
   subst trait
-  have sameFunction := Except.ok.inj (checked.symm.trans given.checked)
+  have sameFunction := Except.ok.inj (checked.symm.trans givenShape.checked)
   subst function
   have implementationFormed := catalog.implementations_semantic implementation implementationMember
-  have methodMember : given.method ∈ implementation.methods := by rw [given.methods]; simp
-  have methodFormed := implementationFormed.methods given.method methodMember
+  have methodMember : givenShape.method ∈ implementation.methods := by rw [givenShape.methods]; simp
+  have methodFormed := implementationFormed.methods givenShape.method methodMember
   obtain ⟨semanticTrait, traitMethod, semanticTraitMember, selectedHeadTrait,
     traitMethodMember, traitMethodId, _, _, _, _, _, _⟩ :=
     methodFormed.trait_method.resolve_right fun builtin =>
-      BuiltinIntImplMethod.not_of_trait? catalog implementationMember given.traitLookup builtin.1
+      BuiltinIntImplMethod.not_of_trait? catalog implementationMember givenShape.traitLookup builtin.1
   have rawLookup : program.signatures.traits.find?
-      (fun candidate => decide (candidate.id = given.method.traitMethod.trait)) = some given.trait := by
-    simpa [ProgramSignatures.trait?] using given.traitLookup
-  have selectedMember : given.trait ∈ program.signatures.traits := List.mem_of_find?_eq_some rawLookup
-  have selectedId : given.trait.id = given.method.traitMethod.trait :=
+      (fun candidate => decide (candidate.id = givenShape.method.traitMethod.trait)) = some givenShape.trait := by
+    simpa [ProgramSignatures.trait?] using givenShape.traitLookup
+  have selectedMember : givenShape.trait ∈ program.signatures.traits := List.mem_of_find?_eq_some rawLookup
+  have selectedId : givenShape.trait.id = givenShape.method.traitMethod.trait :=
     of_decide_eq_true (List.find?_some
-      (p := fun candidate : ProgramTraitSignature => decide (candidate.id = given.method.traitMethod.trait)) rawLookup)
+      (p := fun candidate : ProgramTraitSignature => decide (candidate.id = givenShape.method.traitMethod.trait)) rawLookup)
   have traitMethodFormed := (catalog.traits_semantic semanticTrait semanticTraitMember).methods traitMethod traitMethodMember
-  have semanticId : semanticTrait.id = given.method.traitMethod.trait := by
+  have semanticId : semanticTrait.id = givenShape.method.traitMethod.trait := by
     rw [← traitMethodFormed.owner]
     exact congrArg ProgramTraitMethodId.trait traitMethodId
-  have traitEq : given.trait = semanticTrait :=
+  have traitEq : givenShape.trait = semanticTrait :=
     Frontend.trait_signature_eq_of_mem_of_id_eq catalog.trait_ids
       selectedMember semanticTraitMember (selectedId.trans semanticId.symm)
-  have headTrait : implementation.head.trait = .declaration given.trait.id := by
+  have headTrait : implementation.head.trait = .declaration givenShape.trait.id := by
     rw [traitEq]
     exact selectedHeadTrait
   have predicatesFixed := methodAssumptions_applySubstitution_eq_self catalog
-    implementationMember methodMember selectedMember headTrait given.function.substitution
+    implementationMember methodMember selectedMember headTrait givenShape.function.substitution
   have ledger : ScopedRequirementLedgerWellFormed
-      (checkedBodyContext program.signatures (implementation.functionSignatureOfMethodWithTrait given.trait given.method) given.function)
-      given.function.typedBody := by
+      (checkedBodyContext program.signatures (implementation.functionSignatureOfMethodWithTrait givenShape.trait givenShape.method) givenShape.function)
+      givenShape.function.typedBody := by
     apply ScopedRequirementLedgerWellFormed.transportContext
       (source := SourceInferenceSoundness.checkedFinalizedRequirementContext program.signatures
-        (implementation.functionSignatureOfMethodWithTrait given.trait given.method) given.function)
+        (implementation.functionSignatureOfMethodWithTrait givenShape.trait givenShape.method) givenShape.function)
       (target := checkedBodyContext program.signatures
-        (implementation.functionSignatureOfMethodWithTrait given.trait given.method) given.function)
+        (implementation.functionSignatureOfMethodWithTrait givenShape.trait givenShape.method) givenShape.function)
     · rfl
     · simpa only [checkedBodyContext, declarationContext, Context.ofSignatures, Context.forDeclaration,
         Context.withAssumptions, Context.withSolvedRequirements, Context.withResidualTypeVariables,
@@ -986,9 +986,9 @@ theorem ImplementationShape.statementTyping {program implementation type}
         ProgramImplementationSignature.functionSignatureOfMethodWithTrait,
         ProgramImplementationSignature.functionSignatureOfMethod] using predicatesFixed.symm
     · rfl
-    · exact SourceInferenceSoundness.checkFunctionBody_success_scopedRequirementLedgerWellFormed given.checked
-  have header := CheckedBodyHeaderWellFormed.ofCheckImplementationMethod implementationFormed methodFormed given.checked
-  exact given.shape.statementTyping program.signatures header given.genericMember ledger
+    · exact SourceInferenceSoundness.checkFunctionBody_success_scopedRequirementLedgerWellFormed givenShape.checked
+  have header := CheckedBodyHeaderWellFormed.ofCheckImplementationMethod implementationFormed methodFormed givenShape.checked
+  exact givenShape.shape.statementTyping program.signatures header givenShape.genericMember ledger
 
 def observeImplementation (program : CheckedProgram) (implementation : ProgramImplementationSignature)
     (type : TypeSystem.Ty) (generic : ProgramFunctionSignature)
@@ -2064,21 +2064,21 @@ structure GenericImplementation (implementation : ProgramImplementationSignature
   methods : ∀ method, method ∈ implementation.methods → method.wherePredicates = []
 
 theorem GenericImplementation.formed {implementation : ProgramImplementationSignature}
-    (given : GenericImplementation implementation) {method : ProgramImplMethodSignature}
+    (givenImplementation : GenericImplementation implementation) {method : ProgramImplMethodSignature}
     (member : method ∈ implementation.methods) :
     CallableCoercionMethodInstantiation.Formation implementation method := by
-  obtain ⟨parameter, parameters, subject⟩ := given.head
+  obtain ⟨parameter, parameters, subject⟩ := givenImplementation.head
   refine ⟨parameters ▸ List.nodup_cons.mpr ⟨by simp, List.nodup_nil⟩, ?_, ?_, ?_⟩
   · intro metavariable
-    simp [TypedTraitResolution.VariableOccursInPredicate, subject, given.arguments, TypeSystem.Ty.freeVariables]
+    simp [TypedTraitResolution.VariableOccursInPredicate, subject, givenImplementation.arguments, TypeSystem.Ty.freeVariables]
   · intro actual occurs
     have same : parameter = actual := by
-      simpa [TypedTraitResolution.ParameterOccursInPredicate, subject, given.arguments,
+      simpa [TypedTraitResolution.ParameterOccursInPredicate, subject, givenImplementation.arguments,
         TypeSystem.TypeParameterOccurs] using occurs
     rw [parameters, ← same]
     simp
   · intro predicate predicateMember actual _occurs
-    rw [given.methods method member] at predicateMember
+    rw [givenImplementation.methods method member] at predicateMember
     cases predicateMember
 
 def observeGenericImplementation (implementation : ProgramImplementationSignature) :
@@ -2297,9 +2297,9 @@ structure OrdinaryInventory (fixture : CompiledFixture) (observed : ObservedProg
   identityBoolSlot : identityBoolHeader.header.slot = observed.identityBoolRow.index
   identityBoolSignature : identityBoolHeader.header.named.signature = observed.identityBoolRow.global
 
-def OrdinaryInventory.rows {fixture observed} (given : OrdinaryInventory fixture observed) :
-    Inventory [given.wordInput, given.boolInput, given.makeWordInput, given.makeBoolInput, given.relayWordInput, given.relayBoolInput, given.useWordInput, given.useBoolInput, given.identityWordInput, given.identityBoolInput] :=
-  .cons given.wordPacket (.cons given.boolPacket (.cons given.makeWordPacket (.cons given.makeBoolPacket (.cons given.relayWordPacket (.cons given.relayBoolPacket (.cons given.useWordPacket (.cons given.useBoolPacket (.cons given.identityWordPacket (.cons given.identityBoolPacket (.nil))))))))))
+def OrdinaryInventory.rows {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    Inventory [givenInventory.wordInput, givenInventory.boolInput, givenInventory.makeWordInput, givenInventory.makeBoolInput, givenInventory.relayWordInput, givenInventory.relayBoolInput, givenInventory.useWordInput, givenInventory.useBoolInput, givenInventory.identityWordInput, givenInventory.identityBoolInput] :=
+  .cons givenInventory.wordPacket (.cons givenInventory.boolPacket (.cons givenInventory.makeWordPacket (.cons givenInventory.makeBoolPacket (.cons givenInventory.relayWordPacket (.cons givenInventory.relayBoolPacket (.cons givenInventory.useWordPacket (.cons givenInventory.useBoolPacket (.cons givenInventory.identityWordPacket (.cons givenInventory.identityBoolPacket (.nil))))))))))
 
 theorem ordinary_inventory (fixture : CompiledFixture) (observed : ObservedProgram fixture) :
     Nonempty (OrdinaryInventory fixture observed) := by
@@ -2315,54 +2315,54 @@ theorem ordinary_inventory (fixture : CompiledFixture) (observed : ObservedProgr
   obtain ⟨identityBoolInput, identityBoolSame, identityBoolPacket, identityBoolHeader, identityBoolAligned, identityBoolSlot, identityBoolSignature⟩ := observed.identityBoolRow.issue
   exact ⟨{wordInput, wordSame, wordPacket, wordHeader, wordAligned, wordSlot, wordSignature, boolInput, boolSame, boolPacket, boolHeader, boolAligned, boolSlot, boolSignature, makeWordInput, makeWordSame, makeWordPacket, makeWordHeader, makeWordAligned, makeWordSlot, makeWordSignature, makeBoolInput, makeBoolSame, makeBoolPacket, makeBoolHeader, makeBoolAligned, makeBoolSlot, makeBoolSignature, relayWordInput, relayWordSame, relayWordPacket, relayWordHeader, relayWordAligned, relayWordSlot, relayWordSignature, relayBoolInput, relayBoolSame, relayBoolPacket, relayBoolHeader, relayBoolAligned, relayBoolSlot, relayBoolSignature, useWordInput, useWordSame, useWordPacket, useWordHeader, useWordAligned, useWordSlot, useWordSignature, useBoolInput, useBoolSame, useBoolPacket, useBoolHeader, useBoolAligned, useBoolSlot, useBoolSignature, identityWordInput, identityWordSame, identityWordPacket, identityWordHeader, identityWordAligned, identityWordSlot, identityWordSignature, identityBoolInput, identityBoolSame, identityBoolPacket, identityBoolHeader, identityBoolAligned, identityBoolSlot, identityBoolSignature}⟩
 
-theorem OrdinaryInventory.word_member {fixture observed} (given : OrdinaryInventory fixture observed) :
-    given.wordHeader.header ∈ headers given.rows := by
-  rw [given.wordAligned]
+theorem OrdinaryInventory.word_member {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    givenInventory.wordHeader.header ∈ headers givenInventory.rows := by
+  rw [givenInventory.wordAligned]
   simp [OrdinaryInventory.rows, headers]
 
-theorem OrdinaryInventory.bool_member {fixture observed} (given : OrdinaryInventory fixture observed) :
-    given.boolHeader.header ∈ headers given.rows := by
-  rw [given.boolAligned]
+theorem OrdinaryInventory.bool_member {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    givenInventory.boolHeader.header ∈ headers givenInventory.rows := by
+  rw [givenInventory.boolAligned]
   simp [OrdinaryInventory.rows, headers]
 
-theorem OrdinaryInventory.makeWord_member {fixture observed} (given : OrdinaryInventory fixture observed) :
-    given.makeWordHeader.header ∈ headers given.rows := by
-  rw [given.makeWordAligned]
+theorem OrdinaryInventory.makeWord_member {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    givenInventory.makeWordHeader.header ∈ headers givenInventory.rows := by
+  rw [givenInventory.makeWordAligned]
   simp [OrdinaryInventory.rows, headers]
 
-theorem OrdinaryInventory.makeBool_member {fixture observed} (given : OrdinaryInventory fixture observed) :
-    given.makeBoolHeader.header ∈ headers given.rows := by
-  rw [given.makeBoolAligned]
+theorem OrdinaryInventory.makeBool_member {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    givenInventory.makeBoolHeader.header ∈ headers givenInventory.rows := by
+  rw [givenInventory.makeBoolAligned]
   simp [OrdinaryInventory.rows, headers]
 
-theorem OrdinaryInventory.relayWord_member {fixture observed} (given : OrdinaryInventory fixture observed) :
-    given.relayWordHeader.header ∈ headers given.rows := by
-  rw [given.relayWordAligned]
+theorem OrdinaryInventory.relayWord_member {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    givenInventory.relayWordHeader.header ∈ headers givenInventory.rows := by
+  rw [givenInventory.relayWordAligned]
   simp [OrdinaryInventory.rows, headers]
 
-theorem OrdinaryInventory.relayBool_member {fixture observed} (given : OrdinaryInventory fixture observed) :
-    given.relayBoolHeader.header ∈ headers given.rows := by
-  rw [given.relayBoolAligned]
+theorem OrdinaryInventory.relayBool_member {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    givenInventory.relayBoolHeader.header ∈ headers givenInventory.rows := by
+  rw [givenInventory.relayBoolAligned]
   simp [OrdinaryInventory.rows, headers]
 
-theorem OrdinaryInventory.useWord_member {fixture observed} (given : OrdinaryInventory fixture observed) :
-    given.useWordHeader.header ∈ headers given.rows := by
-  rw [given.useWordAligned]
+theorem OrdinaryInventory.useWord_member {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    givenInventory.useWordHeader.header ∈ headers givenInventory.rows := by
+  rw [givenInventory.useWordAligned]
   simp [OrdinaryInventory.rows, headers]
 
-theorem OrdinaryInventory.useBool_member {fixture observed} (given : OrdinaryInventory fixture observed) :
-    given.useBoolHeader.header ∈ headers given.rows := by
-  rw [given.useBoolAligned]
+theorem OrdinaryInventory.useBool_member {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    givenInventory.useBoolHeader.header ∈ headers givenInventory.rows := by
+  rw [givenInventory.useBoolAligned]
   simp [OrdinaryInventory.rows, headers]
 
-theorem OrdinaryInventory.identityWord_member {fixture observed} (given : OrdinaryInventory fixture observed) :
-    given.identityWordHeader.header ∈ headers given.rows := by
-  rw [given.identityWordAligned]
+theorem OrdinaryInventory.identityWord_member {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    givenInventory.identityWordHeader.header ∈ headers givenInventory.rows := by
+  rw [givenInventory.identityWordAligned]
   simp [OrdinaryInventory.rows, headers]
 
-theorem OrdinaryInventory.identityBool_member {fixture observed} (given : OrdinaryInventory fixture observed) :
-    given.identityBoolHeader.header ∈ headers given.rows := by
-  rw [given.identityBoolAligned]
+theorem OrdinaryInventory.identityBool_member {fixture observed} (givenInventory : OrdinaryInventory fixture observed) :
+    givenInventory.identityBoolHeader.header ∈ headers givenInventory.rows := by
+  rw [givenInventory.identityBoolAligned]
   simp [OrdinaryInventory.rows, headers]
 
 /-- Actual instantiation metadata selects one exact ordinary row even while
@@ -2407,12 +2407,12 @@ theorem ObservedRow.global_slot {fixture : CompiledFixture} {signature : Program
 /-- The four actual public entries are covered by their ordinary Source
 headers; the complete physical cache separately retains both method slots. -/
 theorem OrdinaryInventory.public_coverage {fixture observed}
-    (given : OrdinaryInventory fixture observed) :
+    (givenInventory : OrdinaryInventory fixture observed) :
     RecursiveNamedPublicRootCoverage.Coverage
       (compiled := fixture.recipe.compiled)
       (values := .initial fixture.recipe.compiled.compatible.checked)
       (ambient := CallableIndexedAmbient.ambientDefinitions fixture.recipe.compiled.indexed)
-      (headers given.rows) := by
+      (headers givenInventory.rows) := by
   intro entry member named slot found
   have entryKey : entry.key ∈ [observed.wordRow.row.key, observed.boolRow.row.key,
       observed.useWordRow.row.key, observed.useBoolRow.row.key] := by
@@ -2424,13 +2424,13 @@ theorem OrdinaryInventory.public_coverage {fixture observed}
   simp only [List.mem_cons, List.not_mem_nil, or_false] at entryKey
   rcases entryKey with same | same | same | same
   · have slots := observed.wordRow.global_slot selected (namedKey.trans same)
-    exact ⟨given.wordHeader.header, given.word_member, given.wordSlot.trans slots.2.symm⟩
+    exact ⟨givenInventory.wordHeader.header, givenInventory.word_member, givenInventory.wordSlot.trans slots.2.symm⟩
   · have slots := observed.boolRow.global_slot selected (namedKey.trans same)
-    exact ⟨given.boolHeader.header, given.bool_member, given.boolSlot.trans slots.2.symm⟩
+    exact ⟨givenInventory.boolHeader.header, givenInventory.bool_member, givenInventory.boolSlot.trans slots.2.symm⟩
   · have slots := observed.useWordRow.global_slot selected (namedKey.trans same)
-    exact ⟨given.useWordHeader.header, given.useWord_member, given.useWordSlot.trans slots.2.symm⟩
+    exact ⟨givenInventory.useWordHeader.header, givenInventory.useWord_member, givenInventory.useWordSlot.trans slots.2.symm⟩
   · have slots := observed.useBoolRow.global_slot selected (namedKey.trans same)
-    exact ⟨given.useBoolHeader.header, given.useBool_member, given.useBoolSlot.trans slots.2.symm⟩
+    exact ⟨givenInventory.useBoolHeader.header, givenInventory.useBool_member, givenInventory.useBoolSlot.trans slots.2.symm⟩
 
 end Tests.SourceCoreMethodOriginEvidence
 end

@@ -299,8 +299,8 @@ theorem acceptToken_eq_ok_of_exactTokenParses
   change input.cursor < input.window.endIndex ∧
     input.tokens[input.cursor]? = some { span, value := kind } at current
   have found : input.peek? = some { span, value := kind } := by
-    simp only [State.peek?, current.1, if_true, current.2]
-  simp only [acceptToken, found, accepted, if_true]
+    simp only [State.peek?, current.1, ite_true, current.2]
+  simp only [acceptToken, found, accepted, ite_true]
 
 /-- Every successful token consumer preserves the complete raw diagnostic list. -/
 theorem acceptToken_success_diagnostics_eq
@@ -445,7 +445,7 @@ private theorem acceptToken_eq_rejectAt_of_absence
       next accepted =>
         have result : acceptToken expected context accepts input =
             .ok token { input with cursor := input.cursor + 1 } := by
-          simp only [acceptToken, found, accepted, if_true]
+          simp only [acceptToken, found, accepted, ite_true]
         exact False.elim (absent ⟨token.span, sound result⟩)
       next => rfl
 

@@ -56,7 +56,7 @@ elab "solcore_abi_dispatch_dirty " dispatch:ident args:ident decoder:ident head:
       rw [size]
       exact bound
     have decoded (proxy reader : Value) (cells : List Cell) := $(field args `law) ext proxy reader ⟨cells,h.evm⟩ bound
-    simp only [dirty, decodedResult, decodedState, Option.isSome, Bool.false_eq_true, if_false] at decoded
+    simp only [dirty, decodedResult, decodedState, Option.isSome, Bool.false_eq_true, ite_false] at decoded
     solcore_run $dispatch:ident [enough, calldataAt_constructed, guardedResult, guardedState]))
 
 end Solcore.Prove.StdLaws

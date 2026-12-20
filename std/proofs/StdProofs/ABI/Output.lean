@@ -55,7 +55,7 @@ private theorem return_word_buffer (ptr : Word) (encoded : Evm.State) (v : Word)
     Nat.mod_eq_of_lt (show ptr.val + 32 < wordModulus by omega)
   change frameOutput (ptr.add w32) (Evm.readWord encoded.memory ptr.val) (grow encoded (ptr.val + 32)) = _
   rw [length, header]
-  simp only [frameOutput, show (w32).val = 32 by rfl, if_neg (show 32 ≠ 0 by decide), start, if_pos fits, bytes, payload]
+  simp only [frameOutput, show (w32).val = 32 by rfl, ite_eq_right (show 32 ≠ 0 by decide), start, ite_eq_left fits, bytes, payload]
 
 private theorem wordBuffer_header (ptr : Word) (s : Evm.State) (v : Word) :
     grow (wordBufferAt ptr s v) (ptr.val + 32) = wordBufferAt ptr s v := by
@@ -78,7 +78,7 @@ private theorem allocation_length_fits {s : Evm.State} {start v ptr : Word} {fin
     (allocated : wordAllocationAt start s v = (some ptr, final)) : ptr.val + 32 ≤ wordModulus := by
   by_cases df : (start.add w32).val + 32 ≤ wordModulus
   · by_cases hf : start.val + 32 ≤ wordModulus
-    · simp only [wordAllocationAt, if_pos df, if_pos hf, Prod.mk.injEq, Option.some.injEq] at allocated
+    · simp only [wordAllocationAt, ite_eq_left df, ite_eq_left hf, Prod.mk.injEq, Option.some.injEq] at allocated
       exact allocated.1 ▸ hf
     · simp [wordAllocationAt, df, hf] at allocated
   · simp [wordAllocationAt, df] at allocated
@@ -123,8 +123,8 @@ theorem encodeAndReturn_word {p : Program} (ext : Sol.Std.program.Extends p)
     CallOutcome (encodeAndReturn p (applyFunction p EncodeUnit.instantiation EncodeUnit.evidence [.unit])) h
       (.error (.fault (.halted finish.1))) finish.2 := by
   by_cases fits : (freePtr h.evm).val + 32 ≤ wordModulus
-  · simpa only [unitDispatchEnd, if_pos fits] using encodeAndReturn_buffer ext (ptr := freePtr h.evm) (final := unitEncoded h.evm) (h := h) (abiEncodeUnit_law ext h fits) fits
-  · simpa only [unitDispatchEnd, if_neg fits] using encodeAndReturn_fault (p := p) (abiEncodeUnit_invalid ext h fits)
+  · simpa only [unitDispatchEnd, ite_eq_left fits] using encodeAndReturn_buffer ext (ptr := freePtr h.evm) (final := unitEncoded h.evm) (h := h) (abiEncodeUnit_law ext h fits) fits
+  · simpa only [unitDispatchEnd, ite_eq_right fits] using encodeAndReturn_fault (p := p) (abiEncodeUnit_invalid ext h fits)
 
 @[solcore_law] theorem boolDispatchEnd {p} (ext : Sol.Std.program.Extends p) (b : Bool) (h : Heap) :
     let finish := wordDispatchEnd h.evm (flagWord b)

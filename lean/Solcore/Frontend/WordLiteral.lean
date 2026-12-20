@@ -89,20 +89,20 @@ theorem NumericDigitDenotes.complete {radix : NumericRadix} {character : Char} {
   cases denotes with
   | decimal bounded code =>
       have decimalRange : 48 ≤ character.toNat ∧ character.toNat ≤ 57 := by omega
-      simp only [numericDigitValue?, if_pos decimalRange]
+      simp only [numericDigitValue?, ite_eq_left decimalRange]
       congr 1
       omega
   | hexLower lower upper code =>
       have notDecimal : ¬ (48 ≤ character.toNat ∧ character.toNat ≤ 57) := by omega
       have lowerRange : 97 ≤ character.toNat ∧ character.toNat ≤ 102 := by omega
-      simp only [numericDigitValue?, if_neg notDecimal, if_pos lowerRange]
+      simp only [numericDigitValue?, ite_eq_right notDecimal, ite_eq_left lowerRange]
       congr 1
       omega
   | hexUpper lower upper code =>
       have notDecimal : ¬ (48 ≤ character.toNat ∧ character.toNat ≤ 57) := by omega
       have notLower : ¬ (97 ≤ character.toNat ∧ character.toNat ≤ 102) := by omega
       have upperRange : 65 ≤ character.toNat ∧ character.toNat ≤ 70 := by omega
-      simp only [numericDigitValue?, if_neg notDecimal, if_neg notLower, if_pos upperRange]
+      simp only [numericDigitValue?, ite_eq_right notDecimal, ite_eq_right notLower, ite_eq_left upperRange]
       congr 1
       omega
 
@@ -111,23 +111,23 @@ theorem numericDigitValue?_sound {radix : NumericRadix} {character : Char} {digi
     NumericDigitDenotes radix character digit := by
   by_cases decimalRange : 48 ≤ character.toNat ∧ character.toNat ≤ 57
   · have same : character.toNat - 48 = digit := by
-      simpa only [numericDigitValue?, if_pos decimalRange, Option.some.injEq] using result
+      simpa only [numericDigitValue?, ite_eq_left decimalRange, Option.some.injEq] using result
     exact .decimal (by omega) (by omega)
   · cases radix with
-    | decimal => simp only [numericDigitValue?, if_neg decimalRange, reduceCtorEq] at result
+    | decimal => simp only [numericDigitValue?, ite_eq_right decimalRange, reduceCtorEq] at result
     | hexadecimal =>
         by_cases lowerRange : 97 ≤ character.toNat ∧ character.toNat ≤ 102
         · have same : character.toNat - 87 = digit := by
-            simpa only [numericDigitValue?, if_neg decimalRange, if_pos lowerRange,
+            simpa only [numericDigitValue?, ite_eq_right decimalRange, ite_eq_left lowerRange,
               Option.some.injEq] using result
           exact .hexLower (by omega) (by omega) (by omega)
         · by_cases upperRange : 65 ≤ character.toNat ∧ character.toNat ≤ 70
           · have same : character.toNat - 55 = digit := by
-              simpa only [numericDigitValue?, if_neg decimalRange, if_neg lowerRange,
-                if_pos upperRange, Option.some.injEq] using result
+              simpa only [numericDigitValue?, ite_eq_right decimalRange, ite_eq_right lowerRange,
+                ite_eq_left upperRange, Option.some.injEq] using result
             exact .hexUpper (by omega) (by omega) (by omega)
-          · simp only [numericDigitValue?, if_neg decimalRange, if_neg lowerRange,
-              if_neg upperRange, reduceCtorEq] at result
+          · simp only [numericDigitValue?, ite_eq_right decimalRange, ite_eq_right lowerRange,
+              ite_eq_right upperRange, reduceCtorEq] at result
 
 theorem numericDigitValue?_iff {radix : NumericRadix} {character : Char} {digit : Nat} :
     numericDigitValue? radix character = some digit ↔ NumericDigitDenotes radix character digit :=

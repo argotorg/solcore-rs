@@ -62,7 +62,7 @@ private theorem revert_message (ptr : Word) (bs : Evm.Bytes) (s : Evm.State)
   simp only [off, len, grow, holds.bytes]
   by_cases empty : bs.length = 0
   · simp [messageState, List.eq_nil_of_length_eq_zero empty]
-  · simp only [empty, if_false, if_pos (show ptr.val + 32 + bs.length ≤ wordModulus by omega)]
+  · simp only [empty, ite_false, ite_eq_left (show ptr.val + 32 + bs.length ≤ wordModulus by omega)]
     have grows : (ptr.val + 32 + 31) / 32 * 32 ≤ (ptr.val + 32 + bs.length + 31) / 32 * 32 :=
       Nat.mul_le_mul_right _ (Nat.div_le_div_right (by omega))
     simp only [messageState, Evm.expandedSize, Nat.max_assoc, Nat.max_eq_right grows]

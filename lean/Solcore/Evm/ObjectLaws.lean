@@ -41,8 +41,8 @@ theorem CallArgs.applyReply_withView (m : CallArgs) (s : State) (v : Option Obje
   | success d e =>
     unfold CallArgs.applyReply CallArgs.commit
     by_cases h : m.kind = .staticcall
-    · simp only [h, if_true]; rfl
-    · simp only [h, if_false]; rfl
+    · simp only [h, ite_true]; rfl
+    · simp only [h, ite_false]; rfl
 
 theorem CallArgs.run_withView (m : CallArgs) (s : State) (v : Option ObjectView) :
     m.run (s.withView v) = (m.run s).withView v := by
@@ -60,7 +60,7 @@ theorem CreateArgs.complete_withView (s : State) (q : CreateQuestion) (a : Answe
   | failure => rfl
   | success code e =>
     by_cases valid : validCode code = true
-    · simp only [CreateArgs.complete, valid, if_true]; rfl
+    · simp only [CreateArgs.complete, valid, ite_true]; rfl
     · simp only [CreateArgs.complete, valid]; rfl
 
 theorem CreateArgs.request?_withView (m : CreateArgs) (s c : State) (v w : Option ObjectView) :
@@ -83,7 +83,7 @@ theorem CreateArgs.run_withView (m : CreateArgs) (s : State) (v : Option ObjectV
     unfold CreateArgs.attempt CreateArgs.entry
     rw [same, request]
     by_cases blocked : m.blocked t = true
-    · simp only [blocked, if_true]; rfl
+    · simp only [blocked, ite_true]; rfl
     · simp only [blocked]
       cases m.request? t (CreateArgs.bump t) with
       | none => rfl
@@ -104,9 +104,9 @@ theorem returndatacopy_withView (d i n : Word) (s : State) (v : Option ObjectVie
   have same : (s.withView v).returndata = s.returndata := rfl
   rw [same]
   by_cases fits : i.val + n.val ≤ s.returndata.length
-  · simp only [fits, if_true]
+  · simp only [fits, ite_true]
     exact withMemory_withView fun _ => by rfl
-  · simp only [fits, if_false]; rfl
+  · simp only [fits, ite_false]; rfl
 
 theorem mload_withView (a : Word) (s : State) (v : Option ObjectView) :
     mload a (s.withView v) = (mload a s).withView v := by
@@ -242,7 +242,7 @@ theorem mstore_fits (offset value : Word) (s : State) (fits : offset.val + 32 �
       memorySize := expandedSize s.memorySize (offset.val + 32),
       memory := writeWord s.memory offset.val value } := by
   unfold mstore withMemory
-  rw [if_neg (by decide), if_pos fits]
+  rw [ite_eq_right (by decide), ite_eq_left fits]
 
 namespace ObjectView
 
@@ -282,7 +282,7 @@ theorem patch_writes (base value : Word) : ∀ (sites : List Nat) (s : State),
       have := outside q List.mem_cons_self
       rw [hval]
       unfold writeWord writeBytes
-      rw [dif_neg (by simp only [wordBytes_length]; omega)]
+      rw [dite_eq_right (by simp only [wordBytes_length]; omega)]
 
 end ObjectView
 

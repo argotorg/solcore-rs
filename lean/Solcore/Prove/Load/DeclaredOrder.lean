@@ -82,7 +82,7 @@ theorem lookup?_filterMap (f : TypeParameterId → Option Ty) :
           unfold ParameterSubstitution.lookup?
           by_cases same : q = p
           · subst same; simp [fq]
-          · rw [if_neg same, tail]
+          · rw [ite_eq_right same, tail]
             have : p ≠ q := fun h => same h.symm
             simp [this]
 
@@ -93,8 +93,8 @@ theorem lookup? {parameters : List TypeParameterId} {s : ParameterSubstitution}
   unfold declaredOrder
   rw [lookup?_filterMap _ exact.parameters_nodup]
   by_cases member : p ∈ parameters
-  · rw [if_pos member]
-  · rw [if_neg member]
+  · rw [ite_eq_left member]
+  · rw [ite_eq_right member]
     refine (lookup?_none fun inDomain => member ?_).symm
     exact exact.domain_permutation.mem_iff.mp inDomain
 

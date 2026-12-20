@@ -257,7 +257,7 @@ private theorem scanHexadecimal?_some_validFor
     next.ValidFor file := by
   fun_cases scanHexadecimal? file state remaining with
   | case1 digit rest isHex tail spelling =>
-      simp only [scanHexadecimal?, isHex, if_true, Option.some.injEq] at result
+      simp only [scanHexadecimal?, isHex, ite_true, Option.some.injEq] at result
       subst next
       apply emitTextToken_validFor valid
       rw [inputEq]
@@ -497,7 +497,7 @@ private theorem scanHexadecimal?_some_remaining_length_lt
     next.remaining.length < ('0' :: remaining).length := by
   fun_cases scanHexadecimal? file state remaining with
   | case1 digit rest isHex tail spelling =>
-      simp only [scanHexadecimal?, isHex, if_true, Option.some.injEq] at result
+      simp only [scanHexadecimal?, isHex, ite_true, Option.some.injEq] at result
       subst next
       have progress := takeWhile_advances isAsciiHexDigit
         (state.cursor + byteSize ['0', 'x', digit]) rest
@@ -805,7 +805,7 @@ theorem step_orderedValidFor (file : SourceFile) (state : State)
   case case9 tail next result _ inputEq =>
     fun_cases scanHexadecimal? file state tail with
     | case1 digit rest isHex scan spelling =>
-        simp only [scanHexadecimal?, isHex, if_true,
+        simp only [scanHexadecimal?, isHex, ite_true,
           Option.some.injEq] at result
         subst next
         have inner := takeWhile_advances isAsciiHexDigit

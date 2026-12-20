@@ -448,7 +448,7 @@ theorem Lambda.reference {id : ExpressionId} {lowered : SourceCoreBasic.LoweredE
     simp only [nativePrefix, List.length_cons, List.length_append, List.length_map, List.length_nil]
     omega
   change (canonical.take (scope.length + (nativePrefix caller).length))[head.code.referenceIndex]? = _
-  rw [List.getElem?_take, if_pos bound, Lambda.reference_index head, ← globals]
+  rw [List.getElem?_take, ite_eq_left bound, Lambda.reference_index head, ← globals]
   exact entry.reference
 
 /-- Source lambda inversion is indexed by the actual closure fields in Code:
@@ -757,7 +757,7 @@ theorem LambdaWith.reference {id : ExpressionId} {lowered : SourceCoreBasic.Lowe
     simp only [nativePrefix, List.length_cons, List.length_append, List.length_map, List.length_nil]
     omega
   change (canonical.take (scope.length + (nativePrefix caller).length))[head.code.referenceIndex]? = _
-  rw [List.getElem?_take, if_pos bound, LambdaWith.reference_index head, ← globals]
+  rw [List.getElem?_take, ite_eq_left bound, LambdaWith.reference_index head, ← globals]
   exact entry.reference
 
 /-- The body keeps the actual Code view, canonical Tree and emitted flow while

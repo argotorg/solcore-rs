@@ -30,7 +30,7 @@ private theorem unaryOperatorAbsentAt_of_peek?_eq_none {input : State}
     have lookup := tokenFound
     simp only [State.declarativeRemainder] at lookup
     unfold State.peek? at found
-    rw [if_pos cursorInside, lookup] at found
+    rw [ite_eq_left cursorInside, lookup] at found
     contradiction
 
 private theorem unaryOperatorAbsentAt_of_unaryOp?_eq_none
@@ -276,7 +276,7 @@ theorem binaryAtPrecedence?_none_absentAt {input : State}
   rw [found] at result
   have selected : (operator.value.precedence == precedence) = true :=
     beq_iff_eq.mpr operatorPrecedence
-  simp only [selected, if_true] at result
+  simp only [selected, ite_true] at result
   contradiction
 
 /-- Binary consumption preserves the diagnostic stack exactly on success. -/

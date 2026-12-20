@@ -2613,8 +2613,8 @@ theorem lookup?_mapIds (mapping : Resolved.LocalId → Resolved.LocalId)
   | cons entry rest ih =>
       rcases entry with ⟨candidate, id⟩
       by_cases same : candidate = spelling
-      · simp only [mapIds, List.map_cons, lookup?, if_pos same, Option.map_some]
-      · simpa only [mapIds, List.map_cons, lookup?, if_neg same] using ih
+      · simp only [mapIds, List.map_cons, lookup?, ite_eq_left same, Option.map_some]
+      · simpa only [mapIds, List.map_cons, lookup?, ite_eq_right same] using ih
 
 theorem lookup_mapIds_iff_exists (mapping : Resolved.LocalId → Resolved.LocalId)
     {table : LocalNameTable} {spelling : String} {renamed : Resolved.LocalId} :

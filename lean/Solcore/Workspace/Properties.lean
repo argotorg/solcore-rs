@@ -380,7 +380,7 @@ theorem mem_duplicateErrors_iff {α : Type} [DecidableEq α]
   | nil => simp [duplicateErrors, AtLeastTwo]
   | cons head tail inductionHypothesis =>
       by_cases member : head ∈ tail
-      · simp only [duplicateErrors, if_pos member, List.singleton_append,
+      · simp only [duplicateErrors, ite_eq_left member, List.singleton_append,
           List.mem_cons]
         rw [inductionHypothesis]
         simp only [atLeastTwo_cons_eq_iff]
@@ -396,7 +396,7 @@ theorem mem_duplicateErrors_iff {α : Type} [DecidableEq α]
             subst value
             exact Or.inl errorEqual.symm
           · exact Or.inr ⟨value, errorEqual, tailRepeated⟩
-      · simp only [duplicateErrors, if_neg member, List.nil_append]
+      · simp only [duplicateErrors, ite_eq_right member, List.nil_append]
         rw [inductionHypothesis]
         simp only [atLeastTwo_cons_eq_iff]
         constructor

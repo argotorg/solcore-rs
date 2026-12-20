@@ -1426,7 +1426,7 @@ theorem optionalYulSemicolon_validForAt (value : YulStmt) (input : State)
   unfold optionalYulSemicolon getState
   simp only [bind]
   by_cases present : isSymbol input .semicolon = true
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     cases semicolonResult : symbol .semicolon .yulStatement input with
     | invariant error => trivial
     | reject failure rejected =>
@@ -1439,7 +1439,7 @@ theorem optionalYulSemicolon_validForAt (value : YulStmt) (input : State)
         simp only [Reply.ValidFor]
         exact ⟨by simpa [valid.2.2] using valueValid,
           valid.2.1, valid.2.2⟩
-  · simp only [present, Bool.false_eq_true, if_false, Reply.ValidFor]
+  · simp only [present, Bool.false_eq_true, ite_false, Reply.ValidFor]
     exact ⟨valueValid, inputValid, rfl⟩
 
 /-- Optional semicolons preserve every ordinary token window. -/
@@ -1476,7 +1476,7 @@ theorem optionalYulSemicolon_value_eq (value parsed : YulStmt)
   unfold optionalYulSemicolon getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .semicolon = true
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     cases semicolonResult : symbol .semicolon .yulStatement input with
     | invariant error => simp [semicolonResult] at result
     | reject failure rejected => simp [semicolonResult] at result
@@ -1484,7 +1484,7 @@ theorem optionalYulSemicolon_value_eq (value parsed : YulStmt)
         simp only [semicolonResult] at result
         cases result
         rfl
-  · simp only [present, Bool.false_eq_true, if_false] at result
+  · simp only [present, Bool.false_eq_true, ite_false] at result
     cases result
     rfl
 
@@ -2248,7 +2248,7 @@ theorem yulLetInitializer_success_sound
   unfold yulLetInitializer getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .colonEqual
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     rcases bind_ok_components result with
       ⟨operator, afterOperator, operatorResult, valueStage⟩
     rcases bind_ok_components valueStage with
@@ -2260,7 +2260,7 @@ theorem yulLetInitializer_success_sound
       (expressionSound diagnosticFree valueResult)
   · have absent : isSymbol input .colonEqual = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent
       (symbolAbsentAt_of_isSymbol_eq_false .colonEqual absent)
@@ -2761,7 +2761,7 @@ theorem optionalYulSemicolon_success_sound (value : YulStmt)
   unfold optionalYulSemicolon getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .semicolon
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     cases semicolonResult : symbol .semicolon .yulStatement input with
     | invariant error => simp [semicolonResult] at result
     | reject failure rejected => simp [semicolonResult] at result
@@ -2773,7 +2773,7 @@ theorem optionalYulSemicolon_success_sound (value : YulStmt)
             semicolonResult)
   · have absent : isSymbol input .semicolon = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent
       (symbolAbsentAt_of_isSymbol_eq_false .semicolon absent)
@@ -2842,12 +2842,12 @@ private theorem optionalYulSemicolon_not_reject (value : YulStmt)
   unfold optionalYulSemicolon getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .semicolon = true
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     rcases symbol_eq_ok_of_isSymbol_eq_true .semicolon .yulStatement present
       with ⟨semicolon, semicolonResult⟩
     simp only [semicolonResult, pure] at result
     contradiction
-  · simp only [present, Bool.false_eq_true, if_false, pure] at result
+  · simp only [present, Bool.false_eq_true, ite_false, pure] at result
     contradiction
 
 /-- Every successful executable optional termination reflects an ordinary
@@ -3010,14 +3010,14 @@ theorem recoverYulStatementAux_success_ordinary_sound (first : SourceSpan) :
       unfold recoverYulStatementAux at result
       by_cases boundary :
           (input.atEnd || isSymbol input .rightBrace) = true
-      · simp only [boundary, if_true] at result
+      · simp only [boundary, ite_true] at result
         unfold finishRecoveredYulStatement at result
         cases result
         exact .stop (yulStatementRejects_of_boundary input boundary)
       · have boundaryFalse :
             (input.atEnd || isSymbol input .rightBrace) = false :=
           Bool.eq_false_iff.mpr boundary
-        simp only [boundaryFalse, Bool.false_eq_true, if_false] at result
+        simp only [boundaryFalse, Bool.false_eq_true, ite_false] at result
         cases advanced : input.advance? with
         | none =>
             simp only [advanced] at result

@@ -255,9 +255,9 @@ theorem skipped_and_exact_depth
   | succ n =>
       rw [evaluateClosedSourceExpression?_logicalAnd, leftCutoff]
       by_cases enough : leftDepth ≤ n
-      · rw [if_pos enough, if_pos (show leftDepth + 1 ≤ n + 1 by omega)]
+      · rw [ite_eq_left enough, ite_eq_left (show leftDepth + 1 ≤ n + 1 by omega)]
         rfl
-      · rw [if_neg enough, if_neg (show ¬ leftDepth + 1 ≤ n + 1 by omega)]
+      · rw [ite_eq_right enough, ite_eq_right (show ¬ leftDepth + 1 ≤ n + 1 by omega)]
         rfl
 
 theorem skipped_or_exact_depth
@@ -273,9 +273,9 @@ theorem skipped_or_exact_depth
   | succ n =>
       rw [evaluateClosedSourceExpression?_logicalOr, leftCutoff]
       by_cases enough : leftDepth ≤ n
-      · rw [if_pos enough, if_pos (show leftDepth + 1 ≤ n + 1 by omega)]
+      · rw [ite_eq_left enough, ite_eq_left (show leftDepth + 1 ≤ n + 1 by omega)]
         rfl
-      · rw [if_neg enough, if_neg (show ¬ leftDepth + 1 ≤ n + 1 by omega)]
+      · rw [ite_eq_right enough, ite_eq_right (show ¬ leftDepth + 1 ≤ n + 1 by omega)]
         rfl
 
 theorem selected_and_exact_depth
@@ -294,20 +294,20 @@ theorem selected_and_exact_depth
   | succ n =>
       rw [evaluateClosedSourceExpression?_logicalAnd, leftCutoff]
       by_cases leftEnough : leftDepth ≤ n
-      · rw [if_pos leftEnough]
+      · rw [ite_eq_left leftEnough]
         change evaluateClosedSourceExpression? n owner names captured middleStore right = _
         rw [rightCutoff]
         by_cases rightEnough : rightDepth ≤ n
-        · rw [if_pos rightEnough, if_pos (show max leftDepth rightDepth + 1 ≤ n + 1 from
+        · rw [ite_eq_left rightEnough, ite_eq_left (show max leftDepth rightDepth + 1 ≤ n + 1 from
             Nat.succ_le_succ (Nat.max_le.mpr ⟨leftEnough, rightEnough⟩))]
         · have insufficient : ¬ max leftDepth rightDepth + 1 ≤ n + 1 := by
             intro enough
             exact rightEnough (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_of_succ_le_succ enough))
-          rw [if_neg rightEnough, if_neg insufficient]
+          rw [ite_eq_right rightEnough, ite_eq_right insufficient]
       · have insufficient : ¬ max leftDepth rightDepth + 1 ≤ n + 1 := by
           intro enough
           exact leftEnough (Nat.le_trans (Nat.le_max_left _ _) (Nat.le_of_succ_le_succ enough))
-        rw [if_neg leftEnough, if_neg insufficient]
+        rw [ite_eq_right leftEnough, ite_eq_right insufficient]
         rfl
 
 theorem selected_or_exact_depth
@@ -326,20 +326,20 @@ theorem selected_or_exact_depth
   | succ n =>
       rw [evaluateClosedSourceExpression?_logicalOr, leftCutoff]
       by_cases leftEnough : leftDepth ≤ n
-      · rw [if_pos leftEnough]
+      · rw [ite_eq_left leftEnough]
         change evaluateClosedSourceExpression? n owner names captured middleStore right = _
         rw [rightCutoff]
         by_cases rightEnough : rightDepth ≤ n
-        · rw [if_pos rightEnough, if_pos (show max leftDepth rightDepth + 1 ≤ n + 1 from
+        · rw [ite_eq_left rightEnough, ite_eq_left (show max leftDepth rightDepth + 1 ≤ n + 1 from
             Nat.succ_le_succ (Nat.max_le.mpr ⟨leftEnough, rightEnough⟩))]
         · have insufficient : ¬ max leftDepth rightDepth + 1 ≤ n + 1 := by
             intro enough
             exact rightEnough (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_of_succ_le_succ enough))
-          rw [if_neg rightEnough, if_neg insufficient]
+          rw [ite_eq_right rightEnough, ite_eq_right insufficient]
       · have insufficient : ¬ max leftDepth rightDepth + 1 ≤ n + 1 := by
           intro enough
           exact leftEnough (Nat.le_trans (Nat.le_max_left _ _) (Nat.le_of_succ_le_succ enough))
-        rw [if_neg leftEnough, if_neg insufficient]
+        rw [ite_eq_right leftEnough, ite_eq_right insufficient]
         rfl
 
 end Tests.ClosedShortCircuitDepth
@@ -1299,19 +1299,19 @@ theorem strict_binary_exact_depth
       rw [evaluateClosedSourceExpression?_strictWordBinary _ _ _ _ _ _ _ _
         meaning.operator_is_strict.1 meaning.operator_is_strict.2, leftCutoff]
       by_cases leftEnough : leftDepth ≤ n
-      · rw [if_pos leftEnough]
+      · rw [ite_eq_left leftEnough]
         simp only [bind, Option.bind_some]
         rw [rightCutoff]
         by_cases rightEnough : rightDepth ≤ n
-        · rw [if_pos rightEnough,
-            if_pos (show max leftDepth rightDepth + 1 ≤ n + 1 by omega)]
+        · rw [ite_eq_left rightEnough,
+            ite_eq_left (show max leftDepth rightDepth + 1 ≤ n + 1 by omega)]
           simp only [Option.bind_some, evaluateStrictWordBinary?_iff.mpr meaning]
           rfl
-        · rw [if_neg rightEnough,
-            if_neg (show ¬ max leftDepth rightDepth + 1 ≤ n + 1 by omega)]
+        · rw [ite_eq_right rightEnough,
+            ite_eq_right (show ¬ max leftDepth rightDepth + 1 ≤ n + 1 by omega)]
           rfl
-      · rw [if_neg leftEnough,
-          if_neg (show ¬ max leftDepth rightDepth + 1 ≤ n + 1 by omega)]
+      · rw [ite_eq_right leftEnough,
+          ite_eq_right (show ¬ max leftDepth rightDepth + 1 ≤ n + 1 by omega)]
         rfl
 
 end Tests.ClosedStrictWordDepth
@@ -1444,14 +1444,14 @@ private def closedLane {captured store src value} (d : Nat)
     | none =>
       have below : n<d := by
         by_cases enough : d≤n
-        · have eq := cut n; rw [run,if_pos enough] at eq; cases eq
+        · have eq := cut n; rw [run,ite_eq_left enough] at eq; cases eq
         · omega
       proof below; check (n<d) "closed exact depth rejection"
     | some (actual,finalStore) =>
       have endpoints : actual=value ∧ finalStore=store := by
         by_cases enough : d≤n
-        · have eq := cut n; rw [run,if_pos enough] at eq; exact Prod.mk.inj (Option.some.inj eq)
-        · have eq := cut n; rw [run,if_neg enough] at eq; cases eq
+        · have eq := cut n; rw [run,ite_eq_left enough] at eq; exact Prod.mk.inj (Option.some.inj eq)
+        · have eq := cut n; rw [run,ite_eq_right enough] at eq; cases eq
       have witness := (image orig actual finalStore).mpr endpoints
       proof endpoints; proof witness; proof ((image orig actual finalStore).mp witness)
       check (n≥d) "closed full actual endpoints proved at sufficient depth"
@@ -1690,14 +1690,14 @@ private def closedLane {captured store src value} (d : Nat)
     | none =>
       have below : n<d := by
         by_cases enough : d≤n
-        · have eq := cut n; rw [run,if_pos enough] at eq; cases eq
+        · have eq := cut n; rw [run,ite_eq_left enough] at eq; cases eq
         · omega
       proof below; check (n<d) "closed exact depth rejection"
     | some (actual,finalStore) =>
       have endpoints : actual=value ∧ finalStore=store := by
         by_cases enough : d≤n
-        · have eq := cut n; rw [run,if_pos enough] at eq; exact Prod.mk.inj (Option.some.inj eq)
-        · have eq := cut n; rw [run,if_neg enough] at eq; cases eq
+        · have eq := cut n; rw [run,ite_eq_left enough] at eq; exact Prod.mk.inj (Option.some.inj eq)
+        · have eq := cut n; rw [run,ite_eq_right enough] at eq; cases eq
       have witness := (image orig actual finalStore).mpr endpoints
       proof endpoints; proof witness; proof ((image orig actual finalStore).mp witness)
       check (n≥d) "closed full actual endpoints proved at sufficient depth"

@@ -102,7 +102,7 @@ theorem pairRead_static (a b : FlatArgs) (width : Word) (s : Evm.State) (ptr off
     rw [FlatArgs.read_pair]
     cases r : a.read s (ptr.val + off.val) <;>
       simp only [r, decodedResult, decodedState, Option.isSome, Prod.mk.injEq, reduceCtorEq, false_and,
-        Option.bind, Bool.false_eq_true, if_false] at left ⊢
+        Option.bind, Bool.false_eq_true, ite_false] at left ⊢
     exact ⟨left.1.symm, left.2.symm⟩
   · have st := staticRead_ok left
     subst st
@@ -119,7 +119,7 @@ theorem pairRead_static (a b : FlatArgs) (width : Word) (s : Evm.State) (ptr off
       rw [FlatArgs.read_pair, ra]
       cases r : b.read t (ptr.val + off.val + a.width) <;>
         simp only [r, decodedResult, decodedState, Option.isSome, Prod.mk.injEq, reduceCtorEq, false_and,
-          Option.bind, Option.map, Bool.false_eq_true, if_false] at right ⊢
+          Option.bind, Option.map, Bool.false_eq_true, ite_false] at right ⊢
       exact ⟨right.1.symm, right.2.symm⟩
     · rw [pairRead_ok_ok left right]
       have st := staticRead_ok right
@@ -129,7 +129,7 @@ theorem pairRead_static (a b : FlatArgs) (width : Word) (s : Evm.State) (ptr off
       rw [FlatArgs.read_pair, ra]
       cases r : b.read u (ptr.val + off.val + a.width) <;>
         simp only [r, decodedResult, decodedState, Option.isSome, Prod.mk.injEq, reduceCtorEq, false_and,
-          Option.bind, Option.map, Except.ok.injEq, if_true] at right ⊢
+          Option.bind, Option.map, Except.ok.injEq, ite_true] at right ⊢
       simp only [right.1, and_true]
 
 /-- A pair of static nodes fits where the static pair does. -/
@@ -205,10 +205,10 @@ def decodeProof (label : Ident) (shape : Term) (facts : Array Term) : CommandEla
       List.foldl_cons, List.foldl_nil, id] at rd
     cases r : ($shape).read h.evm (ptr.val + off.val) with
     | none =>
-      simp only [r, decodedResult, decodedState, Option.isSome, Bool.false_eq_true, if_false, Option.map] at inner ⊢
+      simp only [r, decodedResult, decodedState, Option.isSome, Bool.false_eq_true, ite_false, Option.map] at inner ⊢
       solcore_run $label:ident [$all,*]
     | some v =>
-      simp only [r, decodedResult, decodedState, Option.isSome, if_true, Option.map] at inner ⊢
+      simp only [r, decodedResult, decodedState, Option.isSome, ite_true, Option.map] at inner ⊢
       solcore_run $label:ident [$all,*]))
 
 /-- `L.reads` of a node whose body decodes one child, `read` the child's outcome: `inner` is the

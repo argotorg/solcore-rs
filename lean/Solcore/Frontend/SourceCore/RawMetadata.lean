@@ -382,7 +382,7 @@ theorem Extends.lookup {before after : Registry} (extension : Extends before aft
   split at found
   · contradiction
   · rename_i positive
-    rw [if_neg positive, appended]
+    rw [ite_eq_right positive, appended]
     exact List.getElem?_append_left (List.getElem?_eq_some_iff.mp found).1 ▸ found
 
 theorem Extends.trans {first second third : Registry}
@@ -650,7 +650,7 @@ theorem Registry.intern_of_lookup {registry : Registry} {expected : Ty}
     intro zero
     simp [Registry.lookup, zero] at found
   have atIndex : registry.entries[id.val - 1]? = some metadata := by
-    simpa only [Registry.lookup, if_neg positive] using found
+    simpa only [Registry.lookup, ite_eq_right positive] using found
   cases selected : findIndex registry.entries metadata with
   | none => exact False.elim (findIndex_none selected (List.mem_of_getElem? atIndex))
   | some index =>

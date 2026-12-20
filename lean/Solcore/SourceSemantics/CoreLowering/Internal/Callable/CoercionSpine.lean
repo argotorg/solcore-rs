@@ -368,7 +368,7 @@ theorem runAux_filter {program : CheckedProgram} {seeds seen : List Key} {queue 
       obtain ⟨⟨requests, newCalls, newReferences⟩, _, accepted⟩ := bind_ok accepted
       have continued := ih (List.mem_cons_of_mem _ known) accepted
       simpa only [List.filter_append, List.filter_cons, List.filter_nil, decide_eq_false different, Bool.false_eq_true,
-        if_false, List.append_nil] using continued
+        ite_false, List.append_nil] using continued
 
 private theorem checked_none {duplicate : Option (Key × Nat)}
     (accepted : (match duplicate with
@@ -421,9 +421,9 @@ private theorem find_filter {entries : List Specialized} {key : Key} {selected :
         intro picked
         have selected : entry.key = key := of_decide_eq_true picked
         exact absent (List.mem_map.mpr ⟨entry, member, selected.trans same.symm⟩)
-      simp only [List.filter_cons, same, decide_true, if_true, empty]
+      simp only [List.filter_cons, same, decide_true, ite_true, empty]
     · simp only [List.find?_cons, decide_eq_false same] at found
-      simpa only [List.filter_cons, decide_eq_false same, Bool.false_eq_true, if_false] using ih unique found
+      simpa only [List.filter_cons, decide_eq_false same, Bool.false_eq_true, ite_false] using ih unique found
 
 private theorem exact_filter {plan : Plan} {key : Key} {selected : Specialized}
     (accepted : SourceCompilationPlan.exactSpecialization plan key = .ok selected) :
@@ -484,7 +484,7 @@ theorem extend {program : CheckedProgram} {plan : Plan} {root : Specialized} {ed
     obtain ⟨⟨requests, calls, references⟩, _, accepted⟩ := bind_ok accepted
     apply finish _ _ _ _ ?_ ?_ accepted
     · have empty := none_filter missing
-      simp only [List.filter_append, empty, List.filter_cons, decide_true, if_true, List.filter_nil, List.nil_append]
+      simp only [List.filter_append, empty, List.filter_cons, decide_true, ite_true, List.filter_nil, List.nil_append]
     · intro key selected given
       have empty := none_filter missing
       have selectedFilter := exact_filter given
@@ -492,7 +492,7 @@ theorem extend {program : CheckedProgram} {plan : Plan} {root : Specialized} {ed
         intro same
         rw [same, selectedFilter] at empty
         cases empty
-      simpa only [List.filter_append, List.filter_cons, decide_eq_false different, Bool.false_eq_true, if_false,
+      simpa only [List.filter_append, List.filter_cons, decide_eq_false different, Bool.false_eq_true, ite_false,
         List.filter_nil, List.append_nil] using selectedFilter
   · rename_i previous found
     split at accepted <;> try contradiction

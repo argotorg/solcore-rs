@@ -1296,7 +1296,7 @@ theorem optionalLambdaReturnType_validFor :
   apply Parser.bind_validFor getState_validFor
   intro observed
   by_cases present : isSymbol observed .arrow
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_validFor (symbol_validFor .arrow .typeExpr)
     intro arrow
     apply Parser.bind_validFor_of_value typeExpr_validFor
@@ -1313,7 +1313,7 @@ theorem optionalLambdaReturnType_preservesTokenWindow :
   apply Parser.bind_preservesTokenWindow getState_preservesTokenWindow
   intro observed
   by_cases present : isSymbol observed .arrow
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_preservesTokenWindow
       (symbol_preservesTokenWindow .arrow .typeExpr)
     intro arrow
@@ -1334,7 +1334,7 @@ theorem optionalLambdaReturnType_cursorMonotoneOnSuccess :
   apply Parser.bind_cursorMonotoneOnSuccess getState_cursorMonotoneOnSuccess
   intro observed
   by_cases present : isSymbol observed .arrow
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_cursorMonotoneOnSuccess
       (symbol_cursorMonotoneOnSuccess .arrow .typeExpr)
     intro arrow
@@ -1356,7 +1356,7 @@ theorem optionalLambdaReturnType_some_startsAfterArrow
   unfold optionalLambdaReturnType getState at parsed
   simp only [bind] at parsed
   by_cases present : isSymbol input .arrow
-  · simp only [present, if_true] at parsed
+  · simp only [present, ite_true] at parsed
     rcases atomBind_ok_components parsed with
       ⟨arrow, afterArrow, arrowResult, rest⟩
     rcases atomBind_ok_components rest with
@@ -2838,7 +2838,7 @@ theorem postfixTail_preservesTokenWindow
       intro base input
       unfold postfixTail
       by_cases indexed : isSymbol input .leftBracket
-      · simp only [indexed, if_true]
+      · simp only [indexed, ite_true]
         have openingShape :=
           symbol_preservesTokenWindow .leftBracket .expression input
         cases openingResult : symbol .leftBracket .expression input with
@@ -2872,9 +2872,9 @@ theorem postfixTail_preservesTokenWindow
                         (contents.apply base opening.span closing.span)
                         afterClosing).trans closingShape).trans
                         indexShape).trans openingShape
-      · simp only [indexed, Bool.false_eq_true, if_false]
+      · simp only [indexed, Bool.false_eq_true, ite_false]
         by_cases called : isSymbol input .leftParen
-        · simp only [called, if_true]
+        · simp only [called, ite_true]
           have argumentsShape :
               ((delimitedNoTrailing .leftParen .rightParen true nested
                 .expression .expression) input).PreservesTokenWindow input := by
@@ -2894,9 +2894,9 @@ theorem postfixTail_preservesTokenWindow
                 span := SourceSpan.cover base.span arguments.span
                 value := .call base arguments
               } next).trans argumentsShape
-        · simp only [called, Bool.false_eq_true, if_false]
+        · simp only [called, Bool.false_eq_true, ite_false]
           by_cases field : isSymbol input .dot
-          · simp only [field, if_true]
+          · simp only [field, ite_true]
             have dotShape := symbol_preservesTokenWindow .dot .expression input
             cases dotResult : symbol .dot .expression input with
             | invariant error => trivial
@@ -2946,7 +2946,7 @@ theorem postfixTail_cursorMonotoneOnSuccess
       intro base input expression final parsed
       unfold postfixTail at parsed
       by_cases indexed : isSymbol input .leftBracket
-      · simp only [indexed, if_true] at parsed
+      · simp only [indexed, ite_true] at parsed
         cases openingResult : symbol .leftBracket .expression input with
         | invariant error => simp [openingResult] at parsed
         | reject failure rejected => simp [openingResult] at parsed
@@ -2973,9 +2973,9 @@ theorem postfixTail_cursorMonotoneOnSuccess
                             .expression next closing afterClosing closingResult)
                           (inductionHypothesis _ afterClosing expression final
                             parsed)))
-      · simp only [indexed, Bool.false_eq_true, if_false] at parsed
+      · simp only [indexed, Bool.false_eq_true, ite_false] at parsed
         by_cases called : isSymbol input .leftParen
-        · simp only [called, if_true] at parsed
+        · simp only [called, ite_true] at parsed
           cases argumentsResult :
               delimitedNoTrailing .leftParen .rightParen true nested
                 .expression .expression input with
@@ -2988,9 +2988,9 @@ theorem postfixTail_cursorMonotoneOnSuccess
                   .rightParen true nested .expression .expression input
                     arguments next argumentsResult)
                 (inductionHypothesis _ next expression final parsed)
-        · simp only [called, Bool.false_eq_true, if_false] at parsed
+        · simp only [called, Bool.false_eq_true, ite_false] at parsed
           by_cases field : isSymbol input .dot
-          · simp only [field, if_true] at parsed
+          · simp only [field, ite_true] at parsed
             cases dotResult : symbol .dot .expression input with
             | invariant error => simp [dotResult] at parsed
             | reject failure rejected => simp [dotResult] at parsed
@@ -3025,7 +3025,7 @@ theorem postfixTail_preservesBaseStartOnSuccess
       intro base input expression final parsed
       unfold postfixTail at parsed
       by_cases indexed : isSymbol input .leftBracket
-      · simp only [indexed, if_true] at parsed
+      · simp only [indexed, ite_true] at parsed
         cases openingResult : symbol .leftBracket .expression input with
         | invariant error => simp [openingResult] at parsed
         | reject failure rejected => simp [openingResult] at parsed
@@ -3047,9 +3047,9 @@ theorem postfixTail_preservesBaseStartOnSuccess
                         inductionHypothesis (contents.apply base opening.span closing.span)
                           afterClosing expression final parsed
                       _ = base.span.startByte := by rw [BracketContents.apply_span]; rfl
-      · simp only [indexed, Bool.false_eq_true, if_false] at parsed
+      · simp only [indexed, Bool.false_eq_true, ite_false] at parsed
         by_cases called : isSymbol input .leftParen
-        · simp only [called, if_true] at parsed
+        · simp only [called, ite_true] at parsed
           cases argumentsResult :
               delimitedNoTrailing .leftParen .rightParen true nested
                 .expression .expression input with
@@ -3065,9 +3065,9 @@ theorem postfixTail_preservesBaseStartOnSuccess
                     value := .call base arguments
                   } next expression final parsed
                 _ = base.span.startByte := rfl
-        · simp only [called, Bool.false_eq_true, if_false] at parsed
+        · simp only [called, Bool.false_eq_true, ite_false] at parsed
           by_cases field : isSymbol input .dot
-          · simp only [field, if_true] at parsed
+          · simp only [field, ite_true] at parsed
             cases dotResult : symbol .dot .expression input with
             | invariant error => simp [dotResult] at parsed
             | reject failure rejected => simp [dotResult] at parsed
@@ -3193,7 +3193,7 @@ theorem postfixTail_validFor
       intro base input inputValid baseValid baseBefore
       unfold postfixTail
       by_cases indexed : isSymbol input .leftBracket
-      · simp only [indexed, if_true]
+      · simp only [indexed, ite_true]
         cases openingResult : symbol .leftBracket .expression input with
         | invariant error => trivial
         | reject failure rejected =>
@@ -3310,9 +3310,9 @@ theorem postfixTail_validFor
                     exact (inductionHypothesis combined afterClosing
                       closingReply.2.1 (by simpa [resultFileEq] using
                         combinedValid) combinedBefore).of_file_eq resultFileEq
-      · simp only [indexed, Bool.false_eq_true, if_false]
+      · simp only [indexed, Bool.false_eq_true, ite_false]
         by_cases called : isSymbol input .leftParen
-        · simp only [called, if_true]
+        · simp only [called, ite_true]
           cases argumentsResult :
               delimitedNoTrailing .leftParen .rightParen true nested
                 .expression .expression input with
@@ -3371,9 +3371,9 @@ theorem postfixTail_validFor
               exact (inductionHypothesis combined next argumentsReply.2.1
                 (by simpa [argumentsReply.2.2] using combinedValid)
                   combinedBefore).of_file_eq argumentsReply.2.2
-        · simp only [called, Bool.false_eq_true, if_false]
+        · simp only [called, Bool.false_eq_true, ite_false]
           by_cases field : isSymbol input .dot
-          · simp only [field, if_true]
+          · simp only [field, ite_true]
             cases dotResult : symbol .dot .expression input with
             | invariant error => trivial
             | reject failure rejected =>
@@ -4462,13 +4462,13 @@ theorem recoverAtomAux_success_ordinary_sound (first : SourceSpan) :
       intro last input expression output result
       unfold recoverAtomAux at result
       by_cases boundary : isAtomBoundary input = true
-      · simp only [boundary, if_true] at result
+      · simp only [boundary, ite_true] at result
         unfold finishRecoveredAtom at result
         cases result
         exact .stop (expressionAtomRecoveryStops_of_isAtomBoundary input boundary)
       · have boundaryFalse : isAtomBoundary input = false :=
           Bool.eq_false_iff.mpr boundary
-        simp only [boundaryFalse, Bool.false_eq_true, if_false] at result
+        simp only [boundaryFalse, Bool.false_eq_true, ite_false] at result
         cases advanced : input.advance? with
         | none =>
             simp only [advanced] at result
@@ -4764,7 +4764,7 @@ theorem expressionAtom_success_ordinaryOutcome_sound
       · simp [boundary] at result
       · have boundaryFalse : ExpressionAtomInternals.isAtomBoundary rewound =
             false := Bool.eq_false_iff.mpr boundary
-        simp only [boundaryFalse, Bool.false_eq_true, if_false] at result
+        simp only [boundaryFalse, Bool.false_eq_true, ite_false] at result
         have continues :=
           ExpressionAtomInternals.no_expressionAtomBoundaryStops_of_isAtomBoundary_eq_false
             rewound boundaryFalse
@@ -4822,7 +4822,7 @@ theorem expressionAtom_reject_ordinaryOutcome_sound
           (rewound.emit coreFailure.toDiagnostic)) = .reject failure rejected
         at result
       by_cases boundary : ExpressionAtomInternals.isAtomBoundary rewound = true
-      · simp only [boundary, if_true] at result
+      · simp only [boundary, ite_true] at result
         have rejectedEq : rewound = rejected := by
           injection result
         subst rejected
@@ -4834,7 +4834,7 @@ theorem expressionAtom_reject_ordinaryOutcome_sound
           DeclarativeGrammar.ExpressionAtomRejects.boundary coreRejected stops
       · have boundaryFalse : ExpressionAtomInternals.isAtomBoundary rewound =
             false := Bool.eq_false_iff.mpr boundary
-        simp only [boundaryFalse, Bool.false_eq_true, if_false] at result
+        simp only [boundaryFalse, Bool.false_eq_true, ite_false] at result
         have continues :=
           ExpressionAtomInternals.no_expressionAtomBoundaryStops_of_isAtomBoundary_eq_false
             rewound boundaryFalse

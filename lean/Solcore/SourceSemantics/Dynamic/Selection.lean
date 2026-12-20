@@ -91,7 +91,7 @@ theorem ordered_eq {a b : TypeSystem.ParameterSubstitution}
       simp only [List.map_cons, List.cons.injEq] at domain
       rcases domain with ⟨rfl, domain⟩
       have values := agrees parameter (by simp)
-      simp only [TypeSystem.ParameterSubstitution.lookup?, if_true, Option.getD_some] at values
+      simp only [TypeSystem.ParameterSubstitution.lookup?, ite_true, Option.getD_some] at values
       subst replacement
       congr 1
       apply ih domain (List.nodup_cons.mp unique).2
@@ -101,7 +101,7 @@ theorem ordered_eq {a b : TypeSystem.ParameterSubstitution}
         subst key
         exact (List.nodup_cons.mp unique).1 member
       have same := agrees key (by simp [member])
-      simpa only [TypeSystem.ParameterSubstitution.lookup?, ne, if_false] using same
+      simpa only [TypeSystem.ParameterSubstitution.lookup?, ne, ite_false] using same
 
 def occursOK (i : ProgramImplementationSignature) : Bool :=
   i.parameters.all fun x => (i.head :: i.wherePredicates).any fun g =>

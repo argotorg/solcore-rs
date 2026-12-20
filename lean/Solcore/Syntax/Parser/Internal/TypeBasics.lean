@@ -734,7 +734,7 @@ private theorem parseFunctionReturns_preservesTokenWindow
   apply Parser.bind_preservesTokenWindow getState_preservesTokenWindowForType
   intro state
   by_cases hasReturns : isContextual state .returns
-  · simp only [hasReturns, if_true]
+  · simp only [hasReturns, ite_true]
     apply Parser.bind_preservesTokenWindow
       (contextual_preservesTokenWindow .returns .typeExpr)
     intro returnsKeyword
@@ -753,7 +753,7 @@ private theorem parseFunctionReturns_preservesTokensOnSuccess (nested : Parser T
   apply Parser.bind_preservesTokensOnSuccess getState_preservesTokensOnSuccess
   intro state
   by_cases hasReturns : isContextual state .returns
-  · simp only [hasReturns, if_true]
+  · simp only [hasReturns, ite_true]
     apply Parser.bind_preservesTokensOnSuccess (contextual_preservesTokensOnSuccess .returns .typeExpr)
     intro returnsKeyword
     apply Parser.bind_preservesTokensOnSuccess (delimited_preservesTokensOnSuccess
@@ -768,7 +768,7 @@ private theorem parseFunctionReturns_cursorMonotoneOnSuccess (nested : Parser Ty
   apply Parser.bind_cursorMonotoneOnSuccess getState_cursorMonotoneOnSuccess
   intro state
   by_cases hasReturns : isContextual state .returns
-  · simp only [hasReturns, if_true]
+  · simp only [hasReturns, ite_true]
     apply Parser.bind_cursorMonotoneOnSuccess (contextual_cursorMonotoneOnSuccess .returns .typeExpr)
     intro returnsKeyword
     apply Parser.bind_cursorMonotoneOnSuccess (delimited_cursorMonotoneOnSuccess
@@ -785,7 +785,7 @@ private theorem parseFunctionReturns_validFor (nested : Parser TypeExpr)
   apply Parser.bind_validFor getState_validFor
   intro state
   by_cases hasReturns : isContextual state .returns
-  · simp only [hasReturns, if_true]
+  · simp only [hasReturns, ite_true]
     apply Parser.bind_validFor (contextual_validFor .returns .typeExpr)
     intro returnsKeyword
     apply Parser.bind_validFor_of_value (delimited_validFor TypeExpr.ValidFor
@@ -884,7 +884,7 @@ theorem parseFunctionType_validFor (nested : Parser TypeExpr)
           unfold getState at observedResult
           cases observedResult
           by_cases hasReturns : isContextual afterParameters .returns
-          · simp only [hasReturns, if_true] at returnsRest
+          · simp only [hasReturns, ite_true] at returnsRest
             rcases bind_ok_components returnsRest with
               ⟨returnsKeyword, afterReturnsKeyword,
                 returnsKeywordResult, valuesRest⟩
@@ -1089,7 +1089,7 @@ theorem parseNamedTypeArguments_validFor (nested : Parser TypeExpr)
   apply Parser.bind_validFor getState_validFor
   intro observed
   by_cases present : isSymbol observed .less
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_validFor_of_value
       (delimited_validFor TypeExpr.ValidFor .less .greater false nested
         .typeExpr .typeExpr nestedValid nestedPreserves)
@@ -1116,7 +1116,7 @@ theorem parseNamedTypeArguments_preservesTokensOnSuccess
   apply Parser.bind_preservesTokensOnSuccess getState_preservesTokensOnSuccess
   intro observed
   by_cases present : isSymbol observed .less
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_preservesTokensOnSuccess
       (delimited_preservesTokensOnSuccess .less .greater false nested
         .typeExpr .typeExpr nestedPreserves)
@@ -1137,7 +1137,7 @@ theorem parseNamedTypeArguments_preservesTokenWindow
   apply Parser.bind_preservesTokenWindow getState_preservesTokenWindow
   intro observed
   by_cases present : isSymbol observed .less
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_preservesTokenWindow
       (delimited_preservesTokenWindow .less .greater false nested
         .typeExpr .typeExpr nestedPreserves)
@@ -1157,7 +1157,7 @@ theorem parseNamedTypeArguments_cursorMonotoneOnSuccess
   apply Parser.bind_cursorMonotoneOnSuccess getState_cursorMonotoneOnSuccess
   intro observed
   by_cases present : isSymbol observed .less
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_cursorMonotoneOnSuccess
       (delimited_cursorMonotoneOnSuccess .less .greater false nested
         .typeExpr .typeExpr)
@@ -1179,7 +1179,7 @@ theorem parseNamedTypeArguments_some_startsAtCurrentTokenOnSuccess
   unfold parseNamedTypeArguments getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .less
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     rcases bind_ok_components_variant result with
       ⟨parsed, afterParsed, parsedResult, rest⟩
     rcases bind_ok_components_variant rest with

@@ -86,7 +86,7 @@ theorem unitEncoded_length (s : Evm.State) (above : 96 ≤ (freePtr s).val) :
 omit ext in
 theorem unitDispatchEnd_output (s : Evm.State) (above : 96 ≤ (freePtr s).val)
     (fits : (freePtr s).val + 32 ≤ wordModulus) : unitDispatchEnd s = (.output [], unitEncoded s) := by
-  simp only [unitDispatchEnd, if_pos fits, unitEncoded_length s above, frameOutput, show Word.zero.val = 0 by rfl]
+  simp only [unitDispatchEnd, ite_eq_left fits, unitEncoded_length s above, frameOutput, show Word.zero.val = 0 by rfl]
   simp [grow, unitEncoded, storeAt, Nat.max_assoc, Nat.max_left_comm, Nat.max_comm]
 
 /-- The only calldata premise is the four-byte head. The callback may return unit in any EVM state. -/

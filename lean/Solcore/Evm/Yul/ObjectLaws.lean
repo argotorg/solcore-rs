@@ -128,7 +128,7 @@ theorem Frame.write_withView (f : Frame) (env : Functions) (d : Bool) (x : Var) 
   | source i =>
     simp only [Frame.write, Frame.withView]
     by_cases h : f.inFunction = true
-    · simp only [h, if_true]; rfl
+    · simp only [h, ite_true]; rfl
     · simp only [h]; rfl
   | yul n =>
     unfold Frame.write

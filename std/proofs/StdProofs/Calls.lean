@@ -137,7 +137,7 @@ theorem readWord_cleared (m : Nat → Evm.Byte) (out : Evm.Bytes) :
   simp only [Evm.writeBytes, Evm.writeWord, wordBytes_zero, List.length_replicate]
   split
   · rfl
-  · rw [dif_pos (by omega), List.getElem_replicate]
+  · rw [dite_eq_left (by omega), List.getElem_replicate]
 
 theorem ecrecoverCalled_read (digest v r sig : Word) (s : Evm.State) :
     Evm.readWord (ecrecoverCalled digest v r sig s).memory (Word.zero : Word).val =
