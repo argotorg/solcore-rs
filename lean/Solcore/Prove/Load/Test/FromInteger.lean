@@ -3,7 +3,7 @@ import Solcore.Prove.Eval
 
 /-! `Int.fromInteger` at `word`, at `uint256`, at a program's type and at a type parameter. The
 Rust compiler's SAIL fixture in `fixtures/from-integer` comes from the adjacent `.sol` file and
-depends on `fixtures/std.sail.json`. It calls `Int.fromInteger` in `convWord`, `convU256`,
+depends on the driver tests' document of std. It calls `Int.fromInteger` in `convWord`, `convU256`,
 `convEven` and `convAny<t>`, which `anyWord`, `anyU256` and `anyEven` call at the three types.
 Each takes its integer as a `comptime` parameter. At `word` the Rust compiler gives the integer's
 word. The `uint256` implementation wraps it in `uint256` and the `Even` implementation doubles it.
@@ -36,7 +36,8 @@ private def check : IO Unit := do
   let pre ← ofD readPrelude
   let read (path : String) : IO Lean.Json := do
     IO.ofExcept (Lean.Json.parse (← IO.FS.readFile ((← IO.currentDir) / path)))
-  let std ← ofD (readLibrary (some pre) (← read "Solcore/Prove/Load/Test/fixtures/std.sail.json"))
+  let std ← ofD (readLibrary (some pre)
+    (← read "../crates/driver/tests/fixtures/sail/std.sail.json"))
   let lib ← ofD (readLibrary (some std)
     (← read "Solcore/Prove/Load/Test/fixtures/from-integer/main.sail.json"))
   unless lib.leftOut.isEmpty do throw (IO.userError "a body was left out")

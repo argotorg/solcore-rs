@@ -4,10 +4,11 @@ import Solcore.Prove.Load
 # The reader, run on the documents
 
 `readLibrary` is a plain function, so these checks run it by `#eval`, on the prelude's
-document and the fixtures: the three structural checks of the inference pass on every loaded
-body, each one alone; the prelude's impls that the two contracts' evidence names; and the
-functions that ERC20's `mint`, `transferFrom` and `approve` reach, which all have
-signatures, with the bodies that load counted.
+document and on the documents of std and two contracts that the driver's tests keep: the three
+structural checks of the inference pass on every loaded body, each one alone; every entry of a
+document read, with its body; the prelude's impls that the two contracts' evidence names; and
+the functions that ERC20's `mint`, `transferFrom` and `approve` reach, which all have
+signatures and loaded bodies.
 
 A function reaches the functions its body names, and every method of each impl its evidence
 names (a callee that is given the impl may call any of them).
@@ -29,13 +30,15 @@ elab "documentPath% " path:str : term => do
 def readDocument (path : String) : IO Json := do
   IO.ofExcept (Json.parse (← IO.FS.readFile path))
 
-/-- The prelude, std on it, and the two contracts, each on std. -/
+/-- The prelude, std on it, and the two contracts, each on std. The three documents are the
+ones the driver's tests compare with the Rust compiler's output. -/
 structure Fixtures where
   prelude : Library
   stdJson : Json
   std : Library
   erc20Json : Json
   erc20 : Library
+  ownableJson : Json
   ownable : Library
 
 def readFixtures : IO Fixtures := do
@@ -45,16 +48,33 @@ def readFixtures : IO Fixtures := do
     | .error (.bad message) => throw (.userError message)
     | .error (.form form) => throw (.userError form)
   let prelude ← ofD readPrelude
-  let stdJson ← readDocument (documentPath% "fixtures/std.sail.json")
+  let documents : System.FilePath := documentPath% "../../../../../crates/driver/tests/fixtures/sail"
+  let stdJson ← readDocument (documents / "std.sail.json").toString
   let std ← ofD (readLibrary (some prelude) stdJson)
-  let erc20Json ← readDocument (documentPath% "fixtures/128minierc20.sail.json")
+  let erc20Json ← readDocument (documents / "128minierc20.sail.json").toString
   let erc20 ← ofD (readLibrary (some std) erc20Json)
-  let ownable ← ofD (readLibrary (some std) (← readDocument (documentPath% "fixtures/ownable.sail.json")))
-  pure { prelude, stdJson, std, erc20Json, erc20, ownable }
+  let ownableJson ← readDocument (documents / "ownable.sail.json").toString
+  let ownable ← ofD (readLibrary (some std) ownableJson)
+  pure { prelude, stdJson, std, erc20Json, erc20, ownableJson, ownable }
 
 def Fixtures.libraries (fixtures : Fixtures) : List (String × Library) :=
   [("prelude", fixtures.prelude), ("std", fixtures.std), ("128minierc20", fixtures.erc20),
     ("ownable", fixtures.ownable)]
+
+/-- The three libraries read from a document, each with its document. -/
+def Fixtures.documents (fixtures : Fixtures) : List (String × Json × Library) :=
+  [("std", fixtures.stdJson, fixtures.std), ("128minierc20", fixtures.erc20Json, fixtures.erc20),
+    ("ownable", fixtures.ownableJson, fixtures.ownable)]
+
+/-- Every object under a value. -/
+def objects : Nat → Json → Array Json → Array Json
+  | 0, _, found => found
+  | fuel + 1, json, found =>
+      match json with
+      | .arr items => items.foldl (fun found item => objects fuel item found) found
+      | .obj fields =>
+          fields.foldl (fun found _ value => objects fuel value found) (found.push json)
+      | _ => found
 
 /-! ## The structural checks -/
 
@@ -111,16 +131,34 @@ def counts (name : String) (library : Library) : String :=
     {library.methodFunctions.size} methods; bodies of {library.definitions.size} and \
     {library.methods.size}; {assemblyCount library} assembly statements; {library.leftOut.size} left out"
 
+/-- The reader has an entry for everything the document lists, a body for every function and
+every assembly statement, and leaves nothing out. The document's own lists give the numbers,
+so the check follows a document that changes. -/
+def complete (document : Json) (library : Library) : Bool :=
+  let list (key : String) : Array Json :=
+    (document.getObjValAs? (Array Json) key).toOption.getD #[]
+  let assembly := (objects 1000 (.arr (list "functions")) #[]).countP fun node =>
+    (node.getObjValAs? String "k").toOption == some "assembly"
+  library.dataTypes.size == (list "adts").size && library.traits.size == (list "traits").size &&
+    library.implementations.size == (list "impls").size &&
+    library.functions.size + library.methodFunctions.size == (list "functions").size &&
+    library.definitions.size == library.functions.size &&
+    library.methods.size == library.methodFunctions.size &&
+    assemblyCount library == assembly && library.leftOut.isEmpty
+
 /--
 info: prelude: 1 adts, 2 traits, 9 impls, 0 functions, 9 methods; bodies of 0 and 9; 0 assembly statements; 0 left out
-std: 45 adts, 57 traits, 552 impls, 202 functions, 675 methods; bodies of 202 and 675; 83 assembly statements; 0 left out
-128minierc20: 1 adts, 0 traits, 1 impls, 18 functions, 1 methods; bodies of 18 and 1; 5 assembly statements; 0 left out
-ownable: 2 adts, 0 traits, 2 impls, 8 functions, 2 methods; bodies of 8 and 2; 4 assembly statements; 0 left out
+std: every entry of the document is read, with every body
+128minierc20: every entry of the document is read, with every body
+ownable: every entry of the document is read, with every body
 -/
 #guard_msgs in
 #eval show IO Unit from do
-  for (name, library) in (← readFixtures).libraries do
-    IO.println (counts name library)
+  let fixtures ← readFixtures
+  IO.println (counts "prelude" fixtures.prelude)
+  for (name, document, library) in fixtures.documents do
+    IO.println (if complete document library then
+      s!"{name}: every entry of the document is read, with every body" else counts name library)
 
 /-- Ownable exposes both external methods. A table entry can also carry a fallback and
 omit the source constructor and runtime wrapper. All references go through the catalog. -/
@@ -217,16 +255,6 @@ info: [(main:main.impl#SigString<DispatchNameTy_MiniERC20_run>.sigStr, run)]
 
 /-! ## What the three methods reach -/
 
-/-- Every object under a value. -/
-def objects : Nat → Json → Array Json → Array Json
-  | 0, _, found => found
-  | fuel + 1, json, found =>
-      match json with
-      | .arr items => items.foldl (fun found item => objects fuel item found) found
-      | .obj fields =>
-          fields.foldl (fun found _ value => objects fuel value found) (found.push json)
-      | _ => found
-
 /-- The impls an evidence names. -/
 def implsOf : Nat → Json → Array String → Array String
   | 0, _, found => found
@@ -276,11 +304,7 @@ def tables (documents : List Json) :
           (((impl.getObjValAs? (Array Json) "methods").toOption.getD #[]).map (name · "function")))
 
 /--
-info: reached: 76 functions, 66 of std
-with a signature: 76
-bodies loaded: 76
-bodies that wait for assembly: 0
-bodies left out for another reason: 0
+info: the three methods reach std, and every function they reach has a signature and a loaded body
 -/
 #guard_msgs in
 #eval show IO Unit from do
@@ -289,7 +313,9 @@ bodies left out for another reason: 0
   let (functions, methodsOf) := tables [fixtures.stdJson, fixtures.erc20Json]
   let roots := ["main:main.MiniERC20.mint", "main:main.MiniERC20.transferFrom",
     "main:main.MiniERC20.approve"]
-  let reached := (reach functions methodsOf 100000 roots {}).toArray
+  -- The loader's names: a function that has an adt's name is under another name.
+  let reached := (reach functions methodsOf 100000 roots {}).toArray.map
+    (main.catalog.key .function)
   let signed : Std.HashSet String := Std.HashSet.ofArray <|
     (std.functions ++ main.functions).map (·.1) ++
       (std.methodFunctions ++ main.methodFunctions).map (·.1)
@@ -298,6 +324,11 @@ bodies left out for another reason: 0
   let waiting : Std.HashSet String := Std.HashSet.ofArray <|
     (std.waitsForAssembly ++ main.waitsForAssembly).map (·.name)
   let count (test : String → Bool) : Nat := (reached.filter test).size
+  if count (·.startsWith "std:") > 0 && count signed.contains == reached.size &&
+      count loaded.contains == reached.size then
+    IO.println "the three methods reach std, and every function they reach has a signature and \
+      a loaded body"
+    return
   IO.println s!"reached: {reached.size} functions, {count (·.startsWith "std:")} of std"
   IO.println s!"with a signature: {count signed.contains}"
   IO.println s!"bodies loaded: {count loaded.contains}"

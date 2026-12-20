@@ -68,8 +68,9 @@ elab "evalFixtureDir%" : term => do
 def programs : CoreM Programs := do
   let directory : System.FilePath := evalFixtureDir%
   let prelude ← ofD readPrelude
-  let std ← readOn prelude (directory / "../../Load/Test/fixtures/std.sail.json")
-  let main ← readOn std (directory / "../../Load/Test/fixtures/128minierc20.sail.json")
+  let documents := directory / "../../../../../crates/driver/tests/fixtures/sail"
+  let std ← readOn prelude (documents / "std.sail.json")
+  let main ← readOn std (documents / "128minierc20.sail.json")
   checkRegistration prelude `Sol.Prelude
   checkRegistration std `Sol.Std
   checkRegistration main `Sol.Main

@@ -16,20 +16,20 @@ open Solcore.SourceSemantics
 solcore_load Planted from "fixtures/planted-format.sail.json" hash "141dcadfb23a8ecd4f36f2926daeb69e0825827e96dab52ef3e8e5feb4f6d261"
 
 /--
-error: the document's hash is 8d4bc183679b81843d1073acefc27399b54077f0749d4590f6fc0d470d83fd74
+error: the document's hash is 6a6bfcb9fecf7a2e7f94c8d946e681923b5801a6bab68749f0ca2d91f7e15754
 -/
 #guard_msgs in
-solcore_load Planted from "fixtures/std.sail.json"
-  hash "8d4bc183679b81843d1073acefc27399b54077f0749d4590f6fc0d470d83fd70"
+solcore_load Planted from "fixtures/planted-small.sail.json"
+  hash "6a6bfcb9fecf7a2e7f94c8d946e681923b5801a6bab68749f0ca2d91f7e15750"
 
 /-- error: fixtures/planted-dangling.sail.json: std:t.f: no definition is named std:t.missing -/
 #guard_msgs in
 solcore_load Planted from "fixtures/planted-dangling.sail.json" hash "20e6bdb251a7584cd6d13d90b74ffbba475a5c877ee86f84a759a7e5e091311e"
 
-/-- error: fixtures/128minierc20.sail.json: it depends on library std, which is not loaded -/
+/-- error: fixtures/planted-main.sail.json: it depends on library std, which is not loaded -/
 #guard_msgs in
-solcore_load Planted from "fixtures/128minierc20.sail.json"
-  hash "3dda22c301598d30bdbc1f504dda000564b6c82a3dc44c45cc43f62c7ff56b15"
+solcore_load Planted from "fixtures/planted-main.sail.json"
+  hash "ea931971edf7399ffb9691236333e8cbe0b4582c3a879a0806f56cf20abf0800"
 
 /-- error: no library is loaded as Planted -/
 #guard_msgs in

@@ -34,8 +34,10 @@ def report (label : String) (all : List (String × List Finding)) : IO Unit := d
   report "Sol.Std.program" std
   report "Sol.Main.program" (rows ps.main)
   let failed := own.filter fun (_, findings) => findings.contains (.failed "dictionary of a body")
-  -- rval requires RVA, which has no implementation in std.
-  unless failed.map Prod.fst == ["std:std.rval"] do
+  -- rval requires RVA, and the mapping's store requires CanWrite of a storage mapping. std
+  -- implements neither.
+  unless failed.map Prod.fst == ["std:std.rval",
+      "std:std.impl#CanStore<storage(mapping($0,$1)),storage(mapping($0,$1))>.store"] do
     throwError "unexpected std bodies with unsatisfied dictionaries: {failed.map Prod.fst}"
 
 end Solcore.Prove.Eval.Test.StdSurvey

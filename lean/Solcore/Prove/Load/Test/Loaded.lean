@@ -13,6 +13,9 @@ constants.
 Catalog positions are read with `solcore_position%` so the examples survive changes to std.
 -/
 
+-- A fact by position unfolds its list up to the position, and std's lists grow.
+set_option maxRecDepth 4096
+
 namespace Solcore.Prove.Load.Test
 
 open Solcore.Frontend
@@ -33,14 +36,13 @@ example : Sol.Prelude.program.functions = [] := rfl
 example : Sol.Prelude.program.methods.length = Callable.initialArities.length := rfl
 example : Sol.Prelude.leftOut = [] := rfl
 
--- The std fixture needs only inherited invocation dictionaries.
+-- std needs only inherited invocation dictionaries.
 open Lean in
 run_cmd do
   let some std := (libraries.getState (← getEnv)).find? (·.namespaceName == `Sol.Std)
     | throwError "missing standard library"
-  unless std.library.implementations.size == 552 &&
-      !std.library.implementations.any (fun (name, _) => name.startsWith "prelude:invokable") do
-    throwError "the standard library's implementation manifest changed"
+  if std.library.implementations.any (fun (name, _) => name.startsWith "prelude:invokable") then
+    throwError "the standard library has an invocation dictionary of its own"
 
 /-- info: nothing is left out -/
 #guard_msgs in
@@ -245,8 +247,8 @@ example : Sol.Std.std.«impl#Eq<word>».eq.definition.body.owner =
 name alone, and its identity is of the library's one module. -/
 example : Sol.Std.unchecked.unsigned.nonZeroDivisor.signature.name = "nonZeroDivisor" := rfl
 example : Sol.Std.unchecked.unsigned.nonZeroDivisor.id.moduleId = Sol.Std.module := rfl
-example : Sol.Std.unchecked.signed.«impl#UncheckedAdd<int8>».add.definition.id =
-    Sol.Std.unchecked.signed.«impl#UncheckedAdd<int8>».add.id := rfl
+example : Sol.Std.unchecked.signed.«impl#UncheckedAdd<int256>».add.definition.id =
+    Sol.Std.unchecked.signed.«impl#UncheckedAdd<int256>».add.id := rfl
 
 /-! ### At their positions -/
 

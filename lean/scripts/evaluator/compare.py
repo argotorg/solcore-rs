@@ -20,7 +20,7 @@ def execute(name, case):
     directory = WORK / name
     std = directory / "std.sail.json"
     if not std.exists():
-        std = ROOT / "Solcore/Prove/Load/Test/fixtures/std.sail.json"
+        std = ROOT.parent / "crates/driver/tests/fixtures/sail/std.sail.json"
     args = [RUNNER, std, directory / "main.sail.json", case["contract"]]
     calls = case["calls"]
     inputs = [json.dumps(dict(c["input"], slots=[], code=case["code"], address=case["address"]))+"\n" for c in calls]

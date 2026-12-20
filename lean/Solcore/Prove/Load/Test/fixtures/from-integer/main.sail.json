@@ -2,12 +2,12 @@
  "format": "solcore.sail/1",
  "library": "main",
  "compiler": "solcore-rs 0.1.0-alpha",
- "hash": "3e863fd65127ba6197ac77e633b4b9fd1c92014539bfcc809cd05f6e1b42ff53",
+ "hash": "d0f6367b3ccd1708c02d23b7c424ce72b18d2acb5278e037dd69b2760efcd435",
  "sources": [
   {"module":["main"],"path":"main.sol","hash":"6b5e6da23543491e744672070bcb515706fcf15d16b1d3f533ad109c86de9495"}
  ],
  "depends": [
-  {"library":"std","hash":"8d4bc183679b81843d1073acefc27399b54077f0749d4590f6fc0d470d83fd74"}
+  {"library":"std","hash":"68ed0b2f3e3d0fec930592f22a09354600498c84aa26ed7109a4ddf3dad7547c"}
  ],
  "adts": [
   {"name":"main:main.Even","typeParams":[],"derives":[],"ctors":[{"name":"Even","fields":[{"builtin":"word"}]}]}

@@ -116,9 +116,9 @@ def std_test(rows):
 
 
 def golden_assemblies():
-    std = ROOT / "Solcore/Prove/Load/Test/fixtures/std.sail.json"
-    fixtures = ROOT / "Solcore/Prove/Load/Test/fixtures"
-    returning = ROOT / "Solcore/Prove/Load/Test/fixtures/returning/main.sail.json"
+    fixtures = ROOT.parent / "crates/driver/tests/fixtures/sail"
+    std = fixtures / "std.sail.json"
+    returning = fixtures / "returning/main.sail.json"
     for path in (std, fixtures / "128minierc20.sail.json", fixtures / "ownable.sail.json", returning):
         document = json.loads(path.read_bytes())
         docs = [std, path] if path != std and document["depends"] else [path]

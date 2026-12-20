@@ -12,6 +12,16 @@ namespace Solcore.Prove.Eval.Test.Assembly
 open Frontend SourceInference SourceSemantics Dynamic
 open Evm.Yul (Block Expr)
 
+open Lean Elab Term in
+/-- The catalog position of the function that std's document names `name`, read from the loaded
+library so that no number is written here. -/
+elab "stdPosition% " name:str : term => do
+  let some std := (Load.libraries.getState (← getEnv)).find? (·.namespaceName == `Sol.Std)
+    | throwError "std is not loaded"
+  let some (_, signature) := std.library.functions.find? (·.1 == name.getString)
+    | throwErrorAt name "std has no function {name.getString}"
+  return mkNatLit signature.id.declarationIndex
+
 /-- The opcode wrappers used by the six laws. -/
 inductive Wrapper where
   | add | sload | sstore | mstore | keccak256 | revert_
@@ -21,15 +31,15 @@ namespace Wrapper
 
 def all : List Wrapper := [.add, .sload, .sstore, .mstore, .keccak256, .revert_]
 
-/-- Positions in the std fixture's catalog. The six equalities below check every field
-against the loader's constants, which are emitted without executable code. -/
+/-- Positions in std's catalog. The six equalities below check every field against the
+loader's constants, which are emitted without executable code. -/
 private def entry : Wrapper → Nat × String
-  | .add => (668, "add")
-  | .sload => (726, "sload")
-  | .sstore => (727, "sstore")
-  | .mstore => (724, "mstore")
-  | .keccak256 => (694, "keccak256")
-  | .revert_ => (745, "revert_")
+  | .add => (stdPosition% "std:opcodes.add", "add")
+  | .sload => (stdPosition% "std:opcodes.sload", "sload")
+  | .sstore => (stdPosition% "std:opcodes.sstore", "sstore")
+  | .mstore => (stdPosition% "std:opcodes.mstore", "mstore")
+  | .keccak256 => (stdPosition% "std:opcodes.keccak256", "keccak256")
+  | .revert_ => (stdPosition% "std:opcodes.revert_", "revert_")
 
 def returnsWord : Wrapper → Bool
   | .add | .sload | .keccak256 => true
@@ -164,7 +174,8 @@ private def checkBlocks (text : String) : Except String Unit := do
 
 run_cmd
   let directory := (System.FilePath.mk (← Lean.getFileName)).parent.getD "."
-  let text ← IO.FS.readFile (directory / ".." / ".." / "Load" / "Test" / "fixtures" / "std.sail.json")
+  let text ← IO.FS.readFile
+    (directory / "../../../../../crates/driver/tests/fixtures/sail/std.sail.json")
   if let .error msg := checkBlocks text then throwError msg
 
 /-- info: some 42 -/
