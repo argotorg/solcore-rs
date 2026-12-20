@@ -1,0 +1,19 @@
+{
+ "format": "solcore.sail/1",
+ "library": "main",
+ "compiler": "solcore-rs 0.1.0-alpha",
+ "hash": "02279f3d592d61ab0063a7854ca936050d7cb9b37a2c33dfcb710310bf33c1e5",
+ "sources": [
+  {"module":["main"],"path":"main.sol","hash":"6468626d44decda8fdf149fbd45607caca04b37a19cce65cc901bd24a748929b"}
+ ],
+ "depends": [],
+ "adts": [
+  {"name":"main:main.Box","typeParams":[],"derives":[],"ctors":[{"name":"W","fields":[{"builtin":"word"}]}]}
+ ],
+ "traits": [],
+ "impls": [],
+ "functions": [
+  {"name":"main:main.captured","origin":{"source":{"module":["main"]}},"typeParams":[],"preds":[],"params":[{"name":"a","ty":{"builtin":"word"},"comptime":false}],"ret":{"builtin":"word"},"body":[{"k":"let","local":0,"name":"res","ty":{"builtin":"word"},"comptime":false},{"k":"match","scrutinees":[{"k":"call","callee":{"k":"ctor","adt":"main:main.Box","index":0,"name":"W","ty":{"fn":{"params":[{"builtin":"word"}],"ret":{"adt":"main:main.Box","args":[]}}}},"args":[{"k":"param","index":0,"name":"a","ty":{"builtin":"word"}}],"ty":{"adt":"main:main.Box","args":[]}}],"arms":[{"pats":[{"k":"ctor","adt":"main:main.Box","index":0,"name":"W","args":[{"k":"var","local":1,"name":"n","ty":{"builtin":"word"}}],"ty":{"adt":"main:main.Box","args":[]}}],"body":[{"k":"assembly","body":[{"k":"assign","names":[{"local":0,"name":"res"}],"value":{"k":"local","local":1,"name":"n"}}]}]}]},{"k":"return","value":{"k":"local","local":0,"name":"res","ty":{"builtin":"word"}}}]}
+ ],
+ "contracts": []
+}

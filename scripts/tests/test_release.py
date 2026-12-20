@@ -223,7 +223,7 @@ class NativeTests(unittest.TestCase):
             "README.md": "readme\n",
             "std/std.sol": "pragma solcore;\n",
             "std/proofs/lean-toolchain": "leanprover/lean4:v4.33.1\n",
-            "std/proofs/solcore-lean.commit": "b" * 40 + "\n",
+            "lean/lean-toolchain": "leanprover/lean4:v4.33.1\n",
             "examples/template/solcore.toml": '[package]\nname = "example"\n',
             "examples/template/proofs/lean-toolchain": "leanprover/lean4:v4.33.1\n",
         }.items():
@@ -259,16 +259,18 @@ class NativeTests(unittest.TestCase):
             finally:
                 self.rust_checked = checks.called
 
-    def test_release_json_records_the_solcore_lean_commit_and_lean_toolchain(self):
+    def test_release_json_records_one_source_commit_and_the_shared_toolchain(self):
         [(archive, kind, info)] = self.build()
         self.assertEqual(kind, "native")
-        self.assertEqual(info["solcore_lean_commit"], "b" * 40)
+        self.assertEqual(info["commit"], self.metadata["commit"])
+        self.assertEqual(set(info), {*self.metadata, "target", "rustc", "e2e", "lean_toolchain"})
         self.assertEqual(info["lean_toolchain"], "leanprover/lean4:v4.33.1")
         extracted = self.root.parent / "extracted"
         release.unpack(archive, extracted)
         name = "solcore-v0.1.0-x86_64-unknown-linux-gnu"
         self.assertEqual(release.read_json(extracted / name / "release.json"), info)
-        self.assertEqual((extracted / name / "std" / "proofs" / "solcore-lean.commit").read_text(), "b" * 40 + "\n")
+        self.assertEqual((extracted / name / "std" / "proofs" / "lean-toolchain").read_text().strip(),
+                         info["lean_toolchain"])
 
     def test_smoke_runs_solcore_prove_on_the_template_outside_the_checkout(self):
         self.build()
@@ -287,16 +289,19 @@ class NativeTests(unittest.TestCase):
             self.build(writes=False)
         self.assertFalse(list(self.output.iterdir()))
 
-    def test_solcore_lean_commit_must_be_one_full_commit(self):
-        commit = self.root / "std" / "proofs" / "solcore-lean.commit"
-        for text in ("9dcade511\n", "", "b" * 40 + "\n" + "c" * 40 + "\n", "B" * 40 + "\n"):
-            commit.write_text(text)
-            with self.subTest(text=text), self.assertRaisesRegex(release.ReleaseError, "one full solcore-lean commit"):
+    def test_toolchains_must_be_present_valid_and_equal_before_building(self):
+        path = self.root / "lean" / "lean-toolchain"
+        for text in ("", "one two", "one\ntwo"):
+            path.write_text(text)
+            with self.subTest(text=text), self.assertRaisesRegex(release.ReleaseError, "one toolchain"):
                 release.proof_toolchain(self.root)
-        commit.unlink()
-        with self.assertRaisesRegex(release.ReleaseError, "Missing std/proofs/solcore-lean.commit"):
+        path.write_text("leanprover/lean4:v4.32.0\n")
+        with self.assertRaisesRegex(release.ReleaseError, "different toolchains"):
             self.build()
-        # A missing commit stops the host build before its Rust checks.
+        self.assertFalse(self.rust_checked)
+        path.unlink()
+        with self.assertRaisesRegex(release.ReleaseError, "Missing lean/lean-toolchain"):
+            self.build()
         self.assertFalse(self.rust_checked)
 
 

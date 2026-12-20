@@ -102,24 +102,20 @@ header of `editors/emacs-solcore/solcore-mode.el` equal to the compiler version,
 which also names the Vim and Emacs archives, and update the version in the
 installation commands of `README.md` and the editor package READMEs.
 
-`std/proofs/solcore-lean.commit` names the solcore-lean commit that std's proofs
-were checked with, beside the Lean toolchain in `std/proofs/lean-toolchain`. If
-the proofs were checked with another commit, update that file. State both in the
-release notes: proving with `solcore prove` needs a solcore-lean checkout at that
-commit and that toolchain. The commit must be public in solcore-lean before the
-release is published.
+The compiler, [Lean library](../lean/) and [std proofs](../std/proofs/) share one source commit.
+Record the Lean toolchain in the release notes and refer readers to `manifest.json` for
+the source commit. Review and commit all release sources, scripts, lockfiles and notes.
 
-Before tagging, check std's proofs on the release commit with a clean, built
-solcore-lean checkout at that commit. Lean is not on the release hosts, so this
-step is not part of `prepare` or `build_native`:
+Before tagging, run these checks in a clean checkout of the release commit on a host with
+Lean. The proof step in the native packaging smoke test uses `solcore prove --no-build`.
 
 ```sh
-cargo build -p solcore-driver
-SOLCORE_LEAN=../solcore-lean scripts/check-proofs.sh --pinned
+cargo build --locked -p solcore-driver
+(cd lean && lake build)
+scripts/check-proofs.sh --clean
 ```
 
-Review and commit all release sources, scripts, lockfiles and notes. `prepare`
-requires tracked changes to be committed and builds a `git archive` snapshot of
+`prepare` requires tracked changes to be committed and builds a `git archive` snapshot of
 HEAD. Untracked local files, `.env` files, cached WASM and old build outputs are
 excluded. Newly created source files must be added to the release commit.
 
@@ -152,7 +148,9 @@ Each native archive includes `solcore`, `solcore-fmt`, the compatibility command
 `solcore-driver`/`solcore-lsp`, adjacent `std/`, license, README and provenance.
 Users keep `std/` next to the executable; `solcore prove` also copies
 `std/proofs` from there. The provenance `release.json` records
-`solcore_lean_commit` and `lean_toolchain` from `std/proofs`.
+the combined `commit` and `lean_toolchain`. Packaging checks that `lean/lean-toolchain`
+and `std/proofs/lean-toolchain` agree. The source archive includes `lean/`.
+The native archive omits it. For a full check, follow the [source checkout instructions](proving.md).
 Unix hosts produce `.tar.gz`; Windows produces `.zip`. The host triple is in
 the filename. Supported build hosts are macOS (Apple Silicon/Intel), Linux
 (x86_64/aarch64 GNU), and Windows (x86_64/aarch64 MSVC). A host is **available in

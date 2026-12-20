@@ -5,60 +5,34 @@
 # example project and the std-e2e tests from clean copies, and that each body of std has a law in
 # std's proofs or is listed in `scripts/std-coverage.txt`.
 #
-# Usage: SOLCORE_LEAN=<solcore-lean checkout> scripts/check-proofs.sh [--pinned] [solcore]
-#
-# The compiler is the argument, else `SOLCORE`, else this checkout's `target/debug/solcore`.
-# Every project reads std from this checkout's `std/`.
-# First it says whether `SOLCORE_LEAN` is a clean checkout at the commit in
-# `std/proofs/solcore-lean.commit`. With `--pinned`, anything else is an error before any build;
-# without it, every `solcore prove` runs with `--allow-unpinned-solcore-lean`.
+# Usage: scripts/check-proofs.sh [--clean] [solcore]
+# Use this tree's std and Lean library. --clean requires a clean worktree.
 set -euo pipefail
 
-usage='Usage: SOLCORE_LEAN=<solcore-lean checkout> scripts/check-proofs.sh [--pinned] [solcore]'
-pinned=false
-if [[ ${1:-} == --pinned ]]; then pinned=true; shift; fi
-unpinned=--allow-unpinned-solcore-lean
-if $pinned; then unpinned=; fi
+usage='Usage: scripts/check-proofs.sh [--clean] [solcore]'
+clean=false
+if [[ ${1:-} == --clean ]]; then clean=true; shift; fi
 [[ $# -le 1 && ${1:-} != -* ]] || { echo "$usage" >&2; exit 1; }
-root=$(cd -- "$(dirname -- "$0")/.." && pwd)
+root=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
+if $clean; then
+    [[ $(git -C "$root" rev-parse --show-toplevel) == "$root" ]] ||
+        { echo "--clean requires the repository root" >&2; exit 1; }
+    changes=$(git --no-optional-locks -C "$root" status --porcelain --untracked-files=normal)
+    [[ -z $changes ]] || { echo "--clean requires a clean checkout" >&2; echo "$changes" >&2; exit 1; }
+fi
 compiler=${1:-${SOLCORE:-$root/target/debug/solcore}}
 compiler=$(command -v -- "$compiler") || {
     echo "Pass the built solcore binary as the argument or set SOLCORE" >&2; exit 1; }
 compiler=$(cd -- "$(dirname -- "$compiler")" && pwd)/$(basename -- "$compiler")
-[[ -n ${SOLCORE_LEAN:-} ]] || { echo "Set SOLCORE_LEAN to the solcore-lean checkout to check against" >&2; exit 1; }
-SOLCORE_LEAN=$(cd -- "$SOLCORE_LEAN" && pwd)
-export SOLCORE_LEAN LAKE_NO_CACHE=true
-unset SOLCORE_STD
-
-# Say which solcore-lean this run checks against, before anything is built. A folder inside
-# another repository is not a checkout; reading the status must not refresh the checkout's index.
-check_solcore_lean() {
-    local named actual=unknown changes='' reasons=() line
-    named=$(tr -d '[:space:]' < "$root/std/proofs/solcore-lean.commit")
-    if [[ $(git -C "$SOLCORE_LEAN" rev-parse --show-toplevel 2>/dev/null) == "$(cd -- "$SOLCORE_LEAN" && pwd -P)" ]] &&
-        actual=$(git -C "$SOLCORE_LEAN" rev-parse --verify --quiet HEAD); then
-        [[ $actual == "$named" ]] || reasons+=('another commit')
-        changes=$(git --no-optional-locks -C "$SOLCORE_LEAN" status --porcelain --untracked-files=normal)
-        [[ -z $changes ]] || reasons+=('uncommitted changes')
-    else
-        actual=unknown
-        reasons+=('not a git checkout')
-    fi
-    echo "solcore-lean $actual at $SOLCORE_LEAN; std/proofs/solcore-lean.commit names $named"
-    if [[ ${#reasons[@]} -eq 0 ]]; then echo 'match: a clean checkout at that commit'; return; fi
-    local joined
-    joined=$(printf '%s, ' "${reasons[@]}")
-    echo "no match: ${joined%, }"
-    [[ -z $changes ]] || while IFS= read -r line; do echo "  $line"; done <<< "$changes"
-    if $pinned; then
-        echo "error: --pinned needs a clean solcore-lean checkout at $named" >&2; exit 1
-    fi
-    echo 'going on without --pinned'
-}
-check_solcore_lean
+export LAKE_NO_CACHE=true
+unset SOLCORE_STD SOLCORE_LEAN
+[[ -f $root/lean/lakefile.lean ]] || { echo "Missing $root/lean/lakefile.lean" >&2; exit 1; }
+cmp "$root/lean/lean-toolchain" "$root/std/proofs/lean-toolchain"
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/check-proofs.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
+# The driver looks for the Lean library beside the staged std.
+ln -s "$root/lean" "$work/lean"
 std_root="$work/std"
 std_generated="$std_root/proofs/.solcore/SolStd"
 
@@ -78,18 +52,21 @@ seed_copy() {
         cp -R "$std_root/proofs/.lake/build" "$1/.lake/build"
 }
 
+# Direct Lake calls in staged projects need the same path the driver supplies.
+project_lake() { SOLCORE_LEAN="$root/lean" lake "$@"; }
+
 check_std() (
     echo 'Checking std/proofs'
     export_clean "$root/std" "$std_root"
     log="$work/std.log"
     TIMEFORMAT='clean solcore prove in std/proofs: %3R s'
-    time { (cd "$std_root/proofs" && "$compiler" prove ${unpinned:+"$unpinned"}) >"$log" 2>&1 || unexpected "std's proofs failed"; }
+    time { (cd "$std_root/proofs" && "$compiler" prove) >"$log" 2>&1 || unexpected "std's proofs failed"; }
     test -s "$std_generated/Std.lean"
     test -s "$std_generated/std.sail.json"
     test -s "$std_root/proofs/.lake/build/lib/lean/SolStd/Std.olean"
     echo "std's loader written and std's proofs built"
     # Each body of std has a law, or is listed in scripts/std-coverage.txt.
-    (cd "$std_root/proofs" && lake env lean "$root/scripts/std-coverage.lean") >"$work/std-laws.json" 2>"$log" ||
+    (cd "$std_root/proofs" && project_lake env lean "$root/scripts/std-coverage.lean") >"$work/std-laws.json" 2>"$log" ||
         unexpected "std's coverage did not run"
     log="$work/std-coverage.log"
     python3 "$root/scripts/std-coverage.py" "$work/std-laws.json" "$std_generated/std.sail.json" \
@@ -97,7 +74,7 @@ check_std() (
     tail -1 "$log"
 )
 
-prove() { (cd "$scratch" && "$compiler" prove --std-root "$std_root" ${unpinned:+"$unpinned"}) >"$log" 2>&1; }
+prove() { (cd "$scratch" && "$compiler" prove --std-root "$std_root") >"$log" 2>&1; }
 
 check_theorems() {
     local -a results theorems
@@ -113,7 +90,7 @@ check_theorems() {
         echo 'import Main'
         if [[ $1 == erc20-public ]]; then printf '%s\n' 'import Main.EntryGuards' 'import Main.Runtime'; fi
         printf '#print axioms MiniERC20.%s\n' "${theorems[@]}"
-    } | (cd "$proofs" && lake env lean --stdin) > "$scratch/axioms" || { cat "$scratch/axioms" >&2; exit 1; }
+    } | (cd "$proofs" && project_lake env lean --stdin) > "$scratch/axioms" || { cat "$scratch/axioms" >&2; exit 1; }
     python3 - "$scratch/axioms" "${theorems[@]}" <<'PY'
 import re, sys
 from pathlib import Path
@@ -133,7 +110,7 @@ PY
 
     # Compare the complete binder telescope and result of each entry theorem to its
     # method theorem specialized at the loaded program.
-    (cd "$proofs" && lake env lean --stdin) <<'LEAN'
+    (cd "$proofs" && project_lake env lean --stdin) <<'LEAN'
 import Main
 open Lean Meta Elab Command Solcore Solcore.Prove
 
@@ -161,7 +138,7 @@ LEAN
 
 check_runtime_entries() {
     local check="$root/scripts/check-runtime-entries.lean"
-    (cd "$proofs" && lake env lean "$check")
+    (cd "$proofs" && project_lake env lean "$check")
     echo 'six runtime entry statements match their method hypotheses, ABI, and final states'
 
     # Change only the externally observed bool in the handwritten approve theorem.
@@ -173,7 +150,7 @@ old = "(Evm.wordBytes (flagWord true))"
 assert text.count(old) == 1
 Path(sys.argv[2]).write_text(text.replace(old, "(Evm.wordBytes (flagWord false))"))
 PYPLANT
-    if (cd "$proofs" && lake env lean PlantedEntry.lean) > "$log" 2>&1; then
+    if (cd "$proofs" && project_lake env lean PlantedEntry.lean) > "$log" 2>&1; then
         unexpected 'approve with false output unexpectedly built'
     fi
     grep -Eq '^PlantedEntry.lean:[0-9]+:[0-9]+: error: .*runtime entry statement' "$log" ||
@@ -281,7 +258,7 @@ main_path.write_text(text.replace(std_hash, "0" * len(std_hash)))
 print(std_hash)
 PY
 )
-    if (cd "$proofs" && lake build) > "$log" 2>&1; then
+    if (cd "$proofs" && project_lake build) > "$log" 2>&1; then
         unexpected 'main document with a planted std hash unexpectedly built'
     fi
     zeros=$(printf '%*s' "${#hash}" '' | tr ' ' 0)
@@ -603,7 +580,7 @@ check_tutorial() (
     {
         echo 'import Vault'
         printf '#print axioms Vault.%s\n' "${theorems[@]}"
-    } | (cd "$proofs" && lake env lean --stdin) > "$scratch/axioms" || { cat "$scratch/axioms" >&2; exit 1; }
+    } | (cd "$proofs" && project_lake env lean --stdin) > "$scratch/axioms" || { cat "$scratch/axioms" >&2; exit 1; }
     python3 - "$scratch/axioms" "${theorems[@]}" <<'PY'
 import re, sys
 from pathlib import Path
@@ -623,8 +600,8 @@ PY
 )
 
 start=$SECONDS
-# No command of std's proofs or of solcore-lean's tactics reserves an ordinary word for a project.
-python3 "$root/scripts/check-syntax-atoms.py" "$root/std/proofs/StdProofs" "$SOLCORE_LEAN/Solcore/Prove/Tactic"
+# Neither std's proofs nor the Lean library's tactics may reserve an ordinary word.
+python3 "$root/scripts/check-syntax-atoms.py" "$root/std/proofs/StdProofs" "$root/lean/Solcore/Prove/Tactic"
 # Both packages elaborate these same proofs against their own generated Sol.Main.
 for file in Main.lean Main/{Approve,Calls,Every,Fields,Mint,Regression,State,Transfer}.lean; do
     cmp "$root/examples/erc20/proofs/$file" "$root/examples/erc20-public/proofs/$file"

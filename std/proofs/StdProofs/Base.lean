@@ -16,4 +16,4 @@ import StdProofs.Base.Runs
 - `Base.Runs`: `Runs`, an outcome at any caller heap (the entry laws' and `ABI/Compose`'s).
 
 A file imports the module it needs, not this one. A command that names a part of a label (`L.Law`
-from `L`) uses solcore-lean's `Project.Entry.field`. -/
+from `L`) uses `Project.Entry.field`. -/

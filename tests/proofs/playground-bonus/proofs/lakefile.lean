@@ -4,12 +4,10 @@ open Lake DSL
 package «playground-bonus» where
   leanOptions := #[⟨`warningAsError, true⟩]
 
-/-- solcore-lean is the sibling checkout of this solcore-rs checkout, unless `SOLCORE_LEAN`
-names it (absolute, or relative to this directory). Lake reads the variable when it
-configures the package and keeps the path in `lake-manifest.json`: after changing it,
-remove that file and run `lake build -R` once. -/
+/-- `solcore prove` supplies the absolute path of `lean/` beside std so copied
+projects and std's proofs use the same library. The relative path works in this tree. -/
 require «solcore-lean» from run_io do
-  return System.FilePath.mk ((← IO.getEnv "SOLCORE_LEAN").getD "../../../../../solcore-lean")
+  return System.FilePath.mk ((← IO.getEnv "SOLCORE_LEAN").getD "../../../../lean")
 
 /-- std's loader `SolStd.Std` and std's laws: `solcore prove` copies them from the compiler's
 std. -/

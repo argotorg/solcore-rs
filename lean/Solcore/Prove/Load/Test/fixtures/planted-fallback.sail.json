@@ -1,0 +1,17 @@
+{
+ "format": "solcore.sail/1",
+ "library": "main",
+ "compiler": "planted",
+ "hash": "2b21c8fa51690ea4074acfd3602c5a70224685bfda468af3c4682b445d730061",
+ "sources": [],
+ "depends": [],
+ "adts": [],
+ "traits": [],
+ "impls": [],
+ "functions": [
+  {"name":"main:t.C.f","origin":{"source":{"module":["t"]}},"typeParams":[],"preds":[],"params":[],"ret":{"builtin":"unit"},"body":[]}
+ ],
+ "contracts": [
+  {"name":"main:t.C","fields":[],"methods":[],"deploy":"main:t.C.f","fallback":"main:t.C.f"}
+ ]
+}

@@ -1,0 +1,17 @@
+{
+ "format": "solcore.sail/1",
+ "library": "main",
+ "compiler": "solcore-rs 0.1.0-alpha",
+ "hash": "8405940896fcb657539a89112eee2ff830018f8db0954a2ec7265602f0708897",
+ "sources": [
+  {"module":["main"],"path":"main.sol","hash":"6b5bb4be6f098860818b433af3aaef66b989de6cac61a1a2b7ab394fe5f53269"}
+ ],
+ "depends": [],
+ "adts": [],
+ "traits": [],
+ "impls": [],
+ "functions": [
+  {"name":"main:main.control","origin":{"source":{"module":["main"]}},"typeParams":[],"preds":[],"params":[{"name":"a","ty":{"builtin":"word"},"comptime":false}],"ret":{"builtin":"word"},"body":[{"k":"let","local":0,"name":"res","ty":{"builtin":"word"},"comptime":false},{"k":"assembly","body":[{"k":"assign","names":[{"local":0,"name":"res"}],"value":{"k":"lit","int":"0"}},{"k":"for","init":[{"k":"let","names":[{"yul":"i"}],"init":{"k":"lit","int":"0"}}],"cond":{"k":"call","name":{"opcode":"lt"},"args":[{"k":"yul","yul":"i"},{"k":"lit","int":"4"}]},"post":[{"k":"assign","names":[{"yul":"i"}],"value":{"k":"call","name":{"opcode":"add"},"args":[{"k":"yul","yul":"i"},{"k":"lit","int":"1"}]}}],"body":[{"k":"switch","value":{"k":"yul","yul":"i"},"cases":[{"lit":{"k":"lit","int":"0"},"body":[{"k":"continue"}]},{"lit":{"k":"lit","int":"3"},"body":[{"k":"break"}]}],"default":[{"k":"let","names":[{"yul":"x"},{"yul":"y"}],"init":{"k":"call","name":{"function":"pair"},"args":[{"k":"param","index":0,"name":"a"},{"k":"yul","yul":"i"}]}},{"k":"assign","names":[{"local":0,"name":"res"}],"value":{"k":"call","name":{"opcode":"add"},"args":[{"k":"local","local":0,"name":"res"},{"k":"call","name":{"opcode":"add"},"args":[{"k":"yul","yul":"x"},{"k":"yul","yul":"y"}]}]}}]}]},{"k":"function","name":"pair","params":["a","b"],"rets":["x","y"],"body":[{"k":"assign","names":[{"yul":"x"}],"value":{"k":"yul","yul":"a"}},{"k":"assign","names":[{"yul":"y"}],"value":{"k":"yul","yul":"b"}},{"k":"leave"}]}]},{"k":"return","value":{"k":"local","local":0,"name":"res","ty":{"builtin":"word"}}}]}
+ ],
+ "contracts": []
+}

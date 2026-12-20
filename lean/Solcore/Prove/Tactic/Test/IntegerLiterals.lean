@@ -1,0 +1,175 @@
+import Solcore.Prove.Tactic.Test.Library
+
+/-! Integer literals at a program's type, on the tactic tests' std.
+
+`fixtures/literals/literal.sol` is the source, module `literal` of the library `literals`;
+`fixtures/literals.sol` imports it so the Rust compiler writes the library's document. Its
+literals are at `int8`, a type with an `Int` impl: the loader runs `int8`'s `fromInteger` on each
+one's integer once, at compile time, and reads the literal as the constant it gives. `seven`'s `7`
+is in range: its body returns the constant `int8(7)` by one `solcore_run`. `200` and the other
+out-of-range literals make `fromInteger` reach `fail`'s assembly, which the Rust compiler
+does not evaluate at compile time: `tooBig`, `tenTooBig`, `hexTooBig` and `negativeTooBig` are left
+out, naming the literal (pinned below by `#solcore_left_out`). `isOne` matches against the literal
+`1` at `int8`, a label: the loader reads it as the pattern of `int8`'s `fromInteger(1)`. The rest
+have 3, 5, 10, 64 hexadecimal and 78 decimal digits, at `word`, `integer` and `int8`: each value
+fact has a numeral on its right side, whatever the digit count. The negative ones, `-32768` at
+`integer` and `-100` at `int8`, load with their spelling and run as the positive ones do.
+`constantWord` has no parameter and no callee, so its run allocates no cell: `solcore_run` closes
+the empty suffix (`self_eq_append_cells`). `isOneWord` matches a `word` against `1`: a miss is
+decided on the two numerals (`wordNumeralEq`). The Rust compiler prints hex literals in decimal,
+so that spelling, and a negative one of 78 digits, are checked at the end on hand-built literals. To
+regenerate, run the Rust compiler in `fixtures/`: `solcore --std-root base --lib literals=literals
+--emit-sail -o OUT literals.sol`; copy `OUT/literals.sail.json` to `literals.sail.json` and update
+the hash below. -/
+
+solcore_load_project Sol.TestLiteral from "fixtures/literals.sail.json"
+  hash "510d4c4b5cfd04f3569c795640f723c8906911563acedc6dff7bfcaff90e13a2"
+
+namespace Solcore.Prove.Tactic.Test.IntegerLiterals
+open Fixture Frontend SourceInference SourceSemantics Dynamic Eval
+open Core (Word)
+
+solcore_prepare Sol.TestLiteral.literal.seven.definition as Seven
+solcore_prepare Sol.TestLiteral.literal.threeDigits.definition as ThreeDigits
+solcore_prepare Sol.TestLiteral.literal.fiveDigits.definition as FiveDigits
+solcore_prepare Sol.TestLiteral.literal.tenDigits.definition as TenDigits
+solcore_prepare Sol.TestLiteral.literal.hexDigits.definition as HexDigits
+solcore_prepare Sol.TestLiteral.literal.longInteger.definition as LongInteger
+solcore_prepare Sol.TestLiteral.literal.negativeInteger.definition as NegativeInteger
+solcore_prepare Sol.TestLiteral.literal.negativeSmall.definition as NegativeSmall
+solcore_prepare Sol.TestLiteral.literal.constantWord.definition as ConstantWord
+solcore_prepare Sol.TestLiteral.literal.isOneWord.definition as IsOneWord
+
+section
+open Tactic
+variable {p : Program} (ext : Sol.TestLiteral.program.Extends p)
+include ext
+
+theorem seven_law (h : Heap) :
+    CallOutcome (applyFunction p Seven.instantiation [] []) h
+      (.ok (nominalWord Sol.TestStd.std.int8.id (Word.ofIntModulo 7))) h.evm := by
+  solcore_run Seven
+
+theorem threeDigits_law (x : Word) (h : Heap) :
+    CallOutcome (applyFunction p ThreeDigits.instantiation [] [.word x]) h
+      (.ok (.word (Word.ofNatModulo 255))) h.evm := by
+  solcore_run ThreeDigits
+
+theorem fiveDigits_law (x : Word) (h : Heap) :
+    CallOutcome (applyFunction p FiveDigits.instantiation [] [.word x]) h
+      (.ok (.word (Word.ofNatModulo 65535))) h.evm := by
+  solcore_run FiveDigits
+
+theorem tenDigits_law (x : Word) (h : Heap) :
+    CallOutcome (applyFunction p TenDigits.instantiation [] [.word x]) h
+      (.ok (.word (Word.ofNatModulo 4294967295))) h.evm := by
+  solcore_run TenDigits
+
+theorem hexDigits_law (x : Word) (h : Heap) :
+    CallOutcome (applyFunction p HexDigits.instantiation [] [.word x]) h
+      (.ok (.word (Word.ofNatModulo
+        0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff))) h.evm := by
+  solcore_run HexDigits
+
+theorem longInteger_law (x : Word) (h : Heap) :
+    CallOutcome (applyFunction p LongInteger.instantiation [] [.word x]) h
+      (.ok (.integer 57896044618658097711785492504343953926634992332820282019728792003956564819968))
+      h.evm := by
+  solcore_run LongInteger
+
+theorem negativeInteger_law (x : Word) (h : Heap) :
+    CallOutcome (applyFunction p NegativeInteger.instantiation [] [.word x]) h
+      (.ok (.integer (-32768))) h.evm := by
+  solcore_run NegativeInteger
+
+theorem negativeSmall_law (h : Heap) :
+    CallOutcome (applyFunction p NegativeSmall.instantiation [] []) h
+      (.ok (nominalWord Sol.TestStd.std.int8.id (Word.ofIntModulo (-100)))) h.evm := by
+  solcore_run NegativeSmall
+
+theorem constantWord_law (h : Heap) :
+    CallOutcome (applyFunction p ConstantWord.instantiation [] []) h
+      (.ok (.word (Word.ofNatModulo 255))) h.evm := by
+  solcore_run ConstantWord
+
+theorem isOneWord_hit (h : Heap) :
+    CallOutcome (applyFunction p IsOneWord.instantiation [] [.word (Word.ofNatModulo 1)]) h
+      (.ok (.word (Word.ofNatModulo 7))) h.evm := by
+  solcore_run IsOneWord
+
+theorem isOneWord_miss (h : Heap) :
+    CallOutcome (applyFunction p IsOneWord.instantiation [] [.word (Word.ofNatModulo 2)]) h
+      (.ok (.word (Word.ofNatModulo 8))) h.evm := by
+  solcore_run IsOneWord
+
+theorem isOneWord_miss_zero (h : Heap) :
+    CallOutcome (applyFunction p IsOneWord.instantiation [] [.word (Word.ofNatModulo 0)]) h
+      (.ok (.word (Word.ofNatModulo 8))) h.evm := by
+  solcore_run IsOneWord
+
+theorem isOneWord_miss_wraps (h : Heap) :
+    CallOutcome (applyFunction p IsOneWord.instantiation []
+        [.word (Word.ofNatModulo (2 ^ 256 + 2))]) h
+      (.ok (.word (Word.ofNatModulo 8))) h.evm := by
+  solcore_run IsOneWord
+
+end
+
+/-! Spellings on hand-built literals: 64 hexadecimal digits and a negative one of 78 digits, which
+no loaded body has, and `-32768` at `integer`.
+Each value fact is made as the preparation makes it (`Helpers.integerLiteralValue`), a numeral
+inside the value, and checked by the kernel's `rfl`. -/
+
+def hexLiteral : Syntax.CoreLiteralValue :=
+  .hexadecimal "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+def hexResolution : IntegerLiteralResolution :=
+  ⟨115792089237316195423570985008687907853269984665640564039457584007913129639935,
+    .constructor (.builtin .word), ⟨0⟩, none⟩
+def negativeLiteral : Syntax.CoreLiteralValue := .decimal "-32768"
+def negativeResolution : IntegerLiteralResolution :=
+  ⟨32768, .constructor (.builtin .integer), ⟨0⟩, none⟩
+def negativeLongLiteral : Syntax.CoreLiteralValue :=
+  .decimal "-57896044618658097711785492504343953926634992332820282019728792003956564819968"
+def negativeLongResolution : IntegerLiteralResolution :=
+  ⟨57896044618658097711785492504343953926634992332820282019728792003956564819968,
+    .constructor (.builtin .word), ⟨0⟩, none⟩
+
+open Lean Meta in
+/--
+info: hexValue: Value.word (Word.ofNatModulo 115792089237316195423570985008687907853269984665640564039457584007913129639935)
+---
+info: negativeValue: Value.integer (Int.negSucc 32767)
+---
+info: negativeLongValue: Value.word
+  (Word.ofNatModulo 57896044618658097711785492504343953926634992332820282019728792003956564819968)
+-/
+#guard_msgs in
+run_meta do
+  for (name, literal, res) in [(`hexValue, ``hexLiteral, ``hexResolution),
+      (`negativeValue, ``negativeLiteral, ``negativeResolution),
+      (`negativeLongValue, ``negativeLongLiteral, ``negativeLongResolution)] do
+    let some v ← Tactic.Helpers.integerLiteralValue (mkConst literal) (mkConst res)
+      | throwError "{name}: no value"
+    let some' ← mkSome (mkConst ``Value) v
+    let op := mkApp2 (mkConst ``integerLiteralValue?) (mkConst literal) (mkConst res)
+    Load.addFact (`Solcore.Prove.Tactic.Test.IntegerLiterals ++ name) (← mkEq op some')
+      (← mkEqRefl some')
+    logInfo m!"{name}: {v}"
+
+example : integerLiteralValue? hexLiteral hexResolution = some (.word (Word.ofNatModulo
+    115792089237316195423570985008687907853269984665640564039457584007913129639935)) := hexValue
+
+/--
+info: body literals:literal.tooBig: the literal 200 at std:std.int8: its fromInteger is not evaluated at compile time: an assembly expression statement
+body literals:literal.tenTooBig: the literal 4294967295 at std:std.int8: its fromInteger is not evaluated at compile time: an assembly expression statement
+body literals:literal.hexTooBig: the literal 115792089237316195423570985008687907853269984665640564039457584007913129639935 at std:std.int8: its fromInteger is not evaluated at compile time: an assembly expression statement
+body literals:literal.negativeTooBig: the literal -200 at std:std.int8: its fromInteger is not evaluated at compile time: an assembly expression statement
+-/
+#guard_msgs in
+#solcore_left_out Sol.TestLiteral
+
+#solcore_check_axioms seven_law threeDigits_law fiveDigits_law tenDigits_law hexDigits_law
+  longInteger_law negativeInteger_law negativeSmall_law constantWord_law isOneWord_hit
+  isOneWord_miss isOneWord_miss_zero isOneWord_miss_wraps hexValue negativeValue negativeLongValue
+
+end Solcore.Prove.Tactic.Test.IntegerLiterals

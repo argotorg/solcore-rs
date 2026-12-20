@@ -8,7 +8,7 @@
    "name": "\u00absolcore-lean\u00bb",
    "manifestFile": "lake-manifest.json",
    "inherited": false,
-   "dir": "/path/to/solcore-lean",
+   "dir": "../../lean",
    "configFile": "lakefile.lean"
   }
  ],

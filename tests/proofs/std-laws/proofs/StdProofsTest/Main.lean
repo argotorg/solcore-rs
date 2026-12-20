@@ -1,5 +1,5 @@
 import StdProofs
 import Sol.Main
 
-/-! This project's program `Sol.Main`, which `solcore prove` generates from `src/main.sol`:
-solcore-lean's ERC20 project is its module `minierc20`. -/
+/-! `solcore prove` generates `Sol.Main` from `src/main.sol`.
+Its module `minierc20` contains the ERC20 example. -/

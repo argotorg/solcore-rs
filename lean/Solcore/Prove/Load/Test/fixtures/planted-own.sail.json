@@ -1,0 +1,27 @@
+{
+ "format": "solcore.sail/1",
+ "library": "std",
+ "compiler": "solcore-rs 0.1.0-alpha",
+ "hash": "77fccc530b672aec860869689a0402ea8f66a4fd90b8b61295a53dcaa9771c99",
+ "sources": [
+  {"module":["t"],"path":"t.sol","hash":"dcf4c3494f8750f8738dec2637e46e86f126bdd909dedff27d18d51a8a5bcbb6"}
+ ],
+ "depends": [],
+ "adts": [],
+ "traits": [
+  {"name":"std:t.Writes","typeParams":["a"],"head":{"trait":"std:t.Writes","main":{"var":0},"args":[]},"supers":[],"methods":[{"name":"write","typeParams":[],"preds":[],"params":[{"name":"x","ty":{"var":0}}],"ret":{"builtin":"unit"}}]},
+  {"name":"std:t.Stores","typeParams":["a"],"head":{"trait":"std:t.Stores","main":{"var":0},"args":[]},"supers":[],"methods":[{"name":"store","typeParams":[],"preds":[{"trait":"std:t.Writes","main":{"var":0},"args":[]}],"params":[{"name":"x","ty":{"var":0}}],"ret":{"builtin":"unit"}},{"name":"load","typeParams":[],"preds":[],"params":[{"name":"x","ty":{"var":0}}],"ret":{"var":0}}]}
+ ],
+ "impls": [
+  {"name":"std:t.impl#Writes<word>","typeParams":[],"preds":[],"head":{"trait":"std:t.Writes","main":{"builtin":"word"},"args":[]},"supers":[],"default":false,"methods":[{"method":"write","function":"std:t.impl#Writes<word>.write"}],"origin":{"source":{"module":["t"]}}},
+  {"name":"std:t.impl#Stores<word>","typeParams":[],"preds":[],"head":{"trait":"std:t.Stores","main":{"builtin":"word"},"args":[]},"supers":[],"default":false,"methods":[{"method":"store","function":"std:t.impl#Stores<word>.store"},{"method":"load","function":"std:t.impl#Stores<word>.load"}],"origin":{"source":{"module":["t"]}}}
+ ],
+ "functions": [
+  {"name":"std:t.impl#Writes<word>.write","origin":{"source":{"module":["t"]}},"typeParams":[],"preds":[],"params":[{"name":"x","ty":{"builtin":"word"},"comptime":false}],"ret":{"builtin":"unit"},"body":[]},
+  {"name":"std:t.impl#Stores<word>.store","origin":{"source":{"module":["t"]}},"typeParams":[],"preds":[],"params":[{"name":"x","ty":{"builtin":"word"},"comptime":false}],"ret":{"builtin":"unit"},"body":[{"k":"expr","e":{"k":"call","callee":{"k":"method","trait":"std:t.Writes","method":"write","evidence":{"impl":"std:t.impl#Writes<word>","tyArgs":[],"sub":[]},"own":[],"ty":{"fn":{"params":[{"builtin":"word"}],"ret":{"builtin":"unit"}}}},"args":[{"k":"param","index":0,"name":"x","ty":{"builtin":"word"}}],"ty":{"builtin":"unit"}}}]},
+  {"name":"std:t.impl#Stores<word>.load","origin":{"source":{"module":["t"]}},"typeParams":[],"preds":[],"params":[{"name":"x","ty":{"builtin":"word"},"comptime":false}],"ret":{"builtin":"word"},"body":[{"k":"return","value":{"k":"param","index":0,"name":"x","ty":{"builtin":"word"}}}]},
+  {"name":"std:t.viaStore","origin":{"source":{"module":["t"]}},"typeParams":[],"preds":[],"params":[{"name":"x","ty":{"builtin":"word"},"comptime":false}],"ret":{"builtin":"unit"},"body":[{"k":"expr","e":{"k":"call","callee":{"k":"method","trait":"std:t.Stores","method":"store","evidence":{"impl":"std:t.impl#Stores<word>","tyArgs":[],"sub":[]},"own":[{"impl":"std:t.impl#Writes<word>","tyArgs":[],"sub":[]}],"ty":{"fn":{"params":[{"builtin":"word"}],"ret":{"builtin":"unit"}}}},"args":[{"k":"param","index":0,"name":"x","ty":{"builtin":"word"}}],"ty":{"builtin":"unit"}}}]},
+  {"name":"std:t.viaLoad","origin":{"source":{"module":["t"]}},"typeParams":[],"preds":[],"params":[{"name":"x","ty":{"builtin":"word"},"comptime":false}],"ret":{"builtin":"word"},"body":[{"k":"return","value":{"k":"call","callee":{"k":"method","trait":"std:t.Stores","method":"load","evidence":{"impl":"std:t.impl#Stores<word>","tyArgs":[],"sub":[]},"own":[],"ty":{"fn":{"params":[{"builtin":"word"}],"ret":{"builtin":"word"}}}},"args":[{"k":"param","index":0,"name":"x","ty":{"builtin":"word"}}],"ty":{"builtin":"word"}}}]}
+ ],
+ "contracts": []
+}

@@ -1,0 +1,29 @@
+{
+ "format": "solcore.sail/1",
+ "library": "main",
+ "compiler": "solcore-rs 0.1.0-alpha",
+ "hash": "0afafca3e678e9b1d4a3f0cf4170e5ec2b6133ea911768218f97d65f67f6ce64",
+ "sources": [
+  {"module":["unit"],"path":"unit.sol","hash":"44263940c48540fba332e5cbb45c06124dae7ceda4ba243519f00c7996118f25"}
+ ],
+ "depends": [],
+ "adts": [],
+ "traits": [
+  {"name":"main:unit.Marker","typeParams":["t"],"head":{"trait":"main:unit.Marker","main":{"var":0},"args":[]},"supers":[],"methods":[{"name":"mark","typeParams":[],"preds":[],"params":[{"name":"x","ty":{"var":0}}],"ret":{"builtin":"word"}}]}
+ ],
+ "impls": [
+  {"name":"main:unit.impl#Marker<fn()->word>","typeParams":[],"preds":[],"head":{"trait":"main:unit.Marker","main":{"fn":{"params":[],"ret":{"builtin":"word"}}},"args":[]},"supers":[],"default":false,"methods":[{"method":"mark","function":"main:unit.impl#Marker<fn()->word>.mark"}],"origin":{"source":{"module":["unit"]}}},
+  {"name":"main:unit.impl#Marker<fn(())->word>","typeParams":[],"preds":[],"head":{"trait":"main:unit.Marker","main":{"fn":{"params":[{"builtin":"unit"}],"ret":{"builtin":"word"}}},"args":[]},"supers":[],"default":false,"methods":[{"method":"mark","function":"main:unit.impl#Marker<fn(())->word>.mark"}],"origin":{"source":{"module":["unit"]}}}
+ ],
+ "functions": [
+  {"name":"main:unit.impl#Marker<fn()->word>.mark","origin":{"source":{"module":["unit"]}},"typeParams":[],"preds":[],"params":[{"name":"x","ty":{"fn":{"params":[],"ret":{"builtin":"word"}}},"comptime":false}],"ret":{"builtin":"word"},"body":[{"k":"return","value":{"k":"lit","int":"22","ty":{"builtin":"word"}}}]},
+  {"name":"main:unit.impl#Marker<fn(())->word>.mark","origin":{"source":{"module":["unit"]}},"typeParams":[],"preds":[],"params":[{"name":"x","ty":{"fn":{"params":[{"builtin":"unit"}],"ret":{"builtin":"word"}}},"comptime":false}],"ret":{"builtin":"word"},"body":[{"k":"return","value":{"k":"lit","int":"11","ty":{"builtin":"word"}}}]},
+  {"name":"main:unit.zero","origin":{"source":{"module":["unit"]}},"typeParams":[],"preds":[],"params":[],"ret":{"builtin":"word"},"body":[{"k":"return","value":{"k":"lit","int":"0","ty":{"builtin":"word"}}}]},
+  {"name":"main:unit.unitArg","origin":{"source":{"module":["unit"]}},"typeParams":[],"preds":[],"params":[{"name":"u","ty":{"builtin":"unit"},"comptime":false}],"ret":{"builtin":"word"},"body":[{"k":"return","value":{"k":"lit","int":"0","ty":{"builtin":"word"}}}]},
+  {"name":"main:unit.pick","origin":{"source":{"module":["unit"]}},"typeParams":["a","b"],"preds":[{"trait":"main:unit.Marker","main":{"var":0},"args":[]},{"trait":"main:unit.Marker","main":{"var":1},"args":[]}],"params":[{"name":"z","ty":{"var":0},"comptime":false},{"name":"x","ty":{"var":1},"comptime":false}],"ret":{"builtin":"word"},"body":[{"k":"return","value":{"k":"call","callee":{"k":"method","trait":"main:unit.Marker","method":"mark","evidence":{"given":1},"own":[],"ty":{"fn":{"params":[{"var":1}],"ret":{"builtin":"word"}}}},"args":[{"k":"param","index":1,"name":"x","ty":{"var":1}}],"ty":{"builtin":"word"}}}]},
+  {"name":"main:unit.direct1","origin":{"source":{"module":["unit"]}},"typeParams":[],"preds":[],"params":[],"ret":{"builtin":"word"},"body":[{"k":"return","value":{"k":"call","callee":{"k":"method","trait":"main:unit.Marker","method":"mark","evidence":{"impl":"main:unit.impl#Marker<fn(())->word>","tyArgs":[],"sub":[]},"own":[],"ty":{"fn":{"params":[{"fn":{"params":[{"builtin":"unit"}],"ret":{"builtin":"word"}}}],"ret":{"builtin":"word"}}}},"args":[{"k":"fn","name":"main:unit.unitArg","tyArgs":[],"evidence":[],"ty":{"fn":{"params":[{"builtin":"unit"}],"ret":{"builtin":"word"}}}}],"ty":{"builtin":"word"}}}]},
+  {"name":"main:unit.direct2","origin":{"source":{"module":["unit"]}},"typeParams":[],"preds":[],"params":[],"ret":{"builtin":"word"},"body":[{"k":"return","value":{"k":"call","callee":{"k":"method","trait":"main:unit.Marker","method":"mark","evidence":{"impl":"main:unit.impl#Marker<fn()->word>","tyArgs":[],"sub":[]},"own":[],"ty":{"fn":{"params":[{"fn":{"params":[],"ret":{"builtin":"word"}}}],"ret":{"builtin":"word"}}}},"args":[{"k":"fn","name":"main:unit.zero","tyArgs":[],"evidence":[],"ty":{"fn":{"params":[],"ret":{"builtin":"word"}}}}],"ty":{"builtin":"word"}}}]},
+  {"name":"main:unit.selected","origin":{"source":{"module":["unit"]}},"typeParams":[],"preds":[],"params":[],"ret":{"builtin":"word"},"body":[{"k":"return","value":{"k":"call","callee":{"k":"fn","name":"main:unit.pick","tyArgs":[{"fn":{"params":[],"ret":{"builtin":"word"}}},{"fn":{"params":[{"builtin":"unit"}],"ret":{"builtin":"word"}}}],"evidence":[{"impl":"main:unit.impl#Marker<fn()->word>","tyArgs":[],"sub":[]},{"impl":"main:unit.impl#Marker<fn(())->word>","tyArgs":[],"sub":[]}],"ty":{"fn":{"params":[{"fn":{"params":[],"ret":{"builtin":"word"}}},{"fn":{"params":[{"builtin":"unit"}],"ret":{"builtin":"word"}}}],"ret":{"builtin":"word"}}}},"args":[{"k":"fn","name":"main:unit.zero","tyArgs":[],"evidence":[],"ty":{"fn":{"params":[],"ret":{"builtin":"word"}}}},{"k":"fn","name":"main:unit.unitArg","tyArgs":[],"evidence":[],"ty":{"fn":{"params":[{"builtin":"unit"}],"ret":{"builtin":"word"}}}}],"ty":{"builtin":"word"}}}]}
+ ],
+ "contracts": []
+}
