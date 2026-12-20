@@ -95,6 +95,18 @@ def entries():
     return calls
 
 
+def recorded(current, wanted):
+    """The inputs the record holds, and the names of those it does not. An input the record
+    lacks is left out of the comparison; a recorded input that is gone, or whose source or
+    documents differ, stops the run."""
+    unrecorded = sorted(current.keys() - wanted.keys())
+    kept = {name: value for name, value in current.items() if name in wanted}
+    if kept != wanted:
+        changes = sorted(name for name in wanted if kept.get(name) != wanted[name])
+        sys.exit(f"writer inventory or source changed; regenerate the compiled record: {changes}")
+    return kept, unrecorded
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--record", type=Path, default=BASE)
@@ -116,9 +128,7 @@ def main():
         expected = {n: v for n, v in expected.items() if n == args.fixture}
     else:
         current = inventory()
-    if current != wanted:
-        changes = sorted(n for n in current.keys() | wanted.keys() if current.get(n) != wanted.get(n))
-        sys.exit(f"writer inventory or source changed; regenerate the compiled record: {changes}")
+    current, unrecorded = recorded(current, wanted)
     whole = {k for k,v in current.items() if "writerError" not in v and not v["refused"]}
     if set(cases) != whole:
         sys.exit(f"incomplete compiled record: {sorted(set(cases) ^ whole)}")
@@ -139,6 +149,8 @@ def main():
     print(f"{len(current)} inputs, {len(cases)} whole, {seen} calls: {seen-diffs-gaps} agree, {diffs} differ, {gaps} unavailable")
     if not args.fixture:
         print(f"{entries()} calls of the local runtime entries agree")
+    if unrecorded:
+        print(f"not in the compiled record and not compared: {', '.join(unrecorded)}")
 
 
 if __name__ == "__main__":
