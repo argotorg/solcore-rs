@@ -2,8 +2,8 @@
 # Check std's proofs, the std-laws, playground-token, playground-derived, playground-bonus-done,
 # playground-bonus, playground-demo-hooks, playground-vaults, playground-reentrancy,
 # playground-extensions and playground-mini-nft tests, the two ERC20 example projects, the tutorial's
-# example project and the std-e2e tests from clean copies, and that each body of std has a law in
-# std's proofs or is listed in `scripts/std-coverage.txt`.
+# example project and the std-e2e tests from clean copies. Check a project from `solcore new`.
+# Each body of std must have a law in std's proofs or be listed in `scripts/std-coverage.txt`.
 #
 # Usage: scripts/check-proofs.sh [--clean] [solcore]
 # Use this tree's std and Lean library. --clean requires a clean worktree.
@@ -517,6 +517,23 @@ check_std_e2e() (
     echo "the std-e2e project and its $count tests built"
 )
 
+check_template() (
+    echo 'Checking solcore new'
+    scratch="$work/template"
+    proofs="$scratch/proofs"
+    generated="$proofs/.solcore"
+    log="$work/template.log"
+
+    "$compiler" new "$scratch" >"$log" 2>&1 || unexpected 'solcore new failed'
+    seed_copy "$generated/StdProofs"
+    TIMEFORMAT='clean solcore prove in the template: %3R s'
+    time { prove || unexpected 'template project failed'; }
+    check_std_copy
+    test -s "$proofs/.lake/build/lib/lean/Sol/Main.olean"
+    test -s "$proofs/.lake/build/lib/lean/Main.olean"
+    echo 'the project from solcore new built'
+)
+
 check_project() (
     project="$root/examples/$1"
     test_module=$2
@@ -682,6 +699,7 @@ cmp "$root/tests/e2e/abi-input-bounds/main.sol" "$root/tests/proofs/std-e2e/src/
 cmp "$root/tests/e2e/abi-word-memory/main.sol" "$root/tests/proofs/std-e2e/src/abi_word_memory.sol"
 cmp "$root/tests/e2e/abi-dyn-sum/main.sol" "$root/tests/proofs/std-e2e/src/abi_dyn_sum.sol"
 check_std
+check_template
 check_std_laws
 check_playground_token
 check_playground_derived

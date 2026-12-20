@@ -166,7 +166,8 @@ cargo run -p solcore-driver -- tests/e2e/00answer/main.sol --emit-evm --optimize
 
 ## Prove a contract
 
-Start with the [proof project template](examples/template/). `solcore prove` generates SAIL
+Run `solcore new my-project` to create a [proof project](examples/template/), or run
+`solcore init` in an existing directory. From the project root, `solcore prove` generates SAIL
 documents and Lean loaders, copies std's laws, then builds and checks the project's proofs
 with [the Lean library](lean/). The [tutorial](docs/proving.md) proves what a small
 contract's methods do, an invariant over two of them, and a transaction through the

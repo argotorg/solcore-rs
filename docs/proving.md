@@ -26,7 +26,8 @@ The tutorial uses existing laws for std's functions from [`std/proofs`](../std/p
 
 ## 2. The project
 
-Copy [`examples/template`](../examples/template) to start. The tutorial's project has this layout:
+Run `solcore new my-project` to create a project from [`examples/template`](../examples/template),
+or run `solcore init` in an existing directory. The tutorial's project has this layout:
 
 ```text
 examples/tutorial/
@@ -46,8 +47,8 @@ the [std](../std/) directory it compiles with, even for a project outside this r
 It sets `SOLCORE_LEAN` for each Lake process and prints the absolute path before building.
 
 Lake records the dependency in `proofs/lake-manifest.json`. If that file retains an old path,
-remove the generated manifest and rerun `solcore prove`. For direct Lake commands in a copied
-project, pass the path printed by `solcore prove` as `SOLCORE_LEAN`.
+remove the generated manifest and rerun `solcore prove`. For direct Lake commands outside this
+repository, pass the path printed by `solcore prove` as `SOLCORE_LEAN`.
 
 `solcore prove` compiles `src/main.sol`, writes `proofs/.solcore/Sol/main.sail.json` and its
 loader `proofs/.solcore/Sol/Main.lean`, copies std's proofs to `proofs/.solcore/StdProofs/`, and

@@ -9,11 +9,41 @@ const DEFAULT_DIAGNOSTIC_WIDTH: usize = 100;
 
 pub(crate) enum ParsedArgs {
     Run(Box<Args>),
+    Project(ProjectCommand, PathBuf),
     Prove(ProveArgs),
     StandardJson,
     Help,
+    ProjectHelp(ProjectCommand),
     ProveHelp,
     Version,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum ProjectCommand {
+    New,
+    Init,
+}
+
+impl ProjectCommand {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::New => "new",
+            Self::Init => "init",
+        }
+    }
+
+    pub(crate) fn help(self, program: &str) -> String {
+        let (usage, description) = match self {
+            Self::New => ("new <path>", "The path must not exist."),
+            Self::Init => (
+                "init [<path>]",
+                "The path defaults to the current directory. If any project file exists, nothing is written.",
+            ),
+        };
+        format!(
+            "Usage: {program} {usage}\n\nCreate a project with source in src/main.sol and proofs in proofs/.\n{description}\n"
+        )
+    }
 }
 
 #[derive(Default)]
@@ -169,8 +199,11 @@ pub(crate) enum WarningPolicy {
 /// roots via `--external-lib NAME=PATH`, `--external-lib=NAME=PATH`, `--lib`,
 /// or `--lib=`.
 pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
-    if args.first().is_some_and(|arg| arg == "prove") {
-        return parse_prove_args(args.into_iter().skip(1));
+    match args.first().and_then(|arg| arg.to_str()) {
+        Some("new") => return parse_project_args(ProjectCommand::New, &args[1..]),
+        Some("init") => return parse_project_args(ProjectCommand::Init, &args[1..]),
+        Some("prove") => return parse_prove_args(args.into_iter().skip(1)),
+        _ => {}
     }
     if args.len() == 1 && args[0] == OsStr::new("--standard-json") {
         return Ok(ParsedArgs::StandardJson);
@@ -627,6 +660,33 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
     })))
 }
 
+fn parse_project_args(command: ProjectCommand, args: &[OsString]) -> Result<ParsedArgs, String> {
+    let name = command.name();
+    let path = match args {
+        [] => match command {
+            ProjectCommand::New => return Err("new requires a path".to_owned()),
+            ProjectCommand::Init => PathBuf::from("."),
+        },
+        [arg] => match arg.to_str() {
+            Some("-h" | "--help") => return Ok(ParsedArgs::ProjectHelp(command)),
+            Some("-V" | "--version") => return Ok(ParsedArgs::Version),
+            _ if os_arg_starts_with(arg, "-") => {
+                return Err(format!(
+                    "unknown argument for {name} `{}`",
+                    arg.to_string_lossy()
+                ));
+            }
+            _ => PathBuf::from(arg),
+        },
+        [separator, path] if separator == "--" => PathBuf::from(path),
+        _ => return Err(format!("expected one path for {name}")),
+    };
+    if path.as_os_str().is_empty() {
+        return Err(format!("{name} requires a nonempty path"));
+    }
+    Ok(ParsedArgs::Project(command, path))
+}
+
 fn parse_prove_args(mut iter: impl Iterator<Item = OsString>) -> Result<ParsedArgs, String> {
     let mut args = ProveArgs::default();
     while let Some(arg) = iter.next() {
@@ -975,8 +1035,16 @@ pub(crate) fn default_diagnostic_width() -> usize {
         .unwrap_or(DEFAULT_DIAGNOSTIC_WIDTH)
 }
 
-pub(crate) fn usage_text(program: &str) -> String {
-    format!("usage: {program} [OPTIONS] <input.sol>\ntry `{program} --help` for more information")
+pub(crate) fn usage_text(program: &str, first: Option<&OsStr>) -> String {
+    let (command, args) = match first.and_then(OsStr::to_str) {
+        Some("new") => (" new", "<path>"),
+        Some("init") => (" init", "[<path>]"),
+        Some("prove") => (" prove", "[OPTIONS]"),
+        _ => ("", "[OPTIONS] <input.sol>"),
+    };
+    format!(
+        "usage: {program}{command} {args}\ntry `{program}{command} --help` for more information"
+    )
 }
 
 pub(crate) fn help_text(program: &str) -> String {
@@ -986,10 +1054,14 @@ Solcore Rust driver
 
 Usage: {program} [OPTIONS] [<input.sol>]
        {program} lsp [--stdio]
+       {program} new <path>
+       {program} init [<path>]
        {program} prove [OPTIONS]
 
 Commands:
   lsp                                Run the bundled language server over stdin/stdout
+  new                                Create a proof project at a path that does not exist
+  init                               Create a proof project without overwriting files (default: .)
   prove                              Generate Lean loaders and check proofs (see prove --help)
 
 Options:
