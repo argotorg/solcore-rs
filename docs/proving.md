@@ -414,9 +414,24 @@ Without such a lemma, `solcore_entry` says so and the entry theorem takes the ro
 `outputSpace`.
 
 `solcore_prepare_entry` builds each row's ABI codec, `VaultEntry.Methods.m.Codec`, from the row's
-dictionary. It takes arguments of `uint256` and `address` words, or one `(uint256, …)` tuple
-parameter of them; `solcore_entry` names the row it stops at otherwise. A result of `()`, `bool`,
-`uint256` or `address` is one word, and the entry theorem's bytes are that word. Any other result
+dictionary. Its static arguments may be of the one-word types `bool`, `uint8` to `uint256`, `int8`
+to `int256`, `address`, `bytes4` and `bytes32`, or one tuple parameter of them; for a row it does
+not take, `solcore_entry` names what it stopped at. In `wire` a `bool` binder `b` is the word
+`flagWord b`; a `bytes4` binder `w` holds the four bytes at its low end, and its word is
+`bytes4Wire w`, with them at the high end; any other binder is its word. A binder whose word std's
+decoder checks takes the premise that it is clean (`AddressClean w`, `Bytes4Clean w`, `U8Clean w`,
+`I16Clean w`, …); a `bool` binder takes none.
+`solcore_entry_rejects VaultEntry["m"] at i as name`, on a row of separate one-word arguments (not a
+tuple parameter), states that the transaction reverts with the error std's decoder gives for the
+argument `i`, `EntryRevertsExact … (errorBytes e)`, when the calldata holds the row's selector and
+its whole head (`4 + 32n` bytes for `n` arguments, or more), the value is zero on a row that is not
+payable, the checked arguments before `i` are clean and the word of `i` is not. A shorter calldata
+or a value reverts with another error. std's source decodes the arguments before it calls the
+method; the theorem states the revert and its bytes.
+A `()` result gives no bytes (`[]`, as in `deposit_entry`). A result of one of these types gives the
+word std's encoder stores: `flagWord b`, `bytes4Wire w`, `w.bitAnd uNMax` for `uintN`, the
+sign-extended word for `intN`, which equals `w` under the clean premise only by a rewrite.
+Any other result
 std's encode nodes take (one-word types, `memory<string>`, `memory<bytes>`, pairs and tuples of them)
 is encoded at the codec's `Codec.Output`: the entry theorem's bytes and final state are
 `Codec.Output.bytes x s` and `Codec.Output.final x s` at the method's result `x`, and it takes the

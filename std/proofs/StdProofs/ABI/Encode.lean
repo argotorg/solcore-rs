@@ -13,7 +13,9 @@ in memory. `via r` says the body reads `v` as `r`, and `computing c` that it com
 it also prepares `abi_encode` at `ty` as `E` (`A` is the type's `ABIAttribs` node) and states `all`,
 `wordAllocation`'s result and state in every case, and `fits`, the buffer at the free pointer when
 64 bytes fit; `as y` names the value `y` in those two. `ABI/Words` uses it for `bytes32` and
-`bytes4`. -/
+`bytes4`. `solcore_abi_word_encoding E at ty with A by L law, invalid at (x : T) giving v storing w
+named all, fits` states the same of an `encodeInto` prepared elsewhere as `L`, with its laws `law`
+and `invalid`. -/
 namespace Solcore.Prove.StdLaws
 open Lean Elab Command
 open Frontend SourceInference SourceSemantics Dynamic Eval UnitABI
@@ -37,7 +39,7 @@ private theorem payload_val {ptr : Word} (fits : ptr.val + 64 ≤ wordModulus) :
   change (ptr.val + 32) % wordModulus = _
   exact Nat.mod_eq_of_lt (by omega)
 
-private theorem payload_length (a : Word) : (a.add w32).sub a = w32 := by
+theorem payload_length (a : Word) : (a.add w32).sub a = w32 := by
   apply Fin.ext
   change ((wordModulus - a.val) + ((a.val + 32) % wordModulus)) % wordModulus = 32
   rw [Nat.add_mod_mod, show wordModulus - a.val + (a.val + 32) = wordModulus + 32 by have := a.isLt; omega]
@@ -65,7 +67,7 @@ theorem wordAllocation_fits (s : Evm.State) (v : Word) (fits : (freePtr s).val +
   simp [wordAllocation, wordAllocationAt, wordEncoded, wordBufferAt, payload_val fits, show (freePtr s).val + 32 ≤ wordModulus by omega,
     show (freePtr s).val + 32 + 32 ≤ wordModulus by omega]
 
-private structure AllocationCases (call : EvalM Value) (h : Heap) (ptr v : Word) : Prop where
+structure AllocationCases (call : EvalM Value) (h : Heap) (ptr v : Word) : Prop where
   success : ∀ (_ : (ptr.add w32).val + 32 ≤ wordModulus) (_ : ptr.val + 32 ≤ wordModulus),
     CallOutcome call h (.ok (memBytes ptr))
       (storeAt (storeAt (storeAt (grow h.evm 96) (ptr.add w32).val v) ptr.val w32)
@@ -75,7 +77,7 @@ private structure AllocationCases (call : EvalM Value) (h : Heap) (ptr v : Word)
   badPayload : ∀ (_ : ¬ (ptr.add w32).val + 32 ≤ wordModulus),
     CallOutcome call h (.error (.fault (.halted .invalid))) (grow h.evm 96)
 
-private theorem AllocationCases.outcome {call h ptr v} (cases : AllocationCases call h ptr v) :
+theorem AllocationCases.outcome {call h ptr v} (cases : AllocationCases call h ptr v) :
     let a := wordAllocationAt ptr h.evm v
     CallOutcome call h (bufferResult a.1) a.2 := by
   by_cases dataFits : (ptr.add w32).val + 32 ≤ wordModulus
@@ -83,6 +85,48 @@ private theorem AllocationCases.outcome {call h ptr v} (cases : AllocationCases 
     · simpa only [wordAllocationAt, ite_eq_left dataFits, ite_eq_left headerFits, bufferResult] using cases.success dataFits headerFits
     · simpa only [wordAllocationAt, ite_eq_left dataFits, ite_eq_right headerFits, bufferResult] using cases.badHeader dataFits headerFits
   · simpa only [wordAllocationAt, ite_eq_right dataFits, bufferResult] using cases.badPayload dataFits
+
+/-- `abi_encode` at the one-word type `ty` as `enc`, over its `ABIAttribs` node `attribs` and its
+`encodeInto` prepared as `label` with the laws `law` and `invalid`, at the value `v` of `x : t`
+that stores `w`: the laws `all` and `fits`. -/
+def wordEncoding (enc : Ident) (ty : Term) (attribs label law invalid x : Ident) (t v w : Term)
+    (all fits : Ident) : CommandElabM Unit := do
+  let plain := plainBinders [`p, `ext, `base, `off, `tail, `h, `fits, `bad]
+  -- The notations `w32` and `memBytes` as terms: the function runs in other modules too.
+  let width ← `(Word.ofNatModulo 32)
+  let buffer ← `(storageRef Sol.Std.std.memory.id
+    (TypeSystem.Ty.constructor (TypeSystem.TypeConstructorId.declaration Sol.Std.std.bytes.id)))
+  elabCommand (← `(solcore_prepare Sol.Std.std.abi_encode.definition as $enc at [$ty]
+    with evidenceDictionary [$(field attribs `member), $(field label `member)]))
+  let call ← `(applyFunction p $(field enc `instantiation) $(field enc `evidence) [$v])
+  -- The three cases of the allocation: both words fit, the header does not, the payload does not.
+  elabCommand <| plain (← `(private theorem $(field enc `allocationCases) {p : Program} (ext : Sol.Std.program.Extends p)
+      ($x : $t) (h : Heap) : AllocationCases $call h (freePtr h.evm) $w := by
+    constructor
+    · intro df hf
+      have payload (h' : Heap) := $law ext $x ((freePtr h.evm).add $width) Word.zero
+        (.word (((freePtr h.evm).add $width).add $width)) h' (by simpa only [Word.add_zero] using df)
+      have store (h' : Heap) (v : Word) := mstore_law ext (freePtr h.evm) v h' hf
+      solcore_run $enc:ident [storageRef, Word.add_zero, payload_length]
+    · intro df hf
+      have payload (h' : Heap) := $law ext $x ((freePtr h.evm).add $width) Word.zero
+        (.word (((freePtr h.evm).add $width).add $width)) h' (by simpa only [Word.add_zero] using df)
+      have store (h' : Heap) := mstore_invalid ext (freePtr h.evm) $width h' hf
+      solcore_run $enc:ident [Word.add_zero, payload_length]
+    · intro df
+      have payload (h' : Heap) := $invalid ext $x ((freePtr h.evm).add $width) Word.zero
+        (.word (((freePtr h.evm).add $width).add $width)) h' (by simpa only [Word.add_zero] using df)
+      solcore_run $enc:ident [Word.add_zero]))
+  elabCommand <| plain (← `(@[solcore_law] theorem $all {p : Program} (ext : Sol.Std.program.Extends p)
+      ($x : $t) (h : Heap) :
+      CallOutcome $call h (bufferResult (wordAllocation h.evm $w).1) (wordAllocation h.evm $w).2 :=
+    ($(field enc `allocationCases) ext $x h).outcome))
+  elabCommand <| plain (← `(@[solcore_law] theorem $fits {p : Program} (ext : Sol.Std.program.Extends p)
+      ($x : $t) (h : Heap) (fits : (freePtr h.evm).val + 64 ≤ wordModulus) :
+      CallOutcome $call h (.ok ($buffer (freePtr h.evm))) (wordEncoded h.evm $w) := by
+    have run := $all ext $x h
+    rw [wordAllocation_fits h.evm $w fits] at run
+    exact run))
 
 syntax "solcore_abi_word_encoder " ident " for " ident " at " "(" ident " : " term ")" &" giving " term:max
   (&" via " term:max)? &" storing " term:max (&" computing " term:max)?
@@ -125,37 +169,16 @@ elab_rules : command
           if s.isIdent && s.getId == x.getId then mkIdentFrom s y.getId else s
         (y, (⟨rename v⟩ : Term), (⟨rename w⟩ : Term))
       | none => (x, v, w)
-    elabCommand (← `(solcore_prepare Sol.Std.std.abi_encode.definition as $enc at [$ty]
-      with evidenceDictionary [$(field attribs `member), $(field label `member)]))
-    let call ← `(applyFunction p $(field enc `instantiation) $(field enc `evidence) [$v])
-    -- The three cases of the allocation: both words fit, the header does not, the payload does not.
-    elabCommand <| plain (← `(private theorem $(field enc `allocationCases) {p : Program} (ext : Sol.Std.program.Extends p)
-        ($x : $t) (h : Heap) : AllocationCases $call h (freePtr h.evm) $w := by
-      constructor
-      · intro df hf
-        have payload (h' : Heap) := $law ext $x ((freePtr h.evm).add w32) Word.zero
-          (.word (((freePtr h.evm).add w32).add w32)) h' (by simpa only [Word.add_zero] using df)
-        have store (h' : Heap) (v : Word) := mstore_law ext (freePtr h.evm) v h' hf
-        solcore_run $enc:ident [storageRef, Word.add_zero, payload_length]
-      · intro df hf
-        have payload (h' : Heap) := $law ext $x ((freePtr h.evm).add w32) Word.zero
-          (.word (((freePtr h.evm).add w32).add w32)) h' (by simpa only [Word.add_zero] using df)
-        have store (h' : Heap) := mstore_invalid ext (freePtr h.evm) w32 h' hf
-        solcore_run $enc:ident [Word.add_zero, payload_length]
-      · intro df
-        have payload (h' : Heap) := $invalid ext $x ((freePtr h.evm).add w32) Word.zero
-          (.word (((freePtr h.evm).add w32).add w32)) h' (by simpa only [Word.add_zero] using df)
-        solcore_run $enc:ident [Word.add_zero]))
-    elabCommand <| plain (← `(@[solcore_law] theorem $all {p : Program} (ext : Sol.Std.program.Extends p)
-        ($x : $t) (h : Heap) :
-        CallOutcome $call h (bufferResult (wordAllocation h.evm $w).1) (wordAllocation h.evm $w).2 :=
-      ($(field enc `allocationCases) ext $x h).outcome))
-    elabCommand <| plain (← `(@[solcore_law] theorem $fits {p : Program} (ext : Sol.Std.program.Extends p)
-        ($x : $t) (h : Heap) (fits : (freePtr h.evm).val + 64 ≤ wordModulus) :
-        CallOutcome $call h (.ok (memBytes (freePtr h.evm))) (wordEncoded h.evm $w) := by
-      have run := $all ext $x h
-      rw [wordAllocation_fits h.evm $w fits] at run
-      exact run))
+    wordEncoding enc ty attribs label law invalid x t v w all fits
+
+/-- `abi_encode` at `ty` over an `encodeInto` prepared elsewhere as `L`, with its laws. -/
+syntax "solcore_abi_word_encoding " ident " at " term:max " with " ident " by " ident ident ", " ident
+  " at " "(" ident " : " term ")" &" giving " term:max &" storing " term:max &" named " ident ", " ident : command
+
+elab_rules : command
+  | `(solcore_abi_word_encoding $enc:ident at $ty with $attribs:ident by $label:ident $law:ident, $invalid:ident
+      at ($x:ident : $t) giving $v storing $w named $all:ident, $fits:ident) =>
+    wordEncoding enc ty attribs label law invalid x t v w all fits
 
 solcore_abi_word_encoder BoolInto for Sol.Std.std.«impl#ABIEncode<bool>» at (b : Bool) giving (.bool b)
   storing (flagWord b) named boolEncodeInto_law, boolEncodeInto_invalid

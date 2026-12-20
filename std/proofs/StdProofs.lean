@@ -112,6 +112,9 @@ import StdProofs.Entry.Observation
 import StdProofs.Entry.Codec
 import StdProofs.Entry.Command
 import StdProofs.Entry.Adapter
+import StdProofs.ABI.WordReads
+import StdProofs.ABI.ComposeWords
+import StdProofs.Entry.Rejects
 import StdProofs.GeneratedFields
 
 -- Calls, hashes, events and messages

@@ -34,7 +34,12 @@ private def scalars : List (Name × Name × Name) :=
    (`Sol.Std.dispatch.«impl#SigString<bytes32>», ``SigBytes32.member, ``FieldsBytes32.member),
    (`Sol.Std.dispatch.«impl#SigString<bytes4>», ``SigBytes4.member, ``FieldsBytes4.member),
    (`Sol.Std.dispatch.«impl#SigString<memory(string)>», ``SigMemString.member, ``FieldsMemString.member),
-   (`Sol.Std.dispatch.«impl#SigString<memory(bytes)>», ``SigMemBytes.member, ``FieldsMemBytes.member)]
+   (`Sol.Std.dispatch.«impl#SigString<memory(bytes)>», ``SigMemBytes.member, ``FieldsMemBytes.member)] ++
+  -- The widths of `std.unsigned` and `std.signed`: `Widths`' `UNSig`, `ABI/WordReads`' `FieldsUN`.
+  ([8, 16, 32, 64, 128].map (fun n => (`Sol.Std.unsigned, s!"uint{n}", s!"U{n}")) ++
+    [8, 16, 32, 64, 128, 256].map (fun n => (`Sol.Std.signed, s!"int{n}", s!"I{n}"))).map fun (m, t, l) =>
+    (m ++ Name.mkSimple s!"impl#SigString<{t}>", `Solcore.Prove.StdLaws ++ Name.mkSimple s!"{l}Sig" ++ `member,
+      `Solcore.Prove.StdLaws ++ Name.mkSimple s!"Fields{l}" ++ `member)
 
 private def dispatchImpl (s : String) : Name := `Sol.Std.dispatch ++ Name.mkSimple s!"impl#{s}"
 
