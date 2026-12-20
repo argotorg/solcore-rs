@@ -130,7 +130,7 @@ python3 scripts/release.py prepare --output target/releases/primary
 The command runs formatting, Clippy, workspace tests including native LSP
 protocol tests, and documentation checks. It builds native release executables
 with `--locked` and tests the actual package layout outside the checkout,
-including `solcore prove --no-build` on `examples/template` with the archive's
+including `solcore new` and `solcore prove --no-build` with the archive's
 `std/`, which needs no Lean. It also installs locked npm dependencies, tests and
 builds both WASM workers, runs browser execution tests, validates a Cloudflare
 deployment with `--dry-run`, tests the VS Code client and builds a VSIX. No
@@ -145,12 +145,11 @@ with `scripts/check-compile-performance.sh` before the release; they are not
 part of the portable host build command.
 
 Each native archive includes `solcore`, `solcore-fmt`, the compatibility commands
-`solcore-driver`/`solcore-lsp`, adjacent `std/`, license, README and provenance.
-Users keep `std/` next to the executable; `solcore prove` also copies
+`solcore-driver`/`solcore-lsp`, std, the Lean library in `lean/`, license, README and provenance.
+Keep `std/` and `lean/` next to the executable. `solcore prove` copies
 `std/proofs` from there. The provenance `release.json` records
 the combined `commit` and `lean_toolchain`. Packaging checks that `lean/lean-toolchain`
-and `std/proofs/lean-toolchain` agree. The source archive includes `lean/`.
-The native archive omits it. For a full check, follow the [source checkout instructions](proving.md).
+and `std/proofs/lean-toolchain` agree. For a full check, follow the [proving instructions](proving.md).
 Unix hosts produce `.tar.gz`; Windows produces `.zip`. The host triple is in
 the filename. Supported build hosts are macOS (Apple Silicon/Intel), Linux
 (x86_64/aarch64 GNU), and Windows (x86_64/aarch64 MSVC). A host is **available in

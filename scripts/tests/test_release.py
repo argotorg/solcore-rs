@@ -224,8 +224,9 @@ class NativeTests(unittest.TestCase):
             "std/std.sol": "pragma solcore;\n",
             "std/proofs/lean-toolchain": "leanprover/lean4:v4.37.0\n",
             "lean/lean-toolchain": "leanprover/lean4:v4.37.0\n",
-            "examples/template/solcore.toml": '[package]\nname = "example"\n',
-            "examples/template/proofs/lean-toolchain": "leanprover/lean4:v4.37.0\n",
+            "lean/lakefile.lean": "import Lake\n",
+            "lean/Solcore.lean": "import Lean\n",
+            "lean/scripts/check-project-proofs.lean": "import Lean.Replay\n",
         }.items():
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
             (self.root / name).write_text(text)
@@ -244,6 +245,10 @@ class NativeTests(unittest.TestCase):
                 return "rustc 1.0.0\nhost: x86_64-unknown-linux-gnu"
             if Path(command[0]).name == "solcore" and command[1:] == ["--version"]:
                 return "solcore 0.1.0"
+            if command[1] == "new":
+                project = Path(command[2])
+                project.mkdir()
+                (project / "solcore.toml").write_text('[package]\nname = "example"\n')
             if command[1:] == ["prove", "--no-build"] and writes:
                 for path in self.LOADERS:
                     (Path(cwd) / path).parent.mkdir(parents=True, exist_ok=True)
@@ -271,11 +276,17 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(release.read_json(extracted / name / "release.json"), info)
         self.assertEqual((extracted / name / "std" / "proofs" / "lean-toolchain").read_text().strip(),
                          info["lean_toolchain"])
+        for path in ("lean-toolchain", "lakefile.lean", "Solcore.lean", "scripts/check-project-proofs.lean"):
+            self.assertEqual((extracted / name / "lean" / path).read_bytes(),
+                             (self.root / "lean" / path).read_bytes())
 
     def test_smoke_runs_solcore_prove_on_the_template_outside_the_checkout(self):
         self.build()
-        [(command, cwd, env)] = [entry for entry in self.commands if "prove" in entry[0]]
+        [(create, parent, _), (command, cwd, env)] = [
+            entry for entry in self.commands if entry[0][1] in ("new", "prove")]
         payload = self.root.parent / "solcore-v0.1.0-x86_64-unknown-linux-gnu"
+        self.assertEqual(create, [str(payload / "solcore"), "new", str(cwd)])
+        self.assertEqual(parent, cwd.parent)
         self.assertEqual(command, [str(payload / "solcore"), "prove", "--no-build"])
         self.assertFalse(cwd.is_relative_to(self.root))
         self.assertEqual((cwd / "solcore.toml").read_text(), '[package]\nname = "example"\n')

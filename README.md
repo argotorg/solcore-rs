@@ -68,7 +68,7 @@ platform, [build from source](#build-and-test).
    solcore-fmt --version
    ```
 
-   Keep `std/` beside the executables. To make the settings persist, add the
+   Keep `std/` and `lean/` beside the executables. To make the settings persist, add the
    `SOLCORE_PATH` and `PATH` exports to `~/.zshrc` or `~/.bashrc`, replacing
    `$release` with the actual extracted directory name. Restart your terminal
    and editor after changing these settings.

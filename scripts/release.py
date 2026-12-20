@@ -216,13 +216,12 @@ def proof_toolchain(root):
     return {"lean_toolchain": toolchain}
 
 
-def smoke_prove(root, payload, smoke, suffix, env):
-    """`solcore prove --no-build` on the template, outside the checkout, with the payload's std.
-
-    It writes the project's loader and copies std's proofs with std's loader; it needs no Lean."""
+def smoke_prove(payload, smoke, suffix, env):
+    """Create a project outside the checkout and generate its loaders with the payload's std."""
+    compiler = payload / ("solcore" + suffix)
     project = smoke / "template"
-    shutil.copytree(root / "examples" / "template", project)
-    run(payload / ("solcore" + suffix), "prove", "--no-build", cwd=project, env=env)
+    run(compiler, "new", project, cwd=smoke, env=env)
+    run(compiler, "prove", "--no-build", cwd=project, env=env)
     for path in ("proofs/.solcore/Sol/Main.lean", "proofs/.solcore/StdProofs/.solcore/SolStd/Std.lean"):
         require((project / path).is_file(), f"solcore prove on the template did not write {path}")
 
@@ -243,6 +242,7 @@ def build_native(root, output, metadata, epoch, env, e2e):
     for binary in ("solcore", "solcore-driver", "solcore-lsp", "solcore-fmt"):
         shutil.copy2(Path(env["CARGO_TARGET_DIR"]) / target / "release" / (binary + suffix), payload)
     shutil.copytree(root / "std", payload / "std")
+    shutil.copytree(root / "lean", payload / "lean")
     shutil.copy2(root / "LICENSE", payload)
     shutil.copy2(root / "README.md", payload)
     info = dict(metadata, target=target, rustc=rust_info, e2e=e2e, **proofs)
@@ -259,7 +259,7 @@ def build_native(root, output, metadata, epoch, env, e2e):
     run(payload / ("solcore" + suffix), smoke / "main.sol", "--emit-yul", cwd=smoke, capture=True, env=smoke_env)
     run(payload / ("solcore-fmt" + suffix), "--version", cwd=smoke, env=smoke_env)
     run(payload / ("solcore" + suffix), "lsp", "--version", cwd=smoke, env=smoke_env)
-    smoke_prove(root, payload, smoke, suffix, smoke_env)
+    smoke_prove(payload, smoke, suffix, smoke_env)
     archive = output / (name + (".zip" if suffix else ".tar.gz"))
     pack_tree(payload, archive, name, epoch)
     return [(archive, "native", info)]

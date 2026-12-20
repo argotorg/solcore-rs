@@ -4,7 +4,7 @@ This tutorial proves properties of a small contract, from the source to a theore
 transaction. Its example is the project [`examples/tutorial`](../examples/tutorial), which
 `scripts/check-proofs.sh` builds, so every Lean excerpt below is checked code.
 
-Build `solcore` and [the Lean library in `lean/`](../lean/) before starting.
+Use a release archive or build `solcore` and [the Lean library in `lean/`](../lean/).
 Use `elan` with the toolchain in [`std/proofs/lean-toolchain`](../std/proofs/lean-toolchain).
 
 ## 1. The workflow
