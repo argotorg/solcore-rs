@@ -16,13 +16,17 @@ theorem assembly_atFuel (fuel : Nat) (frame : Frame) (locals : List Resolved.Loc
     (evalStatementForm frame (.assembly locals block)).outcome before =
       (let fallback := (do evalAssembly frame.environment locals block
                            pure (frame.context, .fallthrough frame.environment) : EvalM StatementResult).outcome before
-       match assemblyLocals? frame.environment locals with
+       match (motive := _ → Option (Except Stop StatementResult × Heap))
+           assemblyLocals? frame.environment locals with
        | some locations =>
-         match assemblyReads? before locations with
+         match (motive := _ → Option (Except Stop StatementResult × Heap))
+             assemblyReads? before locations with
          | some words =>
-           match block.run fuel (assemblySource words) before.evm with
+           match (motive := _ → Option (Except Stop StatementResult × Heap))
+               block.run fuel (assemblySource words) before.evm with
            | .done source state =>
-             match assemblyStores? source 0 { before with evm := state } locations with
+             match (motive := _ → Option (Except Stop StatementResult × Heap))
+                 assemblyStores? source 0 { before with evm := state } locations with
              | some after => some (.ok (frame.context, .fallthrough frame.environment), after)
              | none => fallback
            | .halt reason state => some (.error (.fault (.halted reason)), { before with evm := state })
