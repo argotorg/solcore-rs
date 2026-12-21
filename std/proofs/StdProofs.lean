@@ -52,6 +52,7 @@ import StdProofs.StorageBytes
 import StdProofs.Transient
 import StdProofs.Clear
 import StdProofs.Field
+import StdProofs.Apart
 import StdProofs.Rval
 
 -- Memory, strings and slices

@@ -38,6 +38,7 @@ examples/tutorial/
   proofs/Vault/Methods.lean laws and results of each method
   proofs/Vault/Invariant.lean
   proofs/Vault/Entry.lean   entry theorems
+  proofs/Vault/Outcomes.lean
   proofs/.solcore/          written by `solcore prove`
 ```
 
@@ -219,7 +220,51 @@ theorem deposit_overflow (amount : Word) (s : Evm.State) (over : ¬ AddFits (tot
   solcore_project Deposit [deposit_overflow_law ext]
 ```
 
-`Vault/Methods.lean` has every outcome of the three methods this way.
+`Vault/Methods.lean` writes six outcomes of the three methods this way. It leaves out two that
+`solcore_outcomes` finds: the overflow of the deposit's own addition and of the total's subtraction
+on withdrawal.
+
+### Deriving the outcomes
+
+`solcore_outcomes` derives such laws for a method of the size of the tutorial Vault's. It runs
+the method on symbolic arguments, splits where the run meets a condition, and adds a final state,
+law and result for each path the run finds. Each is one conditional theorem for one path: nothing
+proves that the paths' conditions cover every input, and a parameter's form (below) decides which
+arguments the statements speak about. `Vault/Outcomes.lean` derives the withdrawal's outcomes
+from the body `Vault/Methods.lean` prepares:
+
+```lean
+solcore_apart Sol.Main.main.Vault.contract as Apart
+solcore_outcomes Withdraw apart Apart
+```
+
+`Withdraw.final s amount` is the state a returning path ends in, as the run computes it.
+`Withdraw.reverts_1`, `Withdraw.reverts_2` and `Withdraw.returns` (each with a `_law`) take the
+conditions of their path, `c1`, `c2`, …, in the order the run meets them, the failing side
+first. A path whose run needs a mapping's entry apart from another slot, and finds that in no
+hypothesis, also takes `apart : Apart [entries]`: the contract's premise, from `solcore_apart`,
+that those entries lie past its fields and do not share slots. It is false in two ways: two
+listed entries share a slot (a Keccak collision), or an entry's slot falls among the contract's
+fields. `solcore_apart` proves a slot fact `x ≠ y` from it.
+
+`solcore_outcomes?` also prints the number of paths the run finds, the steps it took and each
+path's declarations. The statements are the run's normal form. A hand-written result with the
+same conditions is proved by applying the derived one, as `Vault/Outcomes.lean` does for
+`withdraw_low`. `withdraw_returns` is not recovered as written: `Withdraw.returns` takes
+`Apart [(depositsSlot, Evm.caller s)]` where it takes `depositSlot (Evm.caller s) ≠ totalSlot`,
+a stronger premise that implies that one.
+
+It splits on `require`, comparisons and checked arithmetic, as in the Vault's methods, and on a
+`bool` parameter. It refuses a run that stops anywhere else (a loop, a call with no law, a
+`match` over another value) with the term it stopped at. The search is bounded by 64 steps on
+one path, by `solcore.outcomes.maxSteps` steps over all paths (128 unless set) and by
+`maxHeartbeats`. A method of the size of the ERC20 example's `transferFrom` is not derived; its
+theorems are written by hand, as that example's `Main/Transfer.lean` does.
+A parameter of a type other than `word`, `bool`, `uint256` and `address` needs a form
+(`solcore_parameter_form T => f`). The commands are in `Tactic/Paths.lean`,
+`Tactic/Apart.lean` and std's `StdProofs/Apart.lean`; `tests/proofs/outcomes` derives all three
+methods' outcomes and proves from them five of the tutorial's six results as written, and
+`withdraw_returns` under `Apart`.
 
 ### When the run stops
 

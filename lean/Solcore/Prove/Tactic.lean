@@ -8,6 +8,8 @@ import Solcore.Prove.Tactic.Sites
 import Solcore.Prove.Tactic.Match
 import Solcore.Prove.Tactic.Prepare
 import Solcore.Prove.Tactic.Run
+import Solcore.Prove.Tactic.Apart
+import Solcore.Prove.Tactic.Paths
 import Solcore.Prove.Tactic.Loop.Laws
 import Solcore.Prove.Tactic.Loop.Command
 import Solcore.Prove.Tactic.Trace
@@ -34,6 +36,9 @@ entry (`EntryReturns`, `EntryRevertsExact`). The files, in the order a proof mee
   match arms).
 - `Run`: `solcore_run` (a law, by running a prepared body), `solcore_step A in p` (part of a
   body, inside a larger proof) and `solcore_project` (a result, from a law).
+- `Apart`, `Paths`: `EntriesApart`, the premise that mapping entries do not share slots or fall
+  among a contract's fields, and `solcore_outcomes`, a final state, law and result for each path
+  the run of a prepared function finds.
 - `Loop/Laws`, `Loop/Command`: `solcore_loop` and a loop's law by induction over its rounds, with
   the simp set `solcore_loop_round`.
 - `Trace`: `solcore_trace`, a law of a body at type variables.
