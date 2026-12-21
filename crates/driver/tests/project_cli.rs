@@ -136,10 +136,9 @@ fn init_names_every_conflict_before_writing_anything() {
     let error = String::from_utf8(output.stderr).unwrap();
     assert_eq!(paths(root, &[]), before);
     for path in conflicts {
-        assert!(
-            error.contains(&format!("`{}`", Path::new(".").join(path).display())),
-            "{error}"
-        );
+        // The driver names a conflict with the platform's separators.
+        let shown: PathBuf = Path::new(".").join(path).components().collect();
+        assert!(error.contains(&format!("`{}`", shown.display())), "{error}");
         assert_eq!(fs::read_to_string(root.join(path)).unwrap(), path);
     }
 }
