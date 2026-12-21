@@ -3,13 +3,23 @@ source: crates/test-utils/src/lib.rs
 expression: rendered
 input_file: crates/uitest/tests/fixtures/typeck/manual_abi_nested_representations/main.sol
 ---
-error[SC0231]: public function `inspect` ABI for contract `C` cannot use visible manual `ABIEncode` evidence
-  --> /main/main.sol:25:5
+error[SC0231]: ABI output cannot be represented in the ABI: X (its defining module must import `ABIDeriving` from std.ABIGeneric)
+  --> /main/main.sol:17:5
    |
-24 | contract C {
-25 |     function inspect(value: Box<Wrap<X>>) public returns (Box<Wrap<X>>) {
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ external ABI evidence must be compiler-owned and canonical
-26 |         return value;
+16 | contract C {
+17 |     function inspect() public returns (Box<Wrap<X>>) {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsupported ABI type
+18 |         return Box.Box(Wrap.Wrap(Box.Box(X.X(1))));
+   |
+---
+
+error[SC0231]: public function `inspect` ABI for contract `C` cannot use visible manual `ABIEncode` evidence
+  --> /main/main.sol:17:5
+   |
+16 | contract C {
+17 |     function inspect() public returns (Box<Wrap<X>>) {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ external ABI evidence must be compiler-owned and canonical
+18 |         return Box.Box(Wrap.Wrap(Box.Box(X.X(1))));
    |
    = note: impl `ABIEncode` can override canonical `ABIEncode` behavior
    = help: remove the visible manual ABI impl or keep this declaration out of the external ABI

@@ -3,7 +3,7 @@ source: crates/test-utils/src/lib.rs
 expression: rendered
 input_file: crates/uitest/tests/fixtures/typeck/manual_abi_missing_dispatch_import/main.sol
 ---
-error[SC0123]: the code generated for contract `C` uses names that are not in scope
+error[SC0129]: the code generated for contract `C` uses names that are not in scope
   --> /main/main.sol:26:10
    |
 25 |

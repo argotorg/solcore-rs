@@ -44,24 +44,24 @@ function set(value: uint256) public { stored = value; }
 function readAfterSend() public returns (uint256) { return stored; }
 ```
 
-The outer parentheses delimit the argument or result list; another pair is
-needed for a tuple value. Thus a single composite argument and result use
-double parentheses:
+The outer parentheses delimit the argument or result list. A single tuple
+argument and a single tuple result each need a second pair of parentheses.
 
 ```solcore
-// #[((7, 1)) -> (7, 1)]
-function echo(point: (uint256, uint256)) public returns (uint256, uint256) {
+// #[((7, 1)) -> ((7, 1))]
+function echo(point: (uint256, uint256)) public returns ((uint256, uint256)) {
   return point;
 }
 ```
 
-Top-level tuple returns are flattened into multiple ABI results. The language's
-right-nested tuple representation also flattens a nested tuple used as one ABI
-parameter: the single argument `((uint256, uint256), uint256)` is written as
-`((7, 1, 9))` in a directive. By contrast, two parameters consisting of a pair
-and a scalar are written as `((7, 1), 9)`. The complete shared example is in
-`composite-values/main.sol`. Normal comments are ignored, while a malformed
-comment beginning with `#[` is an error.
+The written result list determines the output count. A declaration of
+`returns (uint256, uint256)` takes the expectation `(7, 1)`. Within a tuple
+value, unmarked nested products flatten. The single argument
+`((uint256, uint256), uint256)` is written as `((7, 1, 9))` in a directive.
+Write `TupleValue<(uint256, uint256)>` for a nested ABI tuple field.
+Two parameters consisting of a pair and a scalar use `((7, 1), 9)`.
+See `composite-values/main.sol` for examples. Normal comments are ignored.
+A malformed comment beginning with `#[` is an error.
 
 Raw scenarios handle ABI shapes not supported by typed expectations, arbitrary
 calldata, value transfers, constructor failures, and ordered transactions. Put
@@ -154,3 +154,6 @@ E2E=1 E2E_REQUIRED=1 cargo test --profile e2e \
   -p solcore-sonatina --test e2e --locked -- \
   --nocapture --test-threads=1
 ```
+
+The default `cargo test` leaves out the check of every fixture's SAIL documents; run it with
+`cargo test --profile e2e -p solcore-driver --test sail_cli --locked -- --ignored`.

@@ -42,7 +42,7 @@ contract DynSumArr {
     // The bytes payload of a Blob element.
     function blobOf(items: calldata<array<DynSum>>, i: uint256) public returns (memory<bytes>) {
         let d: DynSum = items[i];
-        let out: memory<bytes>;
+        let out: memory<bytes> = memory(0);
         match (d) {
             case DynSum.Blob(b) {
                 out = b;

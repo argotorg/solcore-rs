@@ -3,7 +3,7 @@ source: crates/test-utils/src/lib.rs
 expression: rendered
 input_file: crates/uitest/tests/fixtures/typeck/contract_without_std_dispatch/main.sol
 ---
-error[SC0123]: the code generated for contract `Counter` uses names that are not in scope
+error[SC0129]: the code generated for contract `Counter` uses names that are not in scope
  --> /main/main.sol:7:10
   |
 6 | // writes is still reported where it is written.

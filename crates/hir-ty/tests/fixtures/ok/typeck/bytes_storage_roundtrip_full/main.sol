@@ -9,7 +9,7 @@ contract C {
         value = x;
     }
 
-    function get() public returns (memory<bytes>) {
+    function get() returns (memory<bytes>) {
         return value;
     }
 

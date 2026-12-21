@@ -15,6 +15,8 @@
 //! and semantic field/call hooks can migrate here once their required
 //! resolution inputs are one-way dependencies.
 
+pub(crate) mod generated_names;
+
 use std::collections::BTreeSet;
 
 use hir::{
@@ -39,7 +41,10 @@ use crate::{
     Db,
     contract::{
         dispatch_abi::MethodParts,
+        field_initializers::field_initializer_plan,
+        helpers::{resolve_contract_item_types, written_result_items},
         std_abi::{AbiClass, StdAbiFunction, StdAbiType},
+        unit_values::{ValueConversion, is_unit, product_fields, unit_value_layout},
     },
     contract_needs_generated_dispatch,
 };
@@ -115,6 +120,8 @@ impl<'db> PreparedModule<'db> {
 pub enum GeneratedOriginKind {
     /// Compiler-owned contract runtime entry backed by `std.dispatch`.
     ContractDispatchMain,
+    /// Wraps and unwraps ABI tuple values around a call to the source method.
+    ContractDispatchAdapter,
     /// Phantom method-name data type used by `std.dispatch.Method`.
     ContractDispatchNameType,
     /// `SigString` instance for a phantom method-name type.
@@ -248,7 +255,7 @@ pub fn prepare_module<'db>(db: &'db dyn Db, source: Module<'db>) -> PreparedModu
 
         let mut prepared_contract = contract;
         if !contract_has_prepared_constructor(db, contract)
-            && let Some(artifacts) = prepare_contract_constructor(db, prepared_contract)
+            && let Some(artifacts) = prepare_contract_constructor(db, source, prepared_contract)
         {
             origins.extend(artifacts.origins.iter().cloned());
             prepared_contract = artifacts.contract;
@@ -337,6 +344,7 @@ struct RawConstructor<'db> {
 #[salsa::tracked(returns(clone))]
 fn prepare_contract_constructor<'db>(
     db: &'db dyn Db,
+    module: Module<'db>,
     contract: ContractDef<'db>,
 ) -> Option<PreparedContractArtifacts<'db>> {
     let constructors = contract
@@ -382,7 +390,8 @@ fn prepare_contract_constructor<'db>(
 
     let contract_def = contract.def_id_value(db);
     let contract_name = ident_text(db, &contract.name_elem(db));
-    let (init, mut init_origins) = generated_constructor_init(db, contract_def, &constructor);
+    let fields = &field_initializer_plan(db, module, contract).fields;
+    let (init, mut init_origins) = generated_constructor_init(db, contract, &constructor, fields);
     let (copy, mut copy_origins) =
         generated_constructor_copy_arguments(db, contract_def, &contract_name, &constructor);
     let (start, mut start_origins) =
@@ -430,12 +439,13 @@ fn prepare_contract_constructor<'db>(
 
 fn generated_constructor_init<'db>(
     db: &'db dyn Db,
-    contract: DefId<'db>,
+    contract: ContractDef<'db>,
     constructor: &RawConstructor<'db>,
+    fields: &[usize],
 ) -> (FunctionDef<'db>, Vec<GeneratedOrigin<'db>>) {
     let function_def = generated_def(
         db,
-        contract,
+        contract.def_id_value(db),
         DefKind::Function,
         CONSTRUCTOR_INIT_NAME,
         CONSTRUCTOR_INIT_FINGERPRINT,
@@ -447,10 +457,7 @@ fn generated_constructor_init<'db>(
         CONSTRUCTOR_INIT_NAME,
         CONSTRUCTOR_INIT_BODY_FINGERPRINT,
     );
-    let body = constructor.body.map_or_else(
-        || generated_unit_body(db, body_def, constructor.span),
-        |source| clone_body_with_def(db, source, body_def),
-    );
+    let body = constructor_init_body(db, body_def, contract, constructor, fields);
     let sig = FuncSig {
         span: constructor.span,
         type_vars: Vec::new(),
@@ -476,7 +483,7 @@ fn generated_constructor_init<'db>(
             function_def,
             body_def,
             GeneratedOriginKind::ContractConstructorInit,
-            contract,
+            contract.def_id_value(db),
             constructor.def,
             constructor.span,
         ),
@@ -533,7 +540,15 @@ fn generated_constructor_copy_arguments<'db>(
         );
         let source = builder.let_stmt("source", Some(source_ty), Some(memory_value));
         let source_expr = builder.ident("source");
-        let args_proxy = builder.proxy(args_ty);
+        let fields = wire_fields(
+            db,
+            contract,
+            constructor.span,
+            &constructor.param_types,
+            FieldPosition::Constructor,
+        );
+        let wire = fields.iter().map(|f| f.ty).collect::<Vec<_>>();
+        let args_proxy = builder.proxy(product_ty(db, constructor.span, &wire));
         let reader_proxy = builder.proxy(named_ty(
             db,
             constructor.span,
@@ -547,6 +562,7 @@ fn generated_constructor_copy_arguments<'db>(
         let lhs = builder.ident("res");
         let assign = builder.alloc_stmt(StmtKind::Assign {
             op: AssignOp::Plain,
+            compound_read: None,
             lhs,
             rhs: decoded,
         });
@@ -730,28 +746,51 @@ fn generated_function_origins<'db>(
     ]
 }
 
-fn clone_body_with_def<'db>(
+fn constructor_init_body<'db>(
     db: &'db dyn Db,
-    source: FuncBody<'db>,
     def: DefId<'db>,
+    contract: ContractDef<'db>,
+    constructor: &RawConstructor<'db>,
+    fields: &[usize],
 ) -> FuncBody<'db> {
-    FuncBody::new(
-        db,
-        def,
-        source.span(db),
-        source.top_level_stmts(db).clone(),
-        source.stmts(db).clone(),
-        source.exprs(db).clone(),
-        source.pats(db).clone(),
-    )
-}
-
-fn generated_unit_body<'db>(db: &'db dyn Db, def: DefId<'db>, span: Span<'db>) -> FuncBody<'db> {
-    let mut builder = BodyBuilder::new(db, span);
-    let unit = builder.alloc_expr(ExprKind::Tuple(Vec::new()));
-    let ret = builder.alloc_stmt(StmtKind::Return(Some(unit)));
-    let (stmts, exprs, pats) = builder.finish();
-    FuncBody::new(db, def, span, vec![ret], stmts, exprs, pats)
+    let (span, source, mut stmts, mut exprs, pats) = if let Some(body) = constructor.body {
+        (
+            body.span(db),
+            body.top_level_stmts(db).clone(),
+            body.stmts(db).clone(),
+            body.exprs(db).clone(),
+            body.pats(db).clone(),
+        )
+    } else {
+        let mut builder = BodyBuilder::new(db, constructor.span);
+        let unit = builder.alloc_expr(ExprKind::Tuple(Vec::new()));
+        let ret = builder.alloc_stmt(StmtKind::Return(Some(unit)));
+        let (stmts, exprs, pats) = builder.finish();
+        (constructor.span, vec![ret], stmts, exprs, pats)
+    };
+    let mut top = Vec::with_capacity(fields.len() + source.len());
+    for &index in fields {
+        let field = &contract.fields(db)[index];
+        let init = field
+            .init()
+            .expect("field selected for constructor initialization");
+        let lhs = exprs.alloc(Expr {
+            span: field.name().span(db),
+            kind: ExprKind::Ident(*field.name()),
+        });
+        let rhs = init.copy_into(&mut exprs);
+        top.push(stmts.alloc(Stmt {
+            span: field.span(db),
+            kind: StmtKind::Assign {
+                op: AssignOp::Plain,
+                compound_read: None,
+                lhs,
+                rhs,
+            },
+        }));
+    }
+    top.extend(source);
+    FuncBody::with_field_initializers(db, def, span, top, stmts, exprs, pats, fields.len())
 }
 
 fn constructor_copy_yul<'db>(
@@ -1060,7 +1099,15 @@ fn prepare_contract_dispatch<'db>(
         origins.append(&mut generated);
     }
 
-    let main = generated_dispatch_main(db, contract, &contract_name, &methods, fallback.as_ref())?;
+    let mut adapters = Vec::new();
+    let main = generated_dispatch_main(
+        db,
+        contract,
+        &contract_name,
+        &methods,
+        fallback.as_ref(),
+        &mut adapters,
+    )?;
     let main_def = main.def_id_value(db);
     origins.push(GeneratedOrigin {
         def: main_def,
@@ -1080,6 +1127,17 @@ fn prepare_contract_dispatch<'db>(
     }
 
     let mut contract_items = contract.items(db).clone();
+    for (adapter, method) in adapters {
+        origins.extend(generated_function_origins(
+            adapter.def_id_value(db),
+            adapter.body(db).unwrap().def_id(db),
+            GeneratedOriginKind::ContractDispatchAdapter,
+            contract_def,
+            Some(method),
+            adapter.span(db),
+        ));
+        contract_items.push(ContractItem::FunctionDef(adapter));
+    }
     contract_items.push(ContractItem::FunctionDef(main));
     let prepared_contract = ContractDef::new(
         db,
@@ -1278,6 +1336,7 @@ fn generated_dispatch_main<'db>(
     contract_name: &str,
     methods: &[RawMethod<'db>],
     fallback: Option<&RawFallback<'db>>,
+    adapters: &mut Vec<(FunctionDef<'db>, DefId<'db>)>,
 ) -> Option<FunctionDef<'db>> {
     let span = contract.name_elem(db).span(db);
     let mut builder = BodyBuilder::new(db, span);
@@ -1295,14 +1354,49 @@ fn generated_dispatch_main<'db>(
             },
             Vec::new(),
         ));
-        let args_ty = product_ty(db, method.span, &method.params);
+        let fields = wire_fields(
+            db,
+            method.def,
+            method.span,
+            &method.params,
+            FieldPosition::Argument,
+        );
+        let args_ty = packed_fields(db, method.span, &fields);
         let args = builder.proxy(args_ty);
-        let rets = builder.proxy(method.ret);
+        let results = wire_fields(
+            db,
+            method.def,
+            method.span,
+            written_result_items(db, &method.ret),
+            FieldPosition::Result,
+        );
+        let changed_results = results.iter().any(|field| !field.conversion.is_identity());
+        let wire_ret = if changed_results {
+            packed_fields(db, method.span, &results)
+        } else {
+            method.ret
+        };
+        let rets = builder.proxy(wire_ret);
         // A bare function value shares the contract value namespace with
         // fields. Use an unspellable HIR-only reference so a method such as
         // `allowance` cannot resolve to the field, nor can `C.Foo` resolve to a
         // same-named constructor of a contract-local ADT.
-        let implementation = builder.ident(&compiler_contract_method_ref(&method.name));
+        let implementation =
+            if !changed_results && fields.iter().all(|field| field.conversion.is_identity()) {
+                builder.ident(&compiler_contract_method_ref(&method.name))
+            } else {
+                let adapter = method_adapter(
+                    db,
+                    contract.def_id_value(db),
+                    method,
+                    &fields,
+                    &results,
+                    wire_ret,
+                );
+                let name = ident_text(db, &adapter.sig(db).name);
+                adapters.push((adapter, method.def));
+                builder.ident(&compiler_contract_method_ref(&name))
+            };
         method_values.push(
             builder.call_ident(
                 StdAbiType::Method.name(),
@@ -1492,6 +1586,41 @@ impl<'db> BodyBuilder<'db> {
         })
     }
 
+    fn tuple_value_pattern(&mut self, field: Id<Pat<'db>>) -> Id<Pat<'db>> {
+        self.alloc_pat(PatKind::Ctor {
+            head: hir::ast::function::PatCtorHead::Deferred {
+                dot: self.span,
+                name: spanned_ident(self.db, self.span, StdAbiType::TupleValue.name()),
+            },
+            args: vec![field],
+        })
+    }
+
+    fn match_one(
+        &mut self,
+        value: Id<Expr<'db>>,
+        pat: Id<Pat<'db>>,
+        stmt: Id<Stmt<'db>>,
+    ) -> Id<Stmt<'db>> {
+        self.alloc_stmt(StmtKind::Match {
+            scrutinees: vec![value],
+            arms: vec![MatchArm {
+                span: self.span,
+                pats: vec![pat],
+                body: vec![stmt],
+            }],
+        })
+    }
+
+    fn tuple_value(&mut self, value: Id<Expr<'db>>, ty: TypeRef<'db>) -> Id<Expr<'db>> {
+        let ctor = self.alloc_expr(ExprKind::DotCtor {
+            dot: self.span,
+            name: spanned_ident(self.db, self.span, "TupleValue"),
+            args: vec![value],
+        });
+        self.alloc_expr(ExprKind::TypeAnnot { expr: ctor, ty })
+    }
+
     fn proxy(&mut self, ty: TypeRef<'db>) -> Id<Expr<'db>> {
         let proxy = self.ident(StdAbiType::Proxy.name());
         let proxy_ty = named_ty(self.db, self.span, StdAbiType::Proxy.name(), vec![ty]);
@@ -1548,6 +1677,251 @@ fn generated_def<'db>(
         Some(name.to_owned()),
         Some(fingerprint.to_owned()),
         Disambiguator::ZERO,
+    )
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FieldPosition {
+    Argument,
+    Result,
+    Constructor,
+}
+
+struct WireField<'db> {
+    ty: TypeRef<'db>,
+    conversion: ValueConversion<'db>,
+}
+
+fn packed_fields<'db>(db: &'db dyn Db, span: Span<'db>, fields: &[WireField<'db>]) -> TypeRef<'db> {
+    product_ty(db, span, &fields.iter().map(|f| f.ty).collect::<Vec<_>>())
+}
+
+fn wire_fields<'db>(
+    db: &'db dyn Db,
+    owner: DefId<'db>,
+    span: Span<'db>,
+    items: &[TypeRef<'db>],
+    position: FieldPosition,
+) -> Vec<WireField<'db>> {
+    if items.is_empty() {
+        return Vec::new();
+    }
+    let module = parser::parse_file_to_hir(db, owner.file(db)).module(db);
+    let facts = resolve_contract_item_types(db, module);
+    let lower = crate::TypeLowering::from_item_resolutions(db, facts, crate::BinderEnv::empty());
+    items
+        .iter()
+        .map(|&item| {
+            let native =
+                crate::normalize_ty_aliases(db, module, facts, lower.lower_type(item)).value;
+            let product = product_fields(db, native).is_some();
+            if position == FieldPosition::Constructor {
+                // ABITuple decodes into the native product. The native unit codec already
+                // consumes zero bytes; no interior conversion is needed in the initializer.
+                let ty = if product {
+                    named_ty(db, span, StdAbiType::ABITuple.name(), vec![item])
+                } else {
+                    item
+                };
+                return WireField {
+                    ty,
+                    conversion: ValueConversion::Identity,
+                };
+            }
+            let layout =
+                if position == FieldPosition::Result && items.len() == 1 && is_unit(db, native) {
+                    None // An existing sole unit result is the empty list.
+                } else {
+                    unit_value_layout(db, native)
+                };
+            let (inner, inner_ref, conversion) = match layout {
+                Some((_, conversion)) if is_unit(db, native) => {
+                    let ty = named_ty(db, span, StdAbiType::TupleValue.name(), vec![item]);
+                    return WireField { ty, conversion };
+                }
+                Some((wire, conversion)) => (
+                    wire,
+                    TypeRef::new(db, TypeRefKind::Resolved { ty: wire, span }),
+                    conversion,
+                ),
+                None => (native, item, ValueConversion::Identity),
+            };
+            if product {
+                let ty = named_ty(db, span, StdAbiType::TupleValue.name(), vec![inner_ref]);
+                let wire = StdAbiType::TupleValue
+                    .ty(db, vec![inner])
+                    .unwrap_or_else(|| crate::Ty::unknown(db));
+                WireField {
+                    ty,
+                    conversion: ValueConversion::Wrap {
+                        wire,
+                        fields: Box::new(conversion),
+                    },
+                }
+            } else {
+                WireField {
+                    ty: inner_ref,
+                    conversion,
+                }
+            }
+        })
+        .collect()
+}
+
+/// Build a pattern and its converted expression together, sharing each bound
+/// leaf. Products are stack values. Pointer leaves pass through unchanged.
+fn convert_field<'db>(
+    b: &mut BodyBuilder<'db>,
+    shape: &ValueConversion<'db>,
+    name: &str,
+    to_wire: bool,
+) -> (Id<Pat<'db>>, Id<Expr<'db>>) {
+    match shape {
+        ValueConversion::Identity => (
+            b.alloc_pat(PatKind::Var(spanned_ident(b.db, b.span, name))),
+            b.ident(name),
+        ),
+        ValueConversion::Wrap { wire, fields } => {
+            let (pat, expr) = convert_field(b, fields, name, to_wire);
+            if to_wire {
+                (
+                    pat,
+                    b.tuple_value(
+                        expr,
+                        TypeRef::new(
+                            b.db,
+                            TypeRefKind::Resolved {
+                                ty: *wire,
+                                span: b.span,
+                            },
+                        ),
+                    ),
+                )
+            } else {
+                (b.tuple_value_pattern(pat), expr)
+            }
+        }
+        ValueConversion::Product(elements) => {
+            let (pats, exprs): (Vec<_>, Vec<_>) = elements
+                .iter()
+                .enumerate()
+                .map(|(i, element)| convert_field(b, element, &format!("{name}${i}"), to_wire))
+                .unzip();
+            (
+                b.alloc_pat(PatKind::Tuple { elems: pats }),
+                b.product_expr(&exprs),
+            )
+        }
+        ValueConversion::Rewrap {
+            native,
+            wire,
+            fields,
+        } => {
+            let (pat, expr) = convert_field(b, fields, name, to_wire);
+            let ty = if to_wire { *wire } else { *native };
+            (
+                b.tuple_value_pattern(pat),
+                b.tuple_value(
+                    expr,
+                    TypeRef::new(b.db, TypeRefKind::Resolved { ty, span: b.span }),
+                ),
+            )
+        }
+    }
+}
+
+fn method_adapter<'db>(
+    db: &'db dyn Db,
+    contract: DefId<'db>,
+    method: &RawMethod<'db>,
+    fields: &[WireField<'db>],
+    results: &[WireField<'db>],
+    wire_ret: TypeRef<'db>,
+) -> FunctionDef<'db> {
+    let span = method.span;
+    let mut b = BodyBuilder::new(db, span);
+    let mut params = Vec::new();
+    let mut args = Vec::new();
+    let mut unpack = Vec::new();
+    for (i, field) in fields.iter().enumerate() {
+        let name = format!("$abi{i}");
+        params.push(FuncParam::Typed {
+            comptime: None,
+            name: spanned_ident(db, span, &name),
+            ty: field.ty,
+        });
+        let arg = b.ident(&name);
+        if field.conversion.is_identity() {
+            args.push(arg);
+        } else {
+            let (pat, native) =
+                convert_field(&mut b, &field.conversion, &format!("$field{i}"), false);
+            unpack.push((arg, pat));
+            args.push(native);
+        }
+    }
+    let value = b.call_ident(&compiler_contract_method_ref(&method.name), args);
+    let mut ret = if results.iter().all(|f| f.conversion.is_identity()) {
+        b.alloc_stmt(StmtKind::Return(Some(value)))
+    } else if let [field] = results
+        && let ValueConversion::Wrap { fields, .. } = &field.conversion
+        && fields.is_identity()
+    {
+        let packed = b.tuple_value(value, field.ty);
+        b.alloc_stmt(StmtKind::Return(Some(packed)))
+    } else {
+        let (mut pats, exprs): (Vec<_>, Vec<_>) = results
+            .iter()
+            .enumerate()
+            .map(|(i, f)| convert_field(&mut b, &f.conversion, &format!("$result{i}"), true))
+            .unzip();
+        let pat = if pats.len() == 1 {
+            pats.pop().expect("one result pattern")
+        } else {
+            b.alloc_pat(PatKind::Tuple { elems: pats })
+        };
+        let packed = b.product_expr(&exprs);
+        let ret = b.alloc_stmt(StmtKind::Return(Some(packed)));
+        b.match_one(value, pat, ret)
+    };
+    for (arg, pat) in unpack.into_iter().rev() {
+        ret = b.match_one(arg, pat, ret);
+    }
+    let (stmts, exprs, pats) = b.finish();
+    let name = format!("$solcore$dispatch$adapter${}", method.name);
+    let def = generated_def(
+        db,
+        contract,
+        DefKind::Function,
+        &name,
+        "solcore.generated.dispatch.adapter",
+    );
+    let body_def = generated_def(
+        db,
+        def,
+        DefKind::FuncBody,
+        &name,
+        "solcore.generated.dispatch.adapter.body",
+    );
+    let body = FuncBody::new(db, body_def, span, vec![ret], stmts, exprs, pats);
+    let sig = FuncSig {
+        span,
+        type_vars: Vec::new(),
+        preds: Vec::new(),
+        public: None,
+        payable: None,
+        name: spanned_ident(db, span, &name),
+        params: SpannedElem::new(params, span),
+        ret: Some(wire_ret),
+    };
+    FunctionDef::new(
+        db,
+        def,
+        span,
+        FuncKind::Function,
+        Vec::new(),
+        sig,
+        Some(body),
     )
 }
 

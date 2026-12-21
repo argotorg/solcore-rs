@@ -11,7 +11,7 @@ contract Dwarves {
         Dopey
     }
 
-    function fromEnum(c: Dwarf) public returns (word) {
+    function fromEnum(c: Dwarf) returns (word) {
         match (c) {
             case Dwarf.Doc {
                 return 1;

@@ -1488,7 +1488,7 @@ mod tests {
     }
 
     #[test]
-    fn embedded_std_file_set_is_exactly_the_expected_twelve_files() {
+    fn embedded_std_file_set_is_exactly_the_expected_files() {
         let names = STD_FILES
             .iter()
             .map(|(name, _)| *name)

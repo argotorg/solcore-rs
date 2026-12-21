@@ -519,7 +519,10 @@ impl<'src> Collector<'src> {
 
     fn pat(&mut self, pat: ParsedPat<'src>) {
         match pat.kind {
-            ParsedPatKind::Wildcard | ParsedPatKind::Var(_) | ParsedPatKind::Lit(_) => {}
+            ParsedPatKind::Wildcard
+            | ParsedPatKind::Var(_)
+            | ParsedPatKind::Lit(_)
+            | ParsedPatKind::NegativeLit(_) => {}
             ParsedPatKind::Ctor {
                 leading_dot, args, ..
             } => {

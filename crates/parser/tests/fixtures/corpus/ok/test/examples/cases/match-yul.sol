@@ -7,7 +7,7 @@ contract C {
     function main() public returns (word) {
         return foo(Wrapper(1));
     }
-    function foo(w: Wrapper) public returns (word) {
+    function foo(w: Wrapper) returns (word) {
         let result: word;
         match (w) {
             case Wrapper(ptr) {

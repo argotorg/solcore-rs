@@ -64,6 +64,29 @@ fn standard_json_compiles_checked_hull_without_polluting_stdout() {
 }
 
 #[test]
+fn standard_json_reports_a_comptime_assignment_in_both_stages() {
+    let source = "pragma solcore;\nfunction f(comptime p: word) returns (word) {\n    p = 3;\n    return p;\n}\n";
+    for stage in ["frontend", "hull"] {
+        let output = run_standard_json(json!({
+            "language": "Solcore",
+            "sources": {"main.sol": {"content": source}},
+            "settings": {"solcore": {"entrypoint": "main.sol", "stage": stage}},
+        }));
+        let response = response(&output);
+        let errors = response["errors"]
+            .as_array()
+            .expect("response errors array");
+        assert_eq!(errors.len(), 1, "{stage}: {response:#}");
+        assert_eq!(errors[0]["type"], "SC0257", "{stage}: {response:#}");
+        assert_eq!(
+            errors[0]["sourceLocation"],
+            json!({"file": "main.sol", "start": 66, "end": 72}),
+            "{stage}: {response:#}"
+        );
+    }
+}
+
+#[test]
 fn standard_json_loads_multiple_virtual_source_files() {
     let output = run_standard_json(json!({
         "language": "Solcore",

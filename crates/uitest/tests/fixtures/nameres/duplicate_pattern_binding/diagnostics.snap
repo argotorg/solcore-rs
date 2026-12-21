@@ -1,0 +1,51 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/nameres/duplicate_pattern_binding/main.sol
+---
+error[SC0123]: duplicate pattern binding `v`
+  --> /main/main.sol:9:18
+   |
+ 8 |     match (values) {
+ 9 |         case (v, v, v) {}
+   |               -  ^ bound again here
+   |               |
+   |               first bound here
+10 |     }
+   |
+---
+
+error[SC0123]: duplicate pattern binding `v`
+  --> /main/main.sol:9:21
+   |
+ 8 |     match (values) {
+ 9 |         case (v, v, v) {}
+   |               -     ^ bound again here
+   |               |
+   |               first bound here
+10 |     }
+   |
+---
+
+error[SC0123]: duplicate pattern binding `item`
+  --> /main/main.sol:15:25
+   |
+14 |     match (value) {
+15 |         case Box((item, item)) {}
+   |                   ----  ^^^^ bound again here
+   |                   |
+   |                   first bound here
+16 |     }
+   |
+---
+
+error[SC0123]: duplicate pattern binding `x`
+  --> /main/main.sol:21:18
+   |
+20 |     match (input, flag) {
+21 |         case (x, x) {}
+   |               -  ^ bound again here
+   |               |
+   |               first bound here
+22 |     }
+   |

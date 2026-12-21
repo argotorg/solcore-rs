@@ -1,0 +1,361 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/comptime_assignment/main.sol
+---
+error[SC0257]: cannot assign to comptime binding `p`
+  --> /main/main.sol:25:5
+   |
+23 | function lets(input: word) returns (word) {
+24 |     let p: comptime<word> = 1;
+   |         - declared comptime here
+25 |     p = 3;
+   |     ^^^^^^ assigned here
+26 |     let a: Static = 1;
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `a`
+  --> /main/main.sol:27:5
+   |
+25 |     p = 3;
+26 |     let a: Static = 1;
+   |         - declared comptime here
+27 |     a = 3;
+   |     ^^^^^^ assigned here
+28 |     p += 3;
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `p`
+  --> /main/main.sol:28:5
+   |
+23 | function lets(input: word) returns (word) {
+24 |     let p: comptime<word> = 1;
+   |         - declared comptime here
+25 |     p = 3;
+26 |     let a: Static = 1;
+27 |     a = 3;
+28 |     p += 3;
+   |     ^^^^^^^ assigned here
+29 |     p -= 1;
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `p`
+  --> /main/main.sol:29:5
+   |
+23 | function lets(input: word) returns (word) {
+24 |     let p: comptime<word> = 1;
+   |         - declared comptime here
+25 |     p = 3;
+...
+28 |     p += 3;
+29 |     p -= 1;
+   |     ^^^^^^^ assigned here
+30 |     p *= 2;
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `p`
+  --> /main/main.sol:30:5
+   |
+23 | function lets(input: word) returns (word) {
+24 |     let p: comptime<word> = 1;
+   |         - declared comptime here
+25 |     p = 3;
+...
+29 |     p -= 1;
+30 |     p *= 2;
+   |     ^^^^^^^ assigned here
+31 |     p ~=;
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `p`
+  --> /main/main.sol:31:5
+   |
+23 | function lets(input: word) returns (word) {
+24 |     let p: comptime<word> = 1;
+   |         - declared comptime here
+25 |     p = 3;
+...
+30 |     p *= 2;
+31 |     p ~=;
+   |     ^^^^^ assigned here
+32 |     assembly {
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `p`
+  --> /main/main.sol:33:9
+   |
+23 | function lets(input: word) returns (word) {
+24 |     let p: comptime<word> = 1;
+   |         - declared comptime here
+25 |     p = 3;
+...
+32 |     assembly {
+33 |         p := 3
+   |         ^^^^^^ assigned here
+34 |         if 1 {
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `a`
+  --> /main/main.sol:35:13
+   |
+25 |     p = 3;
+26 |     let a: Static = 1;
+   |         - declared comptime here
+27 |     a = 3;
+...
+34 |         if 1 {
+35 |             a := 4
+   |             ^^^^^^ assigned here
+36 |         }
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `p`
+  --> /main/main.sol:39:9
+   |
+23 | function lets(input: word) returns (word) {
+24 |     let p: comptime<word> = 1;
+   |         - declared comptime here
+25 |     p = 3;
+...
+38 |     if (input == 5) {
+39 |         p = 4;
+   |         ^^^^^^ assigned here
+40 |     }
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `p`
+  --> /main/main.sol:42:9
+   |
+23 | function lets(input: word) returns (word) {
+24 |     let p: comptime<word> = 1;
+   |         - declared comptime here
+25 |     p = 3;
+...
+41 |     if (false) {
+42 |         p = input;
+   |         ^^^^^^^^^^ assigned here
+43 |     }
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `s`
+  --> /main/main.sol:49:5
+   |
+47 | function fields() returns (word) {
+48 |     let s: comptime<P> = P(1, 2);
+   |         - declared comptime here
+49 |     s.x = 3;
+   |     ^^^^^^^^ assigned here
+50 |     let t: StaticP = P(1, 2);
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `t`
+  --> /main/main.sol:51:5
+   |
+49 |     s.x = 3;
+50 |     let t: StaticP = P(1, 2);
+   |         - declared comptime here
+51 |     t.y += 3;
+   |     ^^^^^^^^^ assigned here
+52 |     let q: comptime<Q> = Q(P(1, 2), 3);
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `q`
+  --> /main/main.sol:53:5
+   |
+51 |     t.y += 3;
+52 |     let q: comptime<Q> = Q(P(1, 2), 3);
+   |         - declared comptime here
+53 |     q.inner.x = 5;
+   |     ^^^^^^^^^^^^^^ assigned here
+54 |     q.inner.y ~=;
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `q`
+  --> /main/main.sol:54:5
+   |
+51 |     t.y += 3;
+52 |     let q: comptime<Q> = Q(P(1, 2), 3);
+   |         - declared comptime here
+53 |     q.inner.x = 5;
+54 |     q.inner.y ~=;
+   |     ^^^^^^^^^^^^^ assigned here
+55 |     return takeStatic(s.x) + takeStatic(t.y) + takeStatic(q.inner.x);
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `p`
+  --> /main/main.sol:59:5
+   |
+57 |
+58 | function params(comptime p: word, a: Static, comptime s: P) returns (word) {
+   |                          - declared comptime here
+59 |     p = 3;
+   |     ^^^^^^ assigned here
+60 |     a += 1;
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `a`
+  --> /main/main.sol:60:5
+   |
+57 |
+58 | function params(comptime p: word, a: Static, comptime s: P) returns (word) {
+   |                                   - declared comptime here
+59 |     p = 3;
+60 |     a += 1;
+   |     ^^^^^^^ assigned here
+61 |     s.x = 4;
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `s`
+  --> /main/main.sol:61:5
+   |
+57 |
+58 | function params(comptime p: word, a: Static, comptime s: P) returns (word) {
+   |                                                       - declared comptime here
+59 |     p = 3;
+60 |     a += 1;
+61 |     s.x = 4;
+   |     ^^^^^^^^ assigned here
+62 |     assembly {
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `p`
+  --> /main/main.sol:63:9
+   |
+57 |
+58 | function params(comptime p: word, a: Static, comptime s: P) returns (word) {
+   |                          - declared comptime here
+59 |     p = 3;
+...
+62 |     assembly {
+63 |         p := 5
+   |         ^^^^^^ assigned here
+64 |     }
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `p`
+  --> /main/main.sol:71:9
+   |
+68 | function lambdas() returns (word) {
+69 |     let p: comptime<word> = 1;
+   |         - declared comptime here
+70 |     let f: function () returns (word) = lam () -> word {
+71 |         p = 3;
+   |         ^^^^^^ assigned here
+72 |         return 0;
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `x`
+  --> /main/main.sol:75:9
+   |
+73 |     };
+74 |     let g: function (word) returns (word) = lam (comptime x: word) -> word {
+   |                                                           - declared comptime here
+75 |         x = 3;
+   |         ^^^^^^ assigned here
+76 |         return x;
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `x`
+  --> /main/main.sol:79:9
+   |
+77 |     };
+78 |     let h: function (word) returns (word) = lam (x: Static) -> word {
+   |                                                  - declared comptime here
+79 |         x = 4;
+   |         ^^^^^^ assigned here
+80 |         return x;
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `s`
+  --> /main/main.sol:88:9
+   |
+85 | function lambdaFields() returns (word) {
+86 |     let s: comptime<P> = P(1, 2);
+   |         - declared comptime here
+87 |     let f: function () returns (word) = lam () -> word {
+88 |         s.x = 3;
+   |         ^^^^^^^^ assigned here
+89 |         return 0;
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `t`
+  --> /main/main.sol:92:9
+   |
+90 |     };
+91 |     let g: function (P) returns (word) = lam (comptime t: P) -> word {
+   |                                                        - declared comptime here
+92 |         t.y = 3;
+   |         ^^^^^^^^ assigned here
+93 |         return 0;
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `t`
+  --> /main/main.sol:96:9
+   |
+94 |     };
+95 |     let h: function (P) returns (word) = lam (t: StaticP) -> word {
+   |                                               - declared comptime here
+96 |         t.y += 3;
+   |         ^^^^^^^^^ assigned here
+97 |         return 0;
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `p`
+   --> /main/main.sol:104:5
+    |
+102 | function staticResult() returns (comptime<word>) {
+103 |     let p: comptime<word> = 1;
+    |         - declared comptime here
+104 |     p = 3;
+    |     ^^^^^^ assigned here
+105 |     return p;
+    |
+    = help: bind the new value with a new `let` instead

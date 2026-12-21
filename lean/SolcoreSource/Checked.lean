@@ -1,0 +1,3 @@
+import SolcoreSource.Std
+
+solcore_check_source_std

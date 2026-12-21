@@ -30,7 +30,7 @@ impl Test<memory<memory<word>>, Bool> {
 // this will pass type-checking, since ``r`` is word.
 // But: for a = memory(word), ``r`` will be ``bool`` and this is invalid!
 function f<a>(p: Proxy<a>) {
-    let x: memory<a>;
+    let x: memory<a> = memory(0);
     let r: word = Test.f(x);
     assembly {
         sstore(0, r)

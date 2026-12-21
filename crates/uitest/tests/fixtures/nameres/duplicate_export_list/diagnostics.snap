@@ -1,0 +1,62 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/nameres/duplicate_export_list/main.sol
+---
+error[SC0124]: duplicate name `f` in export list
+  --> /main/lib.sol:18:16
+   |
+17 |
+18 | export { f, g, f, E(A, B, A) };
+   |          -     ^ repeated here
+   |          |
+   |          first occurrence
+19 | export { E(A), E(B) };
+   |
+---
+
+error[SC0124]: duplicate name `A` in constructor list
+  --> /main/lib.sol:18:27
+   |
+17 |
+18 | export { f, g, f, E(A, B, A) };
+   |                     -     ^ repeated here
+   |                     |
+   |                     first occurrence
+19 | export { E(A), E(B) };
+   |
+---
+
+error[SC0124]: duplicate name `E` in export list
+  --> /main/lib.sol:19:16
+   |
+18 | export { f, g, f, E(A, B, A) };
+19 | export { E(A), E(B) };
+   |          -     ^ repeated here
+   |          |
+   |          first occurrence
+20 | export util.{ h, h };
+   |
+---
+
+error[SC0124]: duplicate name `h` in export list
+  --> /main/lib.sol:20:18
+   |
+19 | export { E(A), E(B) };
+20 | export util.{ h, h };
+   |               -  ^ repeated here
+   |               |
+   |               first occurrence
+21 | export util.{ D(X, X) };
+   |
+---
+
+error[SC0124]: duplicate name `X` in constructor list
+  --> /main/lib.sol:21:20
+   |
+19 | export { E(A), E(B) };
+20 | export util.{ h, h };
+21 | export util.{ D(X, X) };
+   |                 -  ^ repeated here
+   |                 |
+   |                 first occurrence

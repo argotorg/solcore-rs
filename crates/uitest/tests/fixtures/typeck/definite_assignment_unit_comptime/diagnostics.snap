@@ -1,0 +1,80 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/definite_assignment_unit_comptime/main.sol
+---
+error[SC0250]: local `p` may be read before it is assigned
+  --> /main/main.sol:10:12
+   |
+ 8 | function pair() returns (((), ())) {
+ 9 |     let p: ((), ());
+   |         - declared without an initializer
+10 |     return p;
+   |            ^ read here
+11 | }
+   |
+---
+
+error[SC0250]: local `t` may be read before it is assigned
+  --> /main/main.sol:15:12
+   |
+13 | function generic<T>() returns (T) {
+14 |     let t: T;
+   |         - declared without an initializer
+15 |     return t;
+   |            ^ read here
+16 | }
+   |
+---
+
+error[SC0409]: comptime evaluation failed: comptime let 'x' has no initializer
+  --> /main/main.sol:19:5
+   |
+18 | function unused() returns (word) {
+19 |     let x: comptime<word>;
+   |     ^^^^^^^^^^^^^^^^^^^^^^ initializer required here
+20 |     return 0;
+   |
+---
+
+error[SC0409]: comptime evaluation failed: comptime let 'x' has no initializer
+  --> /main/main.sol:24:5
+   |
+23 | function later() returns (word) {
+24 |     let x: Static;
+   |     ^^^^^^^^^^^^^^ initializer required here
+25 |     x = 1;
+   |
+---
+
+error[SC0257]: cannot assign to comptime binding `x`
+  --> /main/main.sol:25:5
+   |
+23 | function later() returns (word) {
+24 |     let x: Static;
+   |         - declared comptime here
+25 |     x = 1;
+   |     ^^^^^^ assigned here
+26 |     return x;
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0409]: comptime evaluation failed: comptime let 'x' has no initializer
+  --> /main/main.sol:30:5
+   |
+29 | function singleton() returns (Marker) {
+30 |     let x: comptime<Marker>;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^ initializer required here
+31 |     return x;
+   |
+---
+
+error[SC0409]: comptime evaluation failed: comptime let 'x' has no initializer
+  --> /main/main.sol:38:5
+   |
+37 |     }
+38 |     let x: comptime<()>;
+   |     ^^^^^^^^^^^^^^^^^^^^ initializer required here
+39 | }
+   |

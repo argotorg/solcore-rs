@@ -1,0 +1,48 @@
+pragma solcore;
+
+import * from std;
+import * from std.dispatch;
+import { uint8 } from std.unsigned;
+import * from std.Generic;
+import * from std.StorageGeneric;
+
+struct Point {
+    x: uint256;
+    y: uint256;
+}
+
+function seed() returns (uint256) {
+    return 23;
+}
+
+// #[deploy(0x000000000000000000000000000000000000000000000000000000000000002800000000000000000000000000000000000000000000000000000000000000050000000000000000000000000000000000000000000000000000000000000004) -> success]
+// #[raw(0x971217b7, label = "values()") -> success(0x0000000000000000000000000000000000000000000000000000000000000011000000000000000000000000000000000000000000000000000000000000001100000000000000000000000000000000000000000000000000000000000000170000000000000000000000000000000000000000000000000000000000000031)]
+// #[raw(0x29c3a6d0, label = "fields()") -> success(0x000000000000000000000000000000000000000000000000000000000000000800000000000000000000000000000000000000000000000000000000000000a500000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000001234000000000000000000000000000000000000000000000000000000000000000c0000000000000000000000000000000000000000000000000000000000000022)]
+contract C {
+    base: uint256 = 17;
+    previous: uint256 = base;
+    overwritten: uint256 = seed();
+    saved: uint256;
+    raw: word = 8;
+    narrow: uint8 = 165;
+    flag: bool = true;
+    owner: address = address(0x1234);
+    point: Point = Point(12, 34);
+
+    constructor(base: uint256, seed: (uint256, uint256)) {
+        saved = overwritten;
+        match (seed) {
+            case (a, b) {
+                overwritten = base + a + b;
+            }
+        }
+    }
+
+    function values() public returns (uint256, uint256, uint256, uint256) {
+        return (base, previous, saved, overwritten);
+    }
+
+    function fields() public returns (uint256, uint8, bool, address, uint256, uint256) {
+        return (uint256(raw), narrow, flag, owner, point.x, point.y);
+    }
+}

@@ -3,11 +3,85 @@ source: crates/test-utils/src/lib.rs
 expression: rendered
 input_file: crates/uitest/tests/fixtures/typeck/mutual_recursive_data/main.sol
 ---
-error[SC0203]: undefined type: A
- --> /main/main.sol:7:7
+error[SC0261]: data type `A` contains itself
+ --> /main/main.sol:5:7
   |
-6 | enum B {
-7 |     B(A)
-  |       ^ undefined type
-8 | }
+4 |     Nil,
+5 |     A(B)
+  |       ^ this field contains `B`
+6 | }
   |
+  = note: `A` contains `B`, and `B` contains `A`
+  = help: hold `B` behind a type that does not store its parameter, such as `memory`
+---
+
+error[SC0261]: data type `B` contains itself
+ --> /main/main.sol:8:7
+  |
+7 | enum B {
+8 |     B(A)
+  |       ^ this field contains `A`
+9 | }
+  |
+  = note: `B` contains `A`, and `A` contains `B`
+  = help: hold `A` behind a type that does not store its parameter, such as `memory`
+---
+
+error[SC0261]: data type `D` contains itself
+  --> /main/main.sol:12:7
+   |
+11 | enum D {
+12 |     D(C)
+   |       ^ this field contains `C`
+13 | }
+   |
+   = note: `D` contains `C`, and `C` contains `D`
+   = help: hold `C` behind a type that does not store its parameter, such as `memory`
+---
+
+error[SC0261]: data type `C` contains itself
+  --> /main/main.sol:16:7
+   |
+15 |     Nil,
+16 |     C(D)
+   |       ^ this field contains `D`
+17 | }
+   |
+   = note: `C` contains `D`, and `D` contains `C`
+   = help: hold `D` behind a type that does not store its parameter, such as `memory`
+---
+
+error[SC0261]: data type `P` contains itself
+  --> /main/main.sol:20:7
+   |
+19 | enum P {
+20 |     P(Q)
+   |       ^ this field contains `Q`
+21 | }
+   |
+   = note: `P` contains `Q`, `Q` contains `R`, and `R` contains `P`
+   = help: hold `Q` behind a type that does not store its parameter, such as `memory`
+---
+
+error[SC0261]: data type `Q` contains itself
+  --> /main/main.sol:23:13
+   |
+22 | enum Q {
+23 |     Q(word, R)
+   |             ^ this field contains `R`
+24 | }
+   |
+   = note: `Q` contains `R`, `R` contains `P`, and `P` contains `Q`
+   = help: hold `R` behind a type that does not store its parameter, such as `memory`
+---
+
+error[SC0261]: data type `R` contains itself
+  --> /main/main.sol:27:7
+   |
+26 |     Nil,
+27 |     R(P)
+   |       ^ this field contains `P`
+28 | }
+   |
+   = note: `R` contains `P`, `P` contains `Q`, and `Q` contains `R`
+   = help: hold `P` behind a type that does not store its parameter, such as `memory`

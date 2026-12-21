@@ -1,0 +1,106 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/value_member_write/main.sol
+---
+error[SC0205]: cannot resolve field `y`
+  --> /main/main.sol:11:7
+   |
+10 | function missing(p: Point) {
+11 |     p.y = 1;
+   |       ^ unknown field
+12 | }
+   |
+   = help: check that the receiver has this field or constructor path
+---
+
+error[SC0205]: cannot resolve field `x`
+  --> /main/main.sol:14:7
+   |
+13 | function scalar(v: word) {
+14 |     v.x = 1;
+   |       ^ unknown field
+15 | }
+   |
+   = help: check that the receiver has this field or constructor path
+---
+
+error[SC0205]: cannot resolve field `x`
+  --> /main/main.sol:17:7
+   |
+16 | function unnamed(v: Choice) {
+17 |     v.x = 1;
+   |       ^ unknown field
+18 | }
+   |
+   = help: check that the receiver has this field or constructor path
+---
+
+error[SC0201]: type mismatch: expected word, found bool
+  --> /main/main.sol:20:11
+   |
+19 | function wrong(p: Point) {
+20 |     p.x = true;
+   |           ^^^^ expression has mismatched type
+21 | }
+   |
+   = note: expected type: word
+   = note: found type: bool
+---
+
+error[SC0201]: type mismatch: expected a struct field rooted at a local or parameter, found a temporary struct value
+  --> /main/main.sol:23:5
+   |
+22 | function temporary() {
+23 |     Point(2).x = 1;
+   |     ^^^^^^^^^^ expression has mismatched type
+24 | }
+   |
+   = note: expected type: a struct field rooted at a local or parameter
+   = note: found type: a temporary struct value
+---
+
+error[SC0122]: field `value` of `uint8` is not exported by module `std.unsigned`
+  --> /main/main.sol:26:7
+   |
+25 | function hidden(n: uint8) {
+26 |     n.value = 1;
+   |       ^^^^^ field not exported
+27 | }
+   |
+  ::: /std/unsigned.sol:27
+   |
+27 | struct uint8 {
+28 |     value: word;
+   |     ----- field declared here
+29 | }
+   |
+   = note: module `std.unsigned` exports `uint8` without its constructor, which also hides its fields
+---
+
+error[SC0250]: local `p` may be read before it is assigned
+  --> /main/main.sol:31:9
+   |
+28 | function unassigned(flag: bool) returns (word) {
+29 |     let p: Point;
+   |         - declared without an initializer
+30 |     if (flag) {
+31 |         p.x = 1;
+   |         ^ read here
+32 |     }
+   |
+---
+
+error[SC0250]: local `p` may be read before it is assigned
+  --> /main/main.sol:33:12
+   |
+28 | function unassigned(flag: bool) returns (word) {
+29 |     let p: Point;
+   |         - declared without an initializer
+30 |     if (flag) {
+31 |         p.x = 1;
+32 |     }
+33 |     return p.x;
+   |            ^ read here
+34 | }
+   |

@@ -9,9 +9,12 @@ mod args;
 mod db;
 mod diagnostics;
 mod emit;
+mod manifest;
 mod modules;
 mod paths;
 mod pipeline;
+mod prove;
+mod sail_objects;
 mod standard_json;
 mod trace;
 

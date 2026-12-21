@@ -1,0 +1,663 @@
+{
+  "aggregate-closure-captures": {
+    "leftOut": [
+      {
+        "name": "main:main.AggregateClosureCaptures.invokeStatic",
+        "reason": "builtin evidence of invokable at a type that is no function type"
+      },
+      {
+        "name": "main:main.AggregateClosureCaptures.comptimeAggregate",
+        "reason": "builtin evidence of invokable at a type that is no function type"
+      },
+      {
+        "name": "main:main.AggregateClosureCaptures.comptimeCallable",
+        "reason": "builtin evidence of invokable at a type that is no function type"
+      },
+      {
+        "name": "main:main.AggregateClosureCaptures.runtimePayload",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.AggregateClosureCaptures.runtimePattern",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.AggregateClosureCaptures.nestedBinding",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        3,
+        4,
+        5,
+        6,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        31,
+        32
+      ]
+    }
+  },
+  "closure-parameters": {
+    "leftOut": [
+      {
+        "name": "main:main.ClosureParameters.inferredIndirectResult",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        10,
+        11
+      ]
+    }
+  },
+  "constructor-as-function": {
+    "readerError": "main:main.Constructors.choose: a constructor of PairChoice at a type that is not that adt's",
+    "unavailable": {
+      "loader: main:main.Constructors.choose: a constructor of PairChoice at a type that is not that adt's": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    }
+  },
+  "cyclic-superclass-recursion": {
+    "leftOut": [
+      {
+        "name": "main:main.impl#Parent<uint256>",
+        "reason": "superclass evidence that waits for its own"
+      },
+      {
+        "name": "main:main.impl#Parent<uint256>.parent",
+        "reason": "its impl is left out"
+      },
+      {
+        "name": "main:main.impl#Child<uint256>",
+        "reason": "superclass evidence that waits for its own"
+      },
+      {
+        "name": "main:main.impl#Child<uint256>.child",
+        "reason": "its impl is left out"
+      },
+      {
+        "name": "main:main.impl#Parent<Box($0)>",
+        "reason": "superclass evidence that waits for its own"
+      },
+      {
+        "name": "main:main.impl#Parent<Box($0)>.parent",
+        "reason": "its impl is left out"
+      },
+      {
+        "name": "main:main.impl#Child<Box($0)>",
+        "reason": "superclass evidence that waits for its own"
+      },
+      {
+        "name": "main:main.impl#Child<Box($0)>.child",
+        "reason": "its impl is left out"
+      },
+      {
+        "name": "main:main.CyclicSuperclassRecursion.cyclic",
+        "reason": "a use of main:main.impl#Child<Box($0)>, which is left out"
+      },
+      {
+        "name": "main:main.CyclicSuperclassRecursion.cyclicDictionary",
+        "reason": "a use of main:main.impl#Parent<Box($0)>, which is left out"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2,
+        3,
+        4
+      ]
+    }
+  },
+  "derive-class": {
+    "leftOut": [
+      {
+        "name": "main:main.DeriveClass.eqRedRed",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveClass.eqRedBlue",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveClass.gtGreenRed",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveClass.gtRedGreen",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveClass.eqPointSame",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveClass.gtPointLex",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveClass.clonePayload",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    }
+  },
+  "derive-contract-local": {
+    "leftOut": [
+      {
+        "name": "main:main.DeriveContractLocal.eqRedRed",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveContractLocal.eqRedBlue",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveContractLocal.gtGreenRed",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveContractLocal.gtRedGreen",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveContractLocal.eqPointSame",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveContractLocal.gtPointLex",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  },
+  "derive-ord": {
+    "leftOut": [
+      {
+        "name": "main:main.DeriveOrd.eqRedRed",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveOrd.eqRedBlue",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveOrd.gtGreenRed",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveOrd.gtRedGreen",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveOrd.eqPointSame",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.DeriveOrd.gtPointLex",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  },
+  "derived-method-constraints": {
+    "leftOut": [
+      {
+        "name": "main:main.Delegate",
+        "reason": "a trait method with type parameters of its own"
+      },
+      {
+        "name": "main:main.impl#Delegate<word>",
+        "reason": "a use of main:main.Delegate, which is left out"
+      },
+      {
+        "name": "main:main.impl#Delegate<word>.direct",
+        "reason": "its impl is left out"
+      },
+      {
+        "name": "main:main.impl#Delegate<word>.mixed",
+        "reason": "its impl is left out"
+      },
+      {
+        "name": "main:main.impl#Delegate<word>.nested",
+        "reason": "its impl is left out"
+      },
+      {
+        "name": "main:main.DerivedMethodConstraints.direct",
+        "reason": "a use of main:main.Delegate, which is left out"
+      },
+      {
+        "name": "main:main.DerivedMethodConstraints.value",
+        "reason": "a method that is not called"
+      },
+      {
+        "name": "main:main.DerivedMethodConstraints.closure",
+        "reason": "a use of main:main.Delegate, which is left out"
+      },
+      {
+        "name": "main:main.DerivedMethodConstraints.mixed",
+        "reason": "a use of main:main.Delegate, which is left out"
+      },
+      {
+        "name": "main:main.DerivedMethodConstraints.nested",
+        "reason": "a use of main:main.Delegate, which is left out"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    }
+  },
+  "dot-constructor-static-match": {
+    "leftOut": [
+      {
+        "name": "main:main.DotConstructorStaticMatch.insideLambda",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        19
+      ]
+    }
+  },
+  "inferred-local-lambdas": {
+    "leftOut": [
+      {
+        "name": "main:main.applyBound",
+        "reason": "the builtin function invokable.invoke"
+      },
+      {
+        "name": "main:main.genericIdentity",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.InferredLocalLambdas.constant",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.InferredLocalLambdas.captured",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.InferredLocalLambdas.nullary",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.InferredLocalLambdas.pairArgs",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.InferredLocalLambdas.genericCallable",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.InferredLocalLambdas.genericBoundCallable",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.InferredLocalLambdas.aliased",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:main.InferredLocalLambdas.nested",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2,
+        3,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13
+      ]
+    }
+  },
+  "integer-literal-patterns": {
+    "leftOut": [
+      {
+        "name": "main:main.price",
+        "reason": "the label 1 at main:main.Cents: no fromInteger of its type is selected"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        7,
+        8,
+        9
+      ]
+    }
+  },
+  "lexical-control-flow-scopes": {
+    "leftOut": [
+      {
+        "name": "main:main.LexicalControlFlowScopes.captureAfterBranch",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        22,
+        23
+      ]
+    }
+  },
+  "mapping-storage-capabilities": {
+    "leftOut": [
+      {
+        "name": "main:main.Capabilities.references",
+        "reason": "a method that is not called"
+      },
+      {
+        "name": "main:main.Capabilities.derivedWrite",
+        "reason": "a method that is not called"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        3
+      ]
+    }
+  },
+  "returned-closure-substitution": {
+    "leftOut": [
+      {
+        "name": "main:main.captureNested",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        15,
+        16
+      ]
+    }
+  },
+  "sail-resolved-bodies": {
+    "leftOut": [
+      {
+        "name": "main:main.captured",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1
+      ]
+    }
+  },
+  "struct-fields": {
+    "leftOut": [
+      {
+        "name": "main:main.StructFields.derived",
+        "reason": "evidence of a derived impl"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        4
+      ]
+    }
+  },
+  "superclass-dictionaries": {
+    "leftOut": [
+      {
+        "name": "main:cycle.impl#CycleParent<word>",
+        "reason": "superclass evidence that waits for its own"
+      },
+      {
+        "name": "main:cycle.impl#CycleParent<word>.f",
+        "reason": "its impl is left out"
+      },
+      {
+        "name": "main:cycle.impl#CycleChild<word>",
+        "reason": "superclass evidence that waits for its own"
+      },
+      {
+        "name": "main:cycle.impl#CycleChild<word>.g",
+        "reason": "its impl is left out"
+      },
+      {
+        "name": "main:shared.impl#ImplicitChild<ImplicitWrapped($0)>",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:shared.impl#ImplicitChild<ImplicitWrapped($0)>.f",
+        "reason": "its impl is left out"
+      },
+      {
+        "name": "main:shared.impl#ImplicitChild<ImplicitWrapped($0)>.g",
+        "reason": "its impl is left out"
+      },
+      {
+        "name": "main:a.derivedA",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:a.derivedParentA",
+        "reason": "a use of main:shared.impl#ImplicitChild<ImplicitWrapped($0)>, which is left out"
+      },
+      {
+        "name": "main:b.derivedB",
+        "reason": "evidence of a derived impl"
+      },
+      {
+        "name": "main:b.derivedParentB",
+        "reason": "a use of main:shared.impl#ImplicitChild<ImplicitWrapped($0)>, which is left out"
+      },
+      {
+        "name": "main:base.methodValue",
+        "reason": "a method that is not called"
+      },
+      {
+        "name": "main:cycle.cycle",
+        "reason": "a use of main:cycle.impl#CycleChild<word>, which is left out"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2
+      ]
+    }
+  },
+  "trait-method-generics": {
+    "leftOut": [
+      {
+        "name": "main:base.Parent",
+        "reason": "a trait method with type parameters of its own"
+      },
+      {
+        "name": "main:base.Child",
+        "reason": "a use of main:base.Parent, which is left out"
+      },
+      {
+        "name": "main:base.impl#Parent<word>",
+        "reason": "a use of main:base.Parent, which is left out"
+      },
+      {
+        "name": "main:base.impl#Parent<word>.choose",
+        "reason": "its impl is left out"
+      },
+      {
+        "name": "main:base.impl#Parent<word>.local",
+        "reason": "its impl is left out"
+      },
+      {
+        "name": "main:base.impl#Parent<word>.identity",
+        "reason": "its impl is left out"
+      },
+      {
+        "name": "main:base.impl#Child<word>",
+        "reason": "a use of main:base.Child, which is left out"
+      },
+      {
+        "name": "main:base.throughChild",
+        "reason": "a use of main:base.Child, which is left out"
+      },
+      {
+        "name": "main:a.directA",
+        "reason": "a use of main:base.Parent, which is left out"
+      },
+      {
+        "name": "main:a.valueA",
+        "reason": "a method that is not called"
+      },
+      {
+        "name": "main:a.projectedA",
+        "reason": "a use of main:base.throughChild, which is left out"
+      },
+      {
+        "name": "main:a.closureA",
+        "reason": "a use of main:base.throughChild, which is left out"
+      },
+      {
+        "name": "main:a.derivedA",
+        "reason": "a use of main:base.Parent, which is left out"
+      },
+      {
+        "name": "main:a.derivedValueA",
+        "reason": "a method that is not called"
+      },
+      {
+        "name": "main:a.localA",
+        "reason": "a use of main:base.Parent, which is left out"
+      },
+      {
+        "name": "main:a.localValueA",
+        "reason": "a method that is not called"
+      },
+      {
+        "name": "main:a.localDerivedA",
+        "reason": "a use of main:base.Parent, which is left out"
+      },
+      {
+        "name": "main:b.directB",
+        "reason": "a use of main:base.Parent, which is left out"
+      },
+      {
+        "name": "main:b.valueB",
+        "reason": "a method that is not called"
+      },
+      {
+        "name": "main:b.projectedB",
+        "reason": "a use of main:base.throughChild, which is left out"
+      },
+      {
+        "name": "main:b.closureB",
+        "reason": "a use of main:base.throughChild, which is left out"
+      },
+      {
+        "name": "main:b.derivedB",
+        "reason": "a use of main:base.Parent, which is left out"
+      },
+      {
+        "name": "main:b.derivedValueB",
+        "reason": "a method that is not called"
+      },
+      {
+        "name": "main:b.localB",
+        "reason": "a use of main:base.Parent, which is left out"
+      },
+      {
+        "name": "main:b.localValueB",
+        "reason": "a method that is not called"
+      },
+      {
+        "name": "main:b.localDerivedB",
+        "reason": "a use of main:base.Parent, which is left out"
+      },
+      {
+        "name": "main:main.TraitMethodGenerics.shapes",
+        "reason": "a use of main:base.Parent, which is left out"
+      },
+      {
+        "name": "main:main.TraitMethodGenerics.values",
+        "reason": "a method that is not called"
+      },
+      {
+        "name": "main:main.TraitMethodGenerics.derivedShapes",
+        "reason": "a use of main:base.Parent, which is left out"
+      }
+    ],
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.failed \"function instance\"": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  },
+  "uninitialized-unit": {
+    "unavailable": {
+      "Solcore.Prove.Eval.Refusal.notCovered \"local without a value\"": [
+        1
+      ]
+    }
+  }
+}

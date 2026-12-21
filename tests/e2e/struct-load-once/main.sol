@@ -17,12 +17,18 @@ impl StorageSize<Point> {
 }
 
 impl CanStore<storage<Point>, Point> {
-    function store(p: storage<Point>, value: Point) {}
+    function store(p: storage<Point>, value: Point) where storage<Point>: CanWrite<Point> {
+        CanWrite.write(p, value);
+    }
     function load(p: storage<Point>) returns (Point) {
         let n: word = sload(200);
         sstore(200, n + 1);
         return Point(uint256(n), 20);
     }
+}
+
+impl CanWrite<storage<Point>, Point> {
+    function write(p: storage<Point>, value: Point) {}
 }
 
 contract StructLoadOnce {

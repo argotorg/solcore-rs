@@ -44,10 +44,11 @@ use super::{
 use crate::{
     ir::{
         MonoArm, MonoCallOrigin, MonoExpr, MonoExprArm, MonoExprKind, MonoFunction, MonoId,
-        MonoIntrinsic, MonoItem, MonoModule, MonoPat, MonoPatKind, MonoStmt, MonoStmtKind, MonoTy,
+        MonoIntrinsic, MonoItem, MonoModule, MonoParam, MonoPat, MonoPatKind, MonoStmt,
+        MonoStmtKind, MonoTy,
         visit::{Visitor, walk_stmt},
     },
-    specialize::{SpecializeDiagnostic, SpecializeDiagnosticKind},
+    specialize::{SpecializeDiagnostic, SpecializeDiagnosticKind, display_backend_ty},
 };
 
 #[path = "closures.rs"]
@@ -101,6 +102,68 @@ struct StringCloneKey {
     // Parameter positions keep the key unambiguous even for recovered `_`
     // parameter names; decoded contents deduplicate equivalent folded literals.
     bindings: Vec<(usize, String)>,
+}
+
+/// The identity of a clone specialized for the known values of its `comptime`
+/// (and `integer`) parameters: the callee and, for each such parameter, the
+/// value's structure.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct ComptimeCloneKey<'db> {
+    callee: String,
+    bindings: Vec<(usize, ComptimeValueKey<'db>)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum ComptimeValueKey<'db> {
+    Literal(LitKind),
+    Constructor(String, Vec<Self>),
+    Tuple(Vec<Self>),
+    Proxy(MonoTy<'db>),
+    Annotated(Box<Self>, MonoTy<'db>),
+}
+
+fn comptime_value_key<'db>(expr: &MonoExpr<'db>) -> Option<ComptimeValueKey<'db>> {
+    Some(match &expr.kind {
+        MonoExprKind::Lit(lit) => ComptimeValueKey::Literal(lit.clone()),
+        MonoExprKind::Con { ctor, args } => ComptimeValueKey::Constructor(
+            ctor.name.clone(),
+            args.iter().map(comptime_value_key).collect::<Option<_>>()?,
+        ),
+        MonoExprKind::Tuple(elems) => ComptimeValueKey::Tuple(
+            elems
+                .iter()
+                .map(comptime_value_key)
+                .collect::<Option<_>>()?,
+        ),
+        MonoExprKind::Proxy(ty) => ComptimeValueKey::Proxy(*ty),
+        MonoExprKind::TypeAnnot { expr, ty } => {
+            ComptimeValueKey::Annotated(Box::new(comptime_value_key(expr)?), *ty)
+        }
+        _ => return None,
+    })
+}
+
+/// The parameters of `function` that are not at `erased`.
+fn kept_params<'db>(
+    function: &MonoFunction<'db>,
+    erased: &FxHashSet<usize>,
+) -> Vec<MonoParam<'db>> {
+    function
+        .params
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| !erased.contains(index))
+        .map(|(_, param)| param.clone())
+        .collect()
+}
+
+/// How a value clone is named.
+#[derive(Clone, Copy)]
+enum CloneNaming {
+    /// `<function>$ct<n>`, from the evaluator's shared counter.
+    Counter,
+    /// `<function>$v<k>`, from the callee's own count.
+    PerCallee,
 }
 
 struct PendingClone<'db> {
@@ -194,9 +257,14 @@ pub(super) struct Evaluator<'db> {
     // Mono functions are module-global. Hull's object reachability copies a
     // shared clone into every object that calls it, so module-wide dedup is safe.
     clone_names: FxHashMap<StringCloneKey, String>,
+    comptime_clone_names: FxHashMap<ComptimeCloneKey<'db>, String>,
+    comptime_clone_counts: FxHashMap<String, usize>,
     pending_clones: VecDeque<PendingClone<'db>>,
     next_clone_id: usize,
     closure_clone_names: FxHashMap<ClosureCloneKey<'db>, String>,
+    // The callable bindings that each closure clone fixes. Its registered body
+    // still names them as free variables until the clone is evaluated.
+    closure_clone_envs: FxHashMap<String, VEnv<'db>>,
     closure_factories: FxHashMap<String, ClosureFactory<'db>>,
     lifted_closures: Vec<LiftedClosure<'db>>,
     capture_types: TypeReg<'db>,
@@ -230,6 +298,12 @@ pub(super) struct Evaluator<'db> {
     poisons: FxHashMap<String, Poison<'db>>,
     next_poison_id: usize,
     deferred_diagnostics: Vec<(String, SpecializeDiagnostic<'db>)>,
+    // Warnings for match arms whose label evaluates to an earlier arm's
+    // pattern, one per arm whatever the instances (see `labels.rs`). Kept
+    // apart from `diagnostics`, which discarded evaluation attempts truncate.
+    pub(super) label_diagnostics: Vec<SpecializeDiagnostic<'db>>,
+    pub(super) warned_label_arms: FxHashSet<Span<'db>>,
+    pub(super) checked_label_matches: FxHashSet<Span<'db>>,
 }
 
 #[derive(Clone)]
@@ -364,9 +438,12 @@ impl<'db> Evaluator<'db> {
             clone_fuel: fuel,
             literal_fuel: fuel,
             clone_names: FxHashMap::default(),
+            comptime_clone_names: FxHashMap::default(),
+            comptime_clone_counts: FxHashMap::default(),
             pending_clones: VecDeque::new(),
             next_clone_id: 0,
             closure_clone_names: FxHashMap::default(),
+            closure_clone_envs: FxHashMap::default(),
             closure_factories: FxHashMap::default(),
             lifted_closures: Vec::new(),
             capture_types: TypeReg::default(),
@@ -399,6 +476,9 @@ impl<'db> Evaluator<'db> {
             poisons: FxHashMap::default(),
             next_poison_id: 0,
             deferred_diagnostics: Vec::new(),
+            label_diagnostics: Vec::new(),
+            warned_label_arms: FxHashSet::default(),
+            checked_label_matches: FxHashSet::default(),
         }
     }
 
@@ -445,6 +525,16 @@ impl<'db> Evaluator<'db> {
                     .then_some(name.clone())
             }))
             .collect::<CEnv>();
+        // A function with `comptime` or erased parameters evaluated without
+        // their values is a template: its calls run in inlined bodies and in
+        // clones. What its own evaluation raises counts only if it survives
+        // dead-function elimination, like a lifted lambda's merge failures.
+        let template = initial_env.is_empty()
+            && function.params.iter().any(|param| {
+                param_is_comptime(self.db, param)
+                    || super::erasure::ty_needs_erasure(self.db, param.ty.ty())
+            });
+        let first = self.diagnostics.len();
         let context = self.enter_join_context();
         let (_, _, mut body) = self.eval_stmts(
             &type_reg,
@@ -455,6 +545,14 @@ impl<'db> Evaluator<'db> {
         );
         self.finish_function_joins(&function.name, &function.params, &mut body);
         self.leave_join_context(context);
+        if template && self.diagnostics.len() > first {
+            let raised = self.diagnostics.split_off(first);
+            self.deferred_diagnostics.extend(
+                raised
+                    .into_iter()
+                    .map(|diagnostic| (function.name.clone(), diagnostic)),
+            );
+        }
         function.body = body;
         self.functions
             .insert(function.name.clone(), function.clone());
@@ -929,6 +1027,7 @@ impl<'db> Evaluator<'db> {
                 let mut env = env;
                 let mut comptime_env = comptime_env;
                 let raw_scrutinees = scrutinees;
+                let at = (span, raw_scrutinees.first().map(|scrutinee| scrutinee.span));
                 let mut scrutinees = Vec::with_capacity(raw_scrutinees.len());
                 let mut captures = Vec::new();
                 for scrutinee in raw_scrutinees {
@@ -939,10 +1038,7 @@ impl<'db> Evaluator<'db> {
                     captures.append(&mut bindings);
                     scrutinees.push(scrutinee);
                 }
-                let arms = arms
-                    .into_iter()
-                    .map(|arm| self.eval_arm_labels(&env, &comptime_env, arm))
-                    .collect::<Vec<_>>();
+                let arms = self.eval_match_arm_labels(&env, &comptime_env, at, arms);
                 let (scrutinees, arms) = self.expand_callable_match(scrutinees, arms);
                 let (env, comptime_env, mut body) = self.eval_match_input(
                     type_reg,
@@ -1994,6 +2090,9 @@ impl<'db> Evaluator<'db> {
                     if let Some(result) = self.try_clone_closure_call(&callee, &args, ty, span) {
                         return result;
                     }
+                    if let Some(result) = self.try_clone_comptime_call(&callee, &args, ty, span) {
+                        return result;
+                    }
                     if let Some(function) = self.functions.get(&callee.name)
                         && function.params.len() == args.len()
                     {
@@ -2042,7 +2141,9 @@ impl<'db> Evaluator<'db> {
                     .into_iter()
                     .map(|arg| self.eval_expr(env, comptime_env, arg))
                     .collect::<Vec<_>>();
-                if let Some(result) = self.eval_closure_dispatch(&callee, &args, ty, span) {
+                if let Some(result) =
+                    self.eval_closure_dispatch(comptime_env, &callee, &args, ty, span)
+                {
                     return result;
                 }
                 MonoExpr {
@@ -2183,11 +2284,9 @@ impl<'db> Evaluator<'db> {
                 }
             }
             MonoExprKind::Match { scrutinee, arms } => {
+                let at = (span, Some(scrutinee.span));
                 let scrutinee = self.eval_expr(env, comptime_env, *scrutinee);
-                let arms = arms
-                    .into_iter()
-                    .map(|arm| self.eval_expr_arm_labels(env, comptime_env, arm))
-                    .collect::<Vec<_>>();
+                let arms = self.eval_match_expr_arm_labels(env, comptime_env, at, arms);
                 if (self.expr_is_known_value(&scrutinee)
                     || (self.value_contains_callable(&scrutinee)
                         && expr_is_pure(&scrutinee, &self.comptime_pure_funs)))
@@ -2423,6 +2522,7 @@ impl<'db> Evaluator<'db> {
 
     fn eval_closure_dispatch(
         &mut self,
+        comptime_env: &CEnv,
         callee: &MonoExpr<'db>,
         args: &[MonoExpr<'db>],
         ty: MonoTy<'db>,
@@ -2432,10 +2532,13 @@ impl<'db> Evaluator<'db> {
             MonoExprKind::Var(id) if self.functions.contains_key(&id.name) => {
                 let function = self.functions.get(&id.name)?;
                 let args = self.closure_call_args(function, args);
-                self.check_comptime_params(&id.name, &args, &CEnv::default(), span);
+                // A lifted lambda's `comptime` captures are known in the
+                // caller's environment.
+                self.check_comptime_params(&id.name, &args, comptime_env, span);
                 self.try_inline(&id.name, &args, span).or_else(|| {
                     self.try_clone_string_call(id, &args, ty, span)
                         .or_else(|| self.try_clone_closure_call(id, &args, ty, span))
+                        .or_else(|| self.try_clone_comptime_call(id, &args, ty, span))
                         .or_else(|| {
                             Some(MonoExpr {
                                 span,
@@ -2454,6 +2557,7 @@ impl<'db> Evaluator<'db> {
                 let mut args = args.to_vec();
                 args.extend(captures);
                 self.eval_closure_dispatch(
+                    comptime_env,
                     &MonoExpr {
                         span,
                         ty: target.ty,
@@ -2465,7 +2569,7 @@ impl<'db> Evaluator<'db> {
                 )
             }
             MonoExprKind::TypeAnnot { expr, .. } => {
-                self.eval_closure_dispatch(expr, args, ty, span)
+                self.eval_closure_dispatch(comptime_env, expr, args, ty, span)
             }
             _ => None,
         }
@@ -2504,7 +2608,7 @@ impl<'db> Evaluator<'db> {
         args.to_vec()
     }
 
-    fn eval_arm_labels(
+    pub(super) fn eval_arm_labels(
         &mut self,
         env: &VEnv<'db>,
         comptime_env: &CEnv,
@@ -2518,7 +2622,7 @@ impl<'db> Evaluator<'db> {
         arm
     }
 
-    fn eval_expr_arm_labels(
+    pub(super) fn eval_expr_arm_labels(
         &mut self,
         env: &VEnv<'db>,
         comptime_env: &CEnv,
@@ -2543,10 +2647,27 @@ impl<'db> Evaluator<'db> {
                     Some(kind) => MonoPat { span, ty, kind },
                     None => {
                         if self.enforce_comptime {
-                            self.comptime_failed(
-                                "comptime expression in match label could not be evaluated",
-                                Some(span),
-                            );
+                            // A literal label that its `Int` impl does not
+                            // convert is reported as the literal expression is.
+                            let converted = match &expr.kind {
+                                MonoExprKind::Call { callee, args, .. } => {
+                                    self.converted_integer(callee, args)
+                                }
+                                _ => None,
+                            };
+                            match converted {
+                                Some(value) => self.diagnostics.push(SpecializeDiagnostic {
+                                    kind: SpecializeDiagnosticKind::IntegerNotConverted {
+                                        value,
+                                        ty: display_backend_ty(self.db, ty.ty()),
+                                    },
+                                    span: Some(span),
+                                }),
+                                None => self.comptime_failed(
+                                    "comptime expression in match label could not be evaluated",
+                                    Some(span),
+                                ),
+                            }
                         }
                         MonoPat {
                             span,
@@ -2577,6 +2698,25 @@ impl<'db> Evaluator<'db> {
                         .collect(),
                 ),
             },
+            // A negative literal pattern at `word` (or a type over it) is the
+            // word of its value, as the expression `-1` at that type is; at
+            // `integer` it stays the exact negative value.
+            MonoPatKind::Lit(LitKind::Number(text) | LitKind::Hex(text))
+                if text.starts_with('-')
+                    && !ty_is_builtin(self.db, ty.ty(), BuiltinTyCtor::Integer) =>
+            {
+                let value = if text.contains(['x', 'X']) {
+                    BigInt::from_hex_str(&text)
+                } else {
+                    BigInt::from_decimal_str(&text)
+                };
+                let text = value.map_or(text, |value| value.mod_word().to_decimal_string());
+                MonoPat {
+                    span,
+                    ty,
+                    kind: MonoPatKind::Lit(LitKind::Number(text)),
+                }
+            }
             kind => MonoPat { span, ty, kind },
         }
     }
@@ -2990,61 +3130,151 @@ impl<'db> Evaluator<'db> {
             callee: callee.name.clone(),
             bindings: key_bindings,
         };
-        let kept_params = function
-            .params
-            .iter()
-            .enumerate()
-            .filter(|(index, _)| !erased.contains(index))
-            .map(|(_, param)| param.clone())
-            .collect::<Vec<_>>();
-        let clone_ty = MonoTy::new_unchecked(hir_ty::Ty::function(
-            self.db,
-            kept_params.iter().map(|param| param.ty.ty()).collect(),
-            function.ret.ty(),
-        ));
+        let clone_name = match self.clone_names.get(&key) {
+            Some(name) => name.clone(),
+            None => {
+                let name =
+                    self.register_value_clone(&function, &erased, env, span, CloneNaming::Counter)?;
+                self.clone_names.insert(key, name.clone());
+                name
+            }
+        };
+        Some(self.value_clone_call(
+            &function, clone_name, callee, args, &erased, result_ty, span,
+        ))
+    }
 
-        let clone_name = if let Some(name) = self.clone_names.get(&key) {
-            name.clone()
-        } else {
-            if self.clone_fuel == 0 {
-                self.push_clone_fuel_diagnostic(&function, span);
+    /// A call of a function with `comptime` parameters (or parameters of the
+    /// comptime-only type `integer`) whose arguments at those parameters are
+    /// known, and which did not reduce, calls a clone of the function
+    /// specialized for those values: the parameters leave its signature and
+    /// are bound in its body, like a type argument. Equal values share one
+    /// clone (`ComptimeCloneKey`); the clone fuel bounds their number.
+    ///
+    /// A call whose every parameter is such a parameter is not cloned: it must
+    /// reduce, and a call that does not is reported at the call.
+    fn try_clone_comptime_call(
+        &mut self,
+        callee: &MonoId<'db>,
+        args: &[MonoExpr<'db>],
+        result_ty: MonoTy<'db>,
+        span: Span<'db>,
+    ) -> Option<MonoExpr<'db>> {
+        let function = self.functions.get(&callee.name)?.clone();
+        if function.params.len() != args.len() || self.function_is_std_dispatch(&function) {
+            return None;
+        }
+        let mut key_bindings = Vec::new();
+        let mut env = VEnv::default();
+        let mut erased = FxHashSet::default();
+        for (index, (param, arg)) in function.params.iter().zip(args).enumerate() {
+            if !(param_is_comptime(self.db, param)
+                || ty_is_builtin(self.db, param.ty.ty(), BuiltinTyCtor::Integer))
+            {
+                continue;
+            }
+            if !self.expr_is_known_value(arg) {
                 return None;
             }
-            self.clone_fuel -= 1;
-            let name = self.fresh_clone_name(&function.name);
-            let mut clone = function.clone();
-            clone.name = name.clone();
-            clone.params = kept_params;
-
-            if self.pure_funs.contains(&function.name) {
-                self.pure_funs.insert(name.clone());
-            }
-            if self.inlinable_funs.contains(&function.name) {
-                self.inlinable_funs.insert(name.clone());
-            }
-            if self.comptime_pure_funs.contains(&function.name) {
-                self.comptime_pure_funs.insert(name.clone());
-            }
-            if self.comptime_inlinable_funs.contains(&function.name) {
-                self.comptime_inlinable_funs.insert(name.clone());
-            }
-            self.write_effects.insert(
-                name.clone(),
-                self.write_effects
-                    .get(&function.name)
-                    .cloned()
-                    .unwrap_or(AssignedNames::All),
-            );
-            self.functions.insert(name.clone(), clone.clone());
-            self.pending_clones.push_back(PendingClone {
-                function: clone,
-                env,
-            });
-            self.clone_names.insert(key, name.clone());
-            name
+            key_bindings.push((index, comptime_value_key(arg)?));
+            env.insert(param.name.clone(), arg.clone());
+            erased.insert(index);
+        }
+        if key_bindings.is_empty() || erased.len() == function.params.len() {
+            return None;
+        }
+        let key = ComptimeCloneKey {
+            callee: callee.name.clone(),
+            bindings: key_bindings,
         };
+        let clone_name = match self.comptime_clone_names.get(&key) {
+            Some(name) => name.clone(),
+            None => {
+                let name = self.register_value_clone(
+                    &function,
+                    &erased,
+                    env,
+                    span,
+                    CloneNaming::PerCallee,
+                )?;
+                self.comptime_clone_names.insert(key, name.clone());
+                name
+            }
+        };
+        Some(self.value_clone_call(
+            &function, clone_name, callee, args, &erased, result_ty, span,
+        ))
+    }
 
-        Some(MonoExpr {
+    /// Registers a clone of `function` whose parameters at `erased` leave its
+    /// signature and are bound by `env`; the clone is evaluated later, as a
+    /// pending clone. `None` when the clone fuel is spent (reported).
+    fn register_value_clone(
+        &mut self,
+        function: &MonoFunction<'db>,
+        erased: &FxHashSet<usize>,
+        env: VEnv<'db>,
+        span: Span<'db>,
+        naming: CloneNaming,
+    ) -> Option<String> {
+        if self.clone_fuel == 0 {
+            self.push_clone_fuel_diagnostic(function, span);
+            return None;
+        }
+        self.clone_fuel -= 1;
+        let name = match naming {
+            CloneNaming::Counter => self.fresh_clone_name(&function.name),
+            CloneNaming::PerCallee => self.fresh_comptime_clone_name(&function.name),
+        };
+        let mut clone = function.clone();
+        clone.name = name.clone();
+        clone.params = kept_params(function, erased);
+        for set in [
+            &mut self.pure_funs,
+            &mut self.inlinable_funs,
+            &mut self.comptime_pure_funs,
+            &mut self.comptime_inlinable_funs,
+        ] {
+            if set.contains(&function.name) {
+                set.insert(name.clone());
+            }
+        }
+        self.write_effects.insert(
+            name.clone(),
+            self.write_effects
+                .get(&function.name)
+                .cloned()
+                .unwrap_or(AssignedNames::All),
+        );
+        self.functions.insert(name.clone(), clone.clone());
+        self.pending_clones.push_back(PendingClone {
+            function: clone,
+            env,
+        });
+        Some(name)
+    }
+
+    /// The call of a value clone: the arguments at `erased` are left out.
+    #[allow(clippy::too_many_arguments)]
+    fn value_clone_call(
+        &self,
+        function: &MonoFunction<'db>,
+        clone_name: String,
+        callee: &MonoId<'db>,
+        args: &[MonoExpr<'db>],
+        erased: &FxHashSet<usize>,
+        result_ty: MonoTy<'db>,
+        span: Span<'db>,
+    ) -> MonoExpr<'db> {
+        let clone_ty = MonoTy::new_unchecked(hir_ty::Ty::function(
+            self.db,
+            kept_params(function, erased)
+                .iter()
+                .map(|param| param.ty.ty())
+                .collect(),
+            function.ret.ty(),
+        ));
+        MonoExpr {
             span,
             ty: result_ty,
             kind: MonoExprKind::Call {
@@ -3061,7 +3291,24 @@ impl<'db> Evaluator<'db> {
                     .collect(),
                 origin: MonoCallOrigin::ByName,
             },
-        })
+        }
+    }
+
+    /// `<function>$v<k>`, `k` counting the callee's own value clones in the
+    /// order of their first call: a clone's name does not move when other
+    /// functions are cloned or inlined.
+    fn fresh_comptime_clone_name(&mut self, base: &str) -> String {
+        loop {
+            let index = self
+                .comptime_clone_counts
+                .entry(base.to_owned())
+                .or_insert(0);
+            let name = format!("{base}$v{index}");
+            *index += 1;
+            if !self.functions.contains_key(&name) {
+                return name;
+            }
+        }
     }
 
     fn fresh_clone_name(&mut self, base: &str) -> String {
@@ -3447,14 +3694,15 @@ impl<'db> Evaluator<'db> {
                 }
                 MonoStmtKind::Expr(_) => {}
                 MonoStmtKind::Match { scrutinees, arms } => {
+                    let at = (
+                        stmt.span,
+                        scrutinees.first().map(|scrutinee| scrutinee.span),
+                    );
                     let scrutinees = scrutinees
                         .into_iter()
                         .map(|expr| self.eval_expr(&env, &comptime_env, expr))
                         .collect::<Vec<_>>();
-                    let arms = arms
-                        .into_iter()
-                        .map(|arm| self.eval_arm_labels(&env, &comptime_env, arm))
-                        .collect::<Vec<_>>();
+                    let arms = self.eval_match_arm_labels(&env, &comptime_env, at, arms);
                     if scrutinees.iter().all(|expr| {
                         self.expr_is_known_value(expr)
                             || (self.value_contains_callable(expr)

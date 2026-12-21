@@ -247,7 +247,7 @@ fn auto_import_suggestions<'db>(
     planned_suggestions(db, file, diagnostic, planned)
 }
 
-/// Imports for the names that generated code needs (SC0123): each std module
+/// Imports for the names that generated code needs (SC0129): each std module
 /// the diagnostic's help imports, or, when the module already imports one of
 /// them selectively, each missing name.
 fn generated_code_import_suggestions<'db>(
@@ -1318,7 +1318,7 @@ mod tests {
     }
 
     // Names that only a contract's generated dispatch uses are reported once
-    // (SC0123); the fix imports the module that provides them.
+    // (SC0129); the fix imports the module that provides them.
     #[test]
     fn generated_dispatch_names_offer_a_wildcard_import() {
         let source = r#"pragma solcore;

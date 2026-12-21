@@ -4,9 +4,10 @@ pragma no-patterson-condition;
 pragma no-bounded-variable-condition;
 pragma no-coverage-condition;
 
+import { Generic } from std.Generic;
+
 export { Generic, StorageDeriving, StorageSize, CanStore, storage(*) };
 
-trait Generic<a, rep> {}
 trait StorageDeriving<self> {}
 trait StorageSize<self> {}
 trait CanStore<slot, value> {}

@@ -1,0 +1,18 @@
+{
+ "version": "1.2.0",
+ "packagesDir": ".lake/packages",
+ "packages": [
+  {
+   "type": "path",
+   "scope": "",
+   "name": "\u00absolcore-lean\u00bb",
+   "manifestFile": "lake-manifest.json",
+   "inherited": false,
+   "dir": "../../lean",
+   "configFile": "lakefile.lean"
+  }
+ ],
+ "name": "StdProofs",
+ "lakeDir": ".lake",
+ "fixedToolchain": false
+}

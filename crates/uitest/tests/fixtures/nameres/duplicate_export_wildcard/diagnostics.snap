@@ -1,0 +1,38 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/nameres/duplicate_export_wildcard/main.sol
+---
+error[SC0124]: duplicate name `*` in export list
+  --> /main/lib.sol:9:13
+   |
+ 8 |
+ 9 | export { *, * };
+   |          -  ^ repeated here
+   |          |
+   |          first occurrence
+10 | export { util.*, util.* };
+   |
+---
+
+error[SC0124]: duplicate name `util.*` in export list
+  --> /main/lib.sol:10:18
+   |
+ 9 | export { *, * };
+10 | export { util.*, util.* };
+   |          ------  ^^^^^^ repeated here
+   |          |
+   |          first occurrence
+11 | export util.{ *, * };
+   |
+---
+
+error[SC0124]: duplicate name `*` in export list
+  --> /main/lib.sol:11:18
+   |
+ 9 | export { *, * };
+10 | export { util.*, util.* };
+11 | export util.{ *, * };
+   |               -  ^ repeated here
+   |               |
+   |               first occurrence

@@ -51,17 +51,23 @@ impl<i> LValueIdxAccess<(Doubling, i), DoublingRef> where i: Typedef<word> {
 }
 
 impl CanStore<DoublingRef, uint256> {
-    function store(r: DoublingRef, v: uint256) returns (()) {
-        match (r) {
-            case DoublingRef(cell) {
-                assignRef(cell, v * 2);
-            }
-        }
+    function store(r: DoublingRef, v: uint256) returns (()) where DoublingRef: CanWrite<uint256> {
+        CanWrite.write(r, v);
     }
     function load(r: DoublingRef) returns (uint256) {
         match (r) {
             case DoublingRef(cell) {
                 return CanStore.load(cell);
+            }
+        }
+    }
+}
+
+impl CanWrite<DoublingRef, uint256> {
+    function write(r: DoublingRef, v: uint256) returns (()) {
+        match (r) {
+            case DoublingRef(cell) {
+                assignRef(cell, v * 2);
             }
         }
     }

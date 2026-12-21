@@ -26,7 +26,7 @@ function fromEnum(x: Food) returns (word) {
 }
 
 contract FoodContract {
-    function eat(x: CFood) public returns (Food) {
+    function eat(x: CFood) returns (Food) {
         match (x) {
             case CFood.Red(f) {
                 return f;

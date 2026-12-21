@@ -181,7 +181,9 @@ pub(crate) fn abi_shape(param: &AbiParam) -> AbiShape {
         AbiType::Uint256 => AbiShape::Word,
         AbiType::Bool => AbiShape::Bool,
         AbiType::Unit => AbiShape::Unit,
-        AbiType::Tuple => AbiShape::Tuple(param.components.iter().map(abi_shape).collect()),
+        AbiType::Tuple | AbiType::Struct(_) => {
+            AbiShape::Tuple(param.components.iter().map(abi_shape).collect())
+        }
         AbiType::Named(name) => match name.as_str() {
             "uint" | "uint256" | "word" => AbiShape::Word,
             "bool" => AbiShape::Bool,
@@ -472,6 +474,21 @@ contract Counter {
     function read() public returns (uint256) { return n; }
 }
 "#;
+    #[test]
+    fn literal_revert_and_utf8_bytes() {
+        let source = include_str!("../../../tests/e2e/string-revert-utf8/main.sol");
+        let result = run_impl(input(source, None));
+        assert!(
+            result.success,
+            "{}",
+            serde_json::to_string(&result.diagnostics).unwrap()
+        );
+        assert_eq!(result.tests.len(), 15);
+        for test in result.tests {
+            assert_eq!(test.status, "passed", "{test:?}");
+        }
+    }
+
     #[test]
     fn assertions_do_not_commit_and_single_test_replays_setup() {
         let result = run_impl(input(COUNTER, None));

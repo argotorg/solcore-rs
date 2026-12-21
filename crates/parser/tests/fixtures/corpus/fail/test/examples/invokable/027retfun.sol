@@ -38,7 +38,7 @@ impl Invokable<Lam1Closure<a>, a, Word> {
 }
 
 contract InvokeCapLam {
-    function foo() public returns (Lam1Closure<word>) {
+    function foo() returns (Lam1Closure<word>) {
         let y = 42;
         let clos = Lam1Closure(y);
         return clos;

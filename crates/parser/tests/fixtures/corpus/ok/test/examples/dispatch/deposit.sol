@@ -62,7 +62,7 @@ contract DepositContract {
         }
 
         function get_deposit_root() public returns (bytes32) {
-            let node: bytes32;
+            let node: bytes32 = bytes32(0);
             let size = deposit_count;
             for (let height = 0; height < DEPOSIT_CONTRACT_TREE_DEPTH(); height += 1) {
                 if ((size & 1) == 1) {

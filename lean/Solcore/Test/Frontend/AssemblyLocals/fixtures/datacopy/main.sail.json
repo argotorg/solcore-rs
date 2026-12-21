@@ -1,0 +1,17 @@
+{
+ "format": "solcore.sail/1",
+ "library": "main",
+ "compiler": "solcore-rs 0.1.0-alpha",
+ "hash": "b48a49e8f88cac880161853bb977e29224fbbf3dfe99e2dd011c6f9893ed876c",
+ "sources": [
+  {"module":["main"],"path":"main.sol","hash":"741f896f751706d2537963914f649465cbc846d8d06b41b6c32de03fb5c403c6"}
+ ],
+ "depends": [],
+ "adts": [],
+ "traits": [],
+ "impls": [],
+ "functions": [
+  {"name":"main:main.f","origin":{"source":{"module":["main"]}},"typeParams":[],"preds":[],"params":[],"ret":{"builtin":"unit"},"body":[{"k":"assembly","body":[{"k":"expr","e":{"k":"call","name":{"opcode":"datacopy"},"args":[{"k":"lit","int":"0"},{"k":"lit","int":"0"},{"k":"lit","int":"0"}]}}]}]}
+ ],
+ "contracts": []
+}

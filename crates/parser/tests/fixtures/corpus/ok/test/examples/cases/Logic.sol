@@ -6,7 +6,7 @@ contract Logic {
         False
     }
 
-    function not(x: Bool) public returns (Bool) {
+    function not(x: Bool) returns (Bool) {
         match (x) {
             case Bool.True {
                 return Bool.False;
@@ -17,7 +17,7 @@ contract Logic {
         }
     }
 
-    function and(x: Bool, y: Bool) public returns (Bool) {
+    function and(x: Bool, y: Bool) returns (Bool) {
         match (x, y) {
             case (Bool.False, _) {
                 return Bool.False;
@@ -28,7 +28,7 @@ contract Logic {
         }
     }
 
-    function and1(x: Bool, y: Bool) public returns (Bool) {
+    function and1(x: Bool, y: Bool) returns (Bool) {
         match (x, y) {
             case (Bool.False, Bool.False) {
                 return Bool.False;
@@ -45,7 +45,7 @@ contract Logic {
         }
     }
 
-    function elim(f: word, g: word, x: Bool) public returns (word) {
+    function elim(f: word, g: word, x: Bool) returns (word) {
         match (x) {
             case Bool.True {
                 return f;

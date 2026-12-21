@@ -5,7 +5,9 @@ pragma solcore;
 //~ hull: not-contains "struct_set_"
 //~ hull: not-contains "Derived_CanStore_load"
 //~ hull: contains "CanStore_load_"
-//~ hull: contains "CanStore_store_"
+//~ hull: contains "CanWrite_write_"
+//~ hull: contains "(0, to)"
+//~ hull: contains "(2, Add_add_"
 
 import * from std;
 import * from std.dispatch;

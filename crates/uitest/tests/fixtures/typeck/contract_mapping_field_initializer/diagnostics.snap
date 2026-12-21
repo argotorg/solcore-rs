@@ -1,0 +1,27 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/contract_mapping_field_initializer/main.sol
+---
+error[SC0237]: a mapping field cannot have an initializer
+ --> /main/main.sol:8:43
+  |
+7 |     source: Table;
+8 |     direct: mapping(uint256 => uint256) = source;
+  |             ---------------------------   ^^^^^^ initializer on a mapping field
+  |             |
+  |             this field has mapping type
+9 |     aliased: Table = source;
+  |
+---
+
+error[SC0237]: a mapping field cannot have an initializer
+ --> /main/main.sol:9:22
+  |
+8 |     direct: mapping(uint256 => uint256) = source;
+9 |     aliased: Table = source;
+  |              -----   ^^^^^^ initializer on a mapping field
+  |              |
+  |              this field has mapping type
+10|
+  |

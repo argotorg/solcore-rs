@@ -1,0 +1,701 @@
+import Solcore.Prove.Tactic.Apart
+
+/-!
+# A function's outcomes, path by path
+
+`solcore_outcomes A` runs the function prepared as `A` (`solcore_prepare`) on symbolic
+arguments and adds, for each path the run finds, what the path ends in, with proofs from the run:
+
+* `A.final s x₁ … xₙ` (`A.final_i` when several paths return): the EVM state a returning path
+  ends in, as the run computes it from the state `s`;
+* `A.returns_law` / `A.reverts_i_law`: the path's `CallOutcome` from any heap `h`;
+* `A.returns` / `A.reverts_i`: its `Returns` or `Reverts` from every heap at the state `s`.
+
+Each is one conditional theorem for one path. Nothing here proves that the paths' conditions
+cover every input, and a parameter's form decides which arguments the statements speak about.
+
+The run is `solcore_run`'s `simp` on the call's outcome. Where it stops on a condition, it splits:
+the condition of an `if`, a `decide p` (from a comparison, a checked operation or `require`; the
+definitions it is passed to are unfolded on both sides), or a read of a mapping's entry after a
+write at another key of the same mapping (`mapSlot b k₂ = mapSlot b k₁` or `≠`). The failing
+side comes first; `c1 … ck` are the conditions of a path in the order the run meets them.
+
+A read past a write needs the two slots apart. With a contract's premise (`apartPremises`,
+std's `solcore_apart`), a fact that a mapping's entry is apart from another slot, which no
+hypothesis gives, comes from the premise: a path that needs one has the premise
+`apart : Apart [entries]` at the entries it read or wrote. With no premise, the run's own
+discharger takes those facts.
+
+A parameter of type `T` is written `form x` with the form registered for `T`
+(`solcore_parameter_form`, std registers `uint256` and `address`); `word` and `bool` are
+`.word x` and `.bool x`.
+
+`solcore_outcomes C["m"] as A …` prepares the method first, as `solcore_prepare` does.
+`solcore_outcomes?` also prints the number of paths the run finds, the steps it took and each
+path's declarations.
+
+The search is bounded by 64 steps on one path, by `solcore.outcomes.maxSteps` steps over all
+paths (128 unless set), and by the command's `maxHeartbeats`; each bound fails with a message
+that names it. The tutorial Vault's methods are derived; the ERC20 example's `transferFrom` is
+not, and its results are written by hand. No worked example reaches the split at a read after a
+write.
+-/
+
+namespace Solcore.Prove.Tactic
+open Lean Meta Elab Tactic
+open Eval SourceSemantics Dynamic
+open Core (Word)
+
+register_option solcore.outcomes.maxSteps : Nat := {
+  defValue := 128
+  descr := "the most steps (runs of `simp`) `solcore_outcomes` takes over all paths of a function"
+}
+
+/-- The value a parameter of a type takes in a statement: `form x`. -/
+initialize parameterForms : SimplePersistentEnvExtension (Expr × Name) (Array (Expr × Name)) ←
+  registerSimplePersistentEnvExtension {
+    addEntryFn := Array.push
+    addImportedFn := fun modules => modules.foldl (· ++ ·) #[] }
+
+/-- Write a parameter of the type `T` as `form x` in the statements `solcore_outcomes` adds. -/
+syntax "solcore_parameter_form " term " => " ident : command
+
+open Command in
+elab_rules : command
+  | `(solcore_parameter_form $ty => $form:ident) => liftTermElabM do
+    let type ← Term.elabTermEnsuringType ty (mkConst ``TypeSystem.Ty)
+    Term.synthesizeSyntheticMVarsNoPostponing
+    let type ← instantiateMVars type
+    if type.hasFVar || type.hasMVar then throwErrorAt ty "expected a closed type"
+    let name ← realizeGlobalConstNoOverloadWithInfo form
+    let .forallE _ _ result _ := (← getConstInfo name).type |
+      throwErrorAt form "expected a function to `Value`"
+    unless result.isConstOf ``Value do throwErrorAt form "expected a function to `Value`"
+    modifyEnv (parameterForms.addEntry · (type, name))
+
+namespace Paths
+
+/-! ## Slot facts -/
+
+/-- A slot fact a run took from the premise: an entry against a field's slot, or two entries.
+`app` is the stand-in's application in the run's proof. -/
+inductive Use where
+  | field (app b k x : Expr)
+  | entries (app b₁ k₁ b₂ k₂ differ : Expr)
+
+def Use.app : Use → Expr
+  | .field a .. => a
+  | .entries a .. => a
+
+def Use.pairs : Use → Array (Expr × Expr)
+  | .field _ b k _ => #[(b, k)]
+  | .entries _ b₁ k₁ b₂ k₂ _ => #[(b₁, k₁), (b₂, k₂)]
+
+/-- The contract's premise during a run: its name, hash and field count, and two stand-ins,
+local hypotheses that each path's proof trades for the premise at its own entries. -/
+structure Sep where
+  premise : Name
+  hash : Expr
+  fields : Nat
+  onField : Expr
+  onEntries : Expr
+
+def wordType : Expr := mkConst ``Core.Word
+def pairType : Expr := mkApp2 (mkConst ``Prod [Level.zero, Level.zero]) wordType wordType
+def pairOf (b k : Expr) : Expr :=
+  mkApp4 (mkConst ``Prod.mk [Level.zero, Level.zero]) wordType wordType b k
+
+def listExpr (α : Expr) : List Expr → Expr
+  | [] => mkApp (mkConst ``List.nil [Level.zero]) α
+  | x :: xs => mkApp3 (mkConst ``List.cons [Level.zero]) α x (listExpr α xs)
+
+/-- A proof that the `i`-th of `items` is a member of the list of `items`. -/
+def memberProof (α : Expr) : List Expr → Nat → Option Expr
+  | [], _ => none
+  | x :: rest, 0 => some (mkApp3 (mkConst ``List.Mem.head [Level.zero]) α x (listExpr α rest))
+  | x :: rest, i + 1 => do
+    let target ← rest[i]?
+    let inner ← memberProof α rest i
+    return mkApp5 (mkConst ``List.Mem.tail [Level.zero]) α target x (listExpr α rest) inner
+
+def hashed? (hash e : Expr) : Option (Expr × Expr) :=
+  if e.getAppFn == hash && e.getAppNumArgs == 2 then some (e.appFn!.appArg!, e.appArg!) else none
+
+def mentions (hash e : Expr) : Bool := (e.find? (·.getAppFn == hash)).isSome
+
+/-- `decide prop` reduces to `true`, for a closed `prop`. -/
+def holds (prop : Expr) : MetaM Bool := do
+  if prop.hasFVar || prop.hasMVar then return false
+  try
+    let r ← withAtLeastTransparency .default <| whnf (← mkDecide prop)
+    return r.isConstOf ``Bool.true
+  catch _ => return false
+
+def below (sep : Sep) (x : Expr) : MetaM Bool := do
+  if mentions sep.hash x then return false
+  holds (← mkLt (← mkAppM ``Fin.val #[x]) (mkNatLit sep.fields))
+
+inductive Verdict where
+  | proved (proof : Expr)
+  | open
+  | other
+
+def sides? (goal : Expr) : Option (Expr × Expr) :=
+  match goal.ne? with
+  | some (_, x, y) => some (x, y)
+  | none => goal.not?.bind fun p => p.eq?.map fun (_, x, y) => (x, y)
+
+/-- A slot fact `x ≠ y` with a hashed slot on a side: a hypothesis (matched up to reducible
+unfolding, so that a hashed slot is never unfolded), or a stand-in, recorded in `used`. Two
+entries are apart when their bases are (`decide` on two closed bases with no hash in them, or
+recursively) or a hypothesis sets their keys apart. -/
+def slotFact (sep : Sep) (used : IO.Ref (Array Use)) : Nat → Expr → Expr → MetaM Verdict
+  | 0, _, _ => return .open
+  | fuel + 1, x, y => do
+    unless mentions sep.hash x || mentions sep.hash y do return .other
+    if let some d ← withReducible (findLocalDeclWithType? (← mkAppM ``Ne #[x, y])) then
+      return .proved (mkFVar d)
+    if let some d ← withReducible (findLocalDeclWithType? (← mkAppM ``Ne #[y, x])) then
+      return .proved (← mkAppM ``Ne.symm #[mkFVar d])
+    match hashed? sep.hash x, hashed? sep.hash y with
+    | some (b, k), none =>
+      unless ← below sep y do return .open
+      let app := mkApp3 sep.onField b k y
+      used.modify (·.push (.field app b k y))
+      return .proved app
+    | none, some (b, k) =>
+      unless ← below sep x do return .open
+      let app := mkApp3 sep.onField b k x
+      used.modify (·.push (.field app b k x))
+      return .proved (← mkAppM ``Ne.symm #[app])
+    | some (b₁, k₁), some (b₂, k₂) =>
+      let bases ← do
+        if !mentions sep.hash b₁ && !mentions sep.hash b₂ && (← holds (← mkAppM ``Ne #[b₁, b₂])) then
+          pure (some (← mkDecideProof (← mkAppM ``Ne #[b₁, b₂])))
+        else match ← slotFact sep used fuel b₁ b₂ with
+          | .proved d => pure (some d)
+          | _ => pure none
+      let differ ← match bases with
+        | some d => pure (some (← mkAppOptM ``EntriesApart.pair_of_base
+            #[some b₁, some k₁, some b₂, some k₂, some d]))
+        | none =>
+          if let some d ← withReducible (findLocalDeclWithType? (← mkAppM ``Ne #[k₁, k₂])) then
+            pure (some (← mkAppOptM ``EntriesApart.pair_of_key
+              #[some b₁, some k₁, some b₂, some k₂, some (mkFVar d)]))
+          else pure none
+      let some differ := differ | return .open
+      let app := mkAppN sep.onEntries #[b₁, k₁, b₂, k₂, differ]
+      used.modify (·.push (.entries app b₁ k₁ b₂ k₂ differ))
+      return .proved app
+    | none, none => return .open
+
+/-! ## The run -/
+
+structure Setup where
+  ctx : Simp.Context
+  simprocs : Simp.SimprocsArray
+  wrapper : Lean.Elab.Tactic.Simp.DischargeWrapper
+  sep? : Option Sep
+  vars : Array FVarId
+  /-- The steps taken over all paths so far. -/
+  steps : IO.Ref Nat
+
+structure Path where
+  /-- The term the last condition was taken from. -/
+  site : Option Expr := none
+  conds : Array Expr := #[]
+  unfolds : Array Name := #[]
+  uses : Array Use := #[]
+
+/-- One `simp` over `e` with the run's sets, the path's conditions and its unfoldings. With a
+premise, a slot fact with a hashed side comes from a hypothesis or the premise, or stays open,
+and `decide` compares only slots with no hash in them; with none, the run's discharger takes it. -/
+def simpPath (s : Setup) (path : Path) (e : Expr) : TacticM (Simp.Result × Array Use) := do
+  let mut extra : SimpTheorems := {}
+  for c in path.conds do extra ← extra.add (.fvar c.fvarId!) #[] c
+  for n in path.unfolds do extra ← extra.addDeclToUnfold n
+  let ctx := s.ctx.setSimpTheorems (s.ctx.simpTheorems.push extra)
+  let used ← IO.mkRef #[]
+  let r ← s.wrapper.with fun base? => do
+    let disch : Simp.Discharge := fun goal => do
+      let verdict ← match s.sep?, sides? (← instantiateMVars goal) with
+        | some sep, some (x, y) => slotFact sep used 3 x y
+        | _, _ => pure Verdict.other
+      match verdict with
+      | .proved p => return some p
+      | .open => return none
+      | .other => match base? with
+        | some base => base goal
+        | none => return none
+    return (← simp e ctx s.simprocs (some disch)).1
+  return (r, ← used.get)
+
+inductive Decision where
+  | prop (p : Expr) (unfolds : Array Name)
+  | alias (eq read : Expr)
+  | unfold (f : Name)
+
+/-- A definition whose body branches (`if`, `cond`, a `match`). -/
+def branches (f : Name) : MetaM Bool := do
+  let some (.defnInfo d) := (← getEnv).find? f | return false
+  lambdaTelescope d.value fun _ body => do
+    let some n := body.getAppFn.constName? | return false
+    return n == ``ite || n == ``dite || n == ``cond || (← isMatcher n)
+
+/-- The read `(sstore (hash b k₁) v t).storage (hash b k₂)`, as `hash b k₂ = hash b k₁`. -/
+def aliasRead? (hash t : Expr) : Option Expr := do
+  guard (t.isAppOfArity ``Evm.State.storage 2 && !t.hasLooseBVars)
+  let w := t.appFn!.appArg!
+  guard (w.isAppOfArity ``Evm.sstore 3)
+  let k := w.getAppArgs[0]!
+  let (b, k₁) ← hashed? hash k
+  let (b', k₂) ← hashed? hash t.appArg!
+  guard (b == b' && k₁ != k₂)
+  return mkApp3 (mkConst ``Eq [Level.one]) wordType t.appArg! k
+
+/-- The first subterm of `e`, outermost first, that the run's `simp` rewrites and `test` accepts:
+none inside a `match`'s motive or alternatives, an instance, a proof, a callee's fresh cells
+(`freshCells`) or a waiting bind or map (which the run leaves as they are), none with a loose
+bound variable. -/
+def firstRewritten? (e : Expr) (test : Expr → MetaM Bool) : MetaM (Option Expr) := do
+  let found ← IO.mkRef (none : Option Expr)
+  let skip ← IO.mkRef (∅ : Std.HashSet Expr)
+  e.forEach' fun t => do
+    if (← found.get).isSome || (← skip.get).contains t then return false
+    if t.isAppOf ``freshCells || t.isAppOf ``Bind.bind || t.isAppOf ``Functor.map then return false
+    if let some f := t.getAppFn.constName? then
+      let args := t.getAppArgs
+      if let some info ← getMatcherInfo? f then
+        if h : info.getMotivePos < args.size then skip.modify (·.insert args[info.getMotivePos])
+        for i in [info.getFirstAltPos:info.getFirstAltPos + info.numAlts] do
+          if h : i < args.size then skip.modify (·.insert args[i])
+      else
+        let params := (← getFunInfoNArgs t.getAppFn args.size).paramInfo
+        for i in [:params.size] do
+          if h : i < args.size then
+            if params[i]!.isInstImplicit || params[i]!.isProp then skip.modify (·.insert args[i])
+    if !t.hasLooseBVars && t.isApp && (← test t) then
+      found.set (some t)
+      return false
+    return true
+  found.get
+
+/-- Where the run stopped: a mapping read first; else a definition that branches, applied to a
+`bool` literal (a condition the path already decided), to unfold; else the first `if` or
+`decide` (outermost, before its arguments) whose condition reads the state or a parameter. -/
+def decision? (s : Setup) (done : Array Name) (e : Expr) : MetaM (Option Decision) := do
+  if let some sep := s.sep? then
+    if let some t ← firstRewritten? e (fun t => pure (aliasRead? sep.hash t).isSome) then
+      return (aliasRead? sep.hash t).map (.alias · t)
+  let decided (u : Expr) : MetaM Bool := do
+    unless u.getAppArgs.any (fun a => a.isConstOf ``Bool.true || a.isConstOf ``Bool.false) do
+      return false
+    let some f := u.getAppFn.constName? | return false
+    return !done.contains f && (← branches f)
+  if let some u ← firstRewritten? e decided then return some (.unfold u.getAppFn.constName!)
+  let reads (c : Expr) := c.hasAnyFVar s.vars.contains
+  let some t ← firstRewritten? e (fun t => pure <|
+      (t.isAppOfArity ``ite 5 || t.isAppOfArity ``dite 5) && reads t.getAppArgs[1]! ||
+        t.isAppOfArity ``Decidable.decide 2 && reads t.getAppArgs[0]!) |
+    -- A `match` over a `bool` parameter: split on its value.
+    for x in s.vars do
+      if e.containsFVar x && (← x.getType).isConstOf ``Bool then
+        return some (.prop (← mkEq (mkFVar x) (mkConst ``Bool.true)) #[])
+    return none
+  if t.isAppOfArity ``Decidable.decide 2 then
+    let heads ← IO.mkRef (#[] : Array Name)
+    e.forEach' fun u => do
+      if u.isApp && u.getAppArgs.any (· == t) then
+        if let some f := u.getAppFn.constName? then
+          if !(← heads.get).contains f && (← branches f) then heads.modify (·.push f)
+      return true
+    let p := t.getAppArgs[0]!
+    return some (.prop (p.not?.getD p) (← heads.get))
+  let c := t.getAppArgs[1]!
+  return some (.prop (c.not?.getD c) #[])
+
+/-- `some (result, ⟨cells, state⟩)`. -/
+def leaf? (h e : Expr) : Option (Expr × Expr × Expr) := do
+  let e := e.consumeMData
+  guard (e.isAppOfArity ``Option.some 2)
+  let pair := e.appArg!.consumeMData
+  guard (pair.isAppOfArity ``Prod.mk 4)
+  let heap := pair.appArg!.consumeMData
+  if heap.isAppOfArity ``Heap.mk 2 then return (pair.appFn!.appArg!, heap.appFn!.appArg!, heap.appArg!)
+  if heap == h then return (pair.appFn!.appArg!, mkApp (mkConst ``Heap.cells) h, mkApp (mkConst ``Heap.evm) h)
+  none
+
+def isEvmOf (h t : Expr) : Bool :=
+  t.isAppOfArity ``Heap.evm 1 && t.appArg! == h || (match t with | .proj ``Heap 1 x => x == h | _ => false)
+
+def isCellsOf (h t : Expr) : Bool :=
+  t.isAppOfArity ``Heap.cells 1 && t.appArg! == h || (match t with | .proj ``Heap 0 x => x == h | _ => false)
+
+def atState (h s e : Expr) : Expr := e.replace fun t => if isEvmOf h t then some s else none
+
+/-- The bytes a fault reverts with (`revertData?`), read off the fault's term. -/
+def revertBytes? (reason : Expr) : MetaM (Option Expr) := do
+  let reason := reason.consumeMData
+  if reason.isAppOfArity ``SemanticFault.halted 1 then
+    let halt := reason.appArg!.consumeMData
+    if halt.isAppOfArity ``Evm.Halt.revert 1 then return some halt.appArg!
+  let r ← withReducible <| whnf (mkApp (mkConst ``revertData?) reason)
+  let r ← whnfD r
+  return r.app1? ``Option.some
+
+/-- A path's declarations as closed terms; for a returning path, over the final state's
+function `F`. -/
+structure Leaf where
+  returns : Bool
+  finalFn? : Option Expr
+  lawType : Expr
+  lawValue : Expr
+  resultType : Expr
+
+structure Target where
+  p : Expr
+  ext : Expr
+  params : Array Expr
+  h : Expr
+  call : Expr
+  body : Expr
+  dict : Expr
+  args : Expr
+  ctx : Simp.Context
+
+/-- A path's proof with each stand-in traded for the premise `apart` at the path's entries. -/
+def tradeStandIns (sep : Sep) (apart entries : Expr) (pairs : Array (Expr × Expr))
+    (uses : Array Use) (proof : Expr) : MetaM Expr := do
+  let n := mkNatLit sep.fields
+  let items := (pairs.map fun (b, k) => pairOf b k).toList
+  let member (b k : Expr) : MetaM Expr := do
+    let some i := pairs.findIdx? (· == (b, k)) | throwError "solcore_outcomes: an entry is not listed"
+    let some m := memberProof pairType items i | throwError "solcore_outcomes: an entry is not listed"
+    return m
+  let mut table : Array (Expr × Expr) := #[]
+  for u in uses do
+    let swap (e : Expr) := e.replace fun t => table.findSome? fun (a, real) => if t == a then some real else none
+    match u with
+    | .field app b k x =>
+      let below ← mkDecideProof (← mkLt (← mkAppM ``Fin.val #[x]) n)
+      table := table.push (app, mkAppN (mkConst ``EntriesApart.ne_field)
+        #[sep.hash, n, entries, apart, b, k, x, ← member b k, below])
+    | .entries app b₁ k₁ b₂ k₂ differ =>
+      table := table.push (app, mkAppN (mkConst ``EntriesApart.ne)
+        #[sep.hash, n, entries, apart, b₁, k₁, b₂, k₂, ← member b₁ k₁, ← member b₂ k₂, swap differ])
+  let proof := proof.replace fun t => table.findSome? fun (a, real) => if t == a then some real else none
+  if proof.containsFVar sep.onField.fvarId! || proof.containsFVar sep.onEntries.fvarId! then
+    throwError "solcore_outcomes: a slot fact of the run is not from the premise"
+  return proof
+
+def leafTerms (sep? : Option Sep) (tgt : Target) (path : Path) (e prf : Expr) : TacticM Leaf := do
+  let h := tgt.h
+  let some (r, cells, state) := leaf? h e | throwError "solcore_outcomes: a path ends in{indentExpr e}"
+  let cellList ← mkAppM ``List #[mkConst ``Cell]
+  let (fresh, prf) ← do
+    if cells.isAppOfArity ``HAppend.hAppend 6 && isCellsOf h cells.appFn!.appArg! then
+      pure (cells.appArg!, prf)
+    else if isCellsOf h cells then
+      let motive ← withLocalDeclD `c cellList fun c => do
+        mkLambdaFVars #[c] (← mkAppM ``Option.some #[← mkAppM ``Prod.mk #[r, ← mkAppM ``Heap.mk #[c, state]]])
+      let step ← mkCongrArg motive (← mkEqSymm (← mkAppM ``List.append_nil #[cells]))
+      pure (mkApp (mkConst ``List.nil [Level.zero]) (mkConst ``Cell), ← mkEqTrans prf step)
+    else throwError "solcore_outcomes: a path ends at cells that are not the caller's{indentExpr cells}"
+  let returns := r.isAppOfArity ``Except.ok 3
+  let reason? := do
+    guard (r.isAppOfArity ``Except.error 3 && r.appArg!.isAppOfArity ``Stop.fault 1)
+    return r.appArg!.appArg!
+  unless returns || reason?.isSome do throwError "solcore_outcomes: a path ends in{indentExpr r}"
+  let mut pairs : Array (Expr × Expr) := #[]
+  for u in path.uses do
+    for pr in u.pairs do
+      unless pairs.contains pr do pairs := pairs.push pr
+  let entries := listExpr pairType (pairs.map fun (b, k) => pairOf b k).toList
+  let finish (apart? : Option Expr) : TacticM Leaf := do
+    let proof ← match sep?, apart? with
+      | some sep, some apart => tradeStandIns sep apart entries pairs path.uses prf
+      | _, _ => pure prf
+    let premises := apart?.toArray ++ path.conds
+    let paramTypes ← tgt.params.mapM fun x => inferType x
+    let fType ← mkArrow (mkConst ``Evm.State) (← paramTypes.foldrM (fun t acc => mkArrow t acc) (mkConst ``Evm.State))
+    withLocalDeclD `s (mkConst ``Evm.State) fun s => withLocalDeclD `F fType fun F => do
+      for t in #[r, state] do
+        if (atState h s t).containsFVar h.fvarId! then
+          throwError "solcore_outcomes: a path's outcome reads the caller's cells{indentExpr t}"
+      let stateAt (st : Expr) := if returns then mkAppN F (#[st] ++ tgt.params) else atState h st state
+      let lawState := stateAt (mkApp (mkConst ``Heap.evm) h)
+      let outcome ← mkAppM ``EvalM.outcome #[tgt.call, h]
+      let motive ← withLocalDeclD `fresh cellList fun c => do
+        let heap := mkApp2 (mkConst ``Heap.mk) (← mkAppM ``HAppend.hAppend #[mkApp (mkConst ``Heap.cells) h, c]) lawState
+        mkLambdaFVars #[c] (← mkEq outcome (← mkAppM ``Option.some #[← mkAppM ``Prod.mk #[r, heap]]))
+      let witness := mkApp4 (mkConst ``Exists.intro [Level.one]) cellList motive fresh proof
+      let lawBinders := #[tgt.p, tgt.ext] ++ tgt.params ++ #[h] ++ premises
+      let lawType ← mkForallFVars lawBinders
+        (mkAppN (mkConst ``CallOutcome) #[mkConst ``Value, tgt.call, h, r, lawState])
+      let lawValue ← mkLambdaFVars lawBinders
+        (mkAppN (mkConst ``callOutcome_of_append) #[mkConst ``Value, tgt.call, h, r, lawState, witness])
+      let body ← match reason? with
+        | none => pure (mkAppN (mkConst ``Returns)
+            #[tgt.p, tgt.body, tgt.dict, tgt.args, s, atState h s r.appArg!, stateAt s])
+        | some reason =>
+          let bytes ← revertBytes? reason
+          let some bytes := bytes |
+            throwError "solcore_outcomes: a path faults with no revert bytes{indentExpr reason}"
+          pure (mkAppN (mkConst ``Reverts) #[tgt.p, tgt.body, tgt.dict, tgt.args, s, atState h s bytes])
+      let inner := atState h s (← mkForallFVars premises body)
+      if inner.containsFVar h.fvarId! then
+        throwError "solcore_outcomes: a path's condition reads the caller's cells{indentExpr inner}"
+      let resultType ← mkForallFVars (#[tgt.p, tgt.ext] ++ tgt.params ++ #[s]) inner
+      let close (e : Expr) : MetaM Expr := if returns then mkLambdaFVars #[F] e else pure e
+      let finalFn? ← if returns then some <$> mkLambdaFVars (#[s] ++ tgt.params) (atState h s state)
+        else pure none
+      return { returns, finalFn?, lawType := ← close lawType, lawValue := ← close lawValue,
+               resultType := ← close resultType }
+  match sep? with
+  | some sep =>
+    if pairs.isEmpty then finish none
+    else withLocalDeclD `apart (mkApp (mkConst sep.premise) entries) fun apart => finish (some apart)
+  | none => finish none
+
+/-- The two sides of a split, the failing one first: `¬p` (`≠` for an equation, `x = false` for
+a `bool` `x = true`) and `p`. An equation between a parameter and a term over the state holds
+with the parameter on the right, so that the run rewrites to the parameter. -/
+def sidesOf (vars : Array FVarId) (p : Expr) : MetaM (Expr × Expr) := do
+  let some (_, a, b) := p.eq? | return (mkNot p, p)
+  if b.isConstOf ``Bool.true then return (← mkEq a (mkConst ``Bool.false), p)
+  let param (x : Expr) := x.isFVar && vars.contains x.fvarId!
+  let neg ← mkAppM ``Ne #[a, b]
+  if param a && !param b && b.hasFVar then return (neg, ← mkEq b a)
+  return (neg, p)
+
+/-- Run on from `e` (proved equal to the call's outcome by `prf`), splitting where the run
+stops, and collect each path's declarations in `leaves`. `split` says that the path's last
+condition was just added; it must move the run. An unfolding that does not is passed over.
+The search is bounded: 64 steps on one path, `solcore.outcomes.maxSteps` steps over all paths,
+and the command's `maxHeartbeats`. -/
+def explore (s : Setup) (tgt : Target) (leaves : IO.Ref (Array Leaf)) :
+    Nat → Bool → Path → Expr → Expr → TacticM Unit
+  | 0, _, _, _, _ => throwError "solcore_outcomes: more than 64 steps on one path"
+  | fuel + 1, split, path, e, prf => do
+    Core.checkSystem "solcore_outcomes"
+    let taken ← s.steps.modifyGet fun n => (n + 1, n + 1)
+    let limit := solcore.outcomes.maxSteps.get (← getOptions)
+    if taken > limit then
+      throwError "solcore_outcomes: more than {limit} steps over all paths (`solcore.outcomes.maxSteps`)"
+    let (r, used) ← simpPath s path e
+    if split && r.expr == e then
+      let c ← inferType path.conds.back!
+      let site := (path.site.filter (· != e)).map (m!"\nat{indentExpr ·}") |>.getD m!""
+      throwError "solcore_outcomes: the condition{indentExpr c}{site}\ndoes not move the run past{indentExpr e}"
+    let prf ← match r.proof? with
+      | some q => mkEqTrans prf q
+      | none => pure prf
+    let path := { path with uses := path.uses ++ used }
+    let e := (← instantiateMVars r.expr).consumeMData
+    if (leaf? tgt.h e).isSome then
+      let leaf ← leafTerms s.sep? tgt path e prf
+      leaves.modify (·.push leaf)
+      return
+    let some d ← decision? s path.unfolds e |
+      throwError "solcore_outcomes: the run stops at a term with no condition to split on{indentExpr e}"
+    if let .unfold f := d then
+      explore s tgt leaves fuel false { path with unfolds := path.unfolds.push f } e prf
+      return
+    let site := match d with
+      | .alias _ read => read
+      | _ => e
+    let (neg, pos, unfolds) ← match d with
+      | .prop p unfolds => do let (n, q) ← sidesOf s.vars p; pure (n, q, unfolds)
+      | .alias eq _ => do
+        let some (_, a, b) := eq.eq? | throwError "solcore_outcomes: expected a slot equation"
+        pure (← mkAppM ``Ne #[a, b], eq, #[])
+      | .unfold _ => throwError "solcore_outcomes: expected a condition"
+    let unfolds := unfolds.foldl (fun acc n => if acc.contains n then acc else acc.push n) path.unfolds
+    let name := Name.mkSimple s!"c{path.conds.size + 1}"
+    for side in [neg, pos] do
+      withLocalDeclD name side fun c =>
+        explore s tgt leaves fuel true { path with conds := path.conds.push c, unfolds, site } e prf
+
+end Paths
+
+open Paths
+
+/-- A prepared body's parameters: each name, its form in a statement and the form's domain. -/
+def parametersOf (A : Name) : MetaM (Array (Name × Expr × Expr)) := do
+  let some (_, _, inputs) := (← getConstInfo (A ++ `inputs)).type.eq? |
+    throwError "solcore_outcomes: expected the inputs fact {A ++ `inputs}"
+  let forms := parameterForms.getState (← getEnv)
+  let builtin (b : Name) := mkApp (mkConst ``TypeSystem.Ty.constructor)
+    (mkApp (mkConst ``TypeSystem.TypeConstructorId.builtin) (mkConst b))
+  let known : Array (Expr × Expr × Expr) :=
+    #[(builtin ``TypeSystem.BuiltinType.word, mkConst ``Value.word, wordType),
+      (builtin ``TypeSystem.BuiltinType.bool, mkConst ``Value.bool, mkConst ``Bool)]
+  let mut out := #[]
+  for binder in ← Helpers.listLiteral (← loadedTerm inputs) do
+    let name ← whnfD (mkApp (mkConst ``Frontend.SourceInference.TypedBinder.name) binder)
+    let .lit (.strVal name) := name | throwError "solcore_outcomes: expected a parameter name{indentExpr name}"
+    let scheme ← whnfD (mkApp (mkConst ``Frontend.SourceInference.TypedBinder.scheme) binder)
+    let ty ← whnfD (← mkProjection scheme `body)
+    let mut found : Option (Expr × Expr) := none
+    for (t, form, domain) in known do
+      if found.isNone && (← withAtLeastTransparency .default (isDefEq ty t)) then found := some (form, domain)
+    for (t, form) in forms do
+      if found.isNone && (← withAtLeastTransparency .default (isDefEq ty t)) then
+        let .forallE _ domain _ _ := (← getConstInfo form).type | continue
+        found := some (mkConst form, domain)
+    let some (form, domain) := found |
+      throwError "solcore_outcomes: no form for the parameter {name} of type{indentExpr ty}\nregister one with `solcore_parameter_form`"
+    out := out.push (Name.mkSimple name, form, domain)
+  return out
+
+/-- The contract a body was prepared from (`C["m"]`), if any. -/
+def contractOf? (A : Name) : MetaM (Option Name) := do
+  let some info := (← getEnv).find? (A ++ `sourceFunction) | return none
+  let some (_, lhs, _) := info.type.eq? | return none
+  return lhs.getAppArgs[0]?.bind (·.constName?)
+
+/-- Run the function prepared as `alias` path by path and add each path's declarations. -/
+def outcomes (alias : Ident) (premise? : Option Name) (facts : Array (TSyntax ``Parser.Tactic.simpLemma))
+    (print : Bool) : TermElabM Unit := do
+  let A := (← realizeGlobalConstNoOverloadWithInfo (mkIdentFrom alias (alias.getId ++ `body))).getPrefix
+  let some entry := (prepared.getState (← getEnv)).find? A | throwErrorAt alias "no prepared body {A}"
+  unless entry.function do
+    throwErrorAt alias "solcore_outcomes: {A} is a method of an impl; it takes a function's body"
+  let params ← parametersOf A
+  let dictDef ← getConstInfo (A ++ `evidence)
+  let dict := if dictDef.value!.isAppOf ``List.nil then dictDef.value! else mkConst (A ++ `evidence)
+  let leaves ← IO.mkRef (#[] : Array Leaf)
+  let steps ← IO.mkRef 0
+  withLocalDecl `p .implicit (mkConst ``SourceSemantics.Program) fun p => do
+  withLocalDeclD `ext (mkApp2 (mkConst ``Program.Extends) (mkConst entry.base) p) fun ext => do
+  withLocalDeclsDND (params.map fun (n, _, d) => (n, d)) fun xs => do
+  withLocalDeclD `h (mkConst ``Heap) fun h => do
+  let args := listExpr (mkConst ``Value) ((xs.zip params).toList.map fun (x, (_, form, _)) => mkApp form x)
+  let call := mkAppN (mkConst ``applyFunction) #[p, mkConst (A ++ `instantiation), dict, args]
+  let withSep (k : Option Sep → TermElabM Unit) : TermElabM Unit := do
+    let some premise := premise? | k none
+    let probe ← whnfR (mkApp (mkConst premise) (listExpr pairType []))
+    let_expr EntriesApart hash fields _ := probe |
+      throwError "solcore_outcomes: expected {premise} to unfold to `EntriesApart hash fields entries`"
+    let some fields ← (evalNat fields).run | throwError "solcore_outcomes: expected a closed field count in {premise}"
+    let fieldType ← withLocalDeclD `b wordType fun b => withLocalDeclD `k wordType fun k =>
+      withLocalDeclD `x wordType fun x => do mkForallFVars #[b, k, x] (← mkAppM ``Ne #[mkApp2 hash b k, x])
+    let entriesType ← withLocalDeclD `b₁ wordType fun b₁ => withLocalDeclD `k₁ wordType fun k₁ =>
+      withLocalDeclD `b₂ wordType fun b₂ => withLocalDeclD `k₂ wordType fun k₂ => do
+        withLocalDeclD `differ (← mkAppM ``Ne #[pairOf b₁ k₁, pairOf b₂ k₂]) fun d => do
+          mkForallFVars #[b₁, k₁, b₂, k₂, d] (← mkAppM ``Ne #[mkApp2 hash b₁ k₁, mkApp2 hash b₂ k₂])
+    withLocalDeclD `onField fieldType fun onField => withLocalDeclD `onEntries entriesType fun onEntries =>
+      k (some { premise, hash, fields, onField, onEntries })
+  withSep fun sep? => do
+  let goal ← mkFreshExprMVar (mkConst ``True)
+  let _ ← Lean.Elab.Tactic.run goal.mvarId! do
+    let atP ← preparedAt alias p
+    let token (n : Name) := argument atP (atP.entry.body ++ n)
+    let rules ← atP.entry.rules.mapM (simpRule atP)
+    let mut more := #[]
+    for fact in facts do more := more ++ ((← inlined p fact).getD #[fact])
+    let disch ← `(Parser.Tactic.tacticSeq|
+      first | assumption | exact $(atP.extension):term | solcore_extension | decide | solcore_premise [$more,*])
+    let stx ← `(tactic| simp $(withExplicitRfl noConfig):optConfig (disch := $disch)
+      [solcore_eval, solcore_law, $rules,*, $more,*])
+    let { ctx, simprocs, dischargeWrapper, .. } ← respelledContext stx (more.map (·.raw))
+    let instEq ← Term.elabTerm (← `(applyFunction_of_instance $(← token `instance_eq))) none
+    let invoke ← Term.elabTerm
+      (← `(invokeBody_of_facts $(← token `covers) $(← token `roots) $(← token `extendsInputs))) none
+    Term.synthesizeSyntheticMVarsNoPostponing
+    let g ← getMainGoal
+    let opened ← g.rewrite (← mkAppM ``EvalM.outcome #[call, h]) (← instantiateMVars instEq)
+    let entered ← g.rewrite opened.eNew (← instantiateMVars invoke)
+    let s : Setup := { ctx, simprocs, wrapper := dischargeWrapper, sep?,
+                       vars := #[h.fvarId!] ++ xs.map (·.fvarId!), steps }
+    let tgt : Target := { p, ext, params := xs, h, call, body := mkApp (mkConst (A ++ `body)) p,
+                          dict, args, ctx }
+    explore s tgt leaves 64 false {} (← instantiateMVars entered.eNew)
+      (← instantiateMVars (← mkEqTrans opened.eqProof entered.eqProof))
+    replaceMainGoal []
+  -- Each path's declarations, numbered in run order.
+  let all ← leaves.get
+  let returning := (all.filter (·.returns)).size
+  let mut returned := 0
+  let mut reverted := 0
+  let mut added := #[]
+  for leaf in all do
+    let (final?, base) ← if leaf.returns then do
+        returned := returned + 1
+        let suffix := if returning == 1 then "" else s!"_{returned}"
+        pure (some (A ++ Name.mkSimple s!"final{suffix}"), Name.mkSimple s!"returns{suffix}")
+      else do
+        reverted := reverted + 1
+        pure (none, Name.mkSimple s!"reverts_{reverted}")
+    let atFinal (e : Expr) := match final? with
+      | some n => e.beta #[mkConst n]
+      | none => e
+    if let (some n, some fn) := (final?, leaf.finalFn?) then
+      let type ← inferType fn
+      addDecl (.defnDecl { name := n, levelParams := [], type, value := fn, hints := .abbrev, safety := .safe })
+      addDocStringCore n s!"The state a returning path of `{A.getString!}` ends in, as its run computes it from `s`."
+      added := added.push n
+    let law := A ++ base.appendAfter "_law"
+    let lawType ← instantiateMVars (atFinal leaf.lawType)
+    let lawValue ← instantiateMVars (atFinal leaf.lawValue)
+    addDecl (.thmDecl { name := law, levelParams := [], type := lawType, value := lawValue })
+    added := added.push law
+    let result := A ++ base
+    let type ← instantiateMVars (atFinal leaf.resultType)
+    let goal ← mkFreshExprMVar type
+    let (_, g) ← goal.mvarId!.introNP (← forallTelescope type fun xs _ => pure xs.size)
+    let _ ← Term.withSynthesize <| Lean.Elab.Tactic.run g do
+      evalTactic (← `(tactic| solcore_project $alias:ident [$(mkIdent law):ident $(mkIdent `ext):ident]))
+    let value ← instantiateMVars goal
+    if value.hasMVar then throwError "solcore_outcomes: {result} is not proved from {law}"
+    addDecl (.thmDecl { name := result, levelParams := [], type, value })
+    added := added.push result
+  if print then
+    let summary := m!"{all.size} paths in {← steps.get} steps"
+    logInfo (MessageData.joinSep (summary :: added.toList.map fun n => MessageData.signature n) "\n")
+
+/-- Add a final state, law and result for each path the run finds of a function prepared as `A`
+(`solcore_outcomes A`), or prepare it first (`solcore_outcomes C["m"] as A [in base] [at types]
+[with dictionary]`). `apart Premise` names the contract's premise; `using [facts]` adds facts to
+the run. -/
+syntax (name := outcomesCmd) "solcore_outcomes " ident ("[" str "]")? (" as " ident)?
+  (" in " ident)? (&" apart " ident)? (" at " term)? (" with " term)?
+  (" using " "[" Parser.Tactic.simpLemma,* "]")? : command
+/-- `solcore_outcomes`, printing the number of paths and steps and each path's declarations. -/
+syntax (name := outcomesPrintCmd) "solcore_outcomes? " ident ("[" str "]")? (" as " ident)?
+  (" in " ident)? (&" apart " ident)? (" at " term)? (" with " term)?
+  (" using " "[" Parser.Tactic.simpLemma,* "]")? : command
+
+open Command in
+def outcomesCommand (print : Bool) (spec : Syntax) (id : Ident) (m : Option StrLit)
+    (label prog premise : Option Ident) (tys ev : Option Term)
+    (facts : Array (TSyntax ``Parser.Tactic.simpLemma)) : CommandElabM Unit := do
+  let alias ← match label with
+    | some label =>
+      elabCommand (← `(solcore_prepare $id $[[$m]]? as $label $[in $prog]? $[at $tys]? $[with $ev]?))
+      pure label
+    | none =>
+      if m.isSome || prog.isSome || tys.isSome || ev.isSome then
+        throwErrorAt spec "solcore_outcomes: `[\"m\"]`, `in`, `at` and `with` prepare a body; name it with `as`"
+      pure id
+  liftTermElabM do
+    let premise? ← match premise with
+      | some premise => some <$> realizeGlobalConstNoOverloadWithInfo premise
+      | none => do
+        let A := (← realizeGlobalConstNoOverloadWithInfo (mkIdentFrom alias (alias.getId ++ `body))).getPrefix
+        let contract ← match m with
+          | some _ => some <$> realizeGlobalConstNoOverloadWithInfo id
+          | none => contractOf? A
+        let premises := apartPremises.getState (← getEnv)
+        pure (contract.bind premises.find?)
+    outcomes alias premise? facts print
+
+elab_rules : command
+  | `(solcore_outcomes $id:ident $[[$m:str]]? $[as $label:ident]? $[in $prog:ident]?
+      $[apart $premise:ident]? $[at $tys:term]? $[with $ev:term]? $[using [$facts,*]]?) => do
+    outcomesCommand false (← getRef) id m label prog premise tys ev (facts.map (·.getElems) |>.getD #[])
+  | `(solcore_outcomes? $id:ident $[[$m:str]]? $[as $label:ident]? $[in $prog:ident]?
+      $[apart $premise:ident]? $[at $tys:term]? $[with $ev:term]? $[using [$facts,*]]?) => do
+    outcomesCommand true (← getRef) id m label prog premise tys ev (facts.map (·.getElems) |>.getD #[])
+
+end Solcore.Prove.Tactic

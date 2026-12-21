@@ -90,7 +90,7 @@ error[SC0201]: type mismatch: expected bool, found numeric
 error[SC0201]: type mismatch: expected bool, found numeric
   --> /main/main.sol:37:16
    |
-36 |     function other() public returns (bool) {
+36 |     function other() returns (bool) {
 37 |         return 1 || 2;
    |                ^ expression has mismatched type
 38 |     }
@@ -102,7 +102,7 @@ error[SC0201]: type mismatch: expected bool, found numeric
 error[SC0201]: type mismatch: expected bool, found numeric
   --> /main/main.sol:37:21
    |
-36 |     function other() public returns (bool) {
+36 |     function other() returns (bool) {
 37 |         return 1 || 2;
    |                     ^ expression has mismatched type
 38 |     }

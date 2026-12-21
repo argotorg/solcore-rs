@@ -1,0 +1,140 @@
+{
+ "format": "solcore.sail/1",
+ "library": "std",
+ "compiler": "solcore-rs 0.1.0-alpha",
+ "hash": "aed986d831f166597485fd2717a1b89f44825d7429fec697b38c22403d8ab5b4",
+ "sources": [
+  {
+   "module": [
+    "ABIGeneric"
+   ],
+   "path": "ABIGeneric.sol",
+   "hash": "4f1434a2744d36b8ae111c22e00dff6e00838ef3737b3c9a83ad8aa906d4796c"
+  },
+  {
+   "module": [
+    "Generic"
+   ],
+   "path": "Generic.sol",
+   "hash": "bfe53017fbbf8d15a6983c0915b7d8cd0d458c5340209d18429a402bedb9b3eb"
+  },
+  {
+   "module": [
+    "StorageGeneric"
+   ],
+   "path": "StorageGeneric.sol",
+   "hash": "1f93e71cc79b93d7348f6f67a54a2306a6fd9bbc5a6e9641977449a22af7de99"
+  },
+  {
+   "module": [
+    "dispatch"
+   ],
+   "path": "dispatch.sol",
+   "hash": "59283a6ecc8474d2ae501d42316c5252633b301bf23cf4f8d9376694587e7117"
+  },
+  {
+   "module": [
+    "eip712"
+   ],
+   "path": "eip712.sol",
+   "hash": "5c561c79b81033aeb0c4139f08d3de9939ac6f8ae1e637c5b46c9ad9970a6a23"
+  },
+  {
+   "module": [
+    "eip7951"
+   ],
+   "path": "eip7951.sol",
+   "hash": "c208865c0e27d17d3594987f7e6a53fc763a1aabd103c6f9b3db534de1cc73f2"
+  },
+  {
+   "module": [
+    "opcodes"
+   ],
+   "path": "opcodes.sol",
+   "hash": "43ed90864ededdb832165004960ba11039750465c08498c634716bf5472c4102"
+  },
+  {
+   "module": [
+    "signed"
+   ],
+   "path": "signed.sol",
+   "hash": "4073e9230f44c4979c31f7dd5e5558fc75150315b7603dc85b4729d6e0d6acc4"
+  },
+  {
+   "module": [
+    "std"
+   ],
+   "path": "std.sol",
+   "hash": "1fbb183355d348168bab525f0f66cbe73c992e6ef24c35fd2b0e4ca4b5634621"
+  },
+  {
+   "module": [
+    "unchecked",
+    "signed"
+   ],
+   "path": "unchecked/signed.sol",
+   "hash": "a164736ee0441ce1d80d73e9fbd21f52814e886ec40f95dc1807265c6cc066d4"
+  },
+  {
+   "module": [
+    "unchecked",
+    "unsigned"
+   ],
+   "path": "unchecked/unsigned.sol",
+   "hash": "c57eee1dee4613eced9a1556f83605e20d177e5433b1edef71e85037bdb51233"
+  },
+  {
+   "module": [
+    "unsigned"
+   ],
+   "path": "unsigned.sol",
+   "hash": "bc2b8b47e0a34f5b77ca20611fc0f81d54e73533b1a1f8ae16792023cb882f64"
+  }
+ ],
+ "depends": [],
+ "adts": [],
+ "traits": [],
+ "impls": [],
+ "functions": [
+  {
+   "name": "std:std.keccakWordLit",
+   "origin": {
+    "source": {
+     "module": [
+      "std"
+     ]
+    }
+   },
+   "typeParams": [],
+   "preds": [],
+   "params": [
+    {
+     "name": "a",
+     "ty": {
+      "comptime": {
+       "builtin": "word"
+      }
+     },
+     "comptime": true
+    }
+   ],
+   "ret": {
+    "builtin": "word"
+   },
+   "intrinsic": "keccakWordLit",
+   "body": [
+    {
+     "k": "return",
+     "value": {
+      "k": "lit",
+      "int": "0",
+      "ty": {
+       "builtin": "word"
+      }
+     }
+    }
+   ]
+  }
+ ],
+ "contracts": []
+}

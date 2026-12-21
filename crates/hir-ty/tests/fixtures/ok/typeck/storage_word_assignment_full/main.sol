@@ -19,6 +19,16 @@ impl CanStore<storage<word>, word> {
     }
 }
 
+trait CanWrite<a, b> {
+    function write(r: a, v: b);
+}
+
+impl CanWrite<storage<word>, word> {
+    function write(dst: storage<word>, src: word) {
+        CanStore.store(dst, src);
+    }
+}
+
 contract StorageWordAssign {
     x: word;
 

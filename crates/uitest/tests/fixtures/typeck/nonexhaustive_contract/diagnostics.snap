@@ -6,7 +6,7 @@ input_file: crates/uitest/tests/fixtures/typeck/nonexhaustive_contract/main.sol
 error[SC0302]: non-exhaustive pattern match
   --> /main/main.sol:10:16
    |
- 9 |     function pick(x: Flag) public returns (word) {
+ 9 |     function pick(x: Flag) returns (word) {
 10 |         match (x) {
    |                ^ non-exhaustive match
 11 |             case Flag.Off {

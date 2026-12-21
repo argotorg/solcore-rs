@@ -26,16 +26,14 @@ impl<'db> Emitter<'db> {
             TypeLowering::from_item_resolutions(self.db, &resolutions, BinderEnv::empty());
         let mut normalizer = AliasNormalizer::new(self.db, module, &resolutions);
         let mut fields = BTreeMap::new();
-        for (slot, field) in contract.fields(self.db).iter().enumerate() {
+        let names = hir_ty::legacy_storage_field_names(self.db, def);
+        for (slot, (field, name)) in contract.fields(self.db).iter().zip(names).enumerate() {
             let kind = field_storage_kind(self.db, field.ty()).or_else(|| {
                 let ty = normalizer.normalize_ty(lowerer.lower_field(field).ty);
                 self.user_adt_storage_field_kind(ty, field.ty().span(self.db))
             });
             if let Some(kind) = kind {
-                fields.insert(
-                    field.name().atom().text(self.db).to_owned(),
-                    StorageField { slot, kind },
-                );
+                fields.insert(name.clone(), StorageField { slot, kind });
             }
         }
         fields
@@ -399,7 +397,7 @@ impl<'a, 'db> StorageLowerer<'a, 'db> {
                     && let Some(slot) = self.mapping_field(name.as_str()).map(|field| field.slot)
                 {
                     // A whole mapping field as an assignment target goes
-                    // through `CanStore.store`, which
+                    // through `CanWrite.write`, which
                     // evaluates the rhs and then hits an `unimplemented()`
                     // runtime trap.
                     self.mapping_value_helper_used = true;

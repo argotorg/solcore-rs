@@ -1,0 +1,279 @@
+{
+ "format": "solcore.sail/1",
+ "library": "main",
+ "compiler": "other",
+ "hash": "f351a6f4d94cb209df7740cabf2c16f839c79749fa48144e610af4ad970ca735",
+ "sources": [
+  {
+   "module": [
+    "main"
+   ],
+   "path": "main.sol",
+   "hash": "63dc5cf04939981779888abbb15bca23a72d8b6deaee0bb40fd6be232a747505"
+  },
+  {
+   "module": [
+    "main"
+   ],
+   "path": "not-there.sol",
+   "hash": "63dc5cf04939981779888abbb15bca23a72d8b6deaee0bb40fd6be232a747505"
+  }
+ ],
+ "depends": [],
+ "adts": [],
+ "traits": [
+  {
+   "name": "main:main.Kind",
+   "typeParams": [
+    "a"
+   ],
+   "head": {
+    "trait": "main:main.Kind",
+    "main": {
+     "var": 0
+    },
+    "args": []
+   },
+   "supers": [],
+   "methods": [
+    {
+     "name": "test",
+     "typeParams": [],
+     "preds": [],
+     "params": [
+      {
+       "name": "x",
+       "ty": {
+        "var": 0
+       }
+      }
+     ],
+     "ret": {
+      "builtin": "bool"
+     }
+    },
+    {
+     "name": "test",
+     "typeParams": [],
+     "preds": [],
+     "params": [
+      {
+       "name": "x",
+       "ty": {
+        "var": 0
+       }
+      }
+     ],
+     "ret": {
+      "builtin": "bool"
+     }
+    }
+   ]
+  }
+ ],
+ "impls": [
+  {
+   "name": "main:main.impl#Kind<word>",
+   "typeParams": [],
+   "preds": [],
+   "head": {
+    "trait": "main:main.Kind",
+    "main": {
+     "builtin": "word"
+    },
+    "args": []
+   },
+   "supers": [
+    {
+     "given": 999
+    }
+   ],
+   "default": false,
+   "methods": [],
+   "origin": {
+    "source": {
+     "module": [
+      "main"
+     ]
+    }
+   }
+  }
+ ],
+ "functions": [
+  {
+   "name": "main:main.main",
+   "origin": {
+    "source": {
+     "module": [
+      "main"
+     ]
+    }
+   },
+   "typeParams": [],
+   "preds": [],
+   "params": [],
+   "ret": {
+    "builtin": "bool"
+   },
+   "body": [
+    {
+     "k": "return",
+     "value": {
+      "k": "builtinCtor",
+      "name": "false",
+      "ty": {
+       "builtin": "bool"
+      }
+     }
+    }
+   ],
+   "refused": "removed"
+  },
+  {
+   "name": "main:main.identity",
+   "origin": {
+    "source": {
+     "module": [
+      "main"
+     ]
+    }
+   },
+   "typeParams": [],
+   "preds": [],
+   "params": [
+    {
+     "name": "x",
+     "ty": {
+      "builtin": "word"
+     },
+     "comptime": false
+    }
+   ],
+   "ret": {
+    "builtin": "word"
+   },
+   "body": [
+    {
+     "k": "return",
+     "value": {
+      "k": "param",
+      "index": 0,
+      "name": "x",
+      "ty": {
+       "builtin": "word"
+      }
+     }
+    }
+   ],
+   "refused": "removed"
+  },
+  {
+   "name": "main:main.check",
+   "origin": {
+    "source": {
+     "module": [
+      "main"
+     ]
+    }
+   },
+   "typeParams": [],
+   "preds": [],
+   "params": [
+    {
+     "name": "x",
+     "ty": {
+      "builtin": "word"
+     },
+     "comptime": false
+    }
+   ],
+   "ret": {
+    "builtin": "bool"
+   },
+   "body": [
+    {
+     "k": "return",
+     "value": {
+      "k": "call",
+      "callee": {
+       "k": "method",
+       "trait": "main:main.Kind",
+       "method": "test",
+       "evidence": {
+        "impl": "main:main.impl#Kind<word>",
+        "tyArgs": [],
+        "sub": []
+       },
+       "own": [],
+       "ty": {
+        "fn": {
+         "params": [
+          {
+           "builtin": "word"
+          }
+         ],
+         "ret": {
+          "builtin": "bool"
+         }
+        }
+       }
+      },
+      "args": [
+       {
+        "k": "param",
+        "index": 0,
+        "name": "x",
+        "ty": {
+         "builtin": "word"
+        }
+       }
+      ],
+      "ty": {
+       "builtin": "bool"
+      }
+     }
+    }
+   ],
+   "refused": "removed"
+  }
+ ],
+ "contracts": [
+  {
+   "name": "main:main.Invented",
+   "deploy": "main:main.identity",
+   "runtime": "main:main.main",
+   "methods": [
+    {
+     "name": "go",
+     "function": "main:main.identity",
+     "selector": "garbage",
+     "signature": "x()",
+     "payable": true
+    },
+    {
+     "name": "go",
+     "function": "main:main.check",
+     "selector": "garbage",
+     "signature": "x()",
+     "payable": false
+    }
+   ],
+   "fields": [
+    {
+     "name": "x",
+     "ref": "main:main.identity",
+     "ty": {
+      "builtin": "bool"
+     }
+    },
+    {
+     "name": "x",
+     "ref": "main:main.identity",
+     "ty": {
+      "builtin": "bool"
+     }
+    }
+   ]
+  }
+ ]
+}

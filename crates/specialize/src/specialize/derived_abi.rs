@@ -1,10 +1,22 @@
 use super::*;
+use hir_ty::{derived_abi_frames_tuple, derived_abi_tuple_ty};
 
 struct VariantAbiMethod<'a, 'db> {
     class: &'a str,
     method: &'a str,
     main: Ty<'db>,
     extra: Vec<Ty<'db>>,
+}
+
+impl DerivedAbiFamily {
+    fn name(self) -> &'static str {
+        match self {
+            Self::MethodFields => "MethodFields",
+            Self::Attribs => "ABIAttribs",
+            Self::Decode => "ABIDecode",
+            Self::Encode => "ABIEncode",
+        }
+    }
 }
 
 impl<'db> Driver<'db> {
@@ -21,11 +33,7 @@ impl<'db> Driver<'db> {
             return None;
         }
 
-        let family = match key.family {
-            DerivedAbiFamily::Attribs => "ABIAttribs",
-            DerivedAbiFamily::Decode => "ABIDecode",
-            DerivedAbiFamily::Encode => "ABIEncode",
-        };
+        let family = key.family.name();
         let PredKind::InClass {
             class: ClassId::User(class),
             ..
@@ -47,26 +55,30 @@ impl<'db> Driver<'db> {
         self.derived_abis.insert(key.clone(), name.clone());
         self.derived_abi_order.push(key.clone());
 
-        let variants = self.adts.get(&key.adt)?.adt.ctors(self.db).len() >= 2
-            && self.abi_visible_def(&key, "ABIEncode").is_some();
+        let variants = key.family != DerivedAbiFamily::MethodFields
+            && self.adts.get(&key.adt)?.adt.ctors(self.db).len() >= 2
+            && self.abi_codec_def("ABIEncode").is_some();
         let fun = if variants {
             self.build_variant_abi_function(&key, &name, span, depth)
         } else {
             match key.family {
-                DerivedAbiFamily::Attribs => {
-                    self.build_derived_abi_attribs_function(&key, &name, span, depth)
+                DerivedAbiFamily::Attribs | DerivedAbiFamily::MethodFields => {
+                    self.build_derived_abi_proxy_function(&key, &name, span, depth)
                 }
                 DerivedAbiFamily::Decode => {
                     self.build_derived_abi_decode_function(&key, &name, span, depth)
                 }
-                DerivedAbiFamily::Encode => None,
+                DerivedAbiFamily::Encode => {
+                    self.build_derived_abi_encode_function(&key, &name, span, depth)
+                }
             }
         };
         let Some(fun) = fun else {
             let mut context = format!("cannot generate {family}.{}", key.method);
-            if variants && self.abi_visible_def(&key, "SigString").is_none() {
+            if variants && !self.imports_dispatch(key.adt) {
                 context.push_str(
-                    ": import std.dispatch in the ADT's defining module to make SigString visible",
+                    ": import std.dispatch in the ADT's defining module, whose SigString impls \
+                     spell the constructors' tags",
                 );
             }
             self.diagnostics.push(SpecializeDiagnostic {
@@ -81,7 +93,7 @@ impl<'db> Driver<'db> {
         Some(name)
     }
 
-    fn build_derived_abi_attribs_function(
+    fn build_derived_abi_proxy_function(
         &mut self,
         key: &DerivedAbiKey<'db>,
         name: &str,
@@ -96,7 +108,12 @@ impl<'db> Driver<'db> {
         else {
             return None;
         };
-        if !args.is_empty() || !matches!(key.method.as_str(), "headSize" | "isStatic") {
+        if !args.is_empty()
+            || !matches!(
+                key.method.as_str(),
+                "headSize" | "isStatic" | "methodFields"
+            )
+        {
             return None;
         }
         if key.word_reader.is_some() {
@@ -117,7 +134,6 @@ impl<'db> Driver<'db> {
             return None;
         }
         let adt_info = self.adts.get(&key.adt)?.clone();
-        let generic = self.resolve_generic_instance(&adt_info, *main)?;
         let TyKind::Function { params, ret } =
             strip_comptime_ty(self.db, key.target_ty).kind(self.db)
         else {
@@ -136,16 +152,36 @@ impl<'db> Driver<'db> {
         if proxy_args.as_slice() != [*main] {
             return None;
         }
-        let proxy_rep = Ty::named(self.db, *proxy_ctor, vec![generic.rep]);
-        let delegated_pred =
-            Pred::in_class(self.db, ClassId::User(*class), generic.rep, Vec::new());
+        let (representation, evidence) = if key.family == DerivedAbiFamily::MethodFields {
+            let [proof] = key.sub_evidence.as_slice() else {
+                return None;
+            };
+            let predicate = self.dictionary_predicate(proof)?;
+            let PredKind::InClass { main: shape, .. } = predicate.kind(self.db) else {
+                return None;
+            };
+            (*shape, proof.clone())
+        } else {
+            let representation = self.resolve_generic_instance(&adt_info, *main)?.rep;
+            // A single-constructor ADT's layout is its representation's ABI tuple.
+            let representation =
+                if derived_abi_frames_tuple(self.db, adt_info.adt.ctors(self.db).len()) {
+                    derived_abi_tuple_ty(self.db, representation)?
+                } else {
+                    representation
+                };
+            let delegated = Pred::in_class(self.db, ClassId::User(*class), representation, vec![]);
+            let givens = main_args
+                .iter()
+                .map(|arg| Pred::in_class(self.db, ClassId::User(*class), *arg, vec![]))
+                .collect();
+            (
+                representation,
+                self.solve_derived_abi_pred_with_givens(key, delegated, givens, Some(span))?,
+            )
+        };
+        let proxy_rep = Ty::named(self.db, *proxy_ctor, vec![representation]);
         let delegated_ty = Ty::function(self.db, vec![proxy_rep], *ret);
-        let givens = main_args
-            .iter()
-            .map(|arg| Pred::in_class(self.db, ClassId::User(*class), *arg, Vec::new()))
-            .collect();
-        let evidence =
-            self.solve_derived_abi_pred_with_givens(key, delegated_pred, givens, Some(span))?;
         let delegated =
             self.resolve_class_method_call(&key.method, evidence, delegated_ty, span, depth + 1)?;
 
@@ -158,7 +194,7 @@ impl<'db> Driver<'db> {
         let proxy = MonoExpr {
             span,
             ty: MonoTy::new_unchecked(proxy_rep),
-            kind: MonoExprKind::Proxy(MonoTy::new_unchecked(generic.rep)),
+            kind: MonoExprKind::Proxy(MonoTy::new_unchecked(representation)),
         };
         let call = MonoExpr {
             span,
@@ -176,7 +212,7 @@ impl<'db> Driver<'db> {
         Some(MonoFunction {
             origin: MonoFunctionOrigin::DerivedGeneric {
                 adt: key.adt,
-                method: format!("ABIAttribs.{}", key.method),
+                method: format!("{}.{}", key.family.name(), key.method),
             },
             source: None,
             shadowed_top_level: None,
@@ -258,7 +294,13 @@ impl<'db> Driver<'db> {
 
         let adt_info = self.adts.get(&key.adt)?.clone();
         let generic = self.resolve_generic_instance(&adt_info, *decoded)?;
-        let rep_decoder = Ty::named(self.db, *decoder_ctor, vec![generic.rep, *reader]);
+        // A single-constructor ADT is decoded as its representation's ABI tuple.
+        let wire = if derived_abi_frames_tuple(self.db, adt_info.adt.ctors(self.db).len()) {
+            derived_abi_tuple_ty(self.db, generic.rep)?
+        } else {
+            generic.rep
+        };
+        let rep_decoder = Ty::named(self.db, *decoder_ctor, vec![wire, *reader]);
         let delegated_pred = Pred::in_class(
             self.db,
             ClassId::User(*class),
@@ -285,10 +327,29 @@ impl<'db> Driver<'db> {
             *reader,
             Vec::new(),
         ));
-        givens.extend(decoded_args.iter().map(|arg| {
+        let attribs = if derived_abi_frames_tuple(self.db, adt_info.adt.ctors(self.db).len()) {
+            Some(self.abi_codec_def("ABIAttribs")?)
+        } else {
+            None
+        };
+        for arg in decoded_args {
             let param_decoder = Ty::named(self.db, *decoder_ctor, vec![*arg, *reader]);
-            Pred::in_class(self.db, ClassId::User(*class), param_decoder, vec![*arg])
-        }));
+            givens.push(Pred::in_class(
+                self.db,
+                ClassId::User(*class),
+                param_decoder,
+                vec![*arg],
+            ));
+            // ABITuple's decoder reads the representation's head size.
+            if let Some(attribs) = attribs {
+                givens.push(Pred::in_class(
+                    self.db,
+                    ClassId::User(attribs),
+                    *arg,
+                    vec![],
+                ));
+            }
+        }
         let evidence =
             self.solve_derived_abi_pred_with_givens(key, delegated_pred, givens, Some(span))?;
         let delegated =
@@ -418,6 +479,154 @@ impl<'db> Driver<'db> {
         })
     }
 
+    /// `encodeInto(x, base, offset, tail)` of a single-constructor ADT:
+    /// `ABIEncode.encodeInto(ABITuple(Generic.from(x)), base, offset, tail)`.
+    fn build_derived_abi_encode_function(
+        &mut self,
+        key: &DerivedAbiKey<'db>,
+        name: &str,
+        span: Span<'db>,
+        depth: usize,
+    ) -> Option<MonoFunction<'db>> {
+        let PredKind::InClass {
+            class: ClassId::User(class),
+            main,
+            args,
+        } = key.pred.kind(self.db)
+        else {
+            return None;
+        };
+        if !args.is_empty() || key.method != "encodeInto" {
+            return None;
+        }
+        let TyKind::Named {
+            ctor:
+                TyCtor::User(UserTyCtor {
+                    def: main_adt,
+                    kind: UserTyCtorKind::Adt,
+                }),
+            args: main_args,
+        } = main.kind(self.db)
+        else {
+            return None;
+        };
+        if *main_adt != key.adt {
+            return None;
+        }
+        let adt_info = self.adts.get(&key.adt)?.clone();
+        if adt_info.adt.ctors(self.db).len() != 1 {
+            return None;
+        }
+        let TyKind::Function { params, ret } =
+            strip_comptime_ty(self.db, key.target_ty).kind(self.db)
+        else {
+            return None;
+        };
+        let [value_ty, rest @ ..] = params.as_slice() else {
+            return None;
+        };
+        if *value_ty != *main || rest.len() != 3 {
+            return None;
+        }
+        let generic = self.resolve_generic_instance(&adt_info, *main)?;
+        let wire = derived_abi_tuple_ty(self.db, generic.rep)?;
+        let TyKind::Named {
+            ctor: TyCtor::User(tuple),
+            ..
+        } = wire.kind(self.db)
+        else {
+            return None;
+        };
+        let tuple_ctor = self
+            .adts
+            .get(&tuple.def)?
+            .adt
+            .ctors(self.db)
+            .first()
+            .map(|ctor| {
+                format!(
+                    "{}_{}",
+                    tuple
+                        .def
+                        .name(self.db)
+                        .unwrap_or_else(|| "ABITuple".to_owned()),
+                    ident_text(self.db, &ctor.name),
+                )
+            })?;
+        let attribs = self.abi_codec_def("ABIAttribs")?;
+        let givens = main_args
+            .iter()
+            .flat_map(|arg| {
+                [attribs, *class]
+                    .map(|class| Pred::in_class(self.db, ClassId::User(class), *arg, vec![]))
+            })
+            .collect();
+        let delegated_pred = Pred::in_class(self.db, ClassId::User(*class), wire, vec![]);
+        let evidence =
+            self.solve_derived_abi_pred_with_givens(key, delegated_pred, givens, Some(span))?;
+        let mut delegated_params = vec![wire];
+        delegated_params.extend(rest.iter().copied());
+        let delegated_ty = Ty::function(self.db, delegated_params, *ret);
+        let delegated =
+            self.resolve_class_method_call("encodeInto", evidence, delegated_ty, span, depth + 1)?;
+        let from_ty = Ty::function(self.db, vec![*main], generic.rep);
+        let from =
+            self.resolve_class_method_call("from", generic.evidence, from_ty, span, depth + 1)?;
+
+        let names = ["_x", "_basePtr", "_offset", "_tail"];
+        let params = names
+            .iter()
+            .zip(params)
+            .map(|(name, ty)| MonoParam {
+                name: (*name).to_owned(),
+                mode: ParamMode::Runtime,
+                ty: MonoTy::new_unchecked(*ty),
+                span,
+            })
+            .collect::<Vec<_>>();
+        let vars = params
+            .iter()
+            .map(|param| abi_var(&param.name, param.ty.ty(), span))
+            .collect::<Vec<_>>();
+        let rep_value = abi_call(
+            self.db,
+            from,
+            vec![vars[0].clone()],
+            generic.rep,
+            span,
+            MonoCallOrigin::ByName,
+        );
+        let framed = MonoExpr {
+            span,
+            ty: MonoTy::new_unchecked(wire),
+            kind: MonoExprKind::Con {
+                ctor: MonoId {
+                    name: tuple_ctor,
+                    ty: MonoTy::new_unchecked(wire),
+                    span,
+                },
+                args: vec![rep_value],
+            },
+        };
+        let mut args = vec![framed];
+        args.extend(vars[1..].iter().cloned());
+        let call = abi_call(self.db, delegated, args, *ret, span, MonoCallOrigin::ByName);
+        Some(MonoFunction {
+            origin: MonoFunctionOrigin::DerivedGeneric {
+                adt: key.adt,
+                method: "ABIEncode.encodeInto".to_owned(),
+            },
+            source: None,
+            shadowed_top_level: None,
+            name: name.to_owned(),
+            span,
+            params,
+            ret: MonoTy::new_unchecked(*ret),
+            comptime_obligations: Vec::new(),
+            body: vec![abi_return(call, span)],
+        })
+    }
+
     fn solve_derived_abi_pred_with_givens(
         &mut self,
         key: &DerivedAbiKey<'db>,
@@ -447,22 +656,32 @@ impl<'db> Driver<'db> {
 }
 
 impl<'db> Driver<'db> {
-    fn abi_visible_def(&self, key: &DerivedAbiKey<'db>, name: &str) -> Option<DefId<'db>> {
-        let module = self.adts.get(&key.adt)?.module;
-        let id = module_id_for_source_file(self.db, module.def_id_value(self.db).file(self.db))?;
-        let surface = nameres::module_import_surface(self.db, id);
-        let resolution = surface.types.get(name).or_else(|| {
-            surface
-                .item_scope
-                .as_ref()?
-                .types
-                .get(name)
-                .map(|entry| &entry.resolution)
-        })?;
-        match resolution {
-            hir_nameres::Resolution::Def { def, .. } => Some(*def),
-            _ => None,
-        }
+    /// Generated codecs use std's definitions even when the type's module
+    /// imports none of the names or declares its own items with those names.
+    fn abi_codec_def(&self, name: &str) -> Option<DefId<'db>> {
+        let module = if name == "SigString" {
+            "dispatch"
+        } else {
+            "std"
+        };
+        self.classes
+            .keys()
+            .chain(self.adts.keys())
+            .copied()
+            .find(|def| is_canonical_std_module_def_named(self.db, *def, module, name))
+    }
+
+    /// The tag needs the impls in std.dispatch, even if the trait is in scope
+    /// at the call site. Only suggest importing it if those impls are absent.
+    fn imports_dispatch(&self, adt: DefId<'db>) -> bool {
+        let Some(sig) = self.abi_codec_def("SigString") else {
+            return false;
+        };
+        module_id_for_source_file(self.db, adt.file(self.db)).is_some_and(|id| {
+            nameres::instance_import_modules(self.db, id)
+                .into_iter()
+                .any(|module| self.db.module_file(module) == Some(sig.file(self.db)))
+        })
     }
 
     fn variant_abi_givens(&self, key: &DerivedAbiKey<'db>) -> Option<Vec<Pred<'db>>> {
@@ -495,6 +714,7 @@ impl<'db> Driver<'db> {
         }
         for arg in args {
             match key.family {
+                DerivedAbiFamily::MethodFields => return None,
                 DerivedAbiFamily::Attribs => {
                     givens.push(Pred::in_class(self.db, *class, *arg, vec![]))
                 }
@@ -502,7 +722,7 @@ impl<'db> Driver<'db> {
                     for name in ["ABIAttribs", "ABIEncode", "SigString"] {
                         givens.push(Pred::in_class(
                             self.db,
-                            ClassId::User(self.abi_visible_def(key, name)?),
+                            ClassId::User(self.abi_codec_def(name)?),
                             *arg,
                             vec![],
                         ));
@@ -519,7 +739,7 @@ impl<'db> Driver<'db> {
                     for name in ["SigString", "ABIAttribs"] {
                         givens.push(Pred::in_class(
                             self.db,
-                            ClassId::User(self.abi_visible_def(key, name)?),
+                            ClassId::User(self.abi_codec_def(name)?),
                             *arg,
                             vec![],
                         ));
@@ -541,7 +761,7 @@ impl<'db> Driver<'db> {
     ) -> Option<MonoExpr<'db>> {
         let pred = Pred::in_class(
             self.db,
-            ClassId::User(self.abi_visible_def(key, target.class)?),
+            ClassId::User(self.abi_codec_def(target.class)?),
             target.main,
             target.extra,
         );
@@ -620,13 +840,8 @@ impl<'db> Driver<'db> {
         ))
     }
 
-    fn variant_abi_proxy(
-        &self,
-        key: &DerivedAbiKey<'db>,
-        ty: Ty<'db>,
-        span: Span<'db>,
-    ) -> Option<MonoExpr<'db>> {
-        let proxy = self.abi_visible_def(key, "Proxy")?;
+    fn variant_abi_proxy(&self, ty: Ty<'db>, span: Span<'db>) -> Option<MonoExpr<'db>> {
+        let proxy = self.abi_codec_def("Proxy")?;
         let proxy_ty = Ty::named(
             self.db,
             TyCtor::User(UserTyCtor {
@@ -650,7 +865,7 @@ impl<'db> Driver<'db> {
         span: Span<'db>,
         depth: usize,
     ) -> Option<MonoExpr<'db>> {
-        let proxy = self.variant_abi_proxy(key, ty, span)?;
+        let proxy = self.variant_abi_proxy(ty, span)?;
         let ret = if method == "isStatic" {
             Ty::bool(self.db)
         } else {
@@ -682,12 +897,12 @@ impl<'db> Driver<'db> {
         let string_ty = Ty::named(
             self.db,
             TyCtor::User(UserTyCtor {
-                def: self.abi_visible_def(key, "string")?,
+                def: self.abi_codec_def("string")?,
                 kind: UserTyCtorKind::Adt,
             }),
             vec![],
         );
-        let proxy = self.variant_abi_proxy(key, rep, span)?;
+        let proxy = self.variant_abi_proxy(rep, span)?;
         let sig = self.variant_abi_method(
             key,
             VariantAbiMethod {
@@ -805,6 +1020,7 @@ impl<'db> Driver<'db> {
             span,
         );
         let body = match key.family {
+            DerivedAbiFamily::MethodFields => return None,
             DerivedAbiFamily::Attribs => match key.method.as_str() {
                 "isStatic" => vec![abi_return(is_static, span)],
                 "headSize" => vec![MonoStmt {
@@ -1012,15 +1228,7 @@ impl<'db> Driver<'db> {
         Some(MonoFunction {
             origin: MonoFunctionOrigin::DerivedGeneric {
                 adt: key.adt,
-                method: format!(
-                    "{}.{}",
-                    match key.family {
-                        DerivedAbiFamily::Attribs => "ABIAttribs",
-                        DerivedAbiFamily::Encode => "ABIEncode",
-                        DerivedAbiFamily::Decode => "ABIDecode",
-                    },
-                    key.method
-                ),
+                method: format!("{}.{}", key.family.name(), key.method),
             },
             source: None,
             shadowed_top_level: None,

@@ -1,0 +1,13 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/yul_duplicate_function/main.sol
+---
+error[SC0432]: duplicate inline Yul function `f` in the same block
+ --> /main/main.sol:6:18
+  |
+5 |         function f() {}
+6 |         function f() {}
+  |                  ^ duplicate function
+7 |     }
+  |

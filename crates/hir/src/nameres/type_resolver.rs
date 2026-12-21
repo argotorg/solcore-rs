@@ -46,6 +46,7 @@ impl<'db, 'a> TypeResolver<'db, 'a> {
             Item::TypeAlias(def) => {
                 self.with_item_type_vars(
                     def.def_id_value(self.db),
+                    0,
                     def.ty_param_elems(self.db),
                     |this| {
                         this.ty(def.ty(this.db));
@@ -56,6 +57,7 @@ impl<'db, 'a> TypeResolver<'db, 'a> {
                 self.adt_derives(def);
                 self.with_item_type_vars(
                     def.def_id_value(self.db),
+                    0,
                     def.ty_param_elems(self.db),
                     |this| {
                         for ctor in def.ctors(this.db) {
@@ -67,6 +69,7 @@ impl<'db, 'a> TypeResolver<'db, 'a> {
             Item::ClassDef(def) => {
                 self.with_item_type_vars(
                     def.def_id_value(self.db),
+                    0,
                     def.type_var_elems(self.db),
                     |this| {
                         for pred in def.super_preds(this.db) {
@@ -74,14 +77,12 @@ impl<'db, 'a> TypeResolver<'db, 'a> {
                         }
                         this.pred(def.head(this.db));
                         for method in def.methods(this.db) {
-                            let old_len = this.type_vars.len();
-                            this.type_vars.extend(type_var_bindings_from(
+                            this.with_item_type_vars(
                                 def.def_id_value(this.db),
                                 def.type_var_elems(this.db).len() as u32,
                                 &method.type_vars,
-                            ));
-                            this.sig(method);
-                            this.type_vars.truncate(old_len);
+                                |this| this.sig(method),
+                            );
                         }
                     },
                 );
@@ -89,12 +90,15 @@ impl<'db, 'a> TypeResolver<'db, 'a> {
             Item::InstanceDef(def) => {
                 self.with_item_type_vars(
                     def.def_id_value(self.db),
+                    0,
                     def.type_var_elems(self.db),
                     |this| {
+                        let header_start = this.map.types.len();
                         for pred in def.preds(this.db) {
                             this.pred(*pred);
                         }
                         this.pred(def.head(this.db));
+                        this.check_impl_parameters(def, header_start);
                         for method in def.methods(this.db) {
                             this.function(*method);
                         }
@@ -106,6 +110,7 @@ impl<'db, 'a> TypeResolver<'db, 'a> {
                 self.contract_satisfies(def);
                 self.with_item_type_vars(
                     def.def_id_value(self.db),
+                    0,
                     def.ty_param_elems(self.db),
                     |this| {
                         for field in def.fields(this.db) {
@@ -136,12 +141,18 @@ impl<'db, 'a> TypeResolver<'db, 'a> {
 
     fn function(&mut self, def: FunctionDef<'db>) {
         let sig = def.sig(self.db);
-        self.with_item_type_vars(def.def_id_value(self.db), &sig.type_vars, |this| {
+        self.with_item_type_vars(def.def_id_value(self.db), 0, &sig.type_vars, |this| {
             this.sig(sig)
         });
     }
 
     fn sig(&mut self, sig: &FuncSig<'db>) {
+        diagnostic::check_list_names(
+            self.db,
+            sig.params.atom().iter().filter_map(param_name),
+            "parameter list",
+            &mut self.map.diagnostics,
+        );
         for pred in &sig.preds {
             self.pred(*pred);
         }
@@ -278,6 +289,7 @@ impl<'db, 'a> TypeResolver<'db, 'a> {
                     self.ty(*elem);
                 }
             }
+            TypeRefKind::Resolved { .. } => {}
             TypeRefKind::Error { .. } => {
                 self.map.types.push(TypeResolution {
                     ty,
@@ -290,13 +302,43 @@ impl<'db, 'a> TypeResolver<'db, 'a> {
     fn with_item_type_vars(
         &mut self,
         owner: DefId<'db>,
+        offset: u32,
         vars: &[SpannedElem<'db, Ident<'db>>],
         f: impl FnOnce(&mut Self),
     ) {
+        diagnostic::check_list_names(
+            self.db,
+            vars.iter(),
+            "type parameter list",
+            &mut self.map.diagnostics,
+        );
         let old_len = self.type_vars.len();
-        self.type_vars.extend(type_var_bindings(owner, vars));
+        self.type_vars
+            .extend(type_var_bindings_from(owner, offset, vars));
         f(self);
         self.type_vars.truncate(old_len);
+    }
+
+    fn check_impl_parameters(&mut self, def: InstanceDef<'db>, header_start: usize) {
+        // Count source occurrences before alias expansion, and before resolving methods.
+        let params = def.type_var_elems(self.db);
+        let mut unused: FxHashSet<_> = params.iter().map(|p| ident_text_str(self.db, p)).collect();
+        for ty in &self.map.types[header_start..] {
+            if let Resolution::Local(LocalBinding::TypeVar(var)) = &ty.resolution {
+                unused.remove(var.name.as_str());
+            }
+        }
+        for param in params {
+            let name = ident_text_str(self.db, param);
+            if unused.remove(name) {
+                self.map
+                    .diagnostics
+                    .push(NameresDiagnostic::UnusedImplTypeParameter {
+                        name: name.to_owned(),
+                        span: LabelSpan::from_span(self.db, param.span(self.db)),
+                    });
+            }
+        }
     }
 
     fn lookup_type(&self, name: &str) -> Option<Resolution<'db>> {

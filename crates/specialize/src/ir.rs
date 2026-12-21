@@ -135,6 +135,29 @@ pub enum MonoIntrinsic {
     RevertLit,
 }
 
+impl MonoIntrinsic {
+    /// Recognizes the functions given intrinsic meaning in the root std module.
+    pub fn from_std_name(name: &str) -> Option<Self> {
+        match name {
+            "addWord" => Some(Self::PrimAddWord),
+            "subWord" => Some(Self::SubWord),
+            "mulWord" => Some(Self::MulWord),
+            "gtWord" => Some(Self::GtWord),
+            "bxorWord" => Some(Self::BxorWord),
+            "bandWord" => Some(Self::BandWord),
+            "borWord" => Some(Self::BorWord),
+            "bnotWord" => Some(Self::BnotWord),
+            "eqWord" => Some(Self::PrimEqWord),
+            "concatLit" => Some(Self::ConcatLit),
+            "strlenLit" => Some(Self::StrlenLit),
+            "keccakLit" => Some(Self::KeccakLit),
+            "keccakWordLit" => Some(Self::KeccakWordLit),
+            "revertLit" => Some(Self::RevertLit),
+            _ => None,
+        }
+    }
+}
+
 /// Resolved origin for a monomorphic call expression.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MonoCallOrigin<'db> {

@@ -1,0 +1,18 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/closure_unassigned_on_some_path/main.sol
+---
+error[SC0250]: local `f` may be read before it is assigned
+  --> /main/main.sol:16:24
+   |
+ 9 |         let x: word = Typedef.rep(input);
+10 |         let f: function (word) returns (word);
+   |             - declared without an initializer
+11 |         if (x < 100) {
+...
+15 |         }
+16 |         return uint256(f(x));
+   |                        ^ read here
+17 |     }
+   |

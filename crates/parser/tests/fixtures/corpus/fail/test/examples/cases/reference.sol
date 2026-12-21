@@ -31,8 +31,8 @@ impl<r> Ref<XRef<r, PairSnd, b>, b> where r: Ref<a, b> {}
 
 contract AssignNested {
     function main() public returns (word) {
-        let x: stack<(word, (word, word))>;
-        let z: stack<(word, (word, word))>;
+        let x: stack<(word, (word, word))> = stack((0, (0, 0)));
+        let z: stack<(word, (word, word))> = stack((0, (0, 0)));
 
         // either of the next lines is fine on their own, but not together
         Ref.store(XRef(z, PairFst), 21);

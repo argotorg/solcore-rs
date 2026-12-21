@@ -15,7 +15,7 @@ function the_bug<a>(x: a, y: a) returns (Bool) {
 }
 
 contract Foo {
-    function x() public {
+    function x() {
         let b1 = Bool.True;
         let b2 = Bool.False;
         the_bug(b1, b2);

@@ -6,7 +6,7 @@ enum Bool {
 }
 
 contract MatchCall {
-    function f() public returns (Bool) {
+    function f() returns (Bool) {
         return Bool.True;
     }
 

@@ -26,7 +26,7 @@ function fromEnum(x: CFood) returns (word) {
 }
 
 contract FoodContract {
-    function id(x: CFood) public returns (CFood) {
+    function id(x: CFood) returns (CFood) {
         return (x);
     }
 

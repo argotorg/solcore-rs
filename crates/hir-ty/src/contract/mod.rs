@@ -12,8 +12,10 @@ mod conformance;
 mod desugar;
 mod dispatch;
 pub(crate) mod dispatch_abi;
-mod helpers;
+pub(crate) mod field_initializers;
+pub(crate) mod helpers;
 pub(crate) mod std_abi;
+pub(crate) mod unit_values;
 
 pub use abi::{AbiParam, AbiSelector, AbiSignature, AbiType, abi_selector};
 pub use abi_json::contract_abi_json;

@@ -1,0 +1,51 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/comptime_field/main.sol
+---
+error[SC0258]: field `a` cannot have a comptime type
+  --> /main/main.sol:12:8
+   |
+11 | struct S {
+12 |     a: comptime<word>;
+   |        ^^^^^^^^^^^^^ comptime field type
+13 |     b: word;
+   |
+   = note: a value is known while compiling as a whole: every field of a `comptime<S>` value is already comptime
+   = help: declare the field with a runtime type and the value as `comptime<S>` where it is used
+---
+
+error[SC0258]: field `c` cannot have a comptime type
+  --> /main/main.sol:14:8
+   |
+13 |     b: word;
+14 |     c: Static;
+   |        ^^^^^^ comptime field type
+15 | }
+   |
+   = note: a value is known while compiling as a whole: every field of a `comptime<S>` value is already comptime
+   = help: declare the field with a runtime type and the value as `comptime<S>` where it is used
+---
+
+error[SC0258]: argument 1 of constructor `One` cannot have a comptime type
+  --> /main/main.sol:18:9
+   |
+17 | enum E {
+18 |     One(comptime<word>),
+   |         ^^^^^^^^^^^^^ comptime field type
+19 |     Two(word, comptime<(word, word)>)
+   |
+   = note: a value is known while compiling as a whole: every field of a `comptime<S>` value is already comptime
+   = help: declare the field with a runtime type and the value as `comptime<S>` where it is used
+---
+
+error[SC0258]: argument 2 of constructor `Two` cannot have a comptime type
+  --> /main/main.sol:19:15
+   |
+18 |     One(comptime<word>),
+19 |     Two(word, comptime<(word, word)>)
+   |               ^^^^^^^^^^^^^^^^^^^^^ comptime field type
+20 | }
+   |
+   = note: a value is known while compiling as a whole: every field of a `comptime<S>` value is already comptime
+   = help: declare the field with a runtime type and the value as `comptime<S>` where it is used

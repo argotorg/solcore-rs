@@ -147,11 +147,18 @@ pub fn resolve_body_with_imports_and_policy<'db>(
     let scope = item_scope_facts(db, context.module);
     let mut resolver = BodyResolver::new(db, &scope, imports, context.enclosing_contract);
     resolver.with_type_vars(&context.type_vars, |resolver| {
+        let (initializers, statements) = body.split_field_initializers(db);
+        // Parameters belong only to the written constructor.
+        for &stmt in initializers {
+            resolver.stmt(body, stmt);
+        }
         resolver.with_scope(body.span(db), |resolver| {
             for (index, param) in context.params.iter().enumerate() {
                 resolver.add_param(body, index, &param.name);
             }
-            resolver.body(body);
+            for &stmt in statements {
+                resolver.stmt(body, stmt);
+            }
         });
     });
     let mut map = resolver.map;

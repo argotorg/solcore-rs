@@ -1,0 +1,41 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/loop_default_initialization/main.sol
+---
+error[SC0250]: local `x` may be read before it is assigned
+  --> /main/main.sol:12:26
+   |
+ 9 |         for (let i: uint256 = uint256(0); i < count; i = i + uint256(1)) {
+10 |             let x: word;
+   |                 - declared without an initializer
+11 |             assembly {
+12 |                 x := add(x, 1)
+   |                          ^ read here
+13 |             }
+   |
+---
+
+error[SC0250]: local `x` may be read before it is assigned
+  --> /main/main.sol:25:30
+   |
+22 |             if (i < count) {
+23 |                 let x: word;
+   |                     - declared without an initializer
+24 |                 assembly {
+25 |                     x := add(x, 1)
+   |                              ^ read here
+26 |                 }
+   |
+---
+
+error[SC0250]: local `value` may be read before it is assigned
+  --> /main/main.sol:37:20
+   |
+35 |         for (let i: uint256 = uint256(0); i < count; i = i + uint256(1)) {
+36 |             let value: (word, word);
+   |                 ----- declared without an initializer
+37 |             match (value) {
+   |                    ^^^^^ read here
+38 |                 case ((a, b)) {
+   |

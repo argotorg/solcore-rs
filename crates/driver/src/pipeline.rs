@@ -4,15 +4,19 @@ use hir::diag::DiagnosticLevel;
 use nameres::{LibraryId, ModuleTree, module_id_from_key, module_key_for_path};
 
 use crate::{
-    args::{ParsedArgs, help_text, parse_args, usage_text},
+    args::{ParsedArgs, help_text, parse_args, prove_help_text, usage_text},
     db::DriverDb,
     diagnostics::{apply_warning_policy, render_diagnostics},
-    emit::{BackendFailure, maybe_emit_abi_outputs, maybe_emit_backend_outputs},
+    emit::{
+        BackendFailure, Outputs, abi_outputs, backend_outputs, backend_requested, sail_documents,
+        sail_outputs,
+    },
     modules::load_reachable_modules,
     paths::{
         absolutize, module_fs_snapshot_for_roots, resolve_main_root, resolve_std_root,
         source_file_for_path,
     },
+    prove::{ProofBuild, ProveTarget},
     trace::init_tracing,
 };
 
@@ -22,8 +26,24 @@ pub(crate) fn run_compiler() {
         .next()
         .unwrap_or_else(|| OsString::from("solcore-driver"));
     let program = program.to_string_lossy();
-    let args = match parse_args(raw_args.collect()) {
-        Ok(ParsedArgs::Run(args)) => *args,
+    let raw_args = raw_args.collect::<Vec<_>>();
+    let is_prove = raw_args.first().is_some_and(|arg| arg == "prove");
+    let (args, proof_build) = match parse_args(raw_args) {
+        Ok(ParsedArgs::Run(args)) => (*args, None),
+        Ok(ParsedArgs::Prove(options)) => match ProofBuild::configure(options) {
+            Ok(ProveTarget::Program(args, proof_build)) => (*args, Some(proof_build)),
+            Ok(ProveTarget::Std(std_root, proof_build)) => match proof_build.run_std(&std_root) {
+                Ok(code) => std::process::exit(code),
+                Err(message) => {
+                    eprintln!("{message}");
+                    std::process::exit(1);
+                }
+            },
+            Err(message) => {
+                eprintln!("{message}");
+                std::process::exit(1);
+            }
+        },
         Ok(ParsedArgs::StandardJson) => {
             crate::standard_json::run();
             return;
@@ -32,13 +52,23 @@ pub(crate) fn run_compiler() {
             print!("{}", help_text(program.as_ref()));
             return;
         }
+        Ok(ParsedArgs::ProveHelp) => {
+            print!("{}", prove_help_text(program.as_ref()));
+            return;
+        }
         Ok(ParsedArgs::Version) => {
             println!("solcore {}", env!("CARGO_PKG_VERSION"));
             return;
         }
         Err(message) => {
             eprintln!("{message}");
-            eprintln!("{}", usage_text(program.as_ref()));
+            if is_prove {
+                eprintln!(
+                    "usage: {program} prove [OPTIONS]\ntry `{program} prove --help` for more information"
+                );
+            } else {
+                eprintln!("{}", usage_text(program.as_ref()));
+            }
             std::process::exit(2);
         }
     };
@@ -123,6 +153,7 @@ pub(crate) fn run_compiler() {
         std::iter::once(main_root.as_path())
             .chain(std::iter::once(std_root.as_path()))
             .chain(external_roots.values().map(|path| path.as_path())),
+        |_, _| {},
     ));
 
     if let Err(message) = load_reachable_modules(&mut db, entry_key.clone()) {
@@ -140,26 +171,50 @@ pub(crate) fn run_compiler() {
         eprint!("{}", render_diagnostics(&db, &diagnostics, &args));
     }
     if !has_errors {
-        match maybe_emit_abi_outputs(&db, entry, &args) {
-            Ok(()) => {}
-            Err(message) => {
-                eprintln!("{message}");
+        // The compile-time evaluator runs for every output. When no backend
+        // runs it, the specializer runs here for its diagnostics alone,
+        // before anything is written; its program is discarded.
+        if !backend_requested(&args) {
+            let mut diagnostics =
+                compiler::check_specialization(&db, entry_file, args.specialize_options);
+            apply_warning_policy(&mut diagnostics, args.warning_policy);
+            if !diagnostics.is_empty() {
+                eprint!("{}", render_diagnostics(&db, &diagnostics, &args));
+            }
+            if diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.level == DiagnosticLevel::Error)
+            {
                 std::process::exit(1);
             }
         }
-        match maybe_emit_backend_outputs(&db, entry_file, &args) {
-            Ok(mut diagnostics) => {
-                apply_warning_policy(&mut diagnostics, args.warning_policy);
-                if !diagnostics.is_empty() {
-                    eprint!("{}", render_diagnostics(&db, &diagnostics, &args));
-                }
-                if diagnostics
-                    .iter()
-                    .any(|diagnostic| diagnostic.level == DiagnosticLevel::Error)
-                {
+        if let Some(build) = proof_build {
+            match sail_documents(&db, entry_file, &args).and_then(|docs| build.run(docs, &std_root))
+            {
+                Ok(code) => std::process::exit(code),
+                Err(message) => {
+                    eprintln!("{message}");
                     std::process::exit(1);
                 }
             }
+        }
+        // Every output is made before any is written, so a run that fails
+        // leaves none of its own and replaces none of an earlier run.
+        let mut outputs = Outputs::default();
+        if let Err(message) = abi_outputs(&db, entry, &args, &mut outputs)
+            .and_then(|()| sail_outputs(&db, entry_file, &args, &mut outputs))
+        {
+            eprintln!("{message}");
+            std::process::exit(1);
+        }
+        let mut diagnostics = match backend_outputs(
+            &db,
+            entry_file,
+            &entry_key.logical_path,
+            &args,
+            &mut outputs,
+        ) {
+            Ok(diagnostics) => diagnostics,
             Err(BackendFailure::Diagnostics(mut diagnostics)) => {
                 apply_warning_policy(&mut diagnostics, args.warning_policy);
                 eprint!("{}", render_diagnostics(&db, &diagnostics, &args));
@@ -169,6 +224,20 @@ pub(crate) fn run_compiler() {
                 eprintln!("{message}");
                 std::process::exit(1);
             }
+        };
+        apply_warning_policy(&mut diagnostics, args.warning_policy);
+        let failed = diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.level == DiagnosticLevel::Error);
+        if !failed && let Err(message) = outputs.write(args.output_dir.as_deref()) {
+            eprintln!("{message}");
+            std::process::exit(1);
+        }
+        if !diagnostics.is_empty() {
+            eprint!("{}", render_diagnostics(&db, &diagnostics, &args));
+        }
+        if failed {
+            std::process::exit(1);
         }
         return;
     }

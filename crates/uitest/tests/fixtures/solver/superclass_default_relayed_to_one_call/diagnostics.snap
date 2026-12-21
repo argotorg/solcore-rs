@@ -1,0 +1,15 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/solver/superclass_default_relayed_to_one_call/main.sol
+---
+error[SC0248]: impl `Box<a>: B` needs its superclass `Box<a>: StorageSize`, but which impl provides it depends on how the type parameters are instantiated: default impl `Box<a>: StorageSize` takes precedence wherever `a: Q` holds
+  --> /main/main.sol:30:9
+   |
+29 | // above for the one predicate `Box<Foo>: StorageSize`.
+30 | impl<a> B<Box<a>> {
+   |         ^^^^^^^^^ impl without a superclass impl
+31 |     function fb(x: Box<a>) returns (word) {
+   |
+   = note: an impl can be used as each of its trait's superclasses, so those superclasses need impls for the same type
+   = help: require `a: Q` in this impl's `where` clause, so that the default impl that takes precedence provides it, or require `Box<a>: StorageSize` itself

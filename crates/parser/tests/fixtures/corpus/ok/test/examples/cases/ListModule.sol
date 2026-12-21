@@ -10,7 +10,7 @@ contract ListModule {
         False
     }
 
-    function zipWith<a, b, c>(f: function (a, b) returns (c), xs: List<a>, ys: List<b>) public returns (List<c>) {
+    function zipWith<a, b, c>(f: function (a, b) returns (c), xs: List<a>, ys: List<b>) returns (List<c>) {
         match (xs, ys) {
             case (List.Nil, List.Nil) {
                 return List.Nil;
@@ -24,7 +24,7 @@ contract ListModule {
         }
     }
 
-    function foldr<a, b>(f: function (a, b) returns (b), v: b, xs: List<a>) public returns (b) {
+    function foldr<a, b>(f: function (a, b) returns (b), v: b, xs: List<a>) returns (b) {
         match (xs) {
             case List.Nil {
                 return v;

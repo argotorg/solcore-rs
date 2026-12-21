@@ -1,0 +1,35 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/contract_lazy_array_unit_product/main.sol
+---
+error[SC0231]: ABI parameter cannot be represented in the ABI: write calldata<array<(uint256, TupleValue<()>)>> to mark the bare unit in this calldata array element
+ --> /main/main.sol:6:5
+  |
+5 | contract C {
+6 |     function f(x: calldata<array<(uint256, ())>>) public {}
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsupported ABI type
+7 | }
+  |
+---
+
+error[SC0231]: f cannot be represented in the ABI: write calldata<array<(uint256, TupleValue<()>)>> to mark the bare unit in this calldata array element
+ --> /main/main.sol:6:5
+  |
+5 | contract C {
+6 |     function f(x: calldata<array<(uint256, ())>>) public {}
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsupported ABI type
+7 | }
+  |
+---
+
+error[SC0207]: cannot satisfy trait constraint: Contract<Method<DispatchNameTy_MemoryUnit_g, NonPayable, memory<DynArray<()>>, (), function(memory<DynArray<()>>) returns (())>, Fallback<NonPayable, (), (), function() returns (())>>: RunContract
+  --> /main/main.sol:9:10
+   |
+ 8 |
+ 9 | contract MemoryUnit {
+   |          ^^^^^^^^^^ constraint originates here
+10 |     function g(x: memory<DynArray<()>>) public {}
+   |
+   = note: no visible impl matches `Contract<Method<DispatchNameTy_MemoryUnit_g, NonPayable, memory<DynArray<()>>, (), function(memory<DynArray<()>>) returns (())>, Fallback<NonPayable, (), (), function() returns (())>>: RunContract`
+   = help: add a matching impl or strengthen the surrounding type context

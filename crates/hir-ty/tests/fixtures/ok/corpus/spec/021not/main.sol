@@ -10,7 +10,7 @@ contract Not {
         return fromBool(bnot(Bool.False));
     }
 
-    function fromBool(b: Bool) public returns (word) {
+    function fromBool(b: Bool) returns (word) {
         match (b) {
             case Bool.False {
                 return 0;
@@ -21,7 +21,7 @@ contract Not {
         }
     }
 
-    function bnot(b: Bool) public returns (Bool) {
+    function bnot(b: Bool) returns (Bool) {
         match (b) {
             case Bool.False {
                 return Bool.True;

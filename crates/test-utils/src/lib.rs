@@ -311,6 +311,85 @@ where
     key
 }
 
+/// std's module `Generic` as a small std root holds it: the trait alone, without the rest of std.
+/// A program exercises the representations the compiler derives for std's `Generic` by importing
+/// it from here; a trait of its own named `Generic` is an ordinary trait.
+pub const SMALL_STD_GENERIC: &str = "pragma solcore;
+
+export { Generic };
+
+trait Generic<a, rep> {
+    function from(x: a) returns (rep);
+    function to(x: rep) returns (a);
+}
+";
+
+/// A small std root for the ABI solver and specializer. Without `ABITuple` the
+/// wrappers delegate to the bare representation. The stores keep the two
+/// layout methods observable through specialization.
+pub const SMALL_STD_ABI: [(&str, &str); 3] = [
+    ("Generic", SMALL_STD_GENERIC),
+    (
+        "ABIGeneric",
+        "pragma solcore;
+import std;
+export { ABIDeriving };
+trait ABIDeriving<self> {}
+",
+    ),
+    (
+        "std",
+        "pragma solcore;
+pragma no-coverage-condition;
+
+export { Proxy(*), ABIDecoder(*), Reader, ABIAttribs, ABIDecode, WordReader };
+enum Proxy<t> { Proxy }
+enum ABIDecoder<ty, reader> { ABIDecoder(reader) }
+enum Reader { Reader }
+
+trait ABIAttribs<self> {
+    function headSize(ty: Proxy<self>) returns (word);
+    function isStatic(ty: Proxy<self>) returns (bool);
+}
+trait ABIDecode<decoder, decoded> {
+    function decode(ptr: decoder, headOffset: word) returns (decoded);
+}
+trait WordReader<reader> {}
+
+impl ABIAttribs<word> {
+    function headSize(ty: Proxy<word>) returns (word) {
+        assembly { sstore(0, 32) }
+        return 32;
+    }
+    function isStatic(ty: Proxy<word>) returns (bool) {
+        assembly { sstore(1, 1) }
+        return true;
+    }
+}
+impl WordReader<Reader> {}
+impl ABIDecode<ABIDecoder<word, Reader>, word> {
+    function decode(ptr: ABIDecoder<word, Reader>, headOffset: word) returns (word) {
+        return headOffset;
+    }
+}
+",
+    ),
+];
+
+/// Puts [`SMALL_STD_GENERIC`] in the database as std's module `Generic`. Call it before
+/// [`load_reachable_modules`], which then reads it in place of the std root's own file.
+pub fn insert_small_std_generic<Db>(db: &mut Db)
+where
+    Db: FrontendTestDb,
+{
+    let key = ModuleKey {
+        library: LibraryId::Std,
+        logical_path: vec!["Generic".to_owned()],
+    };
+    let file = SourceFile::new(db, fixture_url(&key), Some(SMALL_STD_GENERIC.to_owned()));
+    db.insert_module_file(key, file);
+}
+
 pub fn load_reachable_modules<Db>(db: &mut Db, entry: ModuleKey)
 where
     Db: FrontendTestDb,

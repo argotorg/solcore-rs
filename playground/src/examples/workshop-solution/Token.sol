@@ -120,10 +120,6 @@ contract Token {
     // Try it: uncomment anyTopic() and compile.
     // Here the signature depends on an argument, which only exists when the contract is called.
     // function anyTopic(approval: bool) public returns (bytes32) {
-    //     let signature: string = "Transfer(address,address,uint256)";
-    //     if (approval) {
-    //         signature = "Approval(address,address,uint256)";
-    //     }
-    //     return topic(signature);
+    //     return topic(approval ? "Approval(address,address,uint256)" : "Transfer(address,address,uint256)");
     // }
 }

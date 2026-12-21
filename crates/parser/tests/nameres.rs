@@ -959,6 +959,108 @@ fn control_flow_binding_visibility_uses_each_lexical_extent() {
 }
 
 #[test]
+fn match_arm_binding_scope_is_the_whole_arm_for_case_and_default() {
+    let source = "pragma solcore;\nfunction f(x: word) returns (word) {
+        match (x) {
+            case 0 { let in_case = 1; return in_case; }
+            default { let in_default = 2; return in_default; }
+        }
+    }";
+    let db = TestDb::default();
+    let module = parse_module(&db, source);
+    assert!(diagnostic_codes(&db, module).is_empty());
+    let body = top_function(&db, module, "f").body(&db).expect("body");
+    let map = body_map(&db, module, body);
+    for (name, expected) in [
+        ("in_case", "case 0 { let in_case = 1; return in_case; }"),
+        (
+            "in_default",
+            "default { let in_default = 2; return in_default; }",
+        ),
+    ] {
+        let binding = map
+            .scoped_bindings
+            .iter()
+            .find(|binding| binding.name == name)
+            .expect("scoped binding");
+        let scope = binding.scope.resolve_to_absolute(&db);
+        let actual = &source[scope.start().as_usize()..scope.end().as_usize()];
+        assert_eq!(actual, expected, "scope for {name}");
+    }
+}
+
+#[test]
+fn default_arm_binding_scopes_cover_sole_empty_and_nested_matches() {
+    let source = "pragma solcore;
+function sole(x: word) returns (word) {
+    match (x) {
+        default { let only = x; return only; }
+    }
+}
+function empty(x: word) returns (word) {
+    let outer = x;
+    match (x) {
+        case 0 { let in_case = x; in_case; }
+        default {}
+    }
+    return outer;
+}
+function nested(x: word, y: word) returns (word) {
+    match (x) {
+        case 0 { return 0; }
+        default {
+            let outer_default = x;
+            match (y) {
+                case 1 { let inner_case = outer_default; return inner_case; }
+                default { let inner_default = outer_default; return inner_default; }
+            }
+        }
+    }
+}";
+    let db = TestDb::default();
+    let module = parse_module(&db, source);
+    assert!(diagnostic_codes(&db, module).is_empty());
+
+    let assert_scope = |func_name: &str, binding_name: &str, expected: &str| {
+        let body = top_function(&db, module, func_name)
+            .body(&db)
+            .expect("body");
+        let map = body_map(&db, module, body);
+        let binding = map
+            .scoped_bindings
+            .iter()
+            .find(|binding| binding.name == binding_name)
+            .expect("scoped binding");
+        let scope = binding.scope.resolve_to_absolute(&db);
+        let actual = &source[scope.start().as_usize()..scope.end().as_usize()];
+        assert_eq!(actual, expected, "scope for {func_name}::{binding_name}");
+    };
+
+    assert_scope("sole", "only", "default { let only = x; return only; }");
+    assert_scope("empty", "in_case", "case 0 { let in_case = x; in_case; }");
+    assert_scope(
+        "empty",
+        "outer",
+        "{\n    let outer = x;\n    match (x) {\n        case 0 { let in_case = x; in_case; }\n        default {}\n    }\n    return outer;\n}",
+    );
+    assert_scope(
+        "nested",
+        "outer_default",
+        "default {\n            let outer_default = x;\n            match (y) {\n                case 1 { let inner_case = outer_default; return inner_case; }\n                default { let inner_default = outer_default; return inner_default; }\n            }\n        }",
+    );
+    assert_scope(
+        "nested",
+        "inner_case",
+        "case 1 { let inner_case = outer_default; return inner_case; }",
+    );
+    assert_scope(
+        "nested",
+        "inner_default",
+        "default { let inner_default = outer_default; return inner_default; }",
+    );
+}
+
+#[test]
 fn contract_fields_beat_top_level_functions_and_params_shadow_fields() {
     let db = TestDb::default();
     let module = parse_module(

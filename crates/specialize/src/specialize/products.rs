@@ -25,7 +25,7 @@ pub(super) fn product_vars<'db>(
         .into()
 }
 
-fn product_fields_exact<'db>(
+pub(super) fn product_fields_exact<'db>(
     db: &'db dyn Db,
     mut product: Ty<'db>,
     arity: usize,

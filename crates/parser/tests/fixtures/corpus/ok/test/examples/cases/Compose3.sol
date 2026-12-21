@@ -1,15 +1,15 @@
 pragma solcore;
 
 contract Compose {
-    function id<a>(x: a) public returns (a) {
+    function id<a>(x: a) returns (a) {
         return x;
     }
 
-    function apply1(f: function (word) returns (word), a: word) public returns (word) {
+    function apply1(f: function (word) returns (word), a: word) returns (word) {
         return f(a);
     }
 
-    function idThenId(x: word) public returns (word) {
+    function idThenId(x: word) returns (word) {
         return id(id(x));
     }
 

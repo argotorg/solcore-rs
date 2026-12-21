@@ -5,7 +5,7 @@ function literal_as_callee() returns (word) {
 }
 
 function word_as_callee() returns (word) {
-    let x: word;
+    let x: word = 0;
     return x();
 }
 

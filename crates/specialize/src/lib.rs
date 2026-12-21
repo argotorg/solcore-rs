@@ -27,6 +27,7 @@ pub use ir::{
     MonoStorageIndexKind, MonoTy, ParamMode, collect_leaking_let_stmts,
 };
 pub use specialize::{
-    RuntimeFunctionChoiceIssue, SpecializeDiagnostic, SpecializeDiagnosticKind, SpecializeOptions,
-    SpecializeOutput, specialize_module, specialize_name, specialize_prepared_module,
+    RuntimeFunctionChoiceIssue, SailDocument, SpecializeDiagnostic, SpecializeDiagnosticKind,
+    SpecializeOptions, SpecializeOutput, sail_documents, sail_std_document, specialize_module,
+    specialize_name, specialize_prepared_module,
 };

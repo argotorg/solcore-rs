@@ -1,23 +1,50 @@
 # Solcore standard library
 
-The thirteen `.sol` files in this directory (including `unchecked/`) are the standard library for the Rust
-compiler. Format them with `solcore-fmt`. Parser, frontend, specialization, and
+The `.sol` files here and in `unchecked/` make up std for the Rust compiler.
+Format them with `solcore-fmt`. Parser, frontend, specialization, and
 backend tests read these same sources directly.
 
 ## Maintenance policy
 
-Maintain the library alongside the Rust compiler. Update and format each
-changed source. Cover language and ABI changes with focused frontend,
+Maintain std alongside the Rust compiler. Format each source you edit.
+Cover language and ABI changes with focused frontend,
 specialization, and backend regressions.
 
 ABI metadata support alone does not make a type externally dispatchable. Keep
 ABI JSON, selector spelling, calldata decoding, and result encoding aligned.
 
-Name resolution does not report a std module's diagnostics when a program
-imports it, so a name that std code fails to resolve is first reported, as
-SC0101, by specialization. Check each changed file as a main module, as
-`hir-ty`'s `standard_library_sources_pass_normal_frontend_checks` does, to see
-all of its diagnostics.
+Check each std source as an entry module. Imports skip some checks of std
+bodies. The Rust test `standard_library_sources_pass_normal_frontend_checks`
+checks each top-level source this way.
+
+## Public arguments and results
+
+Each declared argument and each written result is one ABI value. For example,
+`f(x: (uint256, bool))` signs as `f((uint256,bool))`. `returns ((uint256, bool))`
+describes one tuple output, while `returns (uint256, bool)` describes two outputs.
+A tuple is a field list. A tuple in a head position, `((A, B), C)` or `(P, C)`
+with `P` an alias of a tuple, is a nested ABI tuple, signed `((A,B),C)` and laid
+out as in Solidity. A tuple in the last position, `(A, (B, C))`, is the same type
+as `(A, B, C)` and is published flat; the compiler warns (SC0259). Write
+`(A, TupleValue<(B, C)>)` for an inner ABI tuple there. The rule holds for
+arguments, results, constructors, array elements and `abi_encode`.
+A user type with one constructor is an ABI tuple of its fields, as a Solidity
+struct: `enum Row { Row(uint256, memory<string>) }` signs as `(uint256,string)`,
+its JSON is a `tuple` with components and `internalType: "struct Row"`, and a
+one-field type is a 1-tuple, `(uint256)`. A type with several constructors, or a
+fieldless enumeration, keeps solcore's tagged sum `sum(...)`, which is no
+standard ABI type. Generated dispatch uses `TupleValue` from `std.dispatch` for
+a written tuple item. A bare `()` argument or tuple component denotes the empty
+ABI tuple and occupies zero bytes. A sole `returns (())` retains zero outputs.
+Arrays of unit use `()[]`. A calldata array of product elements with a bare
+unit component currently requires writing that component as `TupleValue<()>`.
+Method signatures spell a declared unit field (including a type alias for unit)
+as `()`. A constructor with no fields contributes an empty string. The branches
+`A` and `B(())` contribute `sum(,())`. This rule applies through nested user types
+and array elements. A polymorphic method descriptor takes `MethodFields` evidence
+for its argument product. Concrete scalar arguments inherit their `SigString`
+spelling through the default impl. Variant tags and value codecs use the original
+Generic representation.
 
 ## Integer types and checked arithmetic
 
@@ -48,25 +75,42 @@ a compile error.
 
 Literals and `Int.fromInteger` conversions for all these integer types are checked
 against the type's bounds at compile time, before conversion to a 256-bit
-word. `Typedef.abs` remains a raw representation conversion. Explicit `word`
-literal conversions retain their modulo-2^256 behavior.
+word. Explicit `word` literal conversions retain their modulo-2^256 behavior.
 
-ABI decoding rejects noncanonical upper bits with `DirtyHigherBitsForInteger()`;
-encoding masks unsigned values and sign-extends signed values to their declared
-width, including raw values constructed through `Typedef.abs`. The shared ABI
-matrix in `crates/test-utils/src/e2e/integers/abi.rs` covers all 11 types through
-calldata and memory, including tuples, arrays, and malformed input.
+A conversion from `word` through `uintN(w)`, `intN(w)` or `Typedef.abs(w)`
+requires the word to be canonical. Unsigned values must fit in N bits and
+signed values must already be sign-extended to 256 bits. A dirty word reverts
+with `DirtyHigherBitsForInteger()` (0x6cc54a63), including at ABI decoding and
+typed storage or memory loads. Both 256-bit types accept every word.
+`Typedef.rep` returns the canonical word. `case uint256(w)` also extracts it.
+
+The eleven struct types export ordinary conversion functions. Their fields and
+data constructors are private. For widths below 256, checked and wrapping
+arithmetic uses the private constructor after establishing the range. The shared
+matrix in `crates/test-utils/src/e2e/integers/abi.rs` exercises all twelve types.
+
+The public conversions `address(w)` and `bytes4(w)`, including through
+`Typedef.abs`, require an unsigned word of at most 160 or 32 bits respectively.
+Typed memory reads check both types. Typed storage reads also check `address`.
+A dirty address reverts with `DirtyHigherBitsForAddress()` (0x7cc04fa7) and a
+dirty `bytes4` with `DirtyPaddingForBytes4()` (0xf8eff6b3). Use `Typedef.rep`
+to extract either type's word. A `bytes4` occupies the low 32 bits internally
+and the high 32 bits of its ABI word, where the remaining 224 bits must be zero.
 
 ## Unchecked arithmetic
 
 `unchecked/unsigned.sol` declares the `UncheckedAdd`, `UncheckedSub`,
 `UncheckedMul`, `UncheckedDiv`, and `UncheckedMod` traits, re-exported by
-`unchecked/signed.sol`, with wrapping instances for `word`, `uint8` ..
-`uint256`, and `int8` .. `int256`. The compiler lowers `+ - * / %`, their
+`unchecked/signed.sol`. The unchecked modules provide the instances for
+`word`, `uint256`, and `int256`. The narrow instances live beside their
+private constructors in `unsigned.sol` and `signed.sol`.
+The compiler lowers `+ - * / %`, their
 compound assignments, and unary `-` written directly inside `unchecked { ... }`
-to these traits, so such a block must import `std.unchecked.unsigned` or
-`std.unchecked.signed`. Results wrap to the type's width and `MIN / -1` is
-`MIN`; division or modulo by zero still panics with code `0x12`. The scope is
+to these traits. Importing `std.unchecked.unsigned` or `std.unchecked.signed`
+makes their names visible to operator lookup. Importing `std.signed` alone
+also makes them visible through its imports. A caller importing only
+`std.unsigned` must explicitly opt in. Results wrap to the type's width.
+`MIN / -1` is `MIN`. Division or modulo by zero still panics with code `0x12`. The scope is
 lexical: called functions and lambda bodies inside the block stay checked, and
 nested blocks are rejected. Regressions: `tests/e2e/unchecked-scope` and the
 unchecked part of the shared matrix in `crates/test-utils/src/e2e/integers.rs`.
@@ -103,10 +147,10 @@ Fixed-size arrays `T[k]` are rejected.
 Element access:
 
 - `a[i]` and `a[i] = v` on memory arrays go through the `RValueIdxAccess`,
-  `LValueIdxAccess` and `CanStore` instances.
+  `LValueIdxAccess`, `CanStore` and `CanWrite` instances.
 - `lidx(a, i)` checks the bounds and returns a `memref<T>`, a reference to one
-  element. `CanStore` reads and writes through it, and it can be passed to a
-  function.
+  element. `CanStore.load` reads it and `CanWrite.write` writes it. A function
+  can take that reference as an argument.
 - `memref` is sealed: its constructor is not exported and it has no
   `Typedef<word>` instance, so a reference cannot be built from an address,
   offset, or stored in an array. A `memory<T>` pointer is not a writable cell.
@@ -114,6 +158,11 @@ Element access:
 - `a.length` reads `Length.length(a)` unless the value has a `length` field.
 - `push` and `pop` exist only for storage arrays; memory arrays have a fixed
   length.
+
+A storage assignment needs a `CanWrite<reference, value>` impl.
+`CanStore.store` takes that same capability. A whole mapping has no writer.
+Loading a mapping returns its storage reference, which can be passed around
+and used to read or write an individual entry.
 
 Slices:
 
@@ -140,62 +189,40 @@ Regressions:
 
 ## ABI representations
 
-`ABIRepr<t, r>` lets a user type appear in public signatures and constructors
-as another type `r`. The ABI JSON and the selector spell `t` as `r`. Default
-impls of `SigString`, `ABIAttribs`, `ABIEncode`, and `ABIDecode` encode
-`toABI(x)` and decode an `r`, with `r`'s own checks, before calling `fromABI`.
-The impl is ordinary code, so `fromABI` may revert. A type has at most one
-representation. The compiler rejects (SC0231) a type whose ABI layout would
-compete with its representation's: one that also derives a Generic ABI layout
-(exclude it with `pragma no-generic-instance-for`), and one that is also
-`Typedef<word>`, which std's single-word `ABIAttribs` fallback covers. std's own
-handles are `Typedef<word>` and write their layout out instead.
+An impl of `ABIRepr<t, r>` gives `t` the ABI spelling of `r` in public
+signatures and constructors. The default encoder calls `toABI`. The default
+decoder checks the input with the decoder for `r` before calling `fromABI`,
+which can revert. The Rust compiler reports SC0231 if a derived Generic
+layout or a user type's `Typedef<word>` layout competes with the representation.
+Use `pragma no-generic-instance-for` to exclude a type from Generic derivation.
 
-Regressions: `tests/e2e/abi-repr`, `tests/e2e/abi-repr-constructor-bounds`, and
-the uitest fixture `typeck/abi_repr_conflicts`.
+See `tests/e2e/abi-repr`, `tests/e2e/abi-repr-constructor-bounds` and
+`typeck/abi_repr_conflicts` in the UI tests.
 
 ## External calls
 
-`external.sol` (`std.external`) provides typed handles to other contracts.
-`Handle<tag>` holds a contract address; the phantom `tag` distinguishes the
-handles of different interfaces. A handle is represented and stored as an
-`address`, and its `ABIRepr` impl makes the external ABI see it as one, so
-handles may appear in public signatures. `toAddress` converts a handle or an address
-back to an address. `thisAddress()` is the executing contract's address and
-`hasCode(a)` reports whether `a` has code.
+Import `std.external` to declare an interface. For `interface I { ... }`,
+`I(a)` builds a handle to the address `a`. The type `I` stands for
+`Handle<I$tag>`. The tag distinguishes interfaces, and the ABI represents
+the handle as an address. `toAddress` returns the address of a handle.
 
-`externalCall(target, "name", args, @ret)` calls `name(args)` with no value
-and all remaining gas, then decodes a result of type `ret`. A failed call
-reverts with the callee's revert data, and a call to an address without code
-reverts with `ABIInputTruncated()` because the empty result does not decode.
-`externalCallUnit(target, "name", args)` is for functions that return nothing:
-it first reverts with empty data when `target` has no code, as Solidity does.
-`selectorOf("name", @args)` folds the selector at compile time.
+A call `I.f(h, x)` uses the interface trait. When several interfaces declare
+`f`, the type of the handle selects the method in `h.f(x)`. If the receiver
+cannot select an interface, the Rust compiler reports SC0264. Use the
+qualified form for a generic receiver with an interface bound.
 
-An `interface I { ... }` declaration lowers onto this module: `I` is the type
-`Handle<I$tag>` in a type position, a trait whose functions take the handle as
-their first argument, and a function `I(a: address)` that builds a handle. Its
-impl for the handle calls `externalCall` or `externalCallUnit`, so a module
-that declares an interface imports `std.external`.
+`contract C satisfies I` checks public function names and ABI parameter and
+result types. Parameter names may differ. The clause emits no code.
 
-A method call `h.f(args)` means `I.f(h, args)` when the type of `h` is the
-handle of an interface `I` that declares `f`, even when other traits or
-interfaces declare a method `f` too. The type must be known where the call is
-checked: a parameter, an annotated or initialized local, a contract field, or a
-call result. A method call on any other receiver, including a type parameter
-bounded by `I`, is an error (SC0239); the qualified form works there.
+`externalCall(target, "name", args, @ret)` sends zero value and decodes the
+reply as `ret`. A failed call propagates the revert data. An empty reply
+cannot supply a required word and causes `ABIInputTruncated()`.
+`externalCallUnit` checks for code first and reverts with empty data if
+there is none. It ignores the reply on success. `selectorOf("name", @args)`
+computes the selector at compile time.
 
-`contract C satisfies I` adds no code. The compiler checks that `C` has a
-public function for each function of `I` with the same ABI signature: the same
-name, parameter ABI types, and result ABI types. Parameter names do not matter,
-and a handle is the ABI type `address`.
-
-Regressions: `tests/e2e/external-calls`, which calls the contract's own
-functions through a handle to its address; `tests/e2e/interfaces`, which
-does the same through an interface declared in another module; and
-`tests/e2e/interface-handles`, which passes handles through a constructor,
-calldata, and return data; and `tests/e2e/interface-methods`, which calls them
-as methods.
+See `tests/e2e/external-calls`, `tests/e2e/interfaces`,
+`tests/e2e/interface-handles` and `tests/e2e/interface-methods`.
 
 ## Verification
 

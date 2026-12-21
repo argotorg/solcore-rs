@@ -1,0 +1,23 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/contract_field_initializer_scope/main.sol
+---
+error[SC0101]: undefined name: arg
+ --> /main/main.sol:4:18
+  |
+3 | contract C {
+4 |     x: uint256 = arg;
+  |                  ^^^ unknown name
+5 |
+  |
+---
+
+error[SC0211]: unknown Yul identifier or function: secret
+  --> /main/main.sol:17:21
+   |
+16 |             assembly {
+17 |                 pop(secret)
+   |                     ^^^^^^ unknown Yul name
+18 |             }
+   |

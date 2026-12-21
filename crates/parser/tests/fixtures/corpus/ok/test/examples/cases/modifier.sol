@@ -1,7 +1,7 @@
 pragma solcore;
 
 contract C {
-    function add(x: word, y: word) public returns (word) {
+    function add(x: word, y: word) returns (word) {
         let r: word;
         assembly {
             r := add(x, y)
@@ -10,7 +10,7 @@ contract C {
     }
 
     // modifier pattern: wrap add with before/after code
-    function modifiedAdd(x: word, y: word) public returns (word) {
+    function modifiedAdd(x: word, y: word) returns (word) {
         // before solidity placeholder
         let result = add(x, y); // Solidity's placeholder: _;
         // after solidity placeholder

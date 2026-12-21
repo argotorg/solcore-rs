@@ -39,6 +39,12 @@ pub fn instance_soundness_diagnostics<'db>(
             .collect::<Vec<_>>();
     let mut prior_heads = imported_non_default_heads(db, module, facts.module, &facts.imports);
     add_builtin_str_heads(db, &mut prior_heads);
+    let instance_classes = facts
+        .instances
+        .iter()
+        .filter_map(|fact| fact.class(db))
+        .collect::<FxHashSet<_>>();
+    add_derived_overlap_heads(db, trait_env, &instance_classes, &mut prior_heads);
     let mut prior_defaults = imported_default_heads(db, module, &facts.imports);
     for fact in &facts.instances {
         check_instance_locality(db, module, fact, &mut diagnostics);
@@ -139,6 +145,11 @@ struct SuperclassSite<'a> {
 /// them by solving these same goals. The solver projects a superclass only
 /// from a local assumption, never from an impl, so an impl must be backed by
 /// superclass impls for the same type.
+///
+/// Each superclass is proved as a generic body proves a constraint: a default
+/// impl that another default could overtake once the type parameters are
+/// instantiated is no proof. So the proof found here is the one every
+/// instantiation of the impl gets.
 fn check_superclass_instances<'db>(
     db: &'db dyn Db,
     trait_env: TraitEnvId<'db>,
@@ -163,8 +174,15 @@ fn check_superclass_instances<'db>(
             continue;
         }
         let report = solve_report(db, env, canonical_goal(db, superclass));
+        let shown = display_pred_source(db, superclass, site.type_var_names);
+        let undecided = report
+            .undecided_default
+            .as_ref()
+            .filter(|_| !report.exhausted);
         let reason = if report.exhausted {
-            "the trait solver gave up proving it"
+            "the trait solver gave up proving it".to_owned()
+        } else if let Some(undecided) = undecided {
+            undecided_superclass_reason(db, undecided, &shown, site.type_var_names)
         } else {
             match &report.solution {
                 Solution::Unique { subst, evidence }
@@ -172,22 +190,40 @@ fn check_superclass_instances<'db>(
                 {
                     continue;
                 }
-                // A default impl proves it for every instantiation; which one
-                // may depend on the instantiation, but specialization solves
-                // the superclass again for the instantiated impl.
-                Solution::NoSolution if report.undecided_default.is_some() => continue,
-                Solution::Unique { .. } => "its proof leaves a type undetermined",
-                Solution::Ambiguous { .. } => "more than one impl or condition provides it",
-                Solution::NoSolution => "no impl provides it",
+                Solution::Unique { .. } => "its proof leaves a type undetermined".to_owned(),
+                Solution::Ambiguous { .. } => {
+                    "more than one impl or condition provides it".to_owned()
+                }
+                Solution::NoSolution => "no impl provides it".to_owned(),
             }
         };
-        let shown = display_pred_source(db, superclass, site.type_var_names);
         let on_type_parameter = matches!(
             superclass.kind(db),
             PredKind::InClass { main, .. } if matches!(main.kind(db), TyKind::BoundVar(_))
         );
         let help = if site.derived {
             format!("add an impl that provides `{shown}`, for example by deriving it as well")
+        } else if let Some(undecided) = undecided {
+            let conditions = undecided
+                .conditions
+                .iter()
+                .map(|condition| display_pred_source(db, *condition, site.type_var_names))
+                .collect::<Vec<_>>();
+            let goal = display_pred_source(db, undecided.goal, site.type_var_names);
+            let provided = if goal == shown {
+                "it".to_owned()
+            } else {
+                format!("`{goal}`")
+            };
+            if undecided.ties || conditions.is_empty() {
+                format!("require `{shown}` in this impl's `where` clause")
+            } else {
+                format!(
+                    "require `{}` in this impl's `where` clause, so that the default impl that \
+                     takes precedence provides {provided}, or require `{shown}` itself",
+                    conditions.join("`, `")
+                )
+            }
         } else if on_type_parameter {
             format!("require `{shown}` in this impl's `where` clause")
         } else {
@@ -197,11 +233,55 @@ fn check_superclass_instances<'db>(
             span: site.span.clone(),
             instance: display_pred_source(db, head, site.type_var_names),
             superclass: shown,
-            reason: reason.to_owned(),
+            reason,
             derived: site.derived,
             help,
         });
     }
+}
+
+/// Why a default impl does not prove a superclass, shown as `superclass`: another
+/// default impl may take precedence, or apply as well, once the type parameters
+/// are instantiated. The default may decide the superclass itself or a goal its
+/// proof needs.
+fn undecided_superclass_reason<'db>(
+    db: &'db dyn Db,
+    undecided: &UndecidedDefault<'db>,
+    superclass: &str,
+    type_var_names: &[String],
+) -> String {
+    let goal = display_pred_source(db, undecided.goal, type_var_names);
+    let (subject, decided) = if goal == superclass {
+        (String::new(), "it")
+    } else {
+        (format!("its proof needs `{goal}`, and "), "that")
+    };
+    let competitor =
+        instance_head_source(db, undecided.competitor).unwrap_or_else(|| "_".to_owned());
+    let conditions = undecided
+        .conditions
+        .iter()
+        .map(|condition| display_pred_source(db, *condition, type_var_names))
+        .collect::<Vec<_>>();
+    let effect = if undecided.ties {
+        "applies as well"
+    } else {
+        "takes precedence"
+    };
+    let place = if conditions.is_empty() {
+        "for some instantiations of the type parameters".to_owned()
+    } else {
+        format!("wherever `{}` holds", conditions.join("`, `"))
+    };
+    let ambiguous = if undecided.ties {
+        ", and there the superclass is ambiguous"
+    } else {
+        ""
+    };
+    format!(
+        "{subject}which impl provides {decided} depends on how the type parameters are \
+         instantiated: default impl `{competitor}` {effect} {place}{ambiguous}"
+    )
 }
 
 #[derive(Clone)]
@@ -290,6 +370,47 @@ fn check_overlapping_default<'db>(
         });
     }
     priors.push(head);
+}
+
+/// The heads of the implementations derived for a type that a hand-written impl of the same
+/// class overlaps, for the classes in `classes`: a type's `MethodFields`, and the `ABIAttribs`,
+/// `ABIEncode` and `ABIDecode` of a type whose module derives ABI codecs (`std.ABIGeneric`).
+/// Each head is reported at the type's name.
+fn add_derived_overlap_heads<'db>(
+    db: &'db dyn Db,
+    env: TraitEnvId<'db>,
+    classes: &FxHashSet<ClassId<'db>>,
+    heads: &mut FxHashMap<ClassId<'db>, Vec<InstanceHead<'db>>>,
+) {
+    if classes.is_empty() {
+        return;
+    }
+    for clause in env.clauses_ref(db) {
+        let (ClauseOrigin::Derived(DerivedClauseKind::MethodFields { adt })
+        | ClauseOrigin::Derived(DerivedClauseKind::AbiAttribs { adt })
+        | ClauseOrigin::Derived(DerivedClauseKind::AbiEncode { adt })
+        | ClauseOrigin::Derived(DerivedClauseKind::AbiDecode { adt, .. })) = clause.origin
+        else {
+            continue;
+        };
+        let PredKind::InClass { class, .. } = clause.head.kind(db) else {
+            continue;
+        };
+        if !classes.contains(class) {
+            continue;
+        }
+        let source = parse_file_to_hir(db, adt.file(db)).module(db);
+        let span = source.items(db).iter().find_map(|item| match item {
+            Item::AdtDef(def) if def.def_id_value(db) == adt => {
+                Some(LabelSpan::from_span(db, def.name_elem(db).span(db)))
+            }
+            _ => None,
+        });
+        heads.entry(*class).or_default().push(InstanceHead {
+            pred: clause.head,
+            span,
+        });
+    }
 }
 
 fn add_builtin_str_heads<'db>(

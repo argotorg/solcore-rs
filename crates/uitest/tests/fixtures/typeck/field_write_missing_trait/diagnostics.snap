@@ -1,0 +1,25 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/field_write_missing_trait/main.sol
+---
+error[SC0207]: no matching writer for assignment to `storage<word>`
+  --> /main/main.sol:20:9
+   |
+19 |     function setx() {
+20 |         x = 8;
+   |         ^ this assignment needs a writer
+21 |     }
+   |
+   = note: the `CanWrite` trait is not available for this storage reference
+---
+
+error[SC0207]: no matching writer for assignment to `storage<word>`
+  --> /main/main.sol:25:9
+   |
+24 |         let v = 8;
+25 |         x = v;
+   |         ^ this assignment needs a writer
+26 |     }
+   |
+   = note: the `CanWrite` trait is not available for this storage reference

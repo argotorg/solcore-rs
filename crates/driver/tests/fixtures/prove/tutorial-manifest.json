@@ -1,0 +1,21 @@
+{"version": "1.2.0",
+ "packagesDir": ".lake/packages",
+ "packages":
+ [{"type": "path",
+   "scope": "",
+   "name": "StdProofs",
+   "manifestFile": "lake-manifest.json",
+   "inherited": false,
+   "dir": ".solcore/StdProofs",
+   "configFile": "lakefile.lean"},
+  {"type": "path",
+   "scope": "",
+   "name": "«solcore-lean»",
+   "manifestFile": "lake-manifest.json",
+   "inherited": false,
+   "dir":
+   "../../../lean",
+   "configFile": "lakefile.lean"}],
+ "name": "VaultProofs",
+ "lakeDir": ".lake",
+ "fixedToolchain": false}

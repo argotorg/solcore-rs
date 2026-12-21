@@ -1,0 +1,170 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/yul_control/main.sol
+---
+error[SC0251]: Yul `break` requires a Yul for-loop body in this assembly block
+ --> /main/main.sol:5:9
+  |
+4 |     assembly {
+5 |         break
+  |         ^^^^^ no enclosing Yul for-loop body here
+6 |         if 1 {
+  |
+---
+
+error[SC0251]: Yul `continue` requires a Yul for-loop body in this assembly block
+ --> /main/main.sol:7:13
+  |
+6 |         if 1 {
+7 |             continue
+  |             ^^^^^^^^ no enclosing Yul for-loop body here
+8 |         }
+  |
+---
+
+error[SC0251]: Yul `break` requires a Yul for-loop body in this assembly block
+  --> /main/main.sol:16:17
+   |
+15 |             if 1 {
+16 |                 break
+   |                 ^^^^^ in this Yul for-loop initializer
+17 |             }
+   |
+---
+
+error[SC0251]: Yul `continue` requires a Yul for-loop body in this assembly block
+  --> /main/main.sol:19:13
+   |
+18 |         } 0 {
+19 |             continue
+   |             ^^^^^^^^ in this Yul for-loop post block
+20 |         } {}
+   |
+---
+
+error[SC0251]: Yul `continue` requires a Yul for-loop body in this assembly block
+  --> /main/main.sol:22:13
+   |
+21 |         for {
+22 |             continue
+   |             ^^^^^^^^ in this Yul for-loop initializer
+23 |         } 0 {
+   |
+---
+
+error[SC0251]: Yul `break` requires a Yul for-loop body in this assembly block
+  --> /main/main.sol:25:17
+   |
+24 |             if 1 {
+25 |                 break
+   |                 ^^^^^ in this Yul for-loop post block
+26 |             }
+   |
+---
+
+error[SC0251]: Yul `continue` requires a Yul for-loop body in this assembly block
+  --> /main/main.sol:30:17
+   |
+29 |             function f() {
+30 |                 continue
+   |                 ^^^^^^^^ no enclosing Yul for-loop body here
+31 |                 break
+   |
+---
+
+error[SC0251]: Yul `break` requires a Yul for-loop body in this assembly block
+  --> /main/main.sol:31:17
+   |
+30 |                 continue
+31 |                 break
+   |                 ^^^^^ no enclosing Yul for-loop body here
+32 |             }
+   |
+---
+
+error[SC0251]: Yul `break` requires a Yul for-loop body in this assembly block
+  --> /main/main.sol:34:17
+   |
+33 |             for {
+34 |                 break
+   |                 ^^^^^ in this Yul for-loop initializer
+35 |             } 1 {
+   |
+---
+
+error[SC0251]: Yul `continue` requires a Yul for-loop body in this assembly block
+  --> /main/main.sol:36:17
+   |
+35 |             } 1 {
+36 |                 continue
+   |                 ^^^^^^^^ in this Yul for-loop post block
+37 |             } {}
+   |
+---
+
+error[SC0251]: Yul `leave` requires a Yul function defined in this assembly block
+  --> /main/main.sol:47:9
+   |
+46 |         }
+47 |         leave
+   |         ^^^^^ no enclosing Yul function here
+48 |     }
+   |
+---
+
+error[SC0251]: Yul `leave` requires a Yul function defined in this assembly block
+  --> /main/main.sol:52:13
+   |
+51 |         case 0 {
+52 |             leave
+   |             ^^^^^ no enclosing Yul function here
+53 |         }
+   |
+---
+
+error[SC0251]: Yul `leave` requires a Yul function defined in this assembly block
+  --> /main/main.sol:55:13
+   |
+54 |         for {} n {} {
+55 |             leave
+   |             ^^^^^ no enclosing Yul function here
+56 |         }
+   |
+---
+
+error[SC0251]: Yul `break` requires a Yul for-loop body in this assembly block
+  --> /main/main.sol:63:13
+   |
+62 |         assembly {
+63 |             break
+   |             ^^^^^ no enclosing Yul for-loop body here
+64 |         }
+   |
+   = note: an assembly block cannot break or continue a source loop
+---
+
+error[SC0251]: Yul `continue` requires a Yul for-loop body in this assembly block
+  --> /main/main.sol:69:17
+   |
+68 |             if 1 {
+69 |                 continue
+   |                 ^^^^^^^^ no enclosing Yul for-loop body here
+70 |             }
+   |
+   = note: an assembly block cannot break or continue a source loop
+---
+
+error[SC0250]: local `x` may be read before it is assigned
+  --> /main/main.sol:83:12
+   |
+75 | function readAfterLocalLeave() returns (word) {
+76 |     let x: word;
+   |         - declared without an initializer
+77 |     assembly {
+...
+82 |     }
+83 |     return x;
+   |            ^ read here
+84 | }
+   |

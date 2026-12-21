@@ -1,0 +1,41 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/manual_abi_decode_derived_overlap_in_contract/main.sol
+---
+error[SC0218]: Overlapping impls are not supported
+               impl:
+               ABIDecoder<X, CalldataWordReader>: ABIDecode<X>
+               overlaps with:
+               ABIDecoder<X, _>: ABIDecode<X>
+  --> /main/main.sol:16:6
+   |
+ 7 |
+ 8 | enum X {
+   |      - previous overlapping impl
+ 9 |     X(uint256)
+...
+15 |
+16 | impl ABIDecode<ABIDecoder<X, CalldataWordReader>, X> {
+   |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ overlapping impl
+17 |     function decode(d: ABIDecoder<X, CalldataWordReader>, offset: word) returns (X) {
+   |
+---
+
+error[SC0218]: Overlapping impls are not supported
+               impl:
+               ABIDecoder<Y, r>: ABIDecode<Y>
+               overlaps with:
+               ABIDecoder<Y, _>: ABIDecode<Y>
+  --> /main/main.sol:22:9
+   |
+11 |
+12 | enum Y {
+   |      - previous overlapping impl
+13 |     Y(uint256)
+...
+21 |
+22 | impl<r> ABIDecode<ABIDecoder<Y, r>, Y> where r: WordReader {
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ overlapping impl
+23 |     function decode(d: ABIDecoder<Y, r>, offset: word) returns (Y) {
+   |

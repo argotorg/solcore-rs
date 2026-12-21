@@ -1,0 +1,144 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/fixed_integer_representation/main.sol
+---
+error[SC0122]: the constructor of `uint8` is not exported by module `std.unsigned`
+  --> /main/main.sol:9:18
+   |
+ 8 | function qualified(w: word) returns (uint8) {
+ 9 |     return uint8.uint8(w);
+   |                  ^^^^^ constructor not exported
+10 | }
+   |
+  ::: /std/unsigned.sol:26
+   |
+26 | // --- uint8 (8-bit unsigned) ---
+27 | struct uint8 {
+   |        ----- constructor declared here
+28 |     value: word;
+   |
+   = note: module `std.unsigned` exports `uint8` without this constructor
+---
+
+error[SC0101]: undefined name: int8
+  --> /main/main.sol:12:13
+   |
+11 | function short(w: word) returns (int8) {
+12 |     return .int8(w);
+   |             ^^^^ unknown name
+13 | }
+   |
+   = help: did you mean `uint8`?
+---
+
+error[SC0122]: the constructor of `uint8` is not exported by module `std.unsigned`
+  --> /main/main.sol:15:18
+   |
+14 | function reference() returns (function (word) returns (uint8)) {
+15 |     return uint8.uint8;
+   |                  ^^^^^ constructor not exported
+16 | }
+   |
+  ::: /std/unsigned.sol:26
+   |
+26 | // --- uint8 (8-bit unsigned) ---
+27 | struct uint8 {
+   |        ----- constructor declared here
+28 |     value: word;
+   |
+   = note: module `std.unsigned` exports `uint8` without this constructor
+---
+
+error[SC0122]: the constructor of `uint8` is not exported by module `std.unsigned`
+  --> /main/main.sol:19:14
+   |
+18 |     match (x) {
+19 |         case uint8(w) {
+   |              ^^^^^ constructor not exported
+20 |             return w;
+   |
+  ::: /std/unsigned.sol:26
+   |
+26 | // --- uint8 (8-bit unsigned) ---
+27 | struct uint8 {
+   |        ----- constructor declared here
+28 |     value: word;
+   |
+   = note: module `std.unsigned` exports `uint8` without this constructor
+---
+
+error[SC0122]: field `value` of `int8` is not exported by module `std.signed`
+  --> /main/main.sol:25:14
+   |
+24 | function field(x: int8) returns (word) {
+25 |     return x.value;
+   |              ^^^^^ field not exported
+26 | }
+   |
+  ::: /std/signed.sol:19
+   |
+19 | struct int8 {
+20 |     value: word;
+   |     ----- field declared here
+21 | }
+   |
+   = note: module `std.signed` exports `int8` without its constructor, which also hides its fields
+---
+
+error[SC0122]: field `value` of `uint8` is not exported by module `std.unsigned`
+  --> /main/main.sol:28:7
+   |
+27 | function assign(x: uint8, w: word) returns (uint8) {
+28 |     x.value = w;
+   |       ^^^^^ field not exported
+29 |     return x;
+   |
+  ::: /std/unsigned.sol:27
+   |
+27 | struct uint8 {
+28 |     value: word;
+   |     ----- field declared here
+29 | }
+   |
+   = note: module `std.unsigned` exports `uint8` without its constructor, which also hides its fields
+---
+
+error[SC0207]: cannot satisfy trait constraint: uint8: Generic<word>
+  --> /main/main.sol:32:12
+   |
+31 | function generic(w: word) returns (uint8) {
+32 |     return Generic.to(w);
+   |            ^^^^^^^^^^^^^ constraint originates here
+33 | }
+   |
+   = note: no visible impl matches `uint8: Generic<word>`
+   = help: add a matching impl or strengthen the surrounding type context
+---
+
+error[SC0204]: Yul reference `x` requires word type, got uint8
+  --> /main/main.sol:36:9
+   |
+35 |     assembly {
+36 |         x := w
+   |         ^ Yul reference has non-word type
+37 |     }
+   |
+---
+
+error[SC0122]: field `value` of `uint8` is not exported by module `std.unsigned`
+  --> /main/main.sol:44:16
+   |
+43 |     function main() public returns (word) {
+44 |         stored.value = 256;
+   |                ^^^^^ field not exported
+45 |         return 0;
+   |
+  ::: /std/unsigned.sol:27
+   |
+27 | struct uint8 {
+28 |     value: word;
+   |     ----- field declared here
+29 | }
+   |
+   = note: module `std.unsigned` exports `uint8` without its constructor, which also hides its fields

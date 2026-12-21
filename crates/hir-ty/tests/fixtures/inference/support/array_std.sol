@@ -1,6 +1,6 @@
 pragma solcore;
 
-export { memory(*), storage(*), calldata(*), DynArray, array(*), uint256(*), address(*), string, Encoded(*), Decoded(*), concatLit, Add, Array, ArrayPush, Length, Typedef, CanStore, RValueIdxAccess };
+export { memory(*), storage(*), calldata(*), DynArray, array(*), mapping(*), uint256(*), address(*), string, Encoded(*), Decoded(*), concatLit, Add, Array, ArrayPush, Length, Typedef, CanStore, CanWrite, RValueIdxAccess };
 
 enum memory<t> {
     memory(word)
@@ -14,6 +14,9 @@ enum calldata<t> {
 enum DynArray<t> {}
 enum array<t> {
     array(word)
+}
+enum mapping<k, v> {
+    mapping(word)
 }
 enum uint256 {
     uint256(word)
@@ -85,41 +88,69 @@ impl<i> RValueIdxAccess<(calldata<array<Encoded>>, i), Decoded> where i: Typedef
     }
 }
 
+trait CanWrite<dst, value> {
+    function write(dst: dst, value: value) returns ();
+}
+
 trait CanStore<dst, value> {
-    function store(dst: dst, value: value) returns ();
+    function store(dst: dst, value: value) returns () where dst: CanWrite<value>;
     function load(dst: dst) returns (value);
 }
 
-impl CanStore<storage<word>, word> {
-    function store(dst: storage<word>, value: word) returns () {
+impl CanWrite<storage<word>, word> {
+    function write(dst: storage<word>, value: word) returns () {
         return ();
+    }
+}
+
+impl CanStore<storage<word>, word> {
+    function store(dst: storage<word>, value: word) returns () where storage<word>: CanWrite<word> {
+        CanWrite.write(dst, value);
     }
     function load(dst: storage<word>) returns (word) {
         return 0;
     }
 }
 
-impl CanStore<storage<uint256>, uint256> {
-    function store(dst: storage<uint256>, value: uint256) returns () {
+impl CanWrite<storage<uint256>, uint256> {
+    function write(dst: storage<uint256>, value: uint256) returns () {
         return ();
+    }
+}
+
+impl CanStore<storage<uint256>, uint256> {
+    function store(dst: storage<uint256>, value: uint256) returns () where storage<uint256>: CanWrite<uint256> {
+        CanWrite.write(dst, value);
     }
     function load(dst: storage<uint256>) returns (uint256) {
         return uint256(0);
     }
 }
 
-impl CanStore<storage<string>, memory<string>> {
-    function store(dst: storage<string>, value: memory<string>) returns () {
+impl CanWrite<storage<string>, memory<string>> {
+    function write(dst: storage<string>, value: memory<string>) returns () {
         return ();
+    }
+}
+
+impl CanStore<storage<string>, memory<string>> {
+    function store(dst: storage<string>, value: memory<string>) returns () where storage<string>: CanWrite<memory<string>> {
+        CanWrite.write(dst, value);
     }
     function load(dst: storage<string>) returns (memory<string>) {
         return memory(0);
     }
 }
 
-impl CanStore<storage<array<word>>, storage<array<word>>> {
-    function store(dst: storage<array<word>>, value: storage<array<word>>) returns () {
+impl CanWrite<storage<array<word>>, storage<array<word>>> {
+    function write(dst: storage<array<word>>, value: storage<array<word>>) returns () {
         return ();
+    }
+}
+
+impl CanStore<storage<array<word>>, storage<array<word>>> {
+    function store(dst: storage<array<word>>, value: storage<array<word>>) returns () where storage<array<word>>: CanWrite<storage<array<word>>> {
+        CanWrite.write(dst, value);
     }
     function load(dst: storage<array<word>>) returns (storage<array<word>>) {
         return dst;
@@ -150,7 +181,7 @@ impl<t> Array<storage<array<t>>> {
     }
 }
 
-impl<t, elem> ArrayPush<storage<array<t>>, elem> where storage<t>: CanStore<elem> {
+impl<t, elem> ArrayPush<storage<array<t>>, elem> where storage<t>: CanWrite<elem> {
     function push(value: storage<array<t>>, elem: elem) returns () {
         return ();
     }

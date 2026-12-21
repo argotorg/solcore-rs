@@ -1115,6 +1115,7 @@ fn display_type_ref<'db>(db: &'db dyn hir_ty::Db, ty: TypeRef<'db>) -> String {
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
+        TypeRefKind::Resolved { ty, .. } => ty.display(db),
         TypeRefKind::Error { .. } => "<error type>".to_owned(),
     }
 }

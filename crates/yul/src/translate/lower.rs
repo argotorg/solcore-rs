@@ -619,14 +619,19 @@ fn main_result_return_block() -> Vec<Stmt> {
 }
 
 fn revert_stmts(message: &str) -> Vec<Stmt> {
-    vec![
-        Stmt::Expr(Expr::call(
+    let mut stmts = Vec::new();
+    for (i, word) in hull::revert_words(message).enumerate() {
+        stmts.push(Stmt::Expr(Expr::call(
             "mstore",
-            vec![Expr::number("0"), Expr::string(message)],
-        )),
-        Stmt::Expr(Expr::call(
-            "revert",
-            vec![Expr::number("0"), Expr::number(message.len().to_string())],
-        )),
-    ]
+            vec![
+                Expr::number((32 * i).to_string()),
+                Expr::Lit(Literal::Hex(format!("0x{}", hull::hex_bytes(&word)))),
+            ],
+        )));
+    }
+    stmts.push(Stmt::Expr(Expr::call(
+        "revert",
+        vec![Expr::number("0"), Expr::number(message.len().to_string())],
+    )));
+    stmts
 }

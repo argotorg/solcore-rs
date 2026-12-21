@@ -1,0 +1,131 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/yul_namespace/main.sol
+---
+error[SC0125]: variable and Yul function share the name `p`
+ --> /main/main.sol:6:18
+  |
+2 |
+3 | function source(p: word) {
+  |                 - previous declaration
+4 |     let v: word = 1;
+5 |     assembly {
+6 |         function p() {}
+  |                  ^ conflicting declaration
+7 |         if 1 {
+  |
+---
+
+error[SC0125]: variable and Yul function share the name `v`
+ --> /main/main.sol:8:22
+  |
+3 | function source(p: word) {
+4 |     let v: word = 1;
+  |         - previous declaration
+5 |     assembly {
+6 |         function p() {}
+7 |         if 1 {
+8 |             function v() {}
+  |                      ^ conflicting declaration
+9 |         }
+  |
+---
+
+error[SC0125]: variable and Yul function share the name `a`
+  --> /main/main.sol:16:18
+   |
+14 |     assembly {
+15 |         let a := 1
+   |             - previous declaration
+16 |         function a() {}
+   |                  ^ conflicting declaration
+17 |         function b() {}
+   |
+---
+
+error[SC0125]: variable and Yul function share the name `b`
+  --> /main/main.sol:18:13
+   |
+16 |         function a() {}
+17 |         function b() {}
+   |                  - previous declaration
+18 |         let b := 2
+   |             ^ conflicting declaration
+19 |     }
+   |
+---
+
+error[SC0125]: variable and Yul function share the name `v`
+  --> /main/main.sol:26:22
+   |
+23 |     assembly {
+24 |         let v := 1
+   |             - previous declaration
+25 |         {
+26 |             function v() {}
+   |                      ^ conflicting declaration
+27 |         }
+   |
+---
+
+error[SC0125]: variable and Yul function share the name `f`
+  --> /main/main.sol:31:18
+   |
+28 |         {
+29 |             let f := 2
+   |                 - previous declaration
+30 |         }
+31 |         function f() {}
+   |                  ^ conflicting declaration
+32 |     }
+   |
+---
+
+error[SC0125]: variable and Yul function share the name `sibling`
+  --> /main/main.sol:38:20
+   |
+36 |     assembly {
+37 |         function sibling() {}
+   |                  ------- previous declaration
+38 |         function p(sibling) {}
+   |                    ^^^^^^^ conflicting declaration
+39 |         function r() -> sibling {}
+   |
+---
+
+error[SC0125]: variable and Yul function share the name `sibling`
+  --> /main/main.sol:39:25
+   |
+36 |     assembly {
+37 |         function sibling() {}
+   |                  ------- previous declaration
+38 |         function p(sibling) {}
+39 |         function r() -> sibling {}
+   |                         ^^^^^^^ conflicting declaration
+40 |         function own(own) {}
+   |
+---
+
+error[SC0125]: variable and Yul function share the name `own`
+  --> /main/main.sol:40:22
+   |
+39 |         function r() -> sibling {}
+40 |         function own(own) {}
+   |                  --- ^^^ conflicting declaration
+   |                  |
+   |                  previous declaration
+41 |         function nestedName(x) {
+   |
+---
+
+error[SC0125]: variable and Yul function share the name `x`
+  --> /main/main.sol:42:22
+   |
+40 |         function own(own) {}
+41 |         function nestedName(x) {
+   |                             - previous declaration
+42 |             function x() {}
+   |                      ^ conflicting declaration
+43 |         }
+   |

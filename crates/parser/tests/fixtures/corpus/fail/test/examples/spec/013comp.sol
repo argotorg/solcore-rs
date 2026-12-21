@@ -1,17 +1,17 @@
 pragma solcore;
 
 contract Compose {
-    function compose<a, b, c>(f: function (b) returns (c), g: function (a) returns (b)) public {
+    function compose<a, b, c>(f: function (b) returns (c), g: function (a) returns (b)) {
         return lam (x) {
             return f(g(x));
         };
     }
 
-    function id<a>(x: a) public {
+    function id<a>(x: a) {
         return x;
     }
 
-    function idid() public {
+    function idid() {
         return compose(id, id);
     }
 

@@ -1,0 +1,153 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/yul_result_counts/main.sol
+---
+error[SC0445]: inline assembly let binding returns 0 values, expected 1
+ --> /main/main.sol:7:18
+  |
+6 |         function two() -> a, b {}
+7 |         let x := stop()
+  |                  ^^^^^^ this call produces no value
+8 |         x := invalid()
+  |
+---
+
+error[SC0445]: inline assembly assignment returns 0 values, expected 1
+ --> /main/main.sol:8:14
+  |
+7 |         let x := stop()
+8 |         x := invalid()
+  |              ^^^^^^^^^ this call produces no value
+9 |         let y, z := revert(0, 0)
+  |
+---
+
+error[SC0203]: Yul let expects 2 arguments, but 0 were provided
+  --> /main/main.sol:9:9
+   |
+ 8 |         x := invalid()
+ 9 |         let y, z := revert(0, 0)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^ wrong number of arguments
+10 |         let a := two()
+   |
+   = note: expected 2 arguments
+   = note: found 0 arguments
+---
+
+error[SC0203]: Yul let expects 1 argument, but 2 were provided
+  --> /main/main.sol:10:9
+   |
+ 9 |         let y, z := revert(0, 0)
+10 |         let a := two()
+   |         ^^^^^^^^^^^^^^ wrong number of arguments
+11 |         a := none()
+   |
+   = note: expected 1 argument
+   = note: found 2 arguments
+---
+
+error[SC0203]: Yul assignment expects 1 argument, but 0 were provided
+  --> /main/main.sol:11:9
+   |
+10 |         let a := two()
+11 |         a := none()
+   |         ^^^^^^^^^^^ wrong number of arguments
+12 |         pop(revert(0, 0))
+   |
+   = note: expected 1 argument
+   = note: found 0 arguments
+---
+
+error[SC0449]: inline assembly argument does not produce a value
+  --> /main/main.sol:12:13
+   |
+11 |         a := none()
+12 |         pop(revert(0, 0))
+   |             ^^^^^^^^^^^^ one value required here
+13 |         pop(selfdestruct(0))
+   |
+---
+
+error[SC0449]: inline assembly argument does not produce a value
+  --> /main/main.sol:13:13
+   |
+12 |         pop(revert(0, 0))
+13 |         pop(selfdestruct(0))
+   |             ^^^^^^^^^^^^^^^ one value required here
+14 |         pop(none())
+   |
+---
+
+error[SC0201]: type mismatch: expected word, found ()
+  --> /main/main.sol:14:13
+   |
+13 |         pop(selfdestruct(0))
+14 |         pop(none())
+   |             ^^^^^^ expression has mismatched type
+15 |         pop(two())
+   |
+   = note: expected type: word
+   = note: found type: ()
+---
+
+error[SC0201]: type mismatch: expected word, found pair<word, word>
+  --> /main/main.sol:15:13
+   |
+14 |         pop(none())
+15 |         pop(two())
+   |             ^^^^^ expression has mismatched type
+16 |         if none() {}
+   |
+   = note: expected type: word
+   = note: found type: pair<word, word>
+---
+
+error[SC0449]: inline assembly argument does not produce a value
+  --> /main/main.sol:16:12
+   |
+15 |         pop(two())
+16 |         if none() {}
+   |            ^^^^^^ one value required here
+17 |         for {} two() {} {}
+   |
+---
+
+error[SC0447]: inline assembly argument must produce one value, found 2
+  --> /main/main.sol:17:16
+   |
+16 |         if none() {}
+17 |         for {} two() {} {}
+   |                ^^^^^ one value required here
+18 |         switch stop()
+   |
+---
+
+error[SC0449]: inline assembly argument does not produce a value
+  --> /main/main.sol:18:16
+   |
+17 |         for {} two() {} {}
+18 |         switch stop()
+   |                ^^^^^^ one value required here
+19 |         case 0 {}
+   |
+---
+
+error[SC0446]: inline assembly expression statement must produce 0 values, found 2
+  --> /main/main.sol:20:9
+   |
+19 |         case 0 {}
+20 |         two()
+   |         ^^^^^ unused Yul result
+21 |         add(1, 2)
+   |
+---
+
+error[SC0446]: inline assembly expression statement must produce 0 values, found 1
+  --> /main/main.sol:21:9
+   |
+20 |         two()
+21 |         add(1, 2)
+   |         ^^^^^^^^^ unused Yul result
+22 |     }
+   |

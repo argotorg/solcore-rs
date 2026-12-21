@@ -13,7 +13,7 @@ contract Erc7201Lit {
     }
 
     // keccakWordLit on its own: keccak of a word's 32-byte big-endian form.
-    function wordHash() public returns (word) {
+    function wordHash() returns (word) {
         return keccakWordLit(0);
     }
 }

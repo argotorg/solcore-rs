@@ -3,7 +3,7 @@ source: crates/test-utils/src/lib.rs
 expression: rendered
 input_file: crates/uitest/tests/fixtures/typeck/interface_without_std_external/main.sol
 ---
-error[SC0123]: the code generated for interface `IToken` uses names that are not in scope
+error[SC0129]: the code generated for interface `IToken` uses names that are not in scope
  --> /main/main.sol:6:11
   |
 5 | // The handle type and the calls of an interface come from std.external.

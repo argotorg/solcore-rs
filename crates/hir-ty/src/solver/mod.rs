@@ -94,39 +94,41 @@ pub(crate) use coherence::{
     default_skipped_for_type_parameter, instance_head_source, without_comptime,
 };
 pub(crate) use derived_abi::{
-    AbiEvidenceRole, definition_supports_derived_abi, derived_abi_delegated_evidence,
-    ty_mentions_adt as derived_abi_rep_mentions_adt,
+    AbiEvidenceRole, MissingAbiDerivation, definition_abi_derivation,
+    derived_abi_delegated_evidence, ty_mentions_adt as derived_abi_rep_mentions_adt,
 };
 use derived_abi::{
     DerivedAbiClauseSource, push_derived_abi_clauses, resolved_abi_clause_source,
     visible_abi_clause_source,
 };
+pub use derived_abi::{derived_abi_frames_tuple, derived_abi_tuple_ty};
 pub(crate) use derived_class::class_derivation_diagnostics;
 pub use derived_class::derived_class_plans;
 use derived_class::derived_class_plans_with_resolutions;
 use derived_class::derived_class_target_span;
+pub(crate) use derived_generic::MethodFieldsShape;
 pub use derived_generic::{
-    derived_generic_instance_plan, derived_generic_plan, generic_derivation_diagnostics,
+    derived_generic_instance_plan, derived_generic_plan, generic_class_for_module,
+    generic_derivation_diagnostics,
 };
 use derived_generic::{
     derived_generic_instance_plan_with_resolutions, derived_generic_plan_with_resolutions,
     imported_generic_class, local_adt_infos, local_generic_class, visible_generic_class,
 };
-pub(crate) use derived_storage::{
-    DerivedCanStoreImplementationFailure, contract_field_storage_predicate,
-    derived_can_store_implementation_failure,
-};
+pub use derived_storage::is_store_writer;
 use derived_storage::{
     DerivedStorageClauseSource, push_derived_storage_clauses, resolved_storage_clause_source,
     visible_storage_clause_source,
 };
+pub(crate) use derived_storage::{contract_field_storage_predicate, storage_access_note};
 use display::{display_scheme_source, display_vars};
 use engine::{Answer, TabledEngine};
 #[cfg(test)]
 pub(crate) use engine::{MAX_TABLE_ANSWERS, MAX_TERM_SIZE};
 pub use env::{
-    direct_superclass_predicates, trait_env_for_module, trait_env_from_module_resolution,
-    trait_env_from_module_resolution_and_imports, trait_env_with_givens,
+    declared_superclass_predicates, direct_superclass_predicates, trait_env_for_module,
+    trait_env_from_module_resolution, trait_env_from_module_resolution_and_imports,
+    trait_env_with_givens,
 };
 use evidence::{apply_evidence, clause_evidence, solution_from_answers};
 use instance_facts::{InstanceFact, module_instance_facts};
@@ -201,6 +203,11 @@ pub enum BaseTraitEnvSource<'db> {
     Resolved {
         /// Clause subsets in final solver concatenation order.
         clause_sets: Vec<TraitClauseSetId<'db>>,
+    },
+    /// The clauses available while proving generated storage methods.
+    StorageDerivation {
+        /// The defining module's clauses with only proven access impls.
+        clauses: TraitClauseSetId<'db>,
     },
 }
 
@@ -301,6 +308,11 @@ pub enum DerivedClauseKind<'db> {
         /// ADT whose `Generic` instance was synthesized.
         adt: DefId<'db>,
     },
+    /// Method spelling delegated to the signature shape of the declared fields.
+    MethodFields {
+        /// Nominal type whose declaration supplies the field lists.
+        adt: DefId<'db>,
+    },
     /// Concrete `T:ABIAttribs` instance backed by `T`'s Generic representation.
     AbiAttribs {
         /// ADT whose ABI metadata instance was synthesized.
@@ -328,6 +340,13 @@ pub enum DerivedClauseKind<'db> {
         /// ADT whose storage instance was synthesized.
         adt: DefId<'db>,
         /// `StorageSize` class used by the synthesized instance context.
+        storage_size: DefId<'db>,
+    },
+    /// Concrete `storage<T>: CanWrite<T>` impl backed by the Generic representation.
+    CanWrite {
+        /// ADT whose write instance was synthesized.
+        adt: DefId<'db>,
+        /// Size evidence used to locate the representation's fields.
         storage_size: DefId<'db>,
     },
     /// Class instance requested by an ADT `derive` attribute.
@@ -367,6 +386,10 @@ pub struct DerivedClassPlan<'db> {
 pub struct DerivedGenericPlan<'db> {
     /// ADT whose instance is synthesized.
     pub adt: DefId<'db>,
+    /// The binder of each of the ADT's own type parameters, in declaration
+    /// order. An ADT declared in a generic contract has the contract's type
+    /// parameters as binders before its own.
+    pub params: Vec<u32>,
     /// SOP representation type used by `Generic(rep)`.
     pub rep: Ty<'db>,
     /// Match arms for the synthesized `Generic.from` method.
@@ -536,7 +559,7 @@ pub struct SolverStats {
 
 /// Returns whether selected evidence introduces no variables beyond the goal
 /// and its local assumptions. A unique but open answer is still ambiguous.
-pub(crate) fn solver_answer_is_closed_over_goal<'db>(
+pub fn solver_answer_is_closed_over_goal<'db>(
     db: &'db dyn Db,
     goal: Pred<'db>,
     trait_env: TraitEnvId<'db>,

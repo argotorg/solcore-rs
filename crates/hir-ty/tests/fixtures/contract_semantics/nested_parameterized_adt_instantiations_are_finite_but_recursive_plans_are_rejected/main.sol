@@ -8,7 +8,7 @@ enum Box<a> {
     Box(a)
 }
 enum Node {
-    Node(Node)
+    Node(memory<Node>)
 }
 
 contract Finite {

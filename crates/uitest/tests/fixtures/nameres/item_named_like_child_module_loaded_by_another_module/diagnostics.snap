@@ -1,0 +1,22 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/nameres/item_named_like_child_module_loaded_by_another_module/main.sol
+---
+error[SC0128]: contract `C` is named like the module `main.C`, which the program loads
+ --> /main/main.sol:6:10
+  |
+5 |
+6 | contract C {
+  |          ^ contract `C`
+7 |     function f() returns (word) {
+  |
+ ::: /main/other.sol:2
+  |
+2 |
+3 | import main.C;
+  |        ------ the program loads `main.C` here
+4 |
+  |
+  = note: a name under `C` would name both a member of the contract and an item of the module `main.C`
+  = help: rename the contract or the module

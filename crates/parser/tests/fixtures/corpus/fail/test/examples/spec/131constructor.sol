@@ -4,13 +4,13 @@ pragma solcore;
 
 contract Counter {
 
-    function setCounter(v: word) public {
+    function setCounter(v: word) {
         assembly {
             sstore(0x00, v)
         }
     }
 
-    function getCounter() public returns (word) {
+    function getCounter() returns (word) {
         let res;
         assembly {
             res := sload(0x00)

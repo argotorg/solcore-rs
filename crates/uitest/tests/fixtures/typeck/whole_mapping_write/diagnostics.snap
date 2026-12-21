@@ -1,0 +1,195 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/whole_mapping_write/main.sol
+---
+error[SC0207]: cannot satisfy trait constraint: a: CanWrite<b>
+  --> /main/main.sol:48:23
+   |
+47 |
+48 | function missingWrite<a, b>(p: a, v: b) where a: CanStore<b> {
+   |                       ^ constraint originates here
+49 |     CanStore.store(p, v);
+   |
+   = note: no visible impl matches `a: CanWrite<b>`
+   = help: add a matching impl or strengthen the surrounding type context
+---
+
+error[SC0207]: a mapping cannot be assigned as a whole
+  --> /main/main.sol:59:9
+   |
+58 |     constructor() {
+59 |         m = n;
+   |         ^ whole mapping write
+60 |     }
+   |
+---
+
+error[SC0207]: a mapping cannot be assigned as a whole
+  --> /main/main.sol:63:9
+   |
+62 |     function unused() {
+63 |         m = n;
+   |         ^ whole mapping write
+64 |     }
+   |
+---
+
+error[SC0207]: a mapping cannot be assigned as a whole
+  --> /main/main.sol:66:9
+   |
+65 |     function claimed() where storage<Map>: CanWrite<storage<Map>> {
+66 |         m = n;
+   |         ^ whole mapping write
+67 |     }
+   |
+---
+
+error[SC0207]: a mapping cannot be assigned as a whole
+  --> /main/main.sol:69:9
+   |
+68 |     function claimedCall() where storage<Map>: CanWrite<storage<Map>> {
+69 |         put(m, n);
+   |         ^^^^^^^^^ whole mapping write
+70 |     }
+   |
+---
+
+error[SC0207]: a mapping cannot be assigned as a whole
+  --> /main/main.sol:73:13
+   |
+72 |         if (false) {
+73 |             m = n;
+   |             ^ whole mapping write
+74 |         }
+   |
+---
+
+error[SC0207]: a mapping cannot be assigned as a whole
+  --> /main/main.sol:77:9
+   |
+76 |     function element(k: uint256) public {
+77 |         nested[k] = n;
+   |         ^^^^^^^^^ whole mapping write
+78 |     }
+   |
+---
+
+error[SC0207]: a mapping cannot be assigned as a whole
+  --> /main/main.sol:81:9
+   |
+80 |         let ref = nested;
+81 |         ref[k] = n;
+   |         ^^^^^^ whole mapping write
+82 |     }
+   |
+---
+
+error[SC0207]: a mapping cannot be assigned as a whole
+  --> /main/main.sol:85:9
+   |
+84 |         let x = ByIndex(m);
+85 |         x[k] = n;
+   |         ^^^^ whole mapping write
+86 |     }
+   |
+---
+
+error[SC0207]: a mapping cannot be assigned as a whole
+  --> /main/main.sol:89:9
+   |
+88 |     function member() public {
+89 |         record.entries = mapping(7);
+   |         ^^^^^^^^^^^^^^ whole mapping write
+90 |     }
+   |
+---
+
+error[SC0207]: a mapping cannot be assigned as a whole
+  --> /main/main.sol:93:9
+   |
+92 |         let rec: Record = record;
+93 |         rec.entries = mapping(7);
+   |         ^^^^^^^^^^^ whole mapping write
+94 |     }
+   |
+---
+
+error[SC0207]: a mapping cannot be assigned as a whole
+  --> /main/main.sol:96:9
+   |
+95 |     function memberRef() public {
+96 |         record.entries = n;
+   |         ^^^^^^^^^^^^^^ whole mapping write
+97 |     }
+   |
+---
+
+error[SC0207]: a mapping cannot be assigned as a whole
+   --> /main/main.sol:99:9
+    |
+ 98 |     function store() public {
+ 99 |         CanStore.store(m, n);
+    |         ^^^^^^^^^^^^^^^^^^^^ whole mapping write
+100 |     }
+    |
+---
+
+error[SC0207]: a mapping cannot be assigned as a whole
+   --> /main/main.sol:102:9
+    |
+101 |     function write() public {
+102 |         CanWrite.write(m, n);
+    |         ^^^^^^^^^^^^^^^^^^^^ whole mapping write
+103 |     }
+    |
+---
+
+error[SC0207]: a mapping cannot be assigned as a whole
+   --> /main/main.sol:105:9
+    |
+104 |     function assign() public {
+105 |         Assign.assign(m, n);
+    |         ^^^^^^^^^^^^^^^^^^^ whole mapping write
+106 |     }
+    |
+---
+
+error[SC0207]: a mapping cannot be assigned as a whole
+   --> /main/main.sol:108:9
+    |
+107 |     function helper() public {
+108 |         assignRef(m, n);
+    |         ^^^^^^^^^^^^^^^ whole mapping write
+109 |     }
+    |
+---
+
+error[SC0207]: a mapping cannot be assigned as a whole
+   --> /main/main.sol:111:9
+    |
+110 |     function generic() public {
+111 |         put(m, n);
+    |         ^^^^^^^^^ whole mapping write
+112 |     }
+    |
+---
+
+error[SC0207]: a mapping cannot be assigned as a whole
+   --> /main/main.sol:114:69
+    |
+113 |     function methodValue() public {
+114 |         let f: function (storage<Map>, storage<Map>) returns (()) = CanStore.store;
+    |                                                                     ^^^^^^^^^^^^^^ whole mapping write
+115 |         f(m, n);
+    |
+---
+
+error[SC0207]: a mapping cannot be assigned as a whole
+   --> /main/main.sol:119:9
+    |
+118 |         let a: storage<array<Map>> = storage(7);
+119 |         ArrayPush.push(a, m);
+    |         ^^^^^^^^^^^^^^^^^^^^ whole mapping write
+120 |     }
+    |

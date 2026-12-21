@@ -1,0 +1,87 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/value_member_write_exclusions/main.sol
+---
+error[SC0257]: cannot assign to comptime binding `p`
+  --> /main/main.sol:16:5
+   |
+14 | function staged() returns (word) {
+15 |     let p: comptime<P> = P(1);
+   |         - declared comptime here
+16 |     p.x = 1;
+   |     ^^^^^^^^ assigned here
+17 |     return p.x;
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `p`
+  --> /main/main.sol:20:5
+   |
+18 | }
+19 | function stagedParam(comptime p: P) returns (word) {
+   |                               - declared comptime here
+20 |     p.x = 1;
+   |     ^^^^^^^^ assigned here
+21 |     return p.x;
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0201]: type mismatch: expected struct field of a contract storage variable, found non-storage struct field assignment
+  --> /main/main.sol:24:5
+   |
+23 | function mem(p: memory<P>) {
+24 |     p.x = 1;
+   |     ^^^ expression has mismatched type
+25 | }
+   |
+   = note: expected type: struct field of a contract storage variable
+   = note: found type: non-storage struct field assignment
+---
+
+error[SC0205]: cannot resolve field `x`
+  --> /main/main.sol:24:7
+   |
+23 | function mem(p: memory<P>) {
+24 |     p.x = 1;
+   |       ^ unknown field
+25 | }
+   |
+   = help: check that the receiver has this field or constructor path
+---
+
+error[SC0201]: type mismatch: expected struct field of a contract storage variable, found non-storage struct field assignment
+  --> /main/main.sol:27:5
+   |
+26 | function slot(p: storage<P>) {
+27 |     p.x = 1;
+   |     ^^^ expression has mismatched type
+28 | }
+   |
+   = note: expected type: struct field of a contract storage variable
+   = note: found type: non-storage struct field assignment
+---
+
+error[SC0205]: cannot resolve field `x`
+  --> /main/main.sol:27:7
+   |
+26 | function slot(p: storage<P>) {
+27 |     p.x = 1;
+   |       ^ unknown field
+28 | }
+   |
+   = help: check that the receiver has this field or constructor path
+---
+
+error[SC0201]: type mismatch: expected struct field of a contract storage variable, found non-storage struct field assignment
+  --> /main/main.sol:30:5
+   |
+29 | function arrayMember(a: P[], i: uint256) {
+30 |     a[i].x = 1;
+   |     ^^^^^^ expression has mismatched type
+31 | }
+   |
+   = note: expected type: struct field of a contract storage variable
+   = note: found type: non-storage struct field assignment

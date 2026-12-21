@@ -1,0 +1,4 @@
+# A SAIL document records each source's hash and byte offsets; these documents and sources keep their bytes.
+*.sail.json -text
+member_write/main.sol -text
+returning/main.sol -text

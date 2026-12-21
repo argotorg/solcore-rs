@@ -6,7 +6,7 @@ input_file: crates/uitest/tests/fixtures/typeck/mismatch_direction_conditions/ma
 error[SC0201]: type mismatch: expected bool, found word
  --> /main/main.sol:5:9
   |
-4 |     let x: word;
+4 |     let x: word = 0;
 5 |     if (x) {} else {}
   |         ^ expression has mismatched type
 6 | }

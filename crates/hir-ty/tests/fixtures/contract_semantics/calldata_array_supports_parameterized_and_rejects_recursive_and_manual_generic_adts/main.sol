@@ -8,7 +8,7 @@ enum Box<a> {
     Box(a)
 }
 enum Node {
-    Node(uint256, Node)
+    Node(uint256, memory<Node>)
 }
 
 pragma no-generic-instance-for Manual;

@@ -1,0 +1,318 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/comptime_binding_types/main.sol
+---
+error[SC0257]: cannot assign to comptime binding `q`
+  --> /main/main.sol:34:5
+   |
+32 |     let p: comptime<word> = 1;
+33 |     let q = p;
+   |         - declared here, comptime from its initializer
+34 |     q = 3;
+   |     ^^^^^^ assigned here
+35 |     q += 1;
+   |
+   = help: bind the new value with a new `let` instead, or annotate a runtime type to copy the value: `let q: T = ...`
+---
+
+error[SC0257]: cannot assign to comptime binding `q`
+  --> /main/main.sol:35:5
+   |
+32 |     let p: comptime<word> = 1;
+33 |     let q = p;
+   |         - declared here, comptime from its initializer
+34 |     q = 3;
+35 |     q += 1;
+   |     ^^^^^^^ assigned here
+36 |     assembly {
+   |
+   = help: bind the new value with a new `let` instead, or annotate a runtime type to copy the value: `let q: T = ...`
+---
+
+error[SC0257]: cannot assign to comptime binding `q`
+  --> /main/main.sol:37:9
+   |
+32 |     let p: comptime<word> = 1;
+33 |     let q = p;
+   |         - declared here, comptime from its initializer
+34 |     q = 3;
+35 |     q += 1;
+36 |     assembly {
+37 |         q := 4
+   |         ^^^^^^ assigned here
+38 |     }
+   |
+   = help: bind the new value with a new `let` instead, or annotate a runtime type to copy the value: `let q: T = ...`
+---
+
+error[SC0257]: cannot assign to comptime binding `t`
+  --> /main/main.sol:41:5
+   |
+39 |     let s: comptime<P> = P(1, 2);
+40 |     let t = s;
+   |         - declared here, comptime from its initializer
+41 |     t.x = 3;
+   |     ^^^^^^^^ assigned here
+42 |     let u = makePair();
+   |
+   = help: bind the new value with a new `let` instead, or annotate a runtime type to copy the value: `let t: T = ...`
+---
+
+error[SC0257]: cannot assign to comptime binding `u`
+  --> /main/main.sol:43:5
+   |
+41 |     t.x = 3;
+42 |     let u = makePair();
+   |         - declared here, comptime from its initializer
+43 |     u = Pair(1, 2);
+   |     ^^^^^^^^^^^^^^^ assigned here
+44 |     let f: function () returns (word) = lam () -> word {
+   |
+   = help: bind the new value with a new `let` instead, or annotate a runtime type to copy the value: `let u: T = ...`
+---
+
+error[SC0257]: cannot assign to comptime binding `q`
+  --> /main/main.sol:45:9
+   |
+32 |     let p: comptime<word> = 1;
+33 |     let q = p;
+   |         - declared here, comptime from its initializer
+34 |     q = 3;
+...
+44 |     let f: function () returns (word) = lam () -> word {
+45 |         q = input;
+   |         ^^^^^^^^^^ assigned here
+46 |         return 0;
+   |
+   = help: bind the new value with a new `let` instead, or annotate a runtime type to copy the value: `let q: T = ...`
+---
+
+error[SC0257]: cannot assign to comptime binding `n`
+  --> /main/main.sol:53:5
+   |
+51 | // (b) A `let` or a parameter of `integer` or `string` type.
+52 | function comptimeOnly(n: integer, s: string) returns (word) {
+   |                       - declared here with a type known only while compiling
+53 |     n = integerAdd(n, 1);
+   |     ^^^^^^^^^^^^^^^^^^^^^ assigned here
+54 |     s = "cde";
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `s`
+  --> /main/main.sol:54:5
+   |
+51 | // (b) A `let` or a parameter of `integer` or `string` type.
+52 | function comptimeOnly(n: integer, s: string) returns (word) {
+   |                                   - declared here with a type known only while compiling
+53 |     n = integerAdd(n, 1);
+54 |     s = "cde";
+   |     ^^^^^^^^^^ assigned here
+55 |     let i: integer = 3;
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `i`
+  --> /main/main.sol:56:5
+   |
+54 |     s = "cde";
+55 |     let i: integer = 3;
+   |         - declared here with a type known only while compiling
+56 |     i = 4;
+   |     ^^^^^^ assigned here
+57 |     i += 1;
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `i`
+  --> /main/main.sol:57:5
+   |
+54 |     s = "cde";
+55 |     let i: integer = 3;
+   |         - declared here with a type known only while compiling
+56 |     i = 4;
+57 |     i += 1;
+   |     ^^^^^^^ assigned here
+58 |     let j = integerAdd(i, 1);
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `j`
+  --> /main/main.sol:59:5
+   |
+57 |     i += 1;
+58 |     let j = integerAdd(i, 1);
+   |         - declared here with a type known only while compiling
+59 |     j = 5;
+   |     ^^^^^^ assigned here
+60 |     let t: string = "ab";
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `t`
+  --> /main/main.sol:61:5
+   |
+59 |     j = 5;
+60 |     let t: string = "ab";
+   |         - declared here with a type known only while compiling
+61 |     t = "cd";
+   |     ^^^^^^^^^ assigned here
+62 |     let g: function (integer) returns (word) = lam (k: integer) -> word {
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `k`
+  --> /main/main.sol:63:9
+   |
+61 |     t = "cd";
+62 |     let g: function (integer) returns (word) = lam (k: integer) -> word {
+   |                                                     - declared here with a type known only while compiling
+63 |         k = 2;
+   |         ^^^^^^ assigned here
+64 |         i = 7;
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `i`
+  --> /main/main.sol:64:9
+   |
+54 |     s = "cde";
+55 |     let i: integer = 3;
+   |         - declared here with a type known only while compiling
+56 |     i = 4;
+...
+63 |         k = 2;
+64 |         i = 7;
+   |         ^^^^^^ assigned here
+65 |         return wordFromInteger(k);
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `n`
+  --> /main/main.sol:75:13
+   |
+73 |     match (b) {
+74 |         case (Pair(n, m)) {
+   |                    - bound here from a comptime value
+75 |             n = 3;
+   |             ^^^^^^ assigned here
+76 |             m += input;
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `m`
+  --> /main/main.sol:76:13
+   |
+73 |     match (b) {
+74 |         case (Pair(n, m)) {
+   |                       - bound here from a comptime value
+75 |             n = 3;
+76 |             m += input;
+   |             ^^^^^^^^^^^ assigned here
+77 |             assembly {
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `n`
+  --> /main/main.sol:78:17
+   |
+73 |     match (b) {
+74 |         case (Pair(n, m)) {
+   |                    - bound here from a comptime value
+75 |             n = 3;
+76 |             m += input;
+77 |             assembly {
+78 |                 n := 5
+   |                 ^^^^^^ assigned here
+79 |             }
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `s`
+  --> /main/main.sol:85:13
+   |
+83 |     match (bb) {
+84 |         case (Box(s)) {
+   |                   - bound here from a comptime value
+85 |             s.x = input;
+   |             ^^^^^^^^^^^^ assigned here
+86 |         }
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `y`
+  --> /main/main.sol:91:13
+   |
+89 |     match (nested) {
+90 |         case (Box(Pair(x, y))) {
+   |                           - bound here from a comptime value
+91 |             y = 3;
+   |             ^^^^^^ assigned here
+92 |         }
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `n`
+  --> /main/main.sol:96:13
+   |
+94 |     match (makePair()) {
+95 |         case (Pair(n, m)) {
+   |                    - bound here from a comptime value
+96 |             n = input;
+   |             ^^^^^^^^^^ assigned here
+97 |         }
+   |
+   = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `n`
+   --> /main/main.sol:101:13
+    |
+ 99 |     match (c) {
+100 |         case (Pair(n, m)) {
+    |                    - bound here from a comptime value
+101 |             n = 1;
+    |             ^^^^^^ assigned here
+102 |         }
+    |
+    = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `m`
+   --> /main/main.sol:106:13
+    |
+104 |     match (d) {
+105 |         case (Pair(n, m)) {
+    |                       - bound here from a comptime value
+106 |             m = 2;
+    |             ^^^^^^ assigned here
+107 |         }
+    |
+    = help: bind the new value with a new `let` instead
+---
+
+error[SC0257]: cannot assign to comptime binding `v`
+   --> /main/main.sol:112:13
+    |
+110 |     match (tuple) {
+111 |         case ((v, w)) {
+    |                - bound here from a comptime value
+112 |             v = 9;
+    |             ^^^^^^ assigned here
+113 |         }
+    |
+    = help: bind the new value with a new `let` instead

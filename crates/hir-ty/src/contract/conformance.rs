@@ -42,7 +42,7 @@ pub(super) fn contract_conformance_diagnostics<'db>(
         return Vec::new();
     }
     let item_resolutions = resolve_contract_item_types(db, module);
-    let functions = contract_functions(db, module, &item_resolutions, contract);
+    let functions = contract_functions(db, module, item_resolutions, contract);
     let contract_name = ident_text(db, &contract.name_elem(db));
     let mut diagnostics = Vec::new();
     for resolution in item_resolutions
@@ -175,10 +175,10 @@ fn interface_functions<'db>(db: &'db dyn Db, class: ClassDef<'db>) -> Vec<Requir
     let type_vars = type_var_bindings(class.def_id_value(db), class.type_var_elems(db));
     let lowerer = TypeLowering::from_item_resolutions(
         db,
-        &item_resolutions,
+        item_resolutions,
         BinderEnv::from_type_vars(&type_vars),
     );
-    let mut normalizer = AliasNormalizer::new(db, module, &item_resolutions);
+    let mut normalizer = AliasNormalizer::new(db, module, item_resolutions);
     class
         .methods(db)
         .iter()

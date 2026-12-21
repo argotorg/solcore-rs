@@ -1,0 +1,314 @@
+{
+ "format": "solcore.sail/1",
+ "library": "main",
+ "compiler": "solcore-rs 0.1.0-alpha",
+ "hash": "a79ff8988635c646953e1be58b10a49b3fd56582b1cf7acda714d2cc75f2c016",
+ "sources": [
+  {
+   "module": [
+    "main"
+   ],
+   "path": "main.sol",
+   "hash": "63dc5cf04939981779888abbb15bca23a72d8b6deaee0bb40fd6be232a747505"
+  }
+ ],
+ "depends": [],
+ "adts": [],
+ "traits": [
+  {
+   "name": "main:main.Kind",
+   "typeParams": [
+    "a"
+   ],
+   "head": {
+    "trait": "main:main.Kind",
+    "main": {
+     "var": 0
+    },
+    "args": []
+   },
+   "supers": [],
+   "methods": [
+    {
+     "name": "test",
+     "typeParams": [],
+     "preds": [],
+     "params": [
+      {
+       "name": "x",
+       "ty": {
+        "var": 0
+       }
+      }
+     ],
+     "ret": {
+      "builtin": "bool"
+     }
+    }
+   ]
+  }
+ ],
+ "impls": [
+  {
+   "name": "main:main.impl#Kind<word>",
+   "typeParams": [],
+   "preds": [],
+   "head": {
+    "trait": "main:main.Kind",
+    "main": {
+     "builtin": "word"
+    },
+    "args": []
+   },
+   "supers": [],
+   "default": false,
+   "methods": [
+    {
+     "method": "test",
+     "function": "main:main.impl#Kind<word>.test"
+    }
+   ],
+   "origin": {
+    "source": {
+     "module": [
+      "main"
+     ]
+    }
+   }
+  },
+  {
+   "name": "main:main.impl#Kind<bool>",
+   "typeParams": [],
+   "preds": [],
+   "head": {
+    "trait": "main:main.Kind",
+    "main": {
+     "builtin": "bool"
+    },
+    "args": []
+   },
+   "supers": [],
+   "default": false,
+   "methods": [
+    {
+     "method": "test",
+     "function": "main:main.impl#Kind<bool>.test"
+    }
+   ],
+   "origin": {
+    "source": {
+     "module": [
+      "main"
+     ]
+    }
+   }
+  }
+ ],
+ "functions": [
+  {
+   "name": "main:main.main",
+   "origin": {
+    "source": {
+     "module": [
+      "main"
+     ]
+    }
+   },
+   "typeParams": [],
+   "preds": [],
+   "params": [],
+   "ret": {
+    "builtin": "bool"
+   },
+   "body": [
+    {
+     "k": "return",
+     "value": {
+      "k": "builtinCtor",
+      "name": "true",
+      "ty": {
+       "builtin": "bool"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "main:main.identity",
+   "origin": {
+    "source": {
+     "module": [
+      "main"
+     ]
+    }
+   },
+   "typeParams": [],
+   "preds": [],
+   "params": [
+    {
+     "name": "x",
+     "ty": {
+      "builtin": "word"
+     },
+     "comptime": false
+    }
+   ],
+   "ret": {
+    "builtin": "word"
+   },
+   "body": [
+    {
+     "k": "return",
+     "value": {
+      "k": "builtinCtor",
+      "name": "true",
+      "ty": {
+       "builtin": "word"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "main:main.impl#Kind<word>.test",
+   "origin": {
+    "source": {
+     "module": [
+      "main"
+     ]
+    }
+   },
+   "typeParams": [],
+   "preds": [],
+   "params": [
+    {
+     "name": "x",
+     "ty": {
+      "builtin": "word"
+     },
+     "comptime": false
+    }
+   ],
+   "ret": {
+    "builtin": "bool"
+   },
+   "body": [
+    {
+     "k": "return",
+     "value": {
+      "k": "builtinCtor",
+      "name": "false",
+      "ty": {
+       "builtin": "bool"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "main:main.impl#Kind<bool>.test",
+   "origin": {
+    "source": {
+     "module": [
+      "main"
+     ]
+    }
+   },
+   "typeParams": [],
+   "preds": [],
+   "params": [
+    {
+     "name": "x",
+     "ty": {
+      "builtin": "bool"
+     },
+     "comptime": false
+    }
+   ],
+   "ret": {
+    "builtin": "bool"
+   },
+   "body": [
+    {
+     "k": "return",
+     "value": {
+      "k": "builtinCtor",
+      "name": "true",
+      "ty": {
+       "builtin": "bool"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "main:main.check",
+   "origin": {
+    "source": {
+     "module": [
+      "main"
+     ]
+    }
+   },
+   "typeParams": [],
+   "preds": [],
+   "params": [
+    {
+     "name": "x",
+     "ty": {
+      "builtin": "word"
+     },
+     "comptime": false
+    }
+   ],
+   "ret": {
+    "builtin": "bool"
+   },
+   "body": [
+    {
+     "k": "return",
+     "value": {
+      "k": "call",
+      "callee": {
+       "k": "method",
+       "trait": "main:main.Kind",
+       "method": "test",
+       "evidence": {
+        "impl": "main:main.impl#Kind<bool>",
+        "tyArgs": [],
+        "sub": []
+       },
+       "own": [],
+       "ty": {
+        "fn": {
+         "params": [
+          {
+           "builtin": "word"
+          }
+         ],
+         "ret": {
+          "builtin": "bool"
+         }
+        }
+       }
+      },
+      "args": [
+       {
+        "k": "param",
+        "index": 0,
+        "name": "x",
+        "ty": {
+         "builtin": "word"
+        }
+       }
+      ],
+      "ty": {
+       "builtin": "bool"
+      }
+     }
+    }
+   ]
+  }
+ ],
+ "contracts": []
+}

@@ -102,8 +102,20 @@ header of `editors/emacs-solcore/solcore-mode.el` equal to the compiler version,
 which also names the Vim and Emacs archives, and update the version in the
 installation commands of `README.md` and the editor package READMEs.
 
-Review and commit all release sources, scripts, lockfiles and notes. `prepare`
-requires tracked changes to be committed and builds a `git archive` snapshot of
+The compiler, [Lean library](../lean/) and [std proofs](../std/proofs/) share one source commit.
+Record the Lean toolchain in the release notes and refer readers to `manifest.json` for
+the source commit. Review and commit all release sources, scripts, lockfiles and notes.
+
+Before tagging, run these checks in a clean checkout of the release commit on a host with
+Lean. The proof step in the native packaging smoke test uses `solcore prove --no-build`.
+
+```sh
+cargo build --locked -p solcore-driver
+(cd lean && lake build)
+scripts/check-proofs.sh --clean
+```
+
+`prepare` requires tracked changes to be committed and builds a `git archive` snapshot of
 HEAD. Untracked local files, `.env` files, cached WASM and old build outputs are
 excluded. Newly created source files must be added to the release commit.
 
@@ -117,10 +129,12 @@ python3 scripts/release.py prepare --output target/releases/primary
 
 The command runs formatting, Clippy, workspace tests including native LSP
 protocol tests, and documentation checks. It builds native release executables
-with `--locked` and tests the actual package layout outside the checkout. It
-also installs locked npm dependencies, tests and builds both WASM workers,
-runs browser execution tests, validates a Cloudflare deployment with
-`--dry-run`, tests the VS Code client and builds a VSIX. No upload is performed.
+with `--locked` and tests the actual package layout outside the checkout,
+including `solcore prove --no-build` on `examples/template` with the archive's
+`std/`, which needs no Lean. It also installs locked npm dependencies, tests and
+builds both WASM workers, runs browser execution tests, validates a Cloudflare
+deployment with `--dry-run`, tests the VS Code client and builds a VSIX. No
+upload is performed.
 `check` runs the Rust gates directly on the current working tree while developing.
 
 Use `prepare --e2e ...` or `check --e2e` to additionally require the external
@@ -132,6 +146,11 @@ part of the portable host build command.
 
 Each native archive includes `solcore`, `solcore-fmt`, the compatibility commands
 `solcore-driver`/`solcore-lsp`, adjacent `std/`, license, README and provenance.
+Users keep `std/` next to the executable; `solcore prove` also copies
+`std/proofs` from there. The provenance `release.json` records
+the combined `commit` and `lean_toolchain`. Packaging checks that `lean/lean-toolchain`
+and `std/proofs/lean-toolchain` agree. The source archive includes `lean/`.
+The native archive omits it. For a full check, follow the [source checkout instructions](proving.md).
 Unix hosts produce `.tar.gz`; Windows produces `.zip`. The host triple is in
 the filename. Supported build hosts are macOS (Apple Silicon/Intel), Linux
 (x86_64/aarch64 GNU), and Windows (x86_64/aarch64 MSVC). A host is **available in

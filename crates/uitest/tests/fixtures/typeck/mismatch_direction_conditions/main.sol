@@ -1,7 +1,7 @@
 pragma solcore;
 
 function if_condition() {
-    let x: word;
+    let x: word = 0;
     if (x) {} else {}
 }
 

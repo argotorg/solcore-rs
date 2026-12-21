@@ -1,0 +1,78 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/contract_generated_decoder_replacements/main.sol
+---
+error[SC0239]: generated contract code resolves `MemoryWordReader` to a different definition
+  --> /main/main.sol:14:5
+   |
+ 8 | enum bytes {}
+ 9 | enum MemoryWordReader {}
+   |      ---------------- this definition is in scope
+10 | function abi_decode(s: memory<bytes>, p: Proxy<word>, r: Proxy<MemoryWordReader>) returns (word) {
+...
+13 | contract C {
+14 |     constructor(x: word) {}
+   |     ^^^^^^^^^^^ generation needs the canonical `MemoryWordReader`
+15 |     function main() {}
+   |
+---
+
+error[SC0239]: generated contract code resolves `Proxy` to a different definition
+  --> /main/main.sol:14:5
+   |
+ 1 | pragma solcore;
+ 2 | enum Proxy<t> {
+   |      ----- this definition is in scope
+ 3 |     Proxy
+...
+13 | contract C {
+14 |     constructor(x: word) {}
+   |     ^^^^^^^^^^^ generation needs the canonical `Proxy`
+15 |     function main() {}
+   |
+---
+
+error[SC0239]: generated contract code resolves `abi_decode` to a different definition
+  --> /main/main.sol:14:5
+   |
+ 9 | enum MemoryWordReader {}
+10 | function abi_decode(s: memory<bytes>, p: Proxy<word>, r: Proxy<MemoryWordReader>) returns (word) {
+   |          ---------- this definition is in scope
+11 |     return 9;
+12 | }
+13 | contract C {
+14 |     constructor(x: word) {}
+   |     ^^^^^^^^^^^ generation needs the canonical `abi_decode`
+15 |     function main() {}
+   |
+---
+
+error[SC0239]: generated contract code resolves `bytes` to a different definition
+  --> /main/main.sol:14:5
+   |
+ 7 | }
+ 8 | enum bytes {}
+   |      ----- this definition is in scope
+ 9 | enum MemoryWordReader {}
+...
+13 | contract C {
+14 |     constructor(x: word) {}
+   |     ^^^^^^^^^^^ generation needs the canonical `bytes`
+15 |     function main() {}
+   |
+---
+
+error[SC0239]: generated contract code resolves `memory` to a different definition
+  --> /main/main.sol:14:5
+   |
+ 4 | }
+ 5 | enum memory<t> {
+   |      ------ this definition is in scope
+ 6 |     memory(word)
+...
+13 | contract C {
+14 |     constructor(x: word) {}
+   |     ^^^^^^^^^^^ generation needs the canonical `memory`
+15 |     function main() {}
+   |

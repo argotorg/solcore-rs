@@ -163,6 +163,40 @@ pub(super) fn deferred_obligations_affected_by<'db>(
     affected
 }
 
+/// Identify the missing write at the destination, including the element that
+/// std's ArrayPush instance would write. Read constraints retain their own diagnostics.
+fn whole_mapping_write_class<'db>(db: &'db dyn Db, pred: Pred<'db>) -> Option<DefId<'db>> {
+    let PredKind::InClass {
+        class: ClassId::User(class),
+        main,
+        ..
+    } = pred.kind(db)
+    else {
+        return None;
+    };
+    let inner = |ty: Ty<'db>, name| match ty.kind(db) {
+        TyKind::Named {
+            ctor: TyCtor::User(user),
+            args,
+        } if crate::support::is_canonical_std_def_named(db, user.def, name) => {
+            args.first().copied()
+        }
+        _ => None,
+    };
+    let stored = inner(*main, "storage")?;
+    let place = if crate::support::is_canonical_std_def_named(db, *class, "ArrayPush") {
+        inner(stored, "array")
+    } else if ["Assign", "CanWrite"]
+        .iter()
+        .any(|name| crate::support::is_canonical_std_def_named(db, *class, name))
+    {
+        Some(stored)
+    } else {
+        None
+    };
+    inner(place?, "mapping").map(|_| *class)
+}
+
 fn record_obligation_evidence<'db>(
     index: usize,
     pending: &PendingObligation<'db>,
@@ -374,6 +408,7 @@ impl<'db> InferCtx<'db> {
         unresolved: &[usize],
     ) {
         let mut constrained_vars = FxHashSet::default();
+        let mut write_value_vars = FxHashSet::default();
         for &index in unresolved {
             let obligation = &pending[index];
             if obligation.class == ClassId::Builtin(BuiltinClassId::Int) {
@@ -382,6 +417,9 @@ impl<'db> InferCtx<'db> {
             self.collect_infer_vars(obligation.main.clone(), &mut constrained_vars);
             for arg in &obligation.args {
                 self.collect_infer_vars(arg.clone(), &mut constrained_vars);
+                if matches!(obligation.source, ObligationSource::StorageWrite { .. }) {
+                    self.collect_infer_vars(arg.clone(), &mut write_value_vars);
+                }
             }
         }
         if constrained_vars.is_empty() {
@@ -402,7 +440,15 @@ impl<'db> InferCtx<'db> {
             }
             let mut vars = FxHashSet::default();
             self.collect_infer_vars(obligation.main.clone(), &mut vars);
-            if vars.iter().any(|var| constrained_vars.contains(var)) {
+            if !vars.is_disjoint(&constrained_vars) {
+                // A miniature storage library need not define std.uint256.
+                // If the writer could not determine this literal's type, report
+                // the unresolved write at its place instead of inventing a default.
+                if !vars.is_disjoint(&write_value_vars)
+                    && crate::support::canonical_std_adt_def(self.db, "uint256").is_none()
+                {
+                    continue;
+                }
                 let default = self.default_integer_ty();
                 self.unify(obligation.main.clone(), default);
             }
@@ -514,6 +560,22 @@ impl<'db> InferCtx<'db> {
         let can_improve = defer_unsolved && !pred.allowed_vars.is_empty();
         let dependencies = self.snapshot_infer_vars(pred.goal_vars.values().copied());
         let span = self.obligation_source_label_span(&pending.source);
+        // Only the owner can define a writer for std's mapping. Its CanStore.store
+        // implementation forwards the trait method's conditional dictionary. At a
+        // use outside that module a written where-clause cannot supply the missing
+        // instance, even in a function that is never called.
+        let trait_env = if !trait_env.local_givens(self.db).is_empty()
+            && whole_mapping_write_class(self.db, pred.pred).is_some_and(|class| {
+                class.file(self.db) != self.root_body.def_id(self.db).file(self.db)
+            }) {
+            TraitEnvId::new(
+                self.db,
+                trait_env.base(self.db),
+                crate::solver::LocalGivensId::new(self.db, Vec::new()),
+            )
+        } else {
+            trait_env
+        };
         let report = solve_report(
             self.db,
             trait_env,
@@ -584,6 +646,26 @@ impl<'db> InferCtx<'db> {
                 if let Some((body, expr)) = index_access {
                     self.poison_expr(body, expr);
                 }
+                if let ObligationSource::StorageWrite { body, place, value } = pending.source {
+                    self.poison_failed_write(body, place, value, pending.args[0].clone());
+                    let diagnostic = if whole_mapping_write_class(self.db, pred.pred).is_some() {
+                        TypeckDiagnostic::WholeMappingWrite { span }
+                    } else {
+                        TypeckDiagnostic::MissingStorageWriter {
+                            span,
+                            place: self.display_infer_ty(pending.main.clone()),
+                            trait_available: true,
+                            storage_note: crate::solver::storage_access_note(
+                                self.db,
+                                trait_env,
+                                pred.pred,
+                                &self.type_var_names,
+                            ),
+                        }
+                    };
+                    diagnostics.push((index, diagnostic));
+                    return ObligationAttempt::Settled;
+                }
                 if !pred.allowed_vars.is_empty() && index_access.is_none() {
                     if !self.reported_ambiguous_constraint {
                         self.reported_ambiguous_constraint = true;
@@ -601,6 +683,11 @@ impl<'db> InferCtx<'db> {
                     return ObligationAttempt::Settled;
                 }
                 let span = self.unsatisfied_constraint_label_span(&pending.source, pred.pred);
+                if whole_mapping_write_class(self.db, pred.pred).is_some() {
+                    let span = self.obligation_source_label_span(&pending.source);
+                    diagnostics.push((index, TypeckDiagnostic::WholeMappingWrite { span }));
+                    return ObligationAttempt::Settled;
+                }
                 let pred_text = self.display_pred(pred.pred);
                 // Both default diagnostics suggest the constraint as a where
                 // clause, which the solver matches through `comptime`.
@@ -636,6 +723,12 @@ impl<'db> InferCtx<'db> {
                         TypeckDiagnostic::UnsatisfiedConstraint {
                             span,
                             pred: pred_text,
+                            storage_note: crate::solver::storage_access_note(
+                                self.db,
+                                trait_env,
+                                pred.pred,
+                                &self.type_var_names,
+                            ),
                         }
                     }
                 });
@@ -785,12 +878,41 @@ impl<'db> InferCtx<'db> {
         None
     }
 
+    pub(super) fn poison_failed_write(
+        &mut self,
+        body: FuncBody<'db>,
+        place: Id<Expr<'db>>,
+        value: Id<Expr<'db>>,
+        value_ty: InferTy<'db>,
+    ) {
+        self.poison_expr(body, place);
+        self.poison_expr(body, value);
+        // The writer normally fixes the type of an integer literal, even if
+        // the literal reaches the assignment through a local or an if branch.
+        let mut vars = FxHashSet::default();
+        self.collect_infer_vars(value_ty, &mut vars);
+        if vars.is_empty() {
+            return;
+        }
+        for obligation in &self.pending {
+            if let ObligationSource::IntegerLiteral { body, expr } = obligation.source
+                && let InferTy::Var(var) = self.engine.resolve(obligation.main.clone())
+                && vars.contains(&var)
+            {
+                self.poisoned_exprs.insert((body, expr));
+            }
+        }
+    }
+
     fn obligation_source_poisoned(&self, source: &ObligationSource<'db>) -> bool {
         match source {
             ObligationSource::IntegerLiteral { body, expr }
             | ObligationSource::StringCoercion { body, expr }
             | ObligationSource::FunctionValue { body, expr, .. }
             | ObligationSource::ClassMethod { body, expr } => self.expr_is_poisoned(*body, *expr),
+            ObligationSource::StorageWrite { body, place, value } => {
+                self.expr_is_poisoned(*body, *place) || self.expr_is_poisoned(*body, *value)
+            }
             ObligationSource::CallSite {
                 body,
                 call_expr,
@@ -994,6 +1116,20 @@ impl<'db> InferCtx<'db> {
                 let default = self.default_integer_ty();
                 self.unify(pending.main.clone(), default);
             }
+            // A label at a type that mentions a type parameter would be
+            // evaluated per instance: its value, and whether `Int.fromInteger`
+            // gives one, depend on the type argument.
+            let main = self.normalize_aliases(pending.main.clone());
+            if self.infer_ty_mentions_type_parameter(main.clone()) {
+                self.poison_pat(body, pat);
+                let ty = self.display_infer_ty(main);
+                self.diagnostics
+                    .push(TypeckDiagnostic::IntegerPatternAtTypeParameter {
+                        span: self.pat_label_span(body, pat),
+                        ty,
+                    });
+                continue;
+            }
             self.check_integer_literal_pattern_range(body, pat, pending.main);
         }
     }
@@ -1153,6 +1289,23 @@ impl<'db> InferCtx<'db> {
         InferTy::Function {
             params,
             ret: Box::new(ret),
+        }
+    }
+
+    fn infer_ty_mentions_type_parameter(&mut self, ty: InferTy<'db>) -> bool {
+        match self.engine.resolve(ty) {
+            InferTy::BoundVar(_) => true,
+            InferTy::Named { args, .. } | InferTy::Tuple(args) => args
+                .into_iter()
+                .any(|arg| self.infer_ty_mentions_type_parameter(arg)),
+            InferTy::Function { params, ret } => {
+                params
+                    .into_iter()
+                    .any(|param| self.infer_ty_mentions_type_parameter(param))
+                    || self.infer_ty_mentions_type_parameter(*ret)
+            }
+            InferTy::Comptime(inner) => self.infer_ty_mentions_type_parameter(*inner),
+            InferTy::Error | InferTy::Unknown | InferTy::Var(_) => false,
         }
     }
 

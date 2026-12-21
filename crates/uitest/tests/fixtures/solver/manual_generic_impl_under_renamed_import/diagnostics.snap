@@ -1,0 +1,13 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/solver/manual_generic_impl_under_renamed_import/main.sol
+---
+error[SC0227]: type 'Box' has a manual Generic impl but no 'pragma no-generic-instance-for Box'; add the pragma to suppress auto-derivation
+ --> /main/main.sol:5:6
+  |
+4 |
+5 | enum Box {
+  |      ^^^ manual Generic impl conflicts with auto-derivation
+6 |     Box(word)
+  |

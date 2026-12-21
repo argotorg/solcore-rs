@@ -1,0 +1,13 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/comptime_label_in_lambda_runtime/main.sol
+---
+error[SC0240]: runtime value passed to comptime parameter 'n' of 'five'
+  --> /main/main.sol:10:32
+   |
+ 9 |         match (v) {
+10 |             case comptime five(v) {
+   |                                ^ runtime value passed here
+11 |                 return 1;
+   |

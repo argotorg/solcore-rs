@@ -1,0 +1,23 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/unused_impl_parameter/main.sol
+---
+error[SC0126]: unused impl type parameter `B`
+ --> /main/main.sol:4:9
+  |
+3 | trait Plain<T> {}
+4 | impl<A, B> Plain<A> {}
+  |         ^ does not occur in the impl head or a where-clause premise
+5 |
+  |
+---
+
+error[SC0126]: unused impl type parameter `B`
+  --> /main/main.sol:10:9
+   |
+ 9 | }
+10 | impl<A, B> Relaxed<A> {
+   |         ^ does not occur in the impl head or a where-clause premise
+11 |     function go(x: A) {
+   |

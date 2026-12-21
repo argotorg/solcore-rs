@@ -195,6 +195,7 @@ impl<'db> TypeLowering<'db> {
 
     fn lower_type_in(&self, ty: TypeRef<'db>, context: ArrayContext) -> Ty<'db> {
         match ty.kind(self.db) {
+            TypeRefKind::Resolved { ty, .. } => *ty,
             TypeRefKind::Array { elem, .. } => {
                 let (wrappers, elem_context): (&[&str], _) = match context {
                     ArrayContext::Value => (&["memory", "DynArray"], ArrayContext::Value),

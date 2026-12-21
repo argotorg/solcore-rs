@@ -6,6 +6,16 @@ fn companion_source(fixture: &Fixture<&str>, name: &str) -> String {
         .expect("companion inference source")
 }
 
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/../parser/tests/fixtures/corpus/fail/test/examples/spec", glob: "**/051expreturn.sol")]
+fn unsafe_cast_cannot_produce_an_unassigned_generic_result(fixture: Fixture<&str>) {
+    let db = TestDb::default();
+    let module = parse_module(&db, fixture.content());
+    let (_, result) = infer_function(&db, module, "unsafeCast");
+    assert!(result.diagnostics.iter().any(|diagnostic| matches!(
+        diagnostic, TypeckDiagnostic::UnassignedLocal { name, .. } if name == "res"
+    )));
+}
+
 #[test]
 fn inline_yul_functions_cannot_shadow_builtins() {
     for name in ["add", "sstore", "stop", "revert", "memoryguard", "clz"] {
@@ -393,7 +403,7 @@ fn array_string_literals_use_memory_string_from_memory_and_storage_contexts(
                 .collect::<Vec<_>>()
         );
         assert!(
-            has_user_obligation(&db, &result, "CanStore", storage_string, &[memory_string],),
+            has_user_obligation(&db, &result, "CanWrite", storage_string, &[memory_string],),
             "{name}: {:?}",
             result.obligations
         );
@@ -821,11 +831,43 @@ fn compound_storage_array_index_recognizes_parameter_handles(fixture: Fixture<&s
 
     let uint256 = canonical_std_adt_ty(&db, "uint256", Vec::new());
     let storage_uint256 = canonical_std_adt_ty(&db, "storage", vec![uint256]);
-    assert!(
-        has_user_obligation(&db, &result, "CanStore", storage_uint256, &[uint256],),
-        "{:?}",
-        result.obligations
+    for class in ["CanStore", "CanWrite"] {
+        assert!(
+            has_user_obligation(&db, &result, class, storage_uint256, &[uint256]),
+            "{:?}",
+            result.obligations
+        );
+    }
+}
+
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/inference/storage_names_resolve_in_the_body_module_not_the_entry", glob: "main.sol")]
+fn storage_names_resolve_in_the_body_module_not_the_entry(fixture: Fixture<&str>) {
+    // `main` imports `bank` alone, so std's `storage`, `CanStore` and
+    // `CanWrite` are not in the entry's scope. `bump` is `bank`'s, and `bank`
+    // imports them: its index is a storage place, as with `bank` as the entry.
+    let (mut db, main_key, _) = db_with_std(
+        include_str!("../../../tests/fixtures/inference/support/array_std.sol"),
+        fixture.content(),
     );
+    let bank_path = PathBuf::from("/main/bank.sol");
+    let bank_file = source_file_at_path(&db, &bank_path, &companion_source(&fixture, "bank.sol"));
+    let bank_key =
+        module_key_for_path(LibraryId::Main, &PathBuf::from("/main"), &bank_path).unwrap();
+    db.insert_module_file(bank_key.clone(), bank_file);
+    let bank = module_id_from_key(&db, &bank_key);
+    let main = module_id_from_key(&db, &main_key);
+    let (_, result) = infer_module_function_at_entry(&db, bank, main, "bump");
+    assert_no_typeck(&result);
+
+    let uint256 = canonical_std_adt_ty(&db, "uint256", Vec::new());
+    let storage_uint256 = canonical_std_adt_ty(&db, "storage", vec![uint256]);
+    for class in ["CanStore", "CanWrite"] {
+        assert!(
+            has_user_obligation(&db, &result, class, storage_uint256, &[uint256]),
+            "{:?}",
+            result.obligations
+        );
+    }
 }
 
 #[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/inference/storage_index_numeric_guard_rejects_shadowed_uint_names", glob: "main.sol")]
@@ -953,7 +995,7 @@ fn storage_array_index_alias_and_literal_assignment_preserve_reference_types(
     let storage_word = canonical_std_adt_ty(&db, "storage", vec![Ty::word(&db)]);
     let word = Ty::word(&db);
     assert!(
-        has_user_obligation(&db, &alias_write, "CanStore", storage_word, &[word],),
+        has_user_obligation(&db, &alias_write, "CanWrite", storage_word, &[word],),
         "{:?}",
         alias_write.obligations
     );
@@ -974,7 +1016,7 @@ fn storage_array_index_alias_and_literal_assignment_preserve_reference_types(
     let storage_word = canonical_std_adt_ty(&db, "storage", vec![Ty::word(&db)]);
     let word = Ty::word(&db);
     assert!(
-        has_user_obligation(&db, &result, "CanStore", storage_word, &[word]),
+        has_user_obligation(&db, &result, "CanWrite", storage_word, &[word]),
         "{:?}",
         result.obligations
     );
@@ -1437,9 +1479,9 @@ fn storage_string_field_read_loads_as_memory_string_without_context(fixture: Fix
 
 #[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/inference/storage_mapping_assignment_records_concrete_base_ref_type", glob: "main.sol")]
 fn storage_mapping_assignment_records_concrete_base_ref_type(fixture: Fixture<&str>) {
-    let db = TestDb::default();
-    let module = parse_module(&db, fixture.content());
-    let (body, result) = infer_function(&db, module, "main");
+    let (db, key) = db_with_array_std(fixture.content());
+    let module = module_id_from_key(&db, &key);
+    let (body, result) = infer_module_function_with_solver(&db, module, "main");
     assert_no_typeck(&result);
 
     let mapping_expr = body
@@ -1451,9 +1493,28 @@ fn storage_mapping_assignment_records_concrete_base_ref_type(fixture: Fixture<&s
         })
         .expect("mapping field expression");
     let word = Ty::word(&db);
-    let mapping = adt_ty(&db, module, "mapping", vec![word, word]);
-    let storage_mapping = adt_ty(&db, module, "storage", vec![mapping]);
+    let mapping = canonical_std_adt_ty(&db, "mapping", vec![word, word]);
+    let storage_mapping = canonical_std_adt_ty(&db, "storage", vec![mapping]);
     assert_eq!(result.expr_ty(body, mapping_expr), Some(storage_mapping));
+}
+
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/inference/non_std_mapping_index", glob: "main.sol")]
+fn non_std_mapping_rejects_indexing_but_allows_ordinary_calls(fixture: Fixture<&str>) {
+    let (db, key) = db_with_array_std(fixture.content());
+    let module = module_id_from_key(&db, &key);
+    for name in ["read", "write"] {
+        let (_, result) = infer_module_function_with_solver(&db, module, name);
+        assert!(
+            matches!(
+                result.diagnostics.as_slice(),
+                [TypeckDiagnostic::Mismatch { expected, .. }] if expected == "indexable collection"
+            ),
+            "{name}: {:?}",
+            result.diagnostics
+        );
+    }
+    let (_, ordinary) = infer_module_function_with_solver(&db, module, "ordinary");
+    assert_no_typeck(&ordinary);
 }
 
 #[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/inference/constrained_function_call_records_call_site_evidence", glob: "main.sol")]
@@ -1489,5 +1550,96 @@ fn constrained_function_call_records_call_site_evidence(fixture: Fixture<&str>) 
         }),
         "expected call-site evidence for use(t), got {:?}",
         result.call_site_evidence
+    );
+}
+
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/inference/comptime_constructor_and_result_arguments", glob: "main.sol")]
+fn comptime_constructor_and_result_arguments(fixture: Fixture<&str>) {
+    let (db, key) = db_with_main_typeck(fixture.content());
+    let module = module_id_from_key(&db, &key);
+    let diagnostics = module_typeck_diagnostics(&db, module)
+        .iter()
+        .map(|diagnostic| diagnostic.lower(&db))
+        .collect::<Vec<_>>();
+    // A constructor with a runtime argument is a runtime value: refused at the
+    // `comptime` parameter only, once. A runtime argument of a function with a
+    // `comptime` result is refused at that call, not again at `takeStatic`.
+    assert_eq!(diagnostics.len(), 2, "{diagnostics:?}");
+    assert!(
+        diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.code.as_deref() == Some("SC0240")),
+        "{diagnostics:?}"
+    );
+    assert!(
+        diagnostics[0]
+            .message
+            .contains("comptime parameter 'p' of 'takeP'"),
+        "{diagnostics:?}"
+    );
+    assert!(
+        diagnostics[1]
+            .message
+            .contains("parameter 'n' of 'plus', whose result is comptime"),
+        "{diagnostics:?}"
+    );
+}
+
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/inference/comptime_pattern_names", glob: "main.sol")]
+fn comptime_pattern_names(fixture: Fixture<&str>) {
+    let (db, key) = db_with_main_typeck(fixture.content());
+    let module = module_id_from_key(&db, &key);
+    let diagnostics = crate::collect_frontend_diagnostics(&db, module);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let (_, result) = infer_module_function_with_solver(&db, module, "main");
+    assert_no_typeck(&result);
+    let staged = result
+        .pat_tys
+        .iter()
+        .filter_map(|entry| match &entry.body.pats(&db).get(entry.pat).kind {
+            PatKind::Var(name) => Some((
+                (*name.atom()).text(&db).to_owned(),
+                matches!(entry.ty.kind(&db), TyKind::Comptime(_)),
+            )),
+            _ => None,
+        })
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let expected = [
+        ("sn", true),
+        ("sm", true),
+        ("nx", true),
+        ("ny", true),
+        ("whole", true),
+        ("tv", true),
+        ("tw", true),
+        ("rn", false),
+        ("rm", false),
+    ]
+    .into_iter()
+    .map(|(name, staged)| (name.to_owned(), staged))
+    .collect::<std::collections::BTreeMap<_, _>>();
+    assert_eq!(staged, expected);
+}
+
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/inference/comptime_callee_evaluability", glob: "main.sol")]
+fn comptime_callee_evaluability(fixture: Fixture<&str>) {
+    let (db, key) = db_with_main_typeck(fixture.content());
+    let module = module_id_from_key(&db, &key);
+    let diagnostics = module_typeck_diagnostics(&db, module)
+        .iter()
+        .map(|diagnostic| diagnostic.lower(&db))
+        .collect::<Vec<_>>();
+    // A call is known at a `comptime` parameter when the callee can be
+    // evaluated: a call of itself is allowed; a loop, also in a callee, and
+    // mutual recursion are not.
+    assert_eq!(diagnostics.len(), 3, "{diagnostics:?}");
+    assert!(
+        diagnostics.iter().all(|diagnostic| {
+            diagnostic.code.as_deref() == Some("SC0240")
+                && diagnostic
+                    .message
+                    .contains("comptime parameter 's' of 'takeStatic'")
+        }),
+        "{diagnostics:?}"
     );
 }

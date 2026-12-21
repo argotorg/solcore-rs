@@ -202,10 +202,36 @@ def pack_source(commit, destination, top, epoch):
                 shutil.copyfileobj(source, gz)
 
 
+def proof_toolchain(root):
+    """Check both package roots before packaging std from the source snapshot."""
+    def read(name):
+        path = root / name
+        require(path.is_file(), f"Missing {name}")
+        value = path.read_text(encoding="utf-8").strip()
+        require(re.fullmatch(r"[^\s]+", value), f"{name} must hold one toolchain")
+        return value
+
+    toolchain = read("std/proofs/lean-toolchain")
+    require(read("lean/lean-toolchain") == toolchain, "Lean and std use different toolchains")
+    return {"lean_toolchain": toolchain}
+
+
+def smoke_prove(root, payload, smoke, suffix, env):
+    """`solcore prove --no-build` on the template, outside the checkout, with the payload's std.
+
+    It writes the project's loader and copies std's proofs with std's loader; it needs no Lean."""
+    project = smoke / "template"
+    shutil.copytree(root / "examples" / "template", project)
+    run(payload / ("solcore" + suffix), "prove", "--no-build", cwd=project, env=env)
+    for path in ("proofs/.solcore/Sol/Main.lean", "proofs/.solcore/StdProofs/.solcore/SolStd/Std.lean"):
+        require((project / path).is_file(), f"solcore prove on the template did not write {path}")
+
+
 def build_native(root, output, metadata, epoch, env, e2e):
     rust_info = run("rustc", "-vV", cwd=root, capture=True, env=env)
     target = next(line.removeprefix("host: ") for line in rust_info.splitlines() if line.startswith("host: "))
     require(target in TARGETS, f"Unsupported release host {target}; supported hosts: {', '.join(TARGETS)}")
+    proofs = proof_toolchain(root)
     rust_checks(root, e2e, env)
     run("cargo", "build", "--release", "--locked", "--target", target,
         "-p", "solcore-driver", "-p", "solcore-lsp", "--features", "solcore-lsp/native", "-p", "solcore-fmt",
@@ -219,7 +245,7 @@ def build_native(root, output, metadata, epoch, env, e2e):
     shutil.copytree(root / "std", payload / "std")
     shutil.copy2(root / "LICENSE", payload)
     shutil.copy2(root / "README.md", payload)
-    info = dict(metadata, target=target, rustc=rust_info, e2e=e2e)
+    info = dict(metadata, target=target, rustc=rust_info, e2e=e2e, **proofs)
     write_json(payload / "release.json", info)
     # Run from outside the checkout, against the actual archive layout.
     smoke = root.parent / "smoke"
@@ -233,6 +259,7 @@ def build_native(root, output, metadata, epoch, env, e2e):
     run(payload / ("solcore" + suffix), smoke / "main.sol", "--emit-yul", cwd=smoke, capture=True, env=smoke_env)
     run(payload / ("solcore-fmt" + suffix), "--version", cwd=smoke, env=smoke_env)
     run(payload / ("solcore" + suffix), "lsp", "--version", cwd=smoke, env=smoke_env)
+    smoke_prove(root, payload, smoke, suffix, smoke_env)
     archive = output / (name + (".zip" if suffix else ".tar.gz"))
     pack_tree(payload, archive, name, epoch)
     return [(archive, "native", info)]

@@ -7,6 +7,7 @@ impl<'db> InferCtx<'db> {
         op: AssignOp,
         lhs: Id<Expr<'db>>,
         rhs: Id<Expr<'db>>,
+        compound_read: Option<Id<Expr<'db>>>,
     ) -> bool {
         let ExprKind::Field { base, .. } = body.exprs(self.db).get(lhs).kind else {
             return false;
@@ -15,22 +16,20 @@ impl<'db> InferCtx<'db> {
         if self.expr_resolutions.contains_key(&(body, lhs)) {
             return false;
         }
+        let path = (!self.is_contract_field_assign_target_expr(body, base))
+            .then(|| self.request_member_path(body, lhs));
         let field_ty = self.infer_expr(body, lhs);
+        let place = path.map(|path| self.resolve_member_target(body, path));
+        if self.reject_mapping_value_write(body, lhs, rhs, field_ty.clone()) {
+            return true;
+        }
         if let Some(op) = op.binary_op() {
             self.infer_bin_op(body, lhs, lhs, op, rhs, Some(field_ty));
         } else {
             self.infer_expr_expected(body, rhs, Some(field_ty));
         }
-        if !self.is_contract_field_assign_target_expr(body, base) {
-            self.emit_expr_error(
-                body,
-                lhs,
-                TypeckDiagnostic::Mismatch {
-                    span: self.expr_label_span(body, lhs),
-                    expected: "struct field of a contract storage variable".to_owned(),
-                    actual: "non-storage struct field assignment".to_owned(),
-                },
-            );
+        if let Some(place) = place {
+            self.record_member_write(body, lhs, place, rhs, compound_read);
             return true;
         }
         if let Some(hir_nameres::Resolution::Field(field)) =
@@ -38,8 +37,40 @@ impl<'db> InferCtx<'db> {
             && let Some(storage_ty) = self.infer_storage_ref_expr(body, base, false)
         {
             let value_ty = self.instantiate_field(field, ObligationSource::Scheme);
-            self.push_assign_obligation(storage_ty, value_ty, ObligationSource::Scheme);
+            let class = if self.lookup_class_id("Assign").is_some() {
+                "Assign"
+            } else {
+                "CanWrite"
+            };
+            self.push_storage_write(class, storage_ty, value_ty, body, lhs, rhs);
         }
+        true
+    }
+
+    /// A bare mapping tag can be the member of a handwritten aggregate, or
+    /// the inferred place when the source imports mapping without storage.
+    /// Neither permits replacing the mapping. A local storage handle can rebind.
+    fn reject_mapping_value_write(
+        &mut self,
+        body: FuncBody<'db>,
+        lhs: Id<Expr<'db>>,
+        rhs: Id<Expr<'db>>,
+        ty: InferTy<'db>,
+    ) -> bool {
+        let ty = self.normalize_aliases(ty);
+        if !matches!(self.engine.resolve(ty), InferTy::Named { ctor: TyCtor::User(user), .. }
+            if crate::support::is_canonical_std_def_named(self.db, user.def, "mapping"))
+        {
+            return false;
+        }
+        self.infer_expr(body, rhs);
+        self.emit_expr_error(
+            body,
+            lhs,
+            TypeckDiagnostic::WholeMappingWrite {
+                span: self.expr_label_span(body, lhs),
+            },
+        );
         true
     }
 
@@ -67,13 +98,16 @@ impl<'db> InferCtx<'db> {
         let Some(lhs_ty) = self.infer_storage_ref_expr(body, lhs, false) else {
             return false;
         };
+        if self.reject_mapping_value_write(body, lhs, rhs, lhs_ty.clone()) {
+            return true;
+        }
         let is_contract_field = self.is_contract_field_assign_target_expr(body, lhs);
         let uses_assign = is_contract_field && self.lookup_class_id("Assign").is_some();
         if matches!(body.exprs(self.db).get(rhs).kind, ExprKind::Array(_)) && is_contract_field {
             return self.infer_storage_array_literal_assign(body, lhs, rhs, lhs_ty);
         }
         // A leading-dot constructor is resolved when its expression is typed,
-        // before the `Assign` or `CanStore` instance chooses a value type, so
+        // before the `Assign` or `CanWrite` instance chooses a value type, so
         // it names a constructor of the declared type of the location.
         let shorthand_ty = if self.is_shorthand_ctor_expr(body, rhs) {
             self.storage_value_ty(lhs_ty.clone())
@@ -90,14 +124,9 @@ impl<'db> InferCtx<'db> {
         };
         let rhs_ty = self.infer_expr_expected(body, rhs, Some(expected_rhs.clone()));
         self.unify_expr(body, rhs, expected_rhs, rhs_ty.clone());
-        if uses_assign {
-            // A field write lowers through `Assign.assign`.
-            // A specific Assign instance may intentionally accept a value
-            // different from the field's ordinary CanStore load type.
-            self.push_assign_obligation(lhs_ty, rhs_ty.clone(), ObligationSource::Scheme);
-        } else {
-            self.push_can_store_obligation(lhs_ty, rhs_ty.clone(), ObligationSource::Scheme);
-        }
+        // A specific Assign may accept a different type than the reader returns.
+        let class = if uses_assign { "Assign" } else { "CanWrite" };
+        self.push_storage_write(class, lhs_ty, rhs_ty.clone(), body, lhs, rhs);
         self.expr_tys.push((body, lhs, rhs_ty));
         true
     }
@@ -200,6 +229,14 @@ impl<'db> InferCtx<'db> {
             return false;
         };
         let base_ty = self.infer_expr(body, base);
+        if self.is_non_std_mapping(base_ty.clone()) {
+            // Diagnose the index as for a read. The failed write cannot
+            // determine the type of a literal in a compound assignment.
+            self.infer_expr(body, lhs);
+            let rhs_ty = self.infer_expr(body, rhs);
+            self.poison_failed_write(body, lhs, rhs, rhs_ty);
+            return true;
+        }
         if !matches!(
             self.engine.resolve(base_ty.clone()),
             InferTy::Named {
@@ -541,7 +578,8 @@ impl<'db> InferCtx<'db> {
                 ctor: TyCtor::User(_),
                 ..
             }
-        ) {
+        ) || self.is_non_std_mapping(base_ty.clone())
+        {
             return None;
         }
         self.infer_class_index_read(body, expr, index, base_ty, expected)
@@ -594,10 +632,13 @@ impl<'db> InferCtx<'db> {
                 ctor: storage_ctor,
                 args: vec![storage_elem_ty],
             };
-            self.push_can_store_obligation(
+            self.push_storage_write(
+                "CanWrite",
                 storage_elem_ref,
                 value_elem_ty.clone(),
-                ObligationSource::Scheme,
+                body,
+                lhs,
+                rhs,
             );
             self.push_typedef_word_obligation(value_elem_ty, ObligationSource::Scheme);
         } else {
@@ -635,18 +676,11 @@ impl<'db> InferCtx<'db> {
         }
     }
 
-    fn storage_mapping_args(&mut self, ty: InferTy<'db>) -> Option<(InferTy<'db>, InferTy<'db>)> {
-        let storage_ctor = self.storage_type_ctor();
+    /// A mapping tag or a storage handle to one. Keep the definition so a
+    /// non-std mapping cannot fall through to the user collection traits.
+    fn mapping_index_base(&mut self, ty: InferTy<'db>) -> Option<(DefId<'db>, Vec<InferTy<'db>>)> {
+        let ty = self.storage_value_ty(ty.clone()).unwrap_or(ty);
         let ty = self.normalize_aliases(ty);
-        let mut resolved = self.engine.resolve(ty);
-        if let Some(storage_ctor) = storage_ctor
-            && let InferTy::Named { ctor, args } = &resolved
-            && *ctor == storage_ctor
-            && args.len() == 1
-        {
-            let inner = self.normalize_aliases(args[0].clone());
-            resolved = self.engine.resolve(inner);
-        }
         let InferTy::Named {
             ctor:
                 TyCtor::User(crate::UserTyCtor {
@@ -654,14 +688,25 @@ impl<'db> InferCtx<'db> {
                     kind: UserTyCtorKind::Adt,
                 }),
             args,
-        } = resolved
+        } = self.engine.resolve(ty)
         else {
             return None;
         };
-        if def.name(self.db).as_deref() != Some("mapping") || args.len() != 2 {
+        (args.len() == 2 && def.name(self.db).as_deref() == Some("mapping")).then_some((def, args))
+    }
+
+    fn is_non_std_mapping(&mut self, ty: InferTy<'db>) -> bool {
+        self.mapping_index_base(ty).is_some_and(|(def, _)| {
+            !crate::support::is_canonical_std_def_named(self.db, def, "mapping")
+        })
+    }
+
+    fn storage_mapping_args(&mut self, ty: InferTy<'db>) -> Option<(InferTy<'db>, InferTy<'db>)> {
+        let (def, args) = self.mapping_index_base(ty)?;
+        if !crate::support::is_canonical_std_def_named(self.db, def, "mapping") {
             return None;
         }
-        let value = if let Some(storage_ctor) = storage_ctor {
+        let value = if let Some(storage_ctor) = self.storage_type_ctor() {
             InferTy::Named {
                 ctor: storage_ctor,
                 args: vec![args[1].clone()],
@@ -803,9 +848,8 @@ impl<'db> InferCtx<'db> {
     }
 
     fn lookup_type_resolution(&self, name: &str) -> Option<hir_nameres::Resolution<'db>> {
-        if let Some(module_id) = self
-            .entry_module
-            .or_else(|| module_id_for_hir_module(self.db, self.module))
+        if let Some(module_id) =
+            module_id_for_hir_module(self.db, self.module).or(self.entry_module)
         {
             let env = nameres::module_import_surface(self.db, module_id);
             let local = env
@@ -864,7 +908,14 @@ impl<'db> InferCtx<'db> {
         if self.storage_array_elem_ty(loaded.clone()).is_some() {
             return loaded;
         }
-        self.push_can_store_obligation(storage_ty, loaded.clone(), ObligationSource::Scheme);
+        if let Some(class) = self.lookup_class_id("CanStore") {
+            self.pending.push(PendingObligation {
+                class,
+                main: storage_ty,
+                args: vec![loaded.clone()],
+                source: ObligationSource::Scheme,
+            });
+        }
         loaded
     }
 
@@ -939,38 +990,44 @@ impl<'db> InferCtx<'db> {
         def.name(self.db).as_deref() == Some(name) && arity.is_none_or(|arity| args.len() == arity)
     }
 
-    fn push_can_store_obligation(
+    fn push_storage_write(
         &mut self,
-        storage_ty: InferTy<'db>,
-        loaded_ty: InferTy<'db>,
-        source: ObligationSource<'db>,
-    ) {
-        let Some(class) = self.lookup_class_id("CanStore") else {
-            return;
-        };
-        self.pending.push(PendingObligation {
-            class,
-            main: storage_ty,
-            args: vec![loaded_ty],
-            source,
-        });
-    }
-
-    fn push_assign_obligation(
-        &mut self,
+        class_name: &str,
         storage_ty: InferTy<'db>,
         value_ty: InferTy<'db>,
-        source: ObligationSource<'db>,
+        body: FuncBody<'db>,
+        place: Id<Expr<'db>>,
+        value: Id<Expr<'db>>,
     ) {
-        let Some(class) = self.lookup_class_id("Assign") else {
-            return;
-        };
-        self.pending.push(PendingObligation {
-            class,
-            main: storage_ty,
-            args: vec![value_ty],
-            source,
-        });
+        let mut class = self.lookup_class_id(class_name);
+        if !matches!(class, Some(ClassId::User(def)) if crate::support::is_canonical_std_def_named(self.db, def, class_name))
+            && let InferTy::Named {
+                ctor: TyCtor::User(user),
+                ..
+            } = self.engine.resolve(storage_ty.clone())
+            && crate::support::is_canonical_std_def_named(self.db, user.def, "storage")
+        {
+            class = crate::support::sibling_class(self.db, user.def, class_name).map(ClassId::User);
+        }
+        if let Some(class) = class {
+            self.pending.push(PendingObligation {
+                class,
+                main: storage_ty,
+                args: vec![value_ty],
+                source: ObligationSource::StorageWrite { body, place, value },
+            });
+        } else if self.storage_type_ctor().is_some() {
+            // Without a storage library, raw contract fields use their declared
+            // type directly. A library-defined storage reference needs a writer.
+            let diagnostic = TypeckDiagnostic::MissingStorageWriter {
+                span: self.expr_label_span(body, place),
+                place: self.display_infer_ty(storage_ty),
+                trait_available: false,
+                storage_note: None,
+            };
+            self.poison_failed_write(body, place, value, value_ty);
+            self.diagnostics.push(diagnostic);
+        }
     }
 
     pub(super) fn push_typedef_word_obligation(

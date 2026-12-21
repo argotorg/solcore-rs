@@ -29,18 +29,19 @@ pub(super) struct AdtDeriveInfo<'db> {
     pub(super) type_vars: Vec<hir_nameres::TypeVarBinding<'db>>,
 }
 
+/// The trait for representations in the ADT's defining module, under any name.
+pub fn generic_class_for_module<'db>(db: &'db dyn Db, module: Module<'db>) -> Option<DefId<'db>> {
+    if let Some(id) = nameres::module_id_for_source_file(db, module.def_id_value(db).file(db)) {
+        return visible_generic_class(db, &nameres::module_import_surface(db, id));
+    }
+    local_generic_class(db, module)
+}
+
 pub(super) fn visible_generic_class<'db>(
     db: &'db dyn Db,
     env: &nameres::ModuleImportSurface<'db>,
 ) -> Option<DefId<'db>> {
-    env.types
-        .get("Generic")
-        .and_then(|resolution| generic_class_from_resolution(db, resolution))
-        .or_else(|| {
-            env.item_scope
-                .as_ref()
-                .and_then(|scope| local_generic_class(db, scope.module))
-        })
+    module_lookup::visible_std_class(db, env, "Generic", "Generic")
 }
 
 pub(super) fn imported_generic_class<'db>(
@@ -50,26 +51,11 @@ pub(super) fn imported_generic_class<'db>(
     item_resolutions
         .preds
         .iter()
-        .find_map(|entry| generic_class_from_resolution(db, &entry.resolution))
-        .or_else(|| {
-            item_resolutions
-                .types
-                .iter()
-                .find_map(|entry| generic_class_from_resolution(db, &entry.resolution))
+        .map(|entry| &entry.resolution)
+        .chain(item_resolutions.types.iter().map(|entry| &entry.resolution))
+        .find_map(|resolution| {
+            module_lookup::std_class_from_resolution(db, resolution, "Generic", "Generic")
         })
-}
-
-fn generic_class_from_resolution<'db>(
-    db: &'db dyn Db,
-    resolution: &hir_nameres::Resolution<'db>,
-) -> Option<DefId<'db>> {
-    match resolution {
-        hir_nameres::Resolution::Def {
-            def,
-            kind: hir_nameres::DefResolutionKind::Class,
-        } if def.name(db).as_deref() == Some("Generic") => Some(*def),
-        _ => None,
-    }
 }
 
 pub(super) fn local_generic_class<'db>(db: &'db dyn Db, module: Module<'db>) -> Option<DefId<'db>> {
@@ -81,7 +67,9 @@ pub(super) fn local_generic_class<'db>(db: &'db dyn Db, module: Module<'db>) -> 
     hir_nameres::item_scope_facts(db, module)
         .types
         .get("Generic")
-        .and_then(|entry| generic_class_from_resolution(db, &entry.resolution))
+        .and_then(|entry| {
+            module_lookup::std_class_from_resolution(db, &entry.resolution, "Generic", "Generic")
+        })
 }
 
 pub(super) fn no_generic_instance_for<'db>(
@@ -397,11 +385,106 @@ pub(super) fn derived_generic_plan_with_resolutions<'db>(
             }
         })
         .collect();
+    let adt = info.adt.def_id_value(db);
     DerivedGenericPlan {
-        adt: info.adt.def_id_value(db),
+        adt,
+        params: info
+            .type_vars
+            .iter()
+            .enumerate()
+            .filter(|(_, var)| var.owner == adt)
+            .map(|(binder, _)| binder as u32)
+            .collect(),
         rep: sum_rep_ty(db, product_reps),
         from_arms,
         to_arms,
+    }
+}
+
+/// Signature-only structure. A constructor or a metadata query need not import
+/// dispatch to distinguish a written empty tuple from an empty field list.
+pub(crate) enum MethodFieldsShape<'db> {
+    Native(Ty<'db>),
+    WrittenUnit,
+    Product(Vec<Self>),
+    Sum(Box<Self>, Box<Self>),
+}
+
+impl<'db> DerivedGenericPlan<'db> {
+    /// The type of each of the plan's binders when the ADT is applied to
+    /// `args`, its own arguments: an own parameter's binder takes its argument,
+    /// and a binder of the enclosing contract stays a binder.
+    pub fn binder_args(&self, db: &'db dyn Db, args: &[Ty<'db>]) -> Vec<Ty<'db>> {
+        let count = self
+            .params
+            .iter()
+            .map(|binder| binder + 1)
+            .max()
+            .unwrap_or(0);
+        let mut binders = (0..count)
+            .map(|binder| Ty::bound(db, binder))
+            .collect::<Vec<_>>();
+        for (binder, arg) in self.params.iter().zip(args) {
+            binders[*binder as usize] = *arg;
+        }
+        binders
+    }
+
+    /// Constructor arms retain declaration arity even when two Generic payloads
+    /// are both unit. Mark written fields before substituting type parameters.
+    pub(crate) fn method_fields_shape(&self, db: &'db dyn Db) -> MethodFieldsShape<'db> {
+        let mut arms = self.from_arms.iter().rev().map(|arm| {
+            if arm.field_count == 0 {
+                MethodFieldsShape::Native(Ty::unit(db))
+            } else {
+                MethodFieldsShape::declared_field(db, arm.product_rep)
+            }
+        });
+        let last = arms
+            .next()
+            .unwrap_or_else(|| MethodFieldsShape::Native(Ty::unit(db)));
+        arms.fold(last, |right, left| {
+            MethodFieldsShape::Sum(Box::new(left), Box::new(right))
+        })
+    }
+}
+
+impl<'db> MethodFieldsShape<'db> {
+    fn declared_field(db: &'db dyn Db, ty: Ty<'db>) -> Self {
+        use crate::contract::unit_values::{is_unit, product_fields};
+        if is_unit(db, ty) {
+            Self::WrittenUnit
+        } else if let Some(fields) = product_fields(db, ty) {
+            Self::Product(
+                fields
+                    .iter()
+                    .map(|field| Self::declared_field(db, *field))
+                    .collect(),
+            )
+        } else {
+            Self::Native(ty)
+        }
+    }
+
+    pub(super) fn into_ty(self, db: &'db dyn Db) -> Option<Ty<'db>> {
+        match self {
+            Self::Native(ty) => Some(ty),
+            Self::WrittenUnit => {
+                crate::contract::std_abi::StdAbiType::TupleValue.ty(db, vec![Ty::unit(db)])
+            }
+            Self::Product(fields) => Some(crate::lower::product_ty(
+                db,
+                fields
+                    .into_iter()
+                    .map(|f| f.into_ty(db))
+                    .collect::<Option<Vec<_>>>()?,
+            )),
+            Self::Sum(left, right) => Some(Ty::named(
+                db,
+                TyCtor::Builtin(crate::BuiltinTyCtor::Sum),
+                vec![left.into_ty(db)?, right.into_ty(db)?],
+            )),
+        }
     }
 }
 

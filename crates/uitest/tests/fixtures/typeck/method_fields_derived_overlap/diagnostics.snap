@@ -1,0 +1,21 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/method_fields_derived_overlap/main.sol
+---
+error[SC0218]: Overlapping impls are not supported
+               impl:
+               One: MethodFields
+               overlaps with:
+               One: MethodFields
+  --> /main/main.sol:10:6
+   |
+ 6 |
+ 7 | enum One {
+   |      --- previous overlapping impl
+ 8 |     One(())
+ 9 | }
+10 | impl MethodFields<One> {
+   |      ^^^^^^^^^^^^^^^^^ overlapping impl
+11 |     function methodFields(p: Proxy<One>) returns (string) {
+   |

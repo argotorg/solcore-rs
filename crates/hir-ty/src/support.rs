@@ -55,6 +55,23 @@ pub(crate) fn canonical_std_adt_def<'db>(db: &'db dyn Db, name: &str) -> Option<
     canonical_std_adt_defs(db, name).into_iter().next()
 }
 
+/// Class declared alongside a compiler-known type or trait, even when the
+/// importing module did not bring the class's spelling into scope.
+pub(crate) fn sibling_class<'db>(
+    db: &'db dyn Db,
+    def: DefId<'db>,
+    name: &str,
+) -> Option<DefId<'db>> {
+    let module = parse_file_to_hir(db, def.file(db)).module(db);
+    match hir::nameres::item_scope_facts(db, module).type_resolution(name)? {
+        hir::nameres::Resolution::Def {
+            def,
+            kind: hir::nameres::DefResolutionKind::Class,
+        } => Some(def),
+        _ => None,
+    }
+}
+
 pub(crate) fn source_string_ty<'db>(db: &'db dyn Db) -> Ty<'db> {
     canonical_std_adt_def(db, "string")
         .map(|def| {

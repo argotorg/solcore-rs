@@ -1,11 +1,11 @@
 pragma solcore;
 
 contract Compose {
-    function id(x: word) public returns (word) {
+    function id(x: word) returns (word) {
         return x;
     }
 
-    function idid(x: word) public returns (word) {
+    function idid(x: word) returns (word) {
         return id(id(x));
     }
 

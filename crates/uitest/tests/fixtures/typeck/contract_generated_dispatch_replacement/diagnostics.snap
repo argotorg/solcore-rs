@@ -1,0 +1,17 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/contract_generated_dispatch_replacement/main.sol
+---
+error[SC0239]: generated contract code resolves `fallback_default_implementation` to a different definition
+ --> /main/main.sol:8:14
+  |
+4 |
+5 | function fallback_default_implementation() {}
+  |          ------------------------------- this definition is in scope
+6 |
+7 | contract C {
+8 |     function f() public {}
+  |              ^ generation needs the canonical `fallback_default_implementation`
+9 | }
+  |

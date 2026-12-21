@@ -1,0 +1,30 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/contract_generated_constructor_replacement/main.sol
+---
+error[SC0207]: cannot satisfy trait constraint: ABIDecoder<ABITuple<pair<uint256, bool>>, MemoryWordReader>: ABIDecode<pair<uint256, bool>>
+  --> /main/main.sol:10:5
+   |
+ 9 | contract C {
+10 |     constructor(x: (uint256, bool)) {}
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ constraint originates here
+11 |     function main() {}
+   |
+   = note: no visible impl matches `ABIDecoder<ABITuple<pair<uint256, bool>>, MemoryWordReader>: ABIDecode<pair<uint256, bool>>`
+   = help: add a matching impl or strengthen the surrounding type context
+---
+
+error[SC0239]: generated contract code resolves `ABITuple` to a different definition
+  --> /main/main.sol:10:5
+   |
+ 4 |
+ 5 | enum ABITuple<t> {
+   |      -------- this definition is in scope
+ 6 |     ABITuple(t)
+...
+ 9 | contract C {
+10 |     constructor(x: (uint256, bool)) {}
+   |     ^^^^^^^^^^^ generation needs the canonical `ABITuple`
+11 |     function main() {}
+   |
