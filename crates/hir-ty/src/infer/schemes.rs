@@ -808,8 +808,8 @@ pub fn check_module_types<'db>(db: &'db dyn Db, module: ModuleId<'db>) -> Vec<An
     collector.diagnostics
 }
 
-/// Groups the failed lookups of each contract's generated dispatch, which all
-/// lie within the contract, into one diagnostic per contract.
+/// Groups failed lookups in generated dispatch code by contract. Field
+/// initializers keep their source diagnostics when copied into a constructor.
 fn group_dispatch_lookup_diagnostics<'db>(
     db: &'db dyn Db,
     module: Module<'db>,
@@ -819,7 +819,6 @@ fn group_dispatch_lookup_diagnostics<'db>(
         let Item::ContractDef(contract) = item else {
             continue;
         };
-        let contract_span = LabelSpan::from_span(db, contract.span(db)).resolve_to_absolute(db);
         let name = contract.name_elem(db);
         nameres::group_generated_lookup_diagnostics(
             db,
@@ -829,9 +828,16 @@ fn group_dispatch_lookup_diagnostics<'db>(
             "std.dispatch",
             LabelSpan::from_span(db, name.span(db)),
             |span| {
-                span.file == contract_span.file
-                    && contract_span.start <= span.start
-                    && span.end <= contract_span.end
+                let within = |outer: Span<'db>| {
+                    let outer = outer.resolve_to_absolute(db);
+                    span.file == outer.file && outer.start <= span.start && span.end <= outer.end
+                };
+                within(contract.span(db))
+                    && !contract
+                        .fields(db)
+                        .iter()
+                        .filter_map(|field| field.init())
+                        .any(|init| within(init.span))
             },
         );
     }

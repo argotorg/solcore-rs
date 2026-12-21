@@ -30,7 +30,7 @@ error[SC0234]: `balanceOf` must be public to implement `IToken.balanceOf`
    = help: add `public` to the function
 ---
 
-error[SC0237]: `transfer` does not match `IToken.transfer`
+error[SC0262]: `transfer` does not match `IToken.transfer`
   --> /main/main.sol:45:5
    |
 43 | // A parameter and a result have different ABI types.
@@ -44,7 +44,7 @@ error[SC0237]: `transfer` does not match `IToken.transfer`
    = note: found: transfer(address,bool) returns (bool)
 ---
 
-error[SC0237]: `balanceOf` does not match `IToken.balanceOf`
+error[SC0262]: `balanceOf` does not match `IToken.balanceOf`
   --> /main/main.sol:49:5
    |
 43 | // A parameter and a result have different ABI types.
@@ -61,7 +61,7 @@ error[SC0237]: `balanceOf` does not match `IToken.balanceOf`
    = note: found: balanceOf(address) returns (bool)
 ---
 
-error[SC0238]: `Named` is a trait, not an interface
+error[SC0263]: `Named` is a trait, not an interface
   --> /main/main.sol:59:35
    |
 58 | // Only an interface can be satisfied.
@@ -118,7 +118,7 @@ error[SC0207]: cannot satisfy trait constraint: Color: SigString
    = help: add a matching impl or strengthen the surrounding type context
 ---
 
-error[SC0231]: `IPainter.paint` cannot be represented in the ABI: Color (user-defined ADTs are not supported by the canonical external ABI)
+error[SC0231]: `IPainter.paint` cannot be represented in the ABI: Color (its defining module must import `Generic` from std.Generic and `ABIDeriving` from std.ABIGeneric)
   --> /main/main.sol:81:28
    |
 80 | // The interface itself has a function without an ABI spelling.

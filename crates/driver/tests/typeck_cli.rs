@@ -1335,7 +1335,7 @@ fn tuple_value_imports_follow_the_ordinary_type_namespace() {
         "pragma solcore; import * from std; import * from std.dispatch hiding {TupleValue}; contract C {function f(x:(uint256,uint256)) public {}}",
     );
     assert!(
-        omit.contains("SC0103") && omit.contains("TupleValue"),
+        omit.contains("SC0129") && omit.contains("not in scope: `TupleValue`"),
         "{omit}"
     );
     let collision = driver_stderr(

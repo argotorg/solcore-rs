@@ -11,7 +11,7 @@ error[SC0208]: ambiguous trait constraint: Contract<pair<Method<DispatchNameTy_T
    |          ^^^^^^ ambiguous constraint here
 70 |     function warm(c: Celsius) public returns (uint256) {
    |
-   = note: 4 matching candidates
+   = note: 2 matching candidates
    = help: make the type more specific or remove overlapping impls
 ---
 

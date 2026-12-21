@@ -3,7 +3,7 @@ source: crates/test-utils/src/lib.rs
 expression: rendered
 input_file: crates/uitest/tests/fixtures/typeck/interface_method_receiver/main.sol
 ---
-error[SC0239]: no interface method `transfer` for a receiver of type `uint256`
+error[SC0264]: no interface method `transfer` for a receiver of type `uint256`
   --> /main/main.sol:16:14
    |
 15 | function notAHandle(x: uint256, to: address) returns (bool) {
@@ -15,7 +15,7 @@ error[SC0239]: no interface method `transfer` for a receiver of type `uint256`
    = help: a method call needs a handle of an interface that declares `transfer`; otherwise call it qualified, as `I.transfer(receiver, ..)`
 ---
 
-error[SC0239]: no interface method `transfer` for a receiver of type `t`
+error[SC0264]: no interface method `transfer` for a receiver of type `t`
   --> /main/main.sol:22:14
    |
 21 | function bounded<t>(h: t, to: address) returns (bool) where t: IToken {
@@ -27,7 +27,7 @@ error[SC0239]: no interface method `transfer` for a receiver of type `t`
    = help: a method call needs a handle of an interface that declares `transfer`; otherwise call it qualified, as `I.transfer(receiver, ..)`
 ---
 
-error[SC0239]: cannot tell which interface declares the method `transfer`
+error[SC0264]: cannot tell which interface declares the method `transfer`
   --> /main/main.sol:28:18
    |
 27 |     let send = lam (h) -> bool {
