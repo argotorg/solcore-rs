@@ -33,7 +33,7 @@ dsimproc ↓ [solcore_eval] privateCells (@freshCells _ _ _) := fun e => return 
 
 /-- A prepared body at a program: its entry, the program and the proof that it extends the base
 the body was prepared at, as terms for the `simp` arguments. -/
-private structure PreparedAt where
+structure PreparedAt where
   entry : Prepared
   program : Term
   extension : Term
@@ -65,7 +65,7 @@ elab "solcore_extension" : tactic => withMainContext do
   let_expr Program.Extends base p := ← getMainTarget | throwError "expected a program extension"
   closeMainGoalUsing `solcore_extension fun _ _ => extensionProof base p
 
-private def preparedAt (alias : Ident) (p : Expr) : TacticM PreparedAt := do
+def preparedAt (alias : Ident) (p : Expr) : TacticM PreparedAt := do
   let body ← realizeGlobalConstNoOverloadWithInfo (mkIdentFrom alias (alias.getId ++ `body))
   let some entry := (prepared.getState (← getEnv)).find? body.getPrefix
     | throwErrorAt alias "no prepared body {body.getPrefix}"
@@ -85,7 +85,7 @@ private def atGoal (alias : Ident) : TacticM PreparedAt := do
 
 /-- A generated constant of the body as a `simp` argument: applied to the program, and for a
 fact also to the extension proof, when it takes them. -/
-private def argument (atP : PreparedAt) (n : Name) : TacticM Term := do
+def argument (atP : PreparedAt) (n : Name) : TacticM Term := do
   let id := mkCIdent n
   if atP.entry.body.isPrefixOf n then
     let info ← getConstInfo n
@@ -109,7 +109,7 @@ def RuleOf.simpArg {α : Type} (arg : α → TacticM Term) :
     `(Parser.Tactic.simpLemma| evalForm_indirectCall _ $(← arg noCoercions) $(← arg arity))
 
 /-- A prepared body's rule as a `simp` argument. -/
-private def simpRule (atP : PreparedAt) : Rule → TacticM (TSyntax ``Parser.Tactic.simpLemma) :=
+def simpRule (atP : PreparedAt) : Rule → TacticM (TSyntax ``Parser.Tactic.simpLemma) :=
   RuleOf.simpArg (argument atP)
 
 /-- The body's rules and its entry: `invokeBody_of_facts` with its `covers`, `roots` and
@@ -135,7 +135,7 @@ private def bodyOf? (alias : Ident) : TacticM (Option Name) := do
 /-- A prepared body named among a run's facts runs inline: its entry equations open its calls and
 its facts run its nodes. A callee that reads its own locals after a closure it was passed returns
 needs this, since a law cannot know that the closure kept the callee's cells. -/
-private def inlined (p : Expr) (fact : TSyntax ``Parser.Tactic.simpLemma) :
+def inlined (p : Expr) (fact : TSyntax ``Parser.Tactic.simpLemma) :
     TacticM (Option (Array (TSyntax ``Parser.Tactic.simpLemma))) := do
   let `(Parser.Tactic.simpLemma| $alias:ident) := fact | return none
   let some body ← bodyOf? alias | return none
@@ -166,13 +166,13 @@ private def localLaws : TacticM (Array (TSyntax ``Parser.Tactic.simpLemma)) := w
 /-- `cfg` with `-implicitDefEqProofs` first, so that a rewrite by an `rfl` law keeps the law as
 its proof. Without it the kernel checks each such step by unfolding both sides, and a run's states
 through storage writes at hashed slots took it minutes. -/
-private def withExplicitRfl (cfg : TSyntax ``Parser.Tactic.optConfig) :
+def withExplicitRfl (cfg : TSyntax ``Parser.Tactic.optConfig) :
     TSyntax ``Parser.Tactic.optConfig :=
   let item := mkNode ``Parser.Tactic.configItem
     #[mkNode ``Parser.Tactic.negConfigItem #[mkAtom "-", mkIdent `implicitDefEqProofs]]
   ⟨cfg.raw.setArg 0 (mkNullNode (#[item] ++ cfg.raw[0].getArgs))⟩
 
-private def noConfig : TSyntax ``Parser.Tactic.optConfig := ⟨mkNode ``Parser.Tactic.optConfig #[mkNullNode]⟩
+def noConfig : TSyntax ``Parser.Tactic.optConfig := ⟨mkNode ``Parser.Tactic.optConfig #[mkNullNode]⟩
 
 /-- The type constants that `solcore_eval` unfolds, so that a body's run spells its types in
 constructor form (`Tactic/Equations`). -/
@@ -199,7 +199,7 @@ private def addRespelled (thms : SimpTheorems) (origin : Origin) (levelParams : 
 
 /-- The `simp` context of `stx` with the `solcore_law` laws and the theorems of the arguments
 `respell` restated by `addRespelled`. -/
-private def respelledContext (stx : Syntax) (respell : Array Syntax) : TacticM MkSimpContextResult := do
+def respelledContext (stx : Syntax) (respell : Array Syntax) : TacticM MkSimpContextResult := do
   let r ← mkSimpContext stx (eraseLocal := false)
   let mut extra : SimpTheorems := {}
   if let some ext ← getSimpExtension? `solcore_law then
@@ -268,7 +268,7 @@ private def runSimp (cfg : TSyntax ``Parser.Tactic.optConfig) (extension : Term)
 
 /-- Open the requested body once and run its nodes with the registered callee laws. A prepared
 body named among the facts runs inline. -/
-syntax "solcore_run " Parser.Tactic.optConfig ident (" [" Parser.Tactic.simpLemma,* "]")? : tactic
+syntax (name := solcoreRun) "solcore_run " Parser.Tactic.optConfig ident (" [" Parser.Tactic.simpLemma,* "]")? : tactic
 
 elab_rules : tactic
   | `(tactic| solcore_run $cfg:optConfig $alias:ident $[[$extra,*]]?) => do
@@ -288,13 +288,21 @@ elab_rules : tactic
       more := more ++ ((← inlined p fact).getD #[fact])
     if let some inst := e.inst then
       evalTactic (← `(tactic| try rw [applyFunction_of_instance $inst]))
-    evalTactic (← `(tactic| rw [$(e.invoke):term]))
+    try evalTactic (← `(tactic| rw [$(e.invoke):term]))
+    catch ex =>
+      let target ← instantiateMVars (← getMainTarget)
+      if (target.find? (·.isConstOf (atP.entry.body ++ `body))).isSome then throw ex
+      unless ((← ex.toMessageData.toString).splitOn "Did not find an occurrence").length > 1 do throw ex
+      let first := match (target.find? (·.isAppOfArity ``EvalM.outcome 3)).map (·.appFn!.appArg!) with
+        | some call => m!"; the first `EvalM.outcome` in the goal is of{indentExpr call}"
+        | none => m!"; the goal holds no `EvalM.outcome`"
+      throwError "solcore_run {alias}: the rewrite by the equation of the body prepared as {alias} found no call of it, at its prepared type arguments and evidence, in the goal{first}"
     runSimp cfg atP.extension e.rules more
     if observed then evalTactic (← `(tactic| all_goals try simp [$hs:ident]))
 
 /-- Run part of the body prepared as `A` at the program `p` (a loop's round, or the rest after a
 loop's law) with its rules, without opening the body. -/
-syntax "solcore_step " ident " in " term:arg (" [" Parser.Tactic.simpLemma,* "]")? : tactic
+syntax (name := solcoreStep) "solcore_step " ident " in " term:arg (" [" Parser.Tactic.simpLemma,* "]")? : tactic
 
 private def step (alias : Ident) (program : Term)
     (extra : Option (Syntax.TSepArray ``Parser.Tactic.simpLemma ",")) : TacticM Unit := withMainContext do

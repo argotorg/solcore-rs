@@ -49,14 +49,17 @@ package for `solcore_selector`.
 
 The generic family is `Generic`, `Instances` and `PairOrder`: laws of generic bodies at every
 admitted type, and the commands `solcore_storage_rep`, `solcore_size_pair`, `solcore_size_sum`,
-`solcore_size_mapping`, `solcore_mapping` and `solcore_pair_order`.
+`solcore_size_mapping`, `solcore_mapping` and `solcore_pair_order`. `Rval` gives `solcore_rval`,
+which proves `rval`'s law at a project's own `RVA` instance.
 
 The storage family is `WordStorage`, `Storage`, `Layout`, `Mapping` and `Clear`: a word, a
 `uint256`, an `address` and a `bool` in storage, whose stores and assignments go through the write
 capability `CanWrite` (an address load reverts on a dirty word), `layoutFor` for a field's layout,
 the mappings from `address`, and `clearStorageSlots`.
 `StorageGeneric` adds `()` in storage and `solcore_storage_generic`, which proves `CanStore` and
-`CanWrite` at a type built from `()`, `word`, `uint256`, `address`, `bool`, pairs and `sum`.
+`CanWrite` at a type built from `()`, `word`, `uint256`, `address`, `bool`, pairs and `sum`;
+`solcore_storage_type_laws` proves `StorageType` at each pair and `sum` of a type, and
+`solcore_storage_generic_fns` proves `storeGeneric` and `loadGeneric` at a data type.
 `solcore_storage_derived` proves a data type's derived storage impls from its `Generic`
 representation's laws, at type arguments too (`solcore_storage_derived Option<address> as N`) and
 over data types it holds, each given its own line first; `layoutFor` sizes the type through its
@@ -79,14 +82,20 @@ guards before a callback (call value, reader range; a selector's revert is `Conv
 from calldata (a dirty address reverts through the checking `address(w)`).
 `ABI/Selected` holds what an entry theorem needs around a row's codec, which `Entry/Codec` builds.
 
-A proofs project imports two tools from here:
+A proofs project imports three tools from here:
 - `Field` gives `solcore_field`, a contract field's accessor and its storage reference.
 - `Entry` gives `solcore_prepare_entry`, and `Entry/Command` gives `solcore_entry` and
   `solcore_entry_apply`. They certify a contract's runtime over the dispatch family, build each
   row's ABI codec from its dictionary (`Entry/Codec`), and lift a method's theorem to it.
-  `Entry/Observation` holds the certificate's every-run revert.
+  `Entry/Observation` holds the certificate's every-run revert. `Entry/Rejects` gives
+  `solcore_entry_rejects`, the revert of an argument word std's decoder rejects, tested in
+  `tests/proofs/entry-codecs` with the codecs of the other one-word types, whose nodes
+  `ABI/WordReads` and `ABI/ComposeWords` hold.
+- `Apart` gives `solcore_apart`, a contract's premise that its mapping entries do not share
+  slots or fall among its fields, which the Lean library's `solcore_outcomes` takes.
 
-These tools are tested in the project `tests/proofs/std-laws`.
+`Field` and `Entry` are tested in the project `tests/proofs/std-laws`, `Apart` in
+`tests/proofs/outcomes`.
 The message laws of `Messages` are tested on the playground's workshop token in
 `tests/proofs/playground-token`.
 The laws `solcore_storage_derived` gives are tested on workshop-solution's token and LightSwitch in

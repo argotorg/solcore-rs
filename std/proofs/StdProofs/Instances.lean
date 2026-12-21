@@ -119,6 +119,9 @@ elab_rules : command
     sizeInstance name (mkIdent `Sol.Std.std.«impl#StorageSize<mapping($0,$1)>») (base.getD (mkIdent ``Sol.Std.program))
       (← `([$k, $v])) (← `([])) (← `(1)) true
 
+solcore_law_command "solcore_size_pair" for Sol.Std "std.impl#StorageSize<($0,$1)>.size"
+solcore_law_command "solcore_size_sum" for Sol.Std "StorageGeneric.impl#StorageSize<sum($0,$1)>.size"
+
 /-- Prepare the storage representation, the reference's load, mapping lookup and lvalue index laws
 together. The key representation names its impl evidence and its one-word value constructor.
 `CanStore<storage<mapping(k => v)>, storage<mapping(k => v)>>.load` returns the reference itself:
