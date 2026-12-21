@@ -118,12 +118,17 @@ impl<tag> StorageType<Handle<tag>> {
 }
 
 impl<tag> CanStore<storage<Handle<tag>>, Handle<tag>> {
-    function store(l: storage<Handle<tag>>, r: Handle<tag>) returns (()) {
-        StorageType.store(Typedef.rep(l), r);
+    function store(l: storage<Handle<tag>>, r: Handle<tag>) returns (()) where storage<Handle<tag>>: CanWrite<Handle<tag>> {
+        CanWrite.write(l, r);
     }
-
     function load(l: storage<Handle<tag>>) returns (Handle<tag>) {
         return StorageType.load(Typedef.rep(l));
+    }
+}
+
+impl<tag> CanWrite<storage<Handle<tag>>, Handle<tag>> {
+    function write(l: storage<Handle<tag>>, r: Handle<tag>) returns (()) {
+        StorageType.store(Typedef.rep(l), r);
     }
 }
 
