@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Check std's proofs, the std-laws, playground-token, playground-derived, playground-bonus-done,
-# playground-bonus, playground-demo-hooks, playground-vaults, playground-reentrancy,
+# Check std's proofs, the std-laws, entry-codecs, playground-token, playground-derived,
+# playground-bonus-done, playground-bonus, playground-demo-hooks, playground-vaults, playground-reentrancy,
 # playground-extensions and playground-mini-nft tests, the two ERC20 example projects, the tutorial's
 # example project, the outcomes and std-e2e tests from clean copies, and that each body of std
 # has a law in std's proofs or is listed in `scripts/std-coverage.txt`.
@@ -311,6 +311,29 @@ check_outcomes() (
         count=$((count + 1))
     done
     echo "the outcomes project and its $count tests built"
+)
+
+# The entry codecs of one-word arguments and results, over four contracts with a method per type,
+# and the malformed words std's decoder rejects.
+check_entry_codecs() (
+    echo 'Checking tests/proofs/entry-codecs'
+    project="$root/tests/proofs/entry-codecs"
+    scratch="$work/entry-codecs"
+    generated="$scratch/proofs/.solcore"
+    log="$scratch/prove.log"
+
+    export_clean "$project" "$scratch"
+    seed_copy "$generated/StdProofs"
+    TIMEFORMAT='clean solcore prove in tests/proofs/entry-codecs: %3R s'
+    time { prove || unexpected 'entry-codecs project failed'; }
+    check_std_copy
+    test -s "$scratch/proofs/.lake/build/lib/lean/Sol/Main.olean"
+    local test count=0
+    for test in "$project"/proofs/EntryCodecsTest/*.lean; do
+        test -s "$scratch/proofs/.lake/build/lib/lean/EntryCodecsTest/$(basename -- "$test" .lean).olean"
+        count=$((count + 1))
+    done
+    echo "the entry-codecs project and its $count tests built"
 )
 
 # The method theorems of the playground's workshop token, a copy of its source.
@@ -711,6 +734,7 @@ cmp "$root/tests/e2e/abi-dyn-sum/main.sol" "$root/tests/proofs/std-e2e/src/abi_d
 check_std
 check_std_laws
 check_outcomes
+check_entry_codecs
 check_playground_token
 check_playground_derived
 check_playground_bonus_done

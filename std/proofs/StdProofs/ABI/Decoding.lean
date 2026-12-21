@@ -18,7 +18,7 @@ A static `ABITuple`
 decodes its content in place, and a dynamic one behind an offset word (`tailRead`).
 
 Every node states `L.read` and `L.reads` (`ABI/Decode`); a node over a static content keeps its
-`shape` and `model`. -/
+`shape` and `model`, or, over a static content without one, its content's `read` and `fits`. -/
 
 namespace Solcore.Prove.StdLaws
 open Lean Elab Command
@@ -51,10 +51,19 @@ elab "solcore_abi_decode_tuple " a:ident " from " attribs:ident " as " label:ide
   elabCommand (← `(solcore_abi_get_reader $ty as $(field label `GetReader)))
   elabCommand (← `(solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(ABITuple($1),$0),$2>».decode.definition
     as $label at $types with evidenceDictionary $children))
-  if ← staticNode attribs then
+  if (← staticNode attribs) && (← hasPart a `shape) then
     elabCommand (← `(abbrev $(field label `shape) := $(field a `shape)))
     modelLaw label a ty (← `(tactic| have st : $(field attribs `static) = true := rfl)) #[← `(st)]
     elabCommand (← `(solcore_abi_decode_static $label))
+  else if ← staticNode attribs then
+    -- A static content without a shape (`ABI/WordReads`' words): decoded in place, its `read` and
+    -- `fits` the content's.
+    readsLaw label ty (← `($(field a `read))) (← `($(field a `fits)))
+      (← `(tactic| (
+        have st : $(field attribs `static) = true := rfl
+        have rd (cells : List Cell) := $(field label `GetReader.law) ext ptr ⟨cells, h.evm⟩
+        have inner (cells : List Cell) := $(field a `reads) ext ptr off ⟨cells, h.evm⟩ fits)))
+      (← `($(field a `read) h.evm ptr off)) #[← `(st)] (transparent := true)
   else
     let tail ← `(Evm.calldataload (ptr.add off) h.evm)
     readsLaw label ty (← `(tailRead $(field a `read))) (← `(tailFits $(field a `fits)))

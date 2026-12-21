@@ -37,17 +37,34 @@ private def specialize (n : Name) (p refl : Expr) : MetaM Expr := do
     if dom.isConstOf ``Program then return mkApp2 fn p refl
   return fn
 
-/-- A row's result type as the tag the encoders and buffers are chosen by. -/
+/-- The one-word results beside `()`, `bool`, `uint256` and `address`, by their type: the buffer
+theorem of `ABI/ComposeWords`' encoder, which gives the bytes and the final state at the value. -/
+private def wordResults : List (Name × Name) :=
+  let std := `Solcore.Prove.StdLaws
+  [(std ++ `Bytes4Attribs.type, std ++ `bytes4Buffer), (std ++ `Bytes32Attribs.type, std ++ `bytes32Buffer),
+   (std ++ `I256Decode.type, std ++ `int256Buffer)] ++
+  ([8, 16, 32, 64, 128].map fun n => (std ++ Name.mkSimple s!"U{n}Decode" ++ `type, std ++ Name.mkSimple s!"u{n}Buffer")) ++
+  ([8, 16, 32, 64, 128].map fun n => (std ++ Name.mkSimple s!"I{n}Decode" ++ `type, std ++ Name.mkSimple s!"i{n}Buffer"))
+
+/-- A row's result type as the tag the encoders and buffers are chosen by: `unit`, `bool`, `uint`,
+`address`, or the buffer theorem of another one-word result. -/
 private def resultTag (result : Expr) : MetaM Name := do
   let tag ← [(``TypeSystem.Ty.unit, `unit), (``TypeSystem.Ty.bool, `bool), (``UintDecode.type, `uint),
     (``AddressDecode.type, `address)].findSomeM? fun (ty, tag) => do
       if ← isDefEq result (Lean.mkConst ty) then return some tag else return none
+  if let some tag := tag then return tag
+  let env ← getEnv
+  let tag ← wordResults.findSomeM? fun (ty, buffer) => do
+    if env.contains ty && env.contains buffer && (← isDefEq result (Lean.mkConst ty)) then return some buffer
+    return none
   let some tag := tag | throwError "no entry encoder for the result type {result}"
   return tag
 
 /-- The entry codec of the row `arm`, `arm.Codec`: the words the method's argument values `vs` stand
-for on the wire, and the premises its `wire` theorem puts on them. -/
-private def rowCodec (arm : Name) (vs : Array Expr) : MetaM (Name × Array Expr × Array Expr) := do
+for on the wire, the values of the `wire` theorem's binders before its equation (the words, or what a
+word encodes: a `bool`'s `b` for `flagWord b`), and the premises its `wire` theorem puts on them. -/
+private def rowCodec (arm : Name) (vs : Array Expr) :
+    MetaM (Name × Array Expr × Array Expr × Array Expr) := do
   let wire := arm ++ `Codec ++ `wire
   unless (← getEnv).contains wire do
     match (codecGaps.getState (← getEnv)).find? arm with
@@ -60,15 +77,19 @@ private def rowCodec (arm : Name) (vs : Array Expr) : MetaM (Name × Array Expr 
   unless pattern.size == vs.size && (← (pattern.zip vs).allM fun (a, b) => isDefEq a b) do
     throwError "the method's argument values {vs} are not the values {pattern} that the codec of {arm} decodes"
   let mut found : Option (Array Expr) := none
+  let mut equation := 0
   let mut premises : Array Expr := #[]
-  for x in xs do
+  for x in xs, k in [0:xs.size] do
     let type ← instantiateMVars (← inferType x)
     if found.isSome then
       if ← isProp type then premises := premises.push type
     else if let some (_, _, bytes) := type.eq? then
-      if let some (_, ws) := bytes.app2? ``callBytes then found ← getListLit? (← instantiateMVars ws)
+      if let some (_, ws) := bytes.app2? ``callBytes then
+        found ← getListLit? (← instantiateMVars ws)
+        equation := k
   let some words := found | throwError "{wire}: expected a `wire` equation `calldata = callBytes sel ws`"
-  return (arm ++ `Codec, words, premises)
+  let binders ← (xs.extract (equation - words.size) equation).mapM instantiateMVars
+  return (arm ++ `Codec, words, binders, premises)
 
 /-- A dynamic row's codec matched to the method `xs ⊢ … vs s …`: the argument the calldata encodes,
 the state `call` the method runs from, the words and bytes the codec takes, each pointer binder of
@@ -277,6 +298,13 @@ private def fieldId (ns : Name) (suffix : Name) := mkCIdent (ns ++ suffix)
 private def encodedOutput (ret : Name) (v post : Expr) : TermElabM (Expr × Expr) := do
   if ret == `unit then
     return (Load.listExpr (Lean.mkConst ``UInt8) #[], mkApp (Lean.mkConst ``unitEncoded) post)
+  unless [`bool, `address, `uint].contains ret do
+    -- Another one-word result: the bytes and final state its buffer theorem gives at the value.
+    let (_, _, ty) ← forallMetaTelescope (← inferType (← mkConstWithFreshMVarLevels ret))
+    let_expr BufferOutput _ val st bytes final := ty | throwError "{ret}: expected a `BufferOutput` conclusion"
+    unless ← isDefEq val v do throwError "expected {val} as the method result, got {v}"
+    unless ← isDefEq st post do throwError "{ret}: expected the encoder to run from the method's final state"
+    return (← instantiateMVars bytes, ← instantiateMVars final)
   let repr := if ret == `bool then ``Value.bool else if ret == `address then ``addressValue else ``uintValue
   unless v.isAppOf repr do throwError "expected {repr} as the method result, got {v}"
   let word := if ret == `bool then mkApp (Lean.mkConst ``flagWord) v.appArg! else v.appArg!
@@ -366,7 +394,8 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
     let i := mkApp (Lean.mkConst ``entryMemory) s
     let some vs ← getListLit? flat | throwErrorAt spec "expected a flat method argument list"
     let dyn ← dynamicRow? arm xs vs s i
-    let (dispatch, args, checks) ← if dyn.isSome then pure (arm ++ `Codec, #[], #[]) else rowCodec arm vs
+    let (dispatch, args, values, checks) ← if dyn.isSome then pure (arm ++ `Codec, #[], #[], #[])
+      else rowCodec arm vs
     -- A result other than one word or `()` is encoded by an encode node, `arm.Codec.Output`.
     let output := arm ++ `Codec ++ `Output
     let ret ← if (← getEnv).contains (output ++ `buffer) then pure `node
@@ -479,7 +508,7 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
       let start ← exprToSyntax i
       let wire ← exprToSyntax hs[0]!
       let checks ← (hs.extract (if nonpayable then 2 else 1) endClean).mapM exprToSyntax
-      let wargs ← args.mapM exprToSyntax
+      let wargs ← values.mapM exprToSyntax
       let value ← if nonpayable then pure #[← exprToSyntax hs[1]!] else pure #[]
       let program ← exprToSyntax p
       let cert := mkCIdent certName
@@ -515,7 +544,8 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
             `($(mkCIdent (output ++ `buffer)) (by solcore_extension) $(← exprToSyntax x) $(← exprToSyntax (entered post)) $space)
           | _, _ =>
             let buffer := mkCIdent (match ret with
-              | `unit => ``unitBuffer | `uint => ``uintBuffer | `address => ``addressBuffer | _ => ``boolBuffer)
+              | `unit => ``unitBuffer | `uint => ``uintBuffer | `address => ``addressBuffer | `bool => ``boolBuffer
+              | other => other)
             let extra ← if ret == `unit then pure #[] else pure #[← `(_)]
             `($buffer (by solcore_extension) $extra* $space)
         if dyn.isSome then
@@ -535,15 +565,19 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
           (($(mkCIdent `Solcore.Prove.StdLaws.canonicalWire_header) $wire).trans (by decide +kernel))).2
         apply $next (.refl _) $start $value*
         exact framedDispatch ($dResolve _ (by solcore_extension)) (fun a b => (composed a b).framed) _ _)) target
-      else elabTermEnsuringType (← `(by
-        have $kept:ident := $frameTerm
-        have composed (a b : Value) :=
-          (let $routeId:ident := $dWire (p := $program) (by solcore_extension) $cb a b $start $selector $wargs* $wire $checks*; $composed)
-        focus $close:tacticSeq
-        apply ($selected (.refl _) $state (staticWire_fits $wire (by simp only [List.length_cons, List.length_nil]; decide))
-          ((staticWire_header $wire).trans (by decide +kernel))).2
-        apply $next (.refl _) $start $value*
-        exact framedDispatch ($dResolve _ (by solcore_extension)) (fun a b => (composed a b).framed) _ _)) target
+      else
+        -- `staticWire_fits` takes up to three words; more fit by their count.
+        let fits ← if args.size ≤ 3 then `(staticWire_fits $wire (by simp only [List.length_cons, List.length_nil]; decide))
+          else `(by rw [$wire:term, callBytes_length]; simp only [List.length_cons, List.length_nil]; decide)
+        elabTermEnsuringType (← `(by
+          have $kept:ident := $frameTerm
+          have composed (a b : Value) :=
+            (let $routeId:ident := $dWire (p := $program) (by solcore_extension) $cb a b $start $selector $wargs* $wire $checks*; $composed)
+          focus $close:tacticSeq
+          apply ($selected (.refl _) $state $fits
+            ((staticWire_header $wire).trans (by decide +kernel))).2
+          apply $next (.refl _) $start $value*
+          exact framedDispatch ($dResolve _ (by solcore_extension)) (fun a b => (composed a b).framed) _ _)) target
       synthesizeSyntheticMVarsNoPostponing
       -- A method premise `atGuard` proved at the entry state, unused by the proof, is no premise of
       -- the entry theorem: over the transaction's state it may not even hold (`freePtr s = 128`).
