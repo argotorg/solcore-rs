@@ -252,8 +252,9 @@ def readLibrary (base : Option Library) (json : Json) (fuel : Nat := defaultFuel
       let mut definitionName ← stringField definition "name"
       if kind == .function && catalog.methodOf.contains definitionName then
         continue
-      -- A function that has an adt's name is under a name of its own.
-      if kind == .function && (catalog.ids[definitionName]?).any (·.1 == .data) then
+      -- A function that has an adt's or a trait's name is under a name of its own.
+      if kind == .function && (catalog.ids[definitionName]?).any fun (found, _) =>
+          found == .data || found == .trait then
         catalog := { catalog with sharedNames := catalog.sharedNames ++ [definitionName] }
         definitionName := sharedFunctionName definitionName
       if catalog.ids.contains definitionName then

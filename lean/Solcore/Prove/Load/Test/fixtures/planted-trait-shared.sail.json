@@ -1,0 +1,25 @@
+{
+ "format": "solcore.sail/1",
+ "library": "main",
+ "compiler": "solcore-rs 0.1.0-alpha",
+ "hash": "6c9c0395fc47f51f6a3f0e78e194521ebde51cec6a92d1b166bae7b646986284",
+ "sources": [
+  {"module":["t"],"path":"t.sol","hash":"235e6fc30ce4fd5a2a7171ddf457bcba576c9265545405f5f58704df9831c613"}
+ ],
+ "depends": [],
+ "adts": [
+  {"name":"main:t.H","typeParams":[],"derives":[],"ctors":[{"name":"H","fields":[{"builtin":"word"}],"fieldNames":["target"]}]}
+ ],
+ "traits": [
+  {"name":"main:t.I","typeParams":["$self"],"head":{"trait":"main:t.I","main":{"var":0},"args":[]},"supers":[],"methods":[{"name":"get","typeParams":[],"preds":[],"params":[{"name":"$self","ty":{"var":0}}],"ret":{"builtin":"word"}}]}
+ ],
+ "impls": [
+  {"name":"main:t.impl#I<H>","typeParams":[],"preds":[],"head":{"trait":"main:t.I","main":{"adt":"main:t.H","args":[]},"args":[]},"default":false,"methods":[{"method":"get","function":"main:t.impl#I<H>.get"}],"origin":{"source":{"module":["t"]}},"supers":[]}
+ ],
+ "functions": [
+  {"name":"main:t.impl#I<H>.get","origin":{"source":{"module":["t"]}},"typeParams":[],"preds":[],"params":[{"name":"$self","ty":{"adt":"main:t.H","args":[]},"comptime":false}],"ret":{"builtin":"word"},"body":[{"k":"return","value":{"k":"project","base":{"k":"param","index":0,"name":"$self","ty":{"adt":"main:t.H","args":[]}},"adt":"main:t.H","ctor":0,"field":0,"ty":{"builtin":"word"}}}]},
+  {"name":"main:t.I","origin":{"source":{"module":["t"]}},"typeParams":[],"preds":[],"params":[{"name":"$target","ty":{"builtin":"word"},"comptime":false}],"ret":{"adt":"main:t.H","args":[]},"body":[{"k":"return","value":{"k":"call","callee":{"k":"ctor","adt":"main:t.H","index":0,"name":"H","ty":{"fn":{"params":[{"builtin":"word"}],"ret":{"adt":"main:t.H","args":[]}}}},"args":[{"k":"param","index":0,"name":"$target","ty":{"builtin":"word"}}],"ty":{"adt":"main:t.H","args":[]}}}]},
+  {"name":"main:t.useBoth","origin":{"source":{"module":["t"]}},"typeParams":[],"preds":[],"params":[{"name":"w","ty":{"builtin":"word"},"comptime":false}],"ret":{"builtin":"word"},"body":[{"k":"return","value":{"k":"call","callee":{"k":"method","trait":"main:t.I","method":"get","evidence":{"impl":"main:t.impl#I<H>","tyArgs":[],"sub":[]},"own":[],"ty":{"fn":{"params":[{"adt":"main:t.H","args":[]}],"ret":{"builtin":"word"}}}},"args":[{"k":"call","callee":{"k":"fn","name":"main:t.I","tyArgs":[],"evidence":[],"ty":{"fn":{"params":[{"builtin":"word"}],"ret":{"adt":"main:t.H","args":[]}}}},"args":[{"k":"param","index":0,"name":"w","ty":{"builtin":"word"}}],"ty":{"adt":"main:t.H","args":[]}}],"ty":{"builtin":"word"}}}]}
+ ],
+ "contracts": []
+}

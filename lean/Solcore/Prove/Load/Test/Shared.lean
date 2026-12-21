@@ -26,3 +26,18 @@ example : Shared.t.T.function.id ≠ Shared.t.T.id := by decide
 example : Shared.t.T.function.signature.name = Shared.t.T.signature.name := rfl
 example : Shared.names.map (·.1) =
     ["std:t.T", "std:t.T.function", "std:t.viaFunction", "std:t.viaConstructor"] := rfl
+
+/-! A function that has a trait's name, as the function that makes an interface's handles has the
+interface's, loads the same way under `.function`: the trait, its impl, the function and a body
+that calls the trait's method on what the function makes. -/
+
+solcore_load SharedTrait from "fixtures/planted-trait-shared.sail.json"
+  hash "6c9c0395fc47f51f6a3f0e78e194521ebde51cec6a92d1b166bae7b646986284"
+
+/-- info: nothing is left out -/
+#guard_msgs in
+#solcore_left_out SharedTrait
+
+example : SharedTrait.names.map (·.1) =
+    ["main:t.H", "main:t.I", "main:t.impl#I<H>", "main:t.I.function", "main:t.useBoth"] := rfl
+example : SharedTrait.t.I.function.id ≠ SharedTrait.t.I.id := by decide

@@ -8,8 +8,8 @@ A name is `library:module.path.item`. An impl's item is `impl#Trait<self,argumen
 as the writer prints an impl head: a type parameter of the impl is `$i` by its position, a type
 applied to arguments is `name(arguments)`, a pair `(left,right)`, the unit `()`, a function type
 `fn(parameter)->result`. An impl's method is the impl's name, a dot and the method's name. A
-function that has a data type's name in the same module is that name with `.function` after
-it, as the loader names it (`sharedFunctionName`). -/
+function that has a data type's or a trait's name in the same module is that name with
+`.function` after it, as the loader names it (`sharedFunctionName`). -/
 
 set_option autoImplicit false
 
@@ -136,13 +136,17 @@ def publicNames (signatures : ProgramSignatures) (own : Resolved.DeclarationId �
     generated.foldl (fun m g => m.insert (idPlaceholder g.id) g.path) {}
   let mut declarations : Array (String × Kind × Resolved.DeclarationId) := #[]
   let mut methods : Array (String × ProgramImplMethodId) := #[]
-  let mut dataNames : Std.HashSet String := {}
-  for d in signatures.dataTypes.filter (own ·.id) do
+  -- The names of the program's data types and traits, which a function of the same name leaves to
+  -- them whether or not `own` accepts them, so a function's name does not depend on the selection.
+  let mut typeNames : Std.HashSet String := {}
+  for d in signatures.dataTypes do
     let name := qualify d.id [d.name]
-    dataNames := dataNames.insert name
-    declarations := declarations.push (name, .data, d.id)
-  for t in signatures.traits.filter (own ·.id) do
-    declarations := declarations.push (qualify t.id [t.name], .trait, t.id)
+    typeNames := typeNames.insert name
+    if own d.id then declarations := declarations.push (name, .data, d.id)
+  for t in signatures.traits do
+    let name := qualify t.id [t.name]
+    typeNames := typeNames.insert name
+    if own t.id then declarations := declarations.push (name, .trait, t.id)
   -- Number written heads in source order, before selecting the published subset.
   -- A generated implementation already has a distinct path under its owner.
   let mut counts : Std.HashMap String Nat := {}
@@ -168,7 +172,7 @@ def publicNames (signatures : ProgramSignatures) (own : Resolved.DeclarationId �
     let name := match generatedPath[idPlaceholder f.id]? with
       | some path => qualify f.id path
       | none => qualify f.id [f.name]
-    let name := if dataNames.contains name then sharedFunctionName name else name
+    let name := if typeNames.contains name then sharedFunctionName name else name
     declarations := declarations.push (name, .function, f.id)
   for c in signatures.contracts.filter (own ·.id) do
     declarations := declarations.push (qualify c.id [c.name], .contract, c.id)
