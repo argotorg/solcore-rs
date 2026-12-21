@@ -151,7 +151,10 @@ part of the portable host build command.
 Each native archive includes `solcore`, `solcore-fmt`, the compatibility commands
 `solcore-driver`/`solcore-lsp`, std, the Lean library in `lean/`, license, README and provenance.
 Keep `std/` and `lean/` next to the executable, including `std/proofs/.lake/build`
-and `lean/.lake/build`. The file `release.json` records the source `commit`,
+and `lean/.lake/build`. The archive omits Lake's setup files. The build traces
+contain no log and name sources under `/solcore`. One built file,
+`std/proofs/.lake/build/lib/lean/SolStd/Std.olean`, holds the path of the
+directory where the archive was built. The file `release.json` records the source `commit`,
 `lean_toolchain`, `built_lean_modules` and `built_std_proof_files` (including std's
 loader). Packaging checks both toolchain files against the Lean version Lake reports.
 Unix hosts produce `.tar.gz`; Windows produces `.zip`. The host triple is in
