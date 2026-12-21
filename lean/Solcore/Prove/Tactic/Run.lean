@@ -268,7 +268,7 @@ private def runSimp (cfg : TSyntax ``Parser.Tactic.optConfig) (extension : Term)
 
 /-- Open the requested body once and run its nodes with the registered callee laws. A prepared
 body named among the facts runs inline. -/
-syntax "solcore_run " Parser.Tactic.optConfig ident (" [" Parser.Tactic.simpLemma,* "]")? : tactic
+syntax (name := solcoreRun) "solcore_run " Parser.Tactic.optConfig ident (" [" Parser.Tactic.simpLemma,* "]")? : tactic
 
 elab_rules : tactic
   | `(tactic| solcore_run $cfg:optConfig $alias:ident $[[$extra,*]]?) => do
@@ -288,13 +288,21 @@ elab_rules : tactic
       more := more ++ ((← inlined p fact).getD #[fact])
     if let some inst := e.inst then
       evalTactic (← `(tactic| try rw [applyFunction_of_instance $inst]))
-    evalTactic (← `(tactic| rw [$(e.invoke):term]))
+    try evalTactic (← `(tactic| rw [$(e.invoke):term]))
+    catch ex =>
+      let target ← instantiateMVars (← getMainTarget)
+      if (target.find? (·.isConstOf (atP.entry.body ++ `body))).isSome then throw ex
+      unless ((← ex.toMessageData.toString).splitOn "Did not find an occurrence").length > 1 do throw ex
+      let first := match (target.find? (·.isAppOfArity ``EvalM.outcome 3)).map (·.appFn!.appArg!) with
+        | some call => m!"; the first `EvalM.outcome` in the goal is of{indentExpr call}"
+        | none => m!"; the goal holds no `EvalM.outcome`"
+      throwError "solcore_run {alias}: the rewrite by the equation of the body prepared as {alias} found no call of it, at its prepared type arguments and evidence, in the goal{first}"
     runSimp cfg atP.extension e.rules more
     if observed then evalTactic (← `(tactic| all_goals try simp [$hs:ident]))
 
 /-- Run part of the body prepared as `A` at the program `p` (a loop's round, or the rest after a
 loop's law) with its rules, without opening the body. -/
-syntax "solcore_step " ident " in " term:arg (" [" Parser.Tactic.simpLemma,* "]")? : tactic
+syntax (name := solcoreStep) "solcore_step " ident " in " term:arg (" [" Parser.Tactic.simpLemma,* "]")? : tactic
 
 private def step (alias : Ident) (program : Term)
     (extra : Option (Syntax.TSepArray ``Parser.Tactic.simpLemma ",")) : TacticM Unit := withMainContext do

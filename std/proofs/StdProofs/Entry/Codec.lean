@@ -1199,4 +1199,12 @@ elab "solcore_prepare_entry " contract:ident " as " label:ident : command => do
   for method in ← prepareEntry contract label do
     entryCodec method
 
+solcore_law_command "solcore_prepare_entry" for Sol.Std
+  "dispatch.impl#ExecMethod<Fallback($0,(),(),$1)>.exec",
+  "dispatch.impl#ExecMethod<Method($0,NonPayable,$1,$2,$3)>.exec",
+  "dispatch.impl#ExecMethod<Method($0,Payable,$1,$2,$3)>.exec",
+  "dispatch.impl#RunContract<Contract($0,$1)>.exec", "dispatch.impl#RunDispatch<($0,$1)>.go",
+  "dispatch.impl#RunDispatch<()>.go", "dispatch.impl#RunDispatch<Method($0,$1,$2,$3,$4)>.go",
+  "dispatch.selector_matches"
+
 end Solcore.Prove.StdLaws.Entry

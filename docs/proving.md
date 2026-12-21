@@ -278,9 +278,24 @@ names the form it could not prepare:
 - `no loaded method …`, `missing implementation …`: the name or the impl after `as` is not in the
   loaded program; check the spelling against the loader's names.
 
-If `solcore_run` leaves a goal, read it: the part still unreduced is what it could not decide.
+When a proof fails and a `solcore_run` or `solcore_step` in it left a goal of its own, the run
+reports beside the error what that goal shows of where it stopped and why, and what to write to go
+on, in the run's own form. When the goal does not show the place or the cause, the report says so.
 
-- An `if` over a condition you know: pass the premise (in the run's form) as a fact.
+| It stopped at | Write |
+| --- | --- |
+| A condition the run did not decide: an `if`, a `match` case, a loop's round, a law's result | The condition or its negation as a fact; `by_cases` gives both |
+| A call no law gives | A law of the callee (next section), passed as a fact or tagged `@[solcore_law]`, or what the matching laws it lists need |
+| A callee passed as a value | Its run as a premise, or `solcore_obtain_call` (section 12) |
+| A scrutinee not in constructor form | The part its cases test in constructor form, or `cases` before the run |
+| A loop | The loop's law, then `rw` by it (section 10) |
+| A storage read past a write | The two slots apart, in the direction the read meets them, or equal |
+| The end, with part of the statement or `False` left | The definitions your statement uses, or a corrected statement |
+
+`solcore_run A` fails, naming the goal's first `EvalM.outcome`, when the rewrite by `A`'s equation
+finds no call of the body at its prepared type arguments and evidence.
+`set_option linter.solcore.runReport false` turns the report off.
+
 - A call such as `applyFunction p ... [...]` or `invokeBody p ... [...]` left whole: no law
   matches that call. Find the callee's law (next section). If std's proofs have none, prove one
   in your project as a `CallOutcome` law and pass it as a fact (or tag it `@[solcore_law]`); for
@@ -293,6 +308,7 @@ If `solcore_run` leaves a goal, read it: the part still unreduced is what it cou
   `solcore_calldata_array t => d attribs E length N decoder c as L` and
   `solcore_slices coll => v length lm Len lookup bm Base as L` in
   `StdProofs/CalldataArrays.lean` and `StdProofs/Slices.lean`.
+  The report names the command for a body registered with `solcore_law_command`.
 
 ## 7. std's laws
 

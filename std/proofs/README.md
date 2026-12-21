@@ -49,14 +49,17 @@ package for `solcore_selector`.
 
 The generic family is `Generic`, `Instances` and `PairOrder`: laws of generic bodies at every
 admitted type, and the commands `solcore_storage_rep`, `solcore_size_pair`, `solcore_size_sum`,
-`solcore_size_mapping`, `solcore_mapping` and `solcore_pair_order`.
+`solcore_size_mapping`, `solcore_mapping` and `solcore_pair_order`. `Rval` gives `solcore_rval`,
+which proves `rval`'s law at a project's own `RVA` instance.
 
 The storage family is `WordStorage`, `Storage`, `Layout`, `Mapping` and `Clear`: a word, a
 `uint256`, an `address` and a `bool` in storage, whose stores and assignments go through the write
 capability `CanWrite` (an address load reverts on a dirty word), `layoutFor` for a field's layout,
 the mappings from `address`, and `clearStorageSlots`.
 `StorageGeneric` adds `()` in storage and `solcore_storage_generic`, which proves `CanStore` and
-`CanWrite` at a type built from `()`, `word`, `uint256`, `address`, `bool`, pairs and `sum`.
+`CanWrite` at a type built from `()`, `word`, `uint256`, `address`, `bool`, pairs and `sum`;
+`solcore_storage_type_laws` proves `StorageType` at each pair and `sum` of a type, and
+`solcore_storage_generic_fns` proves `storeGeneric` and `loadGeneric` at a data type.
 `solcore_storage_derived` proves a data type's derived storage impls from its `Generic`
 representation's laws, at type arguments too (`solcore_storage_derived Option<address> as N`) and
 over data types it holds, each given its own line first; `layoutFor` sizes the type through its

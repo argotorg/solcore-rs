@@ -26,4 +26,6 @@ elab_rules : command
           CallOutcome (invokeBody p ($(part n `body) p) $(part n `evidence) [x]) h result σ := by
         cases result <;> solcore_run $n:ident))
 
+solcore_law_command "solcore_rval" for Sol.Std "std.rval"
+
 end Solcore.Prove.StdLaws
