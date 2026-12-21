@@ -636,7 +636,8 @@ private def testDuplicateModuleExports : IO Unit := do
   expectLoaded "the same module, unreachable" [] [] (loose := relayNeighbours)
 
 /-- `SC0114` and `SC0115` for std types: a std type shows the constructors its std module's export
-shows, all of a type's own for `T(*)` and none for an opaque type. -/
+shows, all of a type's own for `T(*)` (a struct's one, which has its name) and none for an opaque
+type. -/
 private def testStandardConstructors : IO Unit := do
   expectRefused "a std type's unknown constructor" ["import { Error } from std;"]
     ["export { Error(Nope) };"] ["constructor Error.Nope"]
@@ -658,6 +659,12 @@ private def testStandardConstructors : IO Unit := do
     ["export std.{ Error(Error) };", "export std.{ DynArray(*) };"]
   expectLoaded "the constructor shown by TupleValue(*)" []
     ["export std.dispatch.{ TupleValue(TupleValue) };"]
+  expectLoaded "a std struct's constructor, which has its name" []
+    ["export std.external.{ Handle(Handle) };"]
+  expectLoaded "a std struct with all its constructors" ["import { Handle } from std.external;"]
+    ["export { Handle(*) };"]
+  expectRefused "a re-export of a std struct's unknown constructor" []
+    ["export std.external.{ Handle(Nope) };"] ["constructor Handle.Nope"]
   expectRefused "conversion functions do not expose constructors" []
     ["export std.{ address(address), bytes4(bytes4) };"]
     ["constructor address.address", "constructor bytes4.bytes4"]

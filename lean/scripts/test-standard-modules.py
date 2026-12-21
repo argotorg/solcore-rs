@@ -109,6 +109,15 @@ function g(x: word) returns (word) {
         self.assertIn('def standardTraitMethodsByModule :\n    List (List String × List (String × List String)) := [\n'
                       '  (["std"], [\n      ("L", ["length", "pop"])])]', text)
 
+    def test_a_struct_shows_its_one_constructor_which_has_its_name(self):
+        modules = library(std__a="pragma solcore;\nexport { S(*), R, Q(Q) };\nstruct S<t> { x: word; }\n"
+                                 "struct R { x: word; }\nstruct Q { x: word; }\n",
+                          std__b="pragma solcore;\nexport std.a.{ S(S) };\n")
+        self.assertEqual(modules.module("std.a").constructors, {"S": ["S"], "R": ["R"], "Q": ["Q"]})
+        self.assertEqual(modules.details("std.a"),
+                         {"S": ("std.a", "S", ["S"]), "R": ("std.a", "R", []), "Q": ("std.a", "Q", ["Q"])})
+        self.assertEqual(modules.details("std.b"), {"S": ("std.a", "S", ["S"])})
+
     def test_a_constructor_a_type_does_not_show_fails(self):
         modules = library(std__a="pragma solcore;\nexport { T };\nenum T { A }\n",
                           std__b="pragma solcore;\nexport std.a.{ T(A) };\n")
