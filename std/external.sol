@@ -4,10 +4,13 @@ pragma solcore;
 // through them. A handle is the address of a contract that claims to implement
 // some interface; the phantom `tag` tells handles of different interfaces apart.
 import * from std;
-import { SigString, sigStr } from std.dispatch;
+import { MethodFields, TupleValue as ExternalTuple } from std.dispatch;
 import { address as address_, extcodesize, revert_, shl, shr, sstore, sload } from std.opcodes;
 
 export {
+    // The calls generated for an interface wrap tuple parameters in TupleValue.
+    // Under this alias a module can import std.dispatch and std.external whole.
+    ExternalTuple(*),
     Handle(*),
     ToAddress,
     externalCall,
@@ -142,9 +145,11 @@ impl<tag> StorageCopy<Handle<tag>> {
 
 // The selector of the function `name` taking `args`, as a word with the four
 // selector bytes in its most significant position. `args` is a parameter
-// type, a tuple of them, or `()`; the selector is folded at compile time.
-function selectorOf<args>(comptime name: string, prx: Proxy<args>) returns (word) where args: SigString {
-    return shl(224, shr(224, keccakLit(name + "(" + sigStr(@args) + ")")));
+// type, a tuple of them, or `()`; a parameter that is itself a tuple is a
+// `TupleValue`, which keeps it apart from the list of parameters. The selector
+// is folded at compile time.
+function selectorOf<args>(comptime name: string, prx: Proxy<args>) returns (word) where args: MethodFields {
+    return shl(224, shr(224, keccakLit(name + "(" + MethodFields.methodFields(@args) + ")")));
 }
 
 // Calls `name(args)` on `target` with no value and all remaining gas, and
@@ -152,7 +157,7 @@ function selectorOf<args>(comptime name: string, prx: Proxy<args>) returns (word
 // revert data. A call to an address without code returns no data, so decoding
 // it reverts with ABIInputTruncated().
 function externalCall<args, ret>(target: address, comptime name: string, arguments: args, prx: Proxy<ret>) returns (ret)
-where args: SigString, args: ABIAttribs, args: ABIEncode, ABIDecoder<ret, MemoryWordReader>: ABIDecode<ret> {
+where args: MethodFields, args: ABIAttribs, args: ABIEncode, ABIDecoder<ret, MemoryWordReader>: ABIDecode<ret> {
     let ret = callOrRevert(target, selectorOf(name, @args), arguments);
     return abi_decode(ret, prx, @MemoryWordReader);
 }
@@ -161,7 +166,7 @@ where args: SigString, args: ABIAttribs, args: ABIEncode, ABIDecoder<ret, Memory
 // Solidity, it first reverts with empty data if `target` has no code, since
 // such a call would otherwise succeed.
 function externalCallUnit<args>(target: address, comptime name: string, arguments: args) returns (())
-where args: SigString, args: ABIAttribs, args: ABIEncode {
+where args: MethodFields, args: ABIAttribs, args: ABIEncode {
     if (!hasCode(target)) {
         revert_(0, 0);
     }

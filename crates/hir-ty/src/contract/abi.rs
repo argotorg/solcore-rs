@@ -1216,15 +1216,16 @@ pub(super) fn abi_shape<'db>(
     db: &'db dyn Db,
     name: &str,
     params: &[Ty<'db>],
-    ret: Ty<'db>,
+    outputs: &[Ty<'db>],
     abi_evidence: &AbiAdtEvidence<'db>,
 ) -> Result<AbiShape, String> {
     let signature = method_signature_string(db, name, params, abi_evidence)?;
-    let results = if is_unit_ty(db, ret) {
+    let results = if matches!(outputs, [one] if is_unit_ty(db, *one)) {
         Vec::new()
     } else {
-        flatten_output_ty(db, ret)
-            .into_iter()
+        outputs
+            .iter()
+            .copied()
             .map(|ty| {
                 signature_type_string(
                     db,

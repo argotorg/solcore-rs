@@ -388,6 +388,12 @@ pub struct ClassDef<'db> {
     pub interface_kw: Option<Span<'db>>,
 }
 
+/// Name of the receiver type variable of an interface's class, and of the
+/// receiver parameter of its methods. Source code cannot spell it, so it never
+/// shadows a parameter of the interface function, and preparation recognizes
+/// an interface's handle instance by it.
+pub const INTERFACE_RECEIVER: &str = "$self";
+
 /// Name of the type alias that an interface's class owns for its handle type.
 pub const INTERFACE_HANDLE_ALIAS: &str = "$handle";
 

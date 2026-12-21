@@ -103,3 +103,18 @@ contract Conforming satisfies IToken {
         return 1;
     }
 }
+
+interface IResult {
+    function read() returns ((uint256, memory<string>));
+    function list() returns (uint256, (uint256, memory<string>));
+}
+
+contract FlatResults satisfies IResult {
+    function read() public returns (uint256, memory<string>) {
+        return (uint256(3), "abc");
+    }
+
+    function list() public returns (uint256, uint256, memory<string>) {
+        return (uint256(1), uint256(3), "abc");
+    }
+}

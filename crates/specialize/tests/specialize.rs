@@ -1659,6 +1659,160 @@ contract TupleSelector {
     );
 }
 
+fn assert_interface_selector<'a, 'db>(
+    output: &'a SpecializeOutput<'db>,
+    method: &str,
+    caller_prefix: &str,
+    selector: u32,
+) -> (&'a solcore_specialize::MonoFunction<'db>, &'a MonoExpr<'db>) {
+    use solcore_test_utils::e2e::Word256;
+
+    let find = |prefix: &str, marker: &str| {
+        output
+            .module
+            .items
+            .iter()
+            .find_map(|item| match item {
+                MonoItem::Function(f) if f.name.starts_with(prefix) && f.name.contains(marker) => {
+                    Some(f)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("missing {prefix} for {method}"))
+    };
+    let marker = format!("DispatchNameTy_C_{method}_");
+    let dispatch = find("dispatch_selector_matches", &marker);
+    assert!(
+        stmts_have_number_literal(&dispatch.body, &selector.to_string()),
+        "{method} expects {selector:#010x}"
+    );
+
+    let caller = find(caller_prefix, "");
+    let args = caller
+        .body
+        .iter()
+        .find_map(|stmt| {
+            let expr = match &stmt.kind {
+                MonoStmtKind::Let { init: Some(e), .. } | MonoStmtKind::Expr(e) => e,
+                _ => return None,
+            };
+            match &expr.kind {
+                MonoExprKind::Call { callee, args, .. }
+                    if callee.name.starts_with("external_callOrRevert") =>
+                {
+                    Some(args)
+                }
+                _ => None,
+            }
+        })
+        .expect("callOrRevert");
+    // callOrRevert takes the selector in the high four bytes of a word.
+    let word = constant_value_number(&args[1]).expect("constant selector");
+    let mut expected = [0; 32];
+    expected[..4].copy_from_slice(&selector.to_be_bytes());
+    assert_eq!(
+        word.parse::<Word256>().unwrap(),
+        Word256::from_be_bytes(expected),
+        "{method}"
+    );
+    (caller, &args[2])
+}
+
+#[test]
+fn interface_and_dispatch_use_the_same_tuple_fields() {
+    let cases: &[(&[&str], u32)] = &[
+        (&["(uint256, uint256)"], 0xd4362978),
+        (&["Point", "uint256"], 0x54821385),
+        (&["uint256", "Point"], 0x592f944c),
+        (&["uint256", "Point", "uint256"], 0x45a53ae2),
+        (&["(Point, uint256)"], 0xaac8bcd6),
+        (&["(uint256, Point)"], 0xa55a6cbc),
+        (&["(uint256, TupleValue<Point>)"], 0x79eff802),
+        (&["(uint256, memory<bytes>)"], 0x4c94990d),
+        (&["(uint256, memory<string>)"], 0xc260125c),
+        (&["(uint256, uint256[])"], 0x37b39203),
+        (&["(Text, uint256)"], 0x76491c1c),
+        (&["Text", "uint256"], 0x42cf9ee3),
+        (&["uint256", "Text"], 0x784d65e1),
+        (&["uint256", "Text", "uint256"], 0xa7278387),
+        (&["Point", "Text"], 0xcdb56854),
+        (&["(uint256, ())"], 0x14029f6f),
+        (&["TupleValue<(uint256, ())>"], 0x14029f6f),
+        (&["uint256", "uint256"], 0x13d1aa2e),
+    ];
+    for &(types, selector) in cases {
+        let names = (0..types.len())
+            .map(|i| format!("x{i}"))
+            .collect::<Vec<_>>();
+        let params = names
+            .iter()
+            .zip(types)
+            .map(|(x, ty)| format!("{x}: {ty}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let args = names.join(", ");
+        let results = types.join(", ");
+        let source = format!(
+            r#"
+pragma solcore;
+import * from std;
+import * from std.dispatch;
+import * from std.external;
+type Point = (uint256, uint256);
+type Text = (uint256, memory<string>);
+interface I {{ function f({params}) returns ({results}); }}
+contract C satisfies I {{
+    function f({params}) public returns ({results}) {{ return ({args}); }}
+    function g({params}) public returns ({results}) {{ return I(thisAddress()).f({args}); }}
+}}
+"#
+        );
+        let output = specialize_src_with_std(&source);
+        assert!(
+            output.diagnostics.is_empty(),
+            "{source}\n{:?}",
+            output.diagnostics
+        );
+        let (caller, arguments) =
+            assert_interface_selector(&output, "f", "external_externalCall_", selector);
+        // The echo method decodes and returns the same list of ABI values.
+        assert_eq!(caller.ret, arguments.ty, "{params}");
+    }
+}
+
+#[test]
+fn interface_tuple_selectors_distinguish_parameters_from_results() {
+    let output = specialize_src_with_std(
+        r#"
+pragma solcore;
+import * from std;
+import * from std.dispatch;
+import * from std.external;
+interface I {
+    function f(p: (uint256, uint256));
+    function get() returns ((uint256, memory<string>));
+}
+contract C satisfies I {
+    function f(p: (uint256, uint256)) public {}
+    function get() public returns ((uint256, memory<string>)) { return (uint256(3), "abc"); }
+    function g() public returns ((uint256, memory<string>)) {
+        let h = I(thisAddress());
+        h.f((1, 2));
+        return h.get();
+    }
+}
+"#,
+    );
+    assert!(output.diagnostics.is_empty(), "{:?}", output.diagnostics);
+    for (method, caller, selector) in [
+        ("f", "external_externalCallUnit", 0xd4362978),
+        ("get", "external_externalCall_", 0x6d4ce63c),
+    ] {
+        let (function, _) = assert_interface_selector(&output, method, caller, selector);
+        assert!(function.name.contains("TupleValue"), "{method}");
+    }
+}
+
 #[test]
 fn generated_dispatch_respects_an_independent_selector_instance() {
     let output = specialize_src_with_std(include_str!(

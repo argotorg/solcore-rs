@@ -469,6 +469,7 @@ pub(super) fn lower_func_sig<'db>(
     anchor: AnchorId<'db>,
     base_start: usize,
     parsed: ParsedFuncSig<'_>,
+    interface: bool,
 ) -> function::FuncSig<'db> {
     let type_vars = parsed
         .type_vars
@@ -506,7 +507,7 @@ pub(super) fn lower_func_sig<'db>(
     let params = SpannedElem::new(params, params_span);
 
     let ret = parsed.ret.map(|ret_ty| {
-        if parsed.public.is_some()
+        if (parsed.public.is_some() || interface)
             && let ParsedTyKind::Tuple { elems } = ret_ty.kind
         {
             let span = span_from_absolute(anchor, ret_ty.span, base_start);
@@ -571,7 +572,7 @@ pub(super) fn lower_class<'db, 'src>(
         .into_iter()
         .map(|method| {
             (
-                lower_func_sig(ctx.db, anchor, span.start, method.sig),
+                lower_func_sig(ctx.db, anchor, span.start, method.sig, false),
                 lower_source_comments(method.leading_comments),
             )
         })
@@ -648,7 +649,7 @@ pub(super) fn lower_function<'db>(
     let func_def = ctx.alloc_def_with_location(DefKind::Function, Some(func_name), span.start);
 
     let func_anchor = AnchorId::def(ctx.db, func_def);
-    let lowered_sig = lower_func_sig(ctx.db, func_anchor, span.start, sig);
+    let lowered_sig = lower_func_sig(ctx.db, func_anchor, span.start, sig, false);
     let func_span = span_from_absolute(func_anchor, span, span.start);
 
     let body_def = ctx.with_owner(func_def, |ctx| {

@@ -106,7 +106,7 @@ error[SC0207]: cannot satisfy trait constraint: Color: ABIEncode
    = help: add a matching impl or strengthen the surrounding type context
 ---
 
-error[SC0207]: cannot satisfy trait constraint: Color: SigString
+error[SC0207]: cannot satisfy trait constraint: Color: MethodFields
   --> /main/main.sol:77:5
    |
 76 | interface IPainter {
@@ -114,7 +114,7 @@ error[SC0207]: cannot satisfy trait constraint: Color: SigString
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ constraint originates here
 78 | }
    |
-   = note: no visible impl matches `Color: SigString`
+   = note: no visible impl matches `Color: MethodFields`
    = help: add a matching impl or strengthen the surrounding type context
 ---
 
@@ -126,3 +126,34 @@ error[SC0231]: `IPainter.paint` cannot be represented in the ABI: Color (its def
    |                            ^^^^^^^^ unsupported ABI type
 82 |     function paint(color: uint256) public returns (bool) {
    |
+---
+
+error[SC0262]: `read` does not match `IResult.read`
+   --> /main/main.sol:113:5
+    |
+111 |
+112 | contract FlatResults satisfies IResult {
+    |                                ------- required by this interface
+113 |     function read() public returns (uint256, memory<string>) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ different ABI signature
+114 |         return (uint256(3), "abc");
+    |
+    = note: expected: read() returns ((uint256,string))
+    = note: found: read() returns (uint256,string)
+---
+
+error[SC0262]: `list` does not match `IResult.list`
+   --> /main/main.sol:117:5
+    |
+111 |
+112 | contract FlatResults satisfies IResult {
+    |                                ------- required by this interface
+113 |     function read() public returns (uint256, memory<string>) {
+...
+116 |
+117 |     function list() public returns (uint256, uint256, memory<string>) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ different ABI signature
+118 |         return (uint256(1), uint256(3), "abc");
+    |
+    = note: expected: list() returns (uint256,(uint256,string))
+    = note: found: list() returns (uint256,uint256,string)

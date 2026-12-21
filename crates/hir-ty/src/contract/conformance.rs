@@ -25,11 +25,11 @@ use super::{
     abi::{AbiShape, abi_shape, contract_diag_unsupported_abi_type},
     dispatch::visible_abi_adt_evidence,
     helpers::{
-        function_type_vars, ident_text, lower_normalized_function, resolve_contract_item_types,
-        type_var_bindings,
+        function_type_vars, ident_text, lower_normalized_function, lower_result_items,
+        resolve_contract_item_types, type_var_bindings,
     },
 };
-use crate::{AliasNormalizer, BinderEnv, Db, Ty, TypeLowering};
+use crate::{AliasNormalizer, BinderEnv, Db, TypeLowering};
 
 /// Returns the conformance diagnostics of one contract's `satisfies` clause.
 pub(super) fn contract_conformance_diagnostics<'db>(
@@ -145,7 +145,8 @@ fn contract_functions<'db>(
                     function,
                     &type_vars,
                 );
-                abi_shape(db, &name, &lowered.params, lowered.ret, &abi_evidence).ok()
+                let results = lower_result_items(db, module, item_resolutions, sig.ret, &type_vars);
+                abi_shape(db, &name, &lowered.params, &results, &abi_evidence).ok()
             })
             .flatten();
         functions.entry(name).or_insert(ContractFunction {
@@ -193,11 +194,8 @@ fn interface_functions<'db>(db: &'db dyn Db, class: ClassDef<'db>) -> Vec<Requir
                     FuncParam::Untyped { .. } | FuncParam::Error { .. } => None,
                 })
                 .collect::<Vec<_>>();
-            let ret = method.ret.map_or_else(
-                || Ty::unit(db),
-                |ret| normalizer.normalize_ty(lowerer.lower_type(ret)),
-            );
-            let shape = abi_shape(db, &name, &params, ret, &abi_evidence);
+            let results = lower_result_items(db, module, item_resolutions, method.ret, &type_vars);
+            let shape = abi_shape(db, &name, &params, &results, &abi_evidence);
             RequiredFunction { name, shape }
         })
         .collect()

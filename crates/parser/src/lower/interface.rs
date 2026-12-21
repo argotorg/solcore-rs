@@ -18,7 +18,11 @@
 use hir::{
     anchor::{DefId, DefKind},
     arena::{Arena, Id},
-    ast::{Ident, function, item, ty},
+    ast::{
+        Ident, function,
+        item::{self, INTERFACE_RECEIVER as RECEIVER},
+        ty,
+    },
     span::{AnchorId, Span, Spanned, SpannedElem},
 };
 
@@ -28,11 +32,6 @@ use super::{
     span::{lower_spanned_ident, span_from_absolute},
 };
 use crate::{Db, types::*};
-
-/// Name of the receiver type variable of an interface's class, and of the
-/// receiver parameter of its methods. Source code cannot spell it, so it never
-/// shadows a parameter of the interface function.
-const RECEIVER: &str = "$self";
 
 /// Std names the generated code refers to. A module that declares an
 /// interface imports them from `std` and `std.external`.
@@ -161,7 +160,7 @@ fn lower_interface_class<'db>(
     let (methods, method_comments) = methods
         .iter()
         .map(|method| {
-            let sig = lower_func_sig(ctx.db, anchor, span.start, method.sig.clone());
+            let sig = lower_func_sig(ctx.db, anchor, span.start, method.sig.clone(), true);
             (
                 with_receiver(ctx.db, sig, receiver_ty, at),
                 lower_source_comments(method.leading_comments.clone()),
@@ -240,7 +239,7 @@ fn lower_external_call<'db>(
     let method_def = ctx.alloc_def_with_location(DefKind::Function, Some(fn_name), sig_span.start);
     let anchor = AnchorId::def(ctx.db, method_def);
     let at = span_from_absolute(anchor, sig_span, sig_span.start);
-    let sig = lower_func_sig(ctx.db, anchor, sig_span.start, method.sig);
+    let sig = lower_func_sig(ctx.db, anchor, sig_span.start, method.sig, true);
     let sig = with_receiver(ctx.db, sig, handle_ty(ctx.db, tag_name, at), at);
     let ret = sig.ret;
     let args = sig.params.atom()[1..]
@@ -352,9 +351,18 @@ fn with_receiver<'db>(
 }
 
 fn is_unit_ty(ty: &ParsedTy<'_>) -> bool {
-    matches!(&ty.kind, ParsedTyKind::Tuple { elems } if elems.is_empty())
-        || matches!(&ty.kind, ParsedTyKind::Named { qualifiers, name, args, .. }
-            if qualifiers.is_empty() && args.is_empty() && name.0 == "()")
+    match &ty.kind {
+        ParsedTyKind::Tuple { elems } => {
+            elems.is_empty() || matches!(elems.as_slice(), [one] if is_unit_ty(one))
+        }
+        ParsedTyKind::Named {
+            qualifiers,
+            name,
+            args,
+            ..
+        } => qualifiers.is_empty() && args.is_empty() && name.0 == "()",
+        _ => false,
+    }
 }
 
 fn handle_ty<'db>(db: &'db dyn Db, tag_name: &str, at: Span<'db>) -> ty::TypeRef<'db> {
@@ -435,7 +443,9 @@ impl<'db> BodyBuilder<'db> {
     }
 
     /// The call arguments as one value: the parameter itself, a tuple of
-    /// them, or `()`, matching the selector's parameter list.
+    /// them, or `()`. Preparation wraps a tuple-typed parameter in `TupleValue`
+    /// once aliases are resolved, so that the value matches the selector's
+    /// parameter list.
     fn arguments(&mut self, names: &[String]) -> Id<function::Expr<'db>> {
         let mut elems = names
             .iter()

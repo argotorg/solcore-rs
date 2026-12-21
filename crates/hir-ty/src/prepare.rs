@@ -16,6 +16,7 @@
 //! resolution inputs are one-way dependencies.
 
 pub(crate) mod generated_names;
+mod interface;
 
 use std::collections::BTreeSet;
 
@@ -249,7 +250,10 @@ pub fn prepare_module<'db>(db: &'db dyn Db, source: Module<'db>) -> PreparedModu
 
     for item in source.items(db) {
         let Item::ContractDef(contract) = *item else {
-            prepared_source_items.push(*item);
+            prepared_source_items.push(match *item {
+                Item::InstanceDef(instance) => Item::InstanceDef(interface::prepare(db, instance)),
+                _ => *item,
+            });
             continue;
         };
 
@@ -272,7 +276,7 @@ pub fn prepare_module<'db>(db: &'db dyn Db, source: Module<'db>) -> PreparedModu
         prepared_source_items.push(Item::ContractDef(prepared_contract));
     }
 
-    if origins.entries.is_empty() {
+    if origins.entries.is_empty() && prepared_source_items == *source.items(db) {
         return PreparedModule::new(db, source, source, origins);
     }
 

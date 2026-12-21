@@ -214,15 +214,22 @@ qualified form for a generic receiver with an interface bound.
 `contract C satisfies I` checks public function names and ABI parameter and
 result types. Parameter names may differ. The clause emits no code.
 
+An interface function writes its results as a public function does:
+`returns (a, b)` is two results and `returns ((a, b))` is one tuple.
+
 `externalCall(target, "name", args, @ret)` sends zero value and decodes the
 reply as `ret`. A failed call propagates the revert data. An empty reply
 cannot supply a required word and causes `ABIInputTruncated()`.
 `externalCallUnit` checks for code first and reverts with empty data if
 there is none. It ignores the reply on success. `selectorOf("name", @args)`
-computes the selector at compile time.
+computes the selector at compile time. `args` is the parameter, a tuple of
+the parameters, or `()`. A parameter that is itself a tuple is passed as a
+`TupleValue`, which `std.external` exports as `ExternalTuple`. The calls
+generated for an interface do this.
 
 See `tests/e2e/external-calls`, `tests/e2e/interfaces`,
-`tests/e2e/interface-handles` and `tests/e2e/interface-methods`.
+`tests/e2e/interface-handles`, `tests/e2e/interface-methods` and
+`tests/e2e/interface-tuples`.
 
 ## Verification
 

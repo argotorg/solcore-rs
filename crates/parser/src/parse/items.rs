@@ -147,6 +147,7 @@ struct ParsedFuncModifiers {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FunctionContext {
     Module,
+    Interface,
     Contract,
 }
 
@@ -313,16 +314,19 @@ where
         .then(ret)
         .then(where_clause_parser())
         .map_with(
-            |(((((name, (type_vars, _)), (params, params_span)), modifiers), ret), preds), e| {
+            move |(((((name, (type_vars, _)), (params, params_span)), modifiers), ret), preds),
+                  e| {
                 let ret = ret.unwrap_or_else(|| ParsedTy {
                     span: e.span(),
                     kind: ParsedTyKind::Tuple { elems: Vec::new() },
                 });
-                // The outer list determines the public ABI output arity. Other
-                // signatures only need the native result type.
+                // The outer list determines the ABI output arity of a public function and of
+                // an interface function. Other signatures only need the native result type.
                 let ret = match ret.kind {
                     ParsedTyKind::Tuple { elems }
-                        if modifiers.public.is_none() && elems.len() == 1 =>
+                        if modifiers.public.is_none()
+                            && context != FunctionContext::Interface
+                            && elems.len() == 1 =>
                     {
                         elems.into_iter().next().expect("one result")
                     }
@@ -839,11 +843,13 @@ where
         .boxed()
 }
 
-fn method_sig_parser<'src, I>() -> impl Parser<'src, I, ParsedClassMethod<'src>, ParserErr<'src>>
+fn method_sig_parser<'src, I>(
+    context: FunctionContext,
+) -> impl Parser<'src, I, ParsedClassMethod<'src>, ParserErr<'src>>
 where
     I: ValueInput<'src, Token = Token<'src>, Span = LexSpan>,
 {
-    signature_parser(FunctionContext::Module)
+    signature_parser(context)
         .then_ignore(just(Token::Semi))
         .map(|sig| ParsedClassMethod {
             leading_comments: Vec::new(),
@@ -856,7 +862,7 @@ fn class_parser<'src, I>() -> impl Parser<'src, I, ParsedTopItem<'src>, ParserEr
 where
     I: ValueInput<'src, Token = Token<'src>, Span = LexSpan>,
 {
-    let methods = method_sig_parser()
+    let methods = method_sig_parser(FunctionContext::Module)
         .repeated()
         .collect::<Vec<_>>()
         .delimited_by(just(Token::LBrace), just(Token::RBrace))
@@ -899,7 +905,7 @@ fn interface_parser<'src, I>() -> impl Parser<'src, I, ParsedTopItem<'src>, Pars
 where
     I: ValueInput<'src, Token = Token<'src>, Span = LexSpan>,
 {
-    let methods = method_sig_parser()
+    let methods = method_sig_parser(FunctionContext::Interface)
         .repeated()
         .collect::<Vec<_>>()
         .delimited_by(just(Token::LBrace), just(Token::RBrace))
