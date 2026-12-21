@@ -568,3 +568,50 @@ around an EVM opcode by running its assembly with `n` steps of Yul fuel (`Tactic
 for a call the caller has reached, such as a callee passed as a value (`Tactic/Callback.lean`).
 `prior` says the caller's cells extend the witness's. It gives the call's result `r`, the heap `k`
 after it, the equation `eqn` and the witness's postcondition `post`.
+
+## 13. A call to another contract
+
+An interface declares the methods of another contract, and `I(a)` makes a handle to the contract
+at `a`. A call through a handle is std's `externalCall` (or `externalCallUnit`, for a method
+without a result), in `std.external`.
+
+```text
+interface IOracle { function price(asset: address) returns (uint256); function poke(); }
+...
+return IOracle(oracle).price(asset) * amount;
+```
+
+The loader names the interface's pieces after it: the trait `Sol.Main.<module>.IOracle`, the
+function that makes handles `Sol.Main.<module>.IOracle.function` (a function named as a trait or a
+data type has `.function` after the name), and each method that calls,
+`Sol.Main.<module>.«impl#IOracle<Handle(IOracle$tag)>».price`.
+
+The Lean library does not know the callee's code. A CALL asks the state's outside, and its answer
+is the callee's result: `.failure bytes`, or `.success bytes effects`. A law about a method that
+makes a CALL takes the answer as a premise and says what the method does with it. For a `uint256`
+result it also asks for a reply of at least a word (`externalCallAddressUint_returns` in
+`StdProofs/External.lean`):
+
+```lean
+    (word : 32 ≤ bs.length)
+    (answer : typedCallReply (TypedArgsAddress.run a) target (typedSelector name FieldsAddress.bytes) h.evm =
+      .success bs e) :
+```
+
+std's proofs state three laws. `externalCallAddressUint_returns`: a call with one `address`
+argument whose answer succeeds with at least 32 bytes gives the word of the reply's first 32.
+`externalCallUnit_returns`: a call without arguments to a target with code returns when its answer
+succeeds. `externalCallUnit_noCode`: the same call to a target without code reverts with empty
+data before any CALL. No law covers a failed answer, which `callOrRevert` passes on as its revert
+with the answer's bytes, or a successful reply shorter than 32 bytes for a `uint256` result, whose
+decoding reverts with std's `ABIInputTruncated()`. The two `…_returns` laws come from theorems
+`…_of` that state the body over its callees' outcomes, with every state left abstract;
+`externalCallUnit_noCode` runs the body to its revert.
+
+The project [`tests/proofs/typed-calls`](../tests/proofs/typed-calls) proves a contract's methods
+with these laws (`TypedCallsTest/Consumer.lean`). A theorem about a method that makes a CALL takes
+the law at its own program, `(p := p) (by solcore_extension)`, and unfolds the method's name bytes
+in it as in the run; `poke_noCode` takes `externalCallUnit_noCode` the same way. The handle's
+address comes from std's `toAddress` at `Handle<IOracle$tag>`, with the evidence of its impl, and
+from that impl's `toAddress` at `IOracle$tag`. Both are prepared `in Sol.Main.program`, the program
+that declares the tag type.
