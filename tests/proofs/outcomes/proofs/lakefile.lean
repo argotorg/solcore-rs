@@ -3,6 +3,8 @@ open Lake DSL
 
 package outcomes where
   leanOptions := #[⟨`warningAsError, true⟩]
+  -- A proof that keeps computing can exhaust memory. Limit each Lean process in MiB.
+  weakLeanArgs := #["-M", "8192"]
 
 /-- `solcore prove` supplies the absolute path of `lean/` beside std so copied
 projects and std's proofs use the same library. The relative path works in this tree. -/

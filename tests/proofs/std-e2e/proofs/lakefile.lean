@@ -3,6 +3,9 @@ open Lake DSL
 
 package «std-e2e» where
   leanOptions := #[⟨`warningAsError, true⟩]
+  -- A proof that keeps computing can exhaust memory. Limit each Lean process in MiB.
+  -- E2ETest/AbiTupleWire.lean has reached 6214 MiB: more room than the template's 8192.
+  weakLeanArgs := #["-M", "12288"]
 
 /-- `solcore prove` supplies the absolute path of `lean/` beside std so copied
 projects and std's proofs use the same library. The relative path works in this tree. -/

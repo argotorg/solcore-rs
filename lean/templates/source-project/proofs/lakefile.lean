@@ -1,7 +1,9 @@
 import Lake
 open Lake DSL
 
-package ExampleSourceProofs
+package ExampleSourceProofs where
+  -- A proof that keeps computing can exhaust memory. Limit each Lean process in MiB.
+  weakLeanArgs := #["-M", "8192"]
 
 require «solcore-lean» from "../../.."
 

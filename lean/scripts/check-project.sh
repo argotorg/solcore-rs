@@ -24,6 +24,8 @@ test -n "$std_hash" && test -n "$main_hash"
 cat >"$proofs/lakefile.toml" <<'TOML'
 name = "FixtureProofs"
 defaultTargets = ["Main", "Sol", "SolStd"]
+# A proof that keeps computing can exhaust memory. Limit each Lean process in MiB.
+weakLeanArgs = ["-M", "8192"]
 
 [[require]]
 name = "solcore-lean"

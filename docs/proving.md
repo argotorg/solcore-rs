@@ -70,6 +70,17 @@ lakefile's libraries. For example, `lean_lib Vault` takes `Vault.lean` and the f
 Even a file that nothing imports must build. After the build, `solcore prove` checks the project's
 theorems and replays its modules, including the loaders, through Lean's kernel.
 
+The template's and the tutorial's `proofs/lakefile.lean` limit each `lean` process that builds one
+of the package's modules to 8192 MiB of resident memory (`weakLeanArgs`), so that a proof step
+that keeps computing ends the build before it exhausts the machine. At the limit Lean reports
+`(kernel) excessive memory consumption detected` at the theorem, or the process aborts: Lake then
+prints `lean::memory_exception: excessive memory consumption detected at 'interpreter'` and
+`Lean exited with code 134`, and none of the file's messages. After an abort, write
+`set_option Elab.async false` at the top of the file and build again. Lean then finishes each
+declaration before it starts the next, and the messages up to the abort are printed. If a
+finished proof needs more memory, raise the number after `-M`. Lake does not build the finished
+modules again for that change.
+
 A **SAIL document** (`*.sail.json`) is the compiler's typed program: every function body with its
 types resolved and every call bound to the function or impl it reaches. The **loader**
 (`Sol.Main`) reads it into the Lean library's source semantics as `Sol.Main.program` and checks it
