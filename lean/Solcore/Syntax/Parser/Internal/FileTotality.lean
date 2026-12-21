@@ -268,55 +268,55 @@ theorem plainTopItem_invariantFreeOnValid
   intro input inputValid
   unfold plainTopItem
   by_cases startsImport : isKeyword input .importKw = true
-  · rw [if_pos startsImport]
+  · rw [ite_eq_left startsImport]
     exact (mapTopItem_invariantFreeOnValid wrapImport
       importDecl_invariantFreeOnValid) input inputValid
-  rw [if_neg startsImport]
+  rw [ite_eq_right startsImport]
   by_cases startsExport : isKeyword input .exportKw = true
-  · rw [if_pos startsExport]
+  · rw [ite_eq_left startsExport]
     exact (mapTopItem_invariantFreeOnValid wrapExport
       exportDecl_invariantFreeOnValid) input inputValid
-  rw [if_neg startsExport]
+  rw [ite_eq_right startsExport]
   by_cases startsPragma : isKeyword input .pragmaKw = true
-  · rw [if_pos startsPragma]
+  · rw [ite_eq_left startsPragma]
     exact (mapTopItem_invariantFreeOnValid wrapPragma
       (fun state _stateValid => pragmaDecl_ordinary state)) input inputValid
-  rw [if_neg startsPragma]
+  rw [ite_eq_right startsPragma]
   by_cases startsType : isKeyword input .typeKw = true
-  · rw [if_pos startsType]
+  · rw [ite_eq_left startsType]
     exact (mapTopItem_invariantFreeOnValid wrapTypeAlias
       typeAlias_invariantFreeOnValid) input inputValid
-  rw [if_neg startsType]
+  rw [ite_eq_right startsType]
   by_cases startsFunction : isKeyword input .functionKw = true
-  · rw [if_pos startsFunction]
+  · rw [ite_eq_left startsFunction]
     exact (mapTopItem_invariantFreeOnValid wrapFunction
       contract.moduleFunction) input inputValid
-  rw [if_neg startsFunction]
+  rw [ite_eq_right startsFunction]
   by_cases startsEnum : isContextual input .enum = true
-  · rw [if_pos startsEnum]
+  · rw [ite_eq_left startsEnum]
     exact (mapTopItem_invariantFreeOnValid wrapEnum
       contract.enumDecl) input inputValid
-  rw [if_neg startsEnum]
+  rw [ite_eq_right startsEnum]
   by_cases startsTrait : isContextual input .trait = true
-  · rw [if_pos startsTrait]
+  · rw [ite_eq_left startsTrait]
     exact (mapTopItem_invariantFreeOnValid wrapTrait
       contract.traitDecl) input inputValid
-  rw [if_neg startsTrait]
+  rw [ite_eq_right startsTrait]
   by_cases startsImpl : (isContextual input .impl || isKeyword input .defaultKw) = true
-  · rw [if_pos startsImpl]
+  · rw [ite_eq_left startsImpl]
     exact (mapTopItem_invariantFreeOnValid wrapImpl
       contract.implDecl) input inputValid
-  rw [if_neg startsImpl]
+  rw [ite_eq_right startsImpl]
   by_cases startsContract : isKeyword input .contractKw = true
-  · rw [if_pos startsContract]
+  · rw [ite_eq_left startsContract]
     exact (mapTopItem_invariantFreeOnValid wrapContract
       contract.contractDecl) input inputValid
-  rw [if_neg startsContract]
+  rw [ite_eq_right startsContract]
   by_cases startsStruct : isContextual input .struct = true
-  · rw [if_pos startsStruct]
+  · rw [ite_eq_left startsStruct]
     exact (mapTopItem_invariantFreeOnValid wrapEnum
       (structDecl_invariantFreeOnValid none)) input inputValid
-  rw [if_neg startsStruct]
+  rw [ite_eq_right startsStruct]
   exact (Parser.rejectAt_invariantFreeOnValid (alpha := TopItem)
     { head := .topItem, tail := [] } .topItem) input inputValid
 
@@ -356,7 +356,7 @@ theorem topItem_invariantFreeOnValid
   intro input inputValid
   unfold topItem
   by_cases attributed : isSymbol input .hash
-  · simp only [attributed, if_true]
+  · simp only [attributed, ite_true]
     have deriveReply := deriveAttribute_validFor input inputValid
     rcases deriveAttribute_ordinary input inputValid with
       ⟨derive, afterDerive, deriveResult⟩ |

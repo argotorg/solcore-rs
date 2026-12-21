@@ -162,7 +162,7 @@ theorem head_and_premise :
 /-- The call selects the body of `pick` at both replacements, under its premise. -/
 theorem pick_selects :
     selectMethod? program callerContext [] "pick" [] [⟨0⟩] =
-      some (pickInstance, pickDictionary) := rfl
+      some (pickInstance, pickDictionary) := by rfl
 
 /-- The judgment of the semantics for the selection. -/
 theorem pick_selected :

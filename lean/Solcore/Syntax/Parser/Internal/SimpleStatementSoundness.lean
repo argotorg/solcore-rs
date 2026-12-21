@@ -295,7 +295,7 @@ theorem optionalSemicolon_success_sound {input next : State}
   unfold optionalSemicolon getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .semicolon
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     cases semicolonResult : symbol .semicolon .statement input with
     | invariant error => simp [semicolonResult] at result
     | reject failure rejected => simp [semicolonResult] at result
@@ -307,7 +307,7 @@ theorem optionalSemicolon_success_sound {input next : State}
             semicolonResult)
   · have absent : isSymbol input .semicolon = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent
       (symbolAbsentAt_of_isSymbol_eq_false .semicolon absent)
@@ -328,14 +328,14 @@ theorem optionalReturnValue_success_sound
   unfold optionalReturnValue getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .semicolon
-  · simp only [present, if_true, pure] at result
+  · simp only [present, ite_true, pure] at result
     cases result
     rcases symbolTokenAt_of_isSymbol_eq_true .semicolon present with
       ⟨span, token⟩
     exact .absent span token
   · have absent : isSymbol input .semicolon = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false] at result
+    simp only [absent, Bool.false_eq_true, ite_false] at result
     rcases bind_ok_components result with
       ⟨expressionValue, afterExpression, expressionResult, finished⟩
     cases finished
@@ -350,7 +350,7 @@ theorem optionalLetType_success_sound {input next : State}
   unfold optionalLetType getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .colon
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     rcases bind_ok_components result with
       ⟨colon, afterColon, colonResult, rest⟩
     rcases bind_ok_components rest with
@@ -361,7 +361,7 @@ theorem optionalLetType_success_sound {input next : State}
       (typeExpr_success_sound typeResult)
   · have absent : isSymbol input .colon = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent (symbolAbsentAt_of_isSymbol_eq_false .colon absent)
 
@@ -381,7 +381,7 @@ theorem optionalLetInitializer_success_sound
   unfold optionalLetInitializer getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .equal
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     rcases bind_ok_components result with
       ⟨equal, afterEqual, equalResult, rest⟩
     rcases bind_ok_components rest with
@@ -392,7 +392,7 @@ theorem optionalLetInitializer_success_sound
       (expressionSound diagnosticFree expressionResult)
   · have absent : isSymbol input .equal = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent (symbolAbsentAt_of_isSymbol_eq_false .equal absent)
 
@@ -499,7 +499,7 @@ theorem assignmentTail_reflectsDiagnosticFreeOnSuccess
   intro input tail next result diagnosticFree
   unfold assignmentTail at result
   by_cases bitNot : isSymbol input .tildeEqual
-  · simp only [bitNot, if_true] at result
+  · simp only [bitNot, ite_true] at result
     exact (Parser.bind_reflectsDiagnosticFreeOnSuccess
       (symbol_reflectsDiagnosticFreeOnSuccess .tildeEqual .statement)
       (fun operator => Parser.pure_reflectsDiagnosticFreeOnSuccess
@@ -507,7 +507,7 @@ theorem assignmentTail_reflectsDiagnosticFreeOnSuccess
           diagnosticFree
   · have bitNotFalse : isSymbol input .tildeEqual = false :=
       Bool.eq_false_iff.mpr bitNot
-    simp only [bitNotFalse, Bool.false_eq_true, if_false] at result
+    simp only [bitNotFalse, Bool.false_eq_true, ite_false] at result
     cases decoded : valueAssignAt? input with
     | none => rw [decoded] at result; unfold rejectAt at result; contradiction
     | some operator =>
@@ -576,21 +576,21 @@ theorem assignmentOrExpressionStatement_reflectsDiagnosticFreeOnSuccess
                     cases tail with
                     | value operator right =>
                         by_cases missing : semicolon.isNone
-                        · simp only [missing, if_true, emitDiagnostic,
+                        · simp only [missing, ite_true, emitDiagnostic,
                             modifyState, pure] at result
                           cases result
                           simp [State.emit] at diagnosticFree
-                        · simp only [missing, Bool.false_eq_true, if_false,
+                        · simp only [missing, Bool.false_eq_true, ite_false,
                             pure] at result
                           cases result
                           exact diagnosticFree
                     | bitNot operator =>
                         by_cases missing : semicolon.isNone
-                        · simp only [missing, if_true, emitDiagnostic,
+                        · simp only [missing, ite_true, emitDiagnostic,
                             modifyState, pure] at result
                           cases result
                           simp [State.emit] at diagnosticFree
-                        · simp only [missing, Bool.false_eq_true, if_false,
+                        · simp only [missing, Bool.false_eq_true, ite_false,
                             pure] at result
                           cases result
                           exact diagnosticFree
@@ -690,7 +690,7 @@ theorem assignmentTail_success_sound
         next.declarativeRemainder := by
   unfold assignmentTail at result
   by_cases bitNot : isSymbol input .tildeEqual
-  · simp only [bitNot, if_true] at result
+  · simp only [bitNot, ite_true] at result
     rcases bind_ok_components result with
       ⟨operator, afterOperator, operatorResult, finished⟩
     cases finished
@@ -698,7 +698,7 @@ theorem assignmentTail_success_sound
       (symbol_success_exactTokenParses .tildeEqual .statement operatorResult)
   · have bitNotFalse : isSymbol input .tildeEqual = false :=
       Bool.eq_false_iff.mpr bitNot
-    simp only [bitNotFalse, Bool.false_eq_true, if_false] at result
+    simp only [bitNotFalse, Bool.false_eq_true, ite_false] at result
     cases decoded : valueAssignAt? input with
     | none => rw [decoded] at result; unfold rejectAt at result; contradiction
     | some operator =>
@@ -731,7 +731,7 @@ theorem optionalAssignmentTail_success_sound
   unfold optionalAssignmentTail at result
   by_cases starts : (isSymbol input .tildeEqual ||
       (valueAssignAt? input).isSome) = true
-  · simp only [starts, if_true] at result
+  · simp only [starts, ite_true] at result
     rcases bind_ok_components result with
       ⟨value, afterTail, tailResult, finished⟩
     cases finished
@@ -740,7 +740,7 @@ theorem optionalAssignmentTail_success_sound
   · have startsFalse : (isSymbol input .tildeEqual ||
         (valueAssignAt? input).isSome) = false :=
       Bool.eq_false_iff.mpr starts
-    simp only [startsFalse, Bool.false_eq_true, if_false, pure] at result
+    simp only [startsFalse, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent (assignmentTailAbsentAt_of_start_false startsFalse)
 
@@ -796,24 +796,24 @@ theorem assignmentOrExpressionStatement_success_sound
         | value operator right =>
             cases semicolon with
             | none =>
-                simp only [Option.isNone_none, if_true, emitDiagnostic,
+                simp only [Option.isNone_none, ite_true, emitDiagnostic,
                   modifyState, bind, pure] at finished
                 cases finished
                 simp [State.emit] at diagnosticFree
             | some marker =>
-                simp only [Option.isNone_some, Bool.false_eq_true, if_false,
+                simp only [Option.isNone_some, Bool.false_eq_true, ite_false,
                   pure] at finished
                 cases finished
                 exact diagnosticFree
         | bitNot operator =>
             cases semicolon with
             | none =>
-                simp only [Option.isNone_none, if_true, emitDiagnostic,
+                simp only [Option.isNone_none, ite_true, emitDiagnostic,
                   modifyState, bind, pure] at finished
                 cases finished
                 simp [State.emit] at diagnosticFree
             | some marker =>
-                simp only [Option.isNone_some, Bool.false_eq_true, if_false,
+                simp only [Option.isNone_some, Bool.false_eq_true, ite_false,
                   pure] at finished
                 cases finished
                 exact diagnosticFree
@@ -845,12 +845,12 @@ theorem assignmentOrExpressionStatement_success_sound
       | value operator right =>
           cases semicolon with
           | none =>
-              simp only [Option.isNone_none, if_true, emitDiagnostic,
+              simp only [Option.isNone_none, ite_true, emitDiagnostic,
                 modifyState, bind, pure] at finished
               cases finished
               simp [State.emit] at diagnosticFree
           | some marker =>
-              simp only [Option.isNone_some, Bool.false_eq_true, if_false,
+              simp only [Option.isNone_some, Bool.false_eq_true, ite_false,
                 pure] at finished
               cases finished
               exact ⟨left, afterLeft.declarativeRemainder,
@@ -866,12 +866,12 @@ theorem assignmentOrExpressionStatement_success_sound
       | bitNot operator =>
           cases semicolon with
           | none =>
-              simp only [Option.isNone_none, if_true, emitDiagnostic,
+              simp only [Option.isNone_none, ite_true, emitDiagnostic,
                 modifyState, bind, pure] at finished
               cases finished
               simp [State.emit] at diagnosticFree
           | some marker =>
-              simp only [Option.isNone_some, Bool.false_eq_true, if_false,
+              simp only [Option.isNone_some, Bool.false_eq_true, ite_false,
                 pure] at finished
               cases finished
               exact ⟨left, afterLeft.declarativeRemainder,
@@ -942,7 +942,7 @@ theorem assignmentTail_success_ordinary_sound
         output.declarativeRemainder := by
   unfold assignmentTail at result
   by_cases bitNot : isSymbol input .tildeEqual
-  · simp only [bitNot, if_true] at result
+  · simp only [bitNot, ite_true] at result
     rcases bind_ok_components result with
       ⟨operator, afterOperator, operatorResult, finished⟩
     cases finished
@@ -950,7 +950,7 @@ theorem assignmentTail_success_ordinary_sound
       (symbol_success_exactTokenParses .tildeEqual .statement operatorResult)
   · have bitNotFalse : isSymbol input .tildeEqual = false :=
       Bool.eq_false_iff.mpr bitNot
-    simp only [bitNotFalse, Bool.false_eq_true, if_false] at result
+    simp only [bitNotFalse, Bool.false_eq_true, ite_false] at result
     cases decoded : valueAssignAt? input with
     | none => rw [decoded] at result; unfold rejectAt at result; contradiction
     | some operator =>
@@ -982,7 +982,7 @@ theorem optionalAssignmentTail_success_ordinary_sound
   unfold optionalAssignmentTail at result
   by_cases starts : (isSymbol input .tildeEqual ||
       (valueAssignAt? input).isSome) = true
-  · simp only [starts, if_true] at result
+  · simp only [starts, ite_true] at result
     rcases bind_ok_components result with
       ⟨value, afterTail, tailResult, finished⟩
     cases finished
@@ -991,7 +991,7 @@ theorem optionalAssignmentTail_success_ordinary_sound
   · have startsFalse : (isSymbol input .tildeEqual ||
         (valueAssignAt? input).isSome) = false :=
       Bool.eq_false_iff.mpr starts
-    simp only [startsFalse, Bool.false_eq_true, if_false, pure] at result
+    simp only [startsFalse, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent (assignmentTailAbsentAt_of_start_false startsFalse)
 
@@ -1016,17 +1016,17 @@ theorem optionalAssignmentTail_reject_ordinary_sound
   unfold optionalAssignmentTail at result
   by_cases starts : (isSymbol input .tildeEqual ||
       (valueAssignAt? input).isSome) = true
-  · simp only [starts, if_true, bind] at result
+  · simp only [starts, ite_true, bind] at result
     unfold assignmentTail at result
     by_cases bitNot : isSymbol input .tildeEqual
-    · simp only [bitNot, if_true] at result
+    · simp only [bitNot, ite_true] at result
       rcases symbol_eq_ok_of_isSymbol_eq_true .tildeEqual .statement
           bitNot with ⟨operator, operatorResult⟩
       simp only [bind, operatorResult, pure] at result
       contradiction
     · have bitNotFalse : isSymbol input .tildeEqual = false :=
         Bool.eq_false_iff.mpr bitNot
-      simp only [bitNotFalse, Bool.false_eq_true, if_false] at result
+      simp only [bitNotFalse, Bool.false_eq_true, ite_false] at result
       cases selected : valueAssignAt? input with
       | none => simp [bitNotFalse, selected] at starts
       | some selectedOperator =>
@@ -1073,11 +1073,11 @@ private theorem optionalSemicolon_eq_ok (input : State) :
   · rcases symbol_eq_ok_of_isSymbol_eq_true .semicolon .statement present
       with ⟨token, tokenResult⟩
     exact ⟨some token.span, { input with cursor := input.cursor + 1 }, by
-      simp only [present, if_true, tokenResult, pure]⟩
+      simp only [present, ite_true, tokenResult, pure]⟩
   · have absent : isSymbol input .semicolon = false :=
       Bool.eq_false_iff.mpr present
     exact ⟨none, input, by
-      simp only [absent, Bool.false_eq_true, if_false, pure]⟩
+      simp only [absent, Bool.false_eq_true, ite_false, pure]⟩
 
 /-- Every executable fallback success follows the ordinary grammar, including
 diagnosed assignment successes whose semicolon is absent. -/
@@ -1122,7 +1122,7 @@ theorem assignmentOrExpressionStatement_success_ordinary_sound
       | value operator right =>
           cases semicolon with
           | none =>
-              simp only [Option.isNone_none, if_true, emitDiagnostic,
+              simp only [Option.isNone_none, ite_true, emitDiagnostic,
                 modifyState, bind, pure] at finished
               cases finished
               exact ⟨left, afterLeft.declarativeRemainder,
@@ -1135,7 +1135,7 @@ theorem assignmentOrExpressionStatement_success_ordinary_sound
                     (DeclarativeGrammar.AssignmentOrExpressionOrdinaryBuilds.value
                       left right operator none)⟩
           | some marker =>
-              simp only [Option.isNone_some, Bool.false_eq_true, if_false,
+              simp only [Option.isNone_some, Bool.false_eq_true, ite_false,
                 pure] at finished
               cases finished
               exact ⟨left, afterLeft.declarativeRemainder,
@@ -1150,7 +1150,7 @@ theorem assignmentOrExpressionStatement_success_ordinary_sound
       | bitNot operator =>
           cases semicolon with
           | none =>
-              simp only [Option.isNone_none, if_true, emitDiagnostic,
+              simp only [Option.isNone_none, ite_true, emitDiagnostic,
                 modifyState, bind, pure] at finished
               cases finished
               exact ⟨left, afterLeft.declarativeRemainder,
@@ -1163,7 +1163,7 @@ theorem assignmentOrExpressionStatement_success_ordinary_sound
                     (DeclarativeGrammar.AssignmentOrExpressionOrdinaryBuilds.bitNot
                       left operator none)⟩
           | some marker =>
-              simp only [Option.isNone_some, Bool.false_eq_true, if_false,
+              simp only [Option.isNone_some, Bool.false_eq_true, ite_false,
                 pure] at finished
               cases finished
               exact ⟨left, afterLeft.declarativeRemainder,
@@ -1748,7 +1748,7 @@ theorem optionalSemicolon_validFor :
   apply Parser.bind_validFor getState_validFor
   intro observed
   by_cases present : isSymbol observed .semicolon
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_validFor_of_value
       (symbol_validFor .semicolon .statement)
     intro marker input inputValid markerValid
@@ -1764,7 +1764,7 @@ theorem optionalSemicolon_preservesTokenWindow :
   apply Parser.bind_preservesTokenWindow getState_preservesTokenWindow
   intro observed
   by_cases present : isSymbol observed .semicolon
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_preservesTokenWindow
       (symbol_preservesTokenWindow .semicolon .statement)
     intro marker
@@ -1783,7 +1783,7 @@ theorem optionalSemicolon_cursorMonotoneOnSuccess :
   apply Parser.bind_cursorMonotoneOnSuccess getState_cursorMonotoneOnSuccess
   intro observed
   by_cases present : isSymbol observed .semicolon
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_cursorMonotoneOnSuccess
       (symbol_cursorMonotoneOnSuccess .semicolon .statement)
     intro marker
@@ -1800,7 +1800,7 @@ theorem optionalSemicolon_some_startsAtCurrentTokenOnSuccess
   unfold optionalSemicolon getState at parsed
   simp only [bind] at parsed
   by_cases present : isSymbol input .semicolon
-  · simp only [present, if_true] at parsed
+  · simp only [present, ite_true] at parsed
     change (do
       let marker ← symbol .semicolon .statement
       pure (some marker.span)) input = .ok (some span) final at parsed
@@ -1830,7 +1830,7 @@ theorem optionalReturnValue_validFor (expression : Parser Expr)
   apply Parser.bind_validFor getState_validFor
   intro observed
   by_cases empty : isSymbol observed .semicolon
-  · simp only [empty, if_true]
+  · simp only [empty, ite_true]
     exact Parser.pure_validFor none _ (fun _ => trivial)
   · simp only [empty]
     apply Parser.bind_validFor_of_value expressionValid
@@ -1846,7 +1846,7 @@ theorem optionalReturnValue_preservesTokenWindow (expression : Parser Expr)
   apply Parser.bind_preservesTokenWindow getState_preservesTokenWindow
   intro observed
   by_cases empty : isSymbol observed .semicolon
-  · simp only [empty, if_true]
+  · simp only [empty, ite_true]
     exact Parser.pure_preservesTokenWindow none
   · simp only [empty]
     apply Parser.bind_preservesTokenWindow expressionWindow
@@ -1869,7 +1869,7 @@ theorem optionalReturnValue_cursorMonotoneOnSuccess
   apply Parser.bind_cursorMonotoneOnSuccess getState_cursorMonotoneOnSuccess
   intro observed
   by_cases empty : isSymbol observed .semicolon
-  · simp only [empty, if_true]
+  · simp only [empty, ite_true]
     exact Parser.pure_cursorMonotoneOnSuccess none
   · simp only [empty]
     apply Parser.bind_cursorMonotoneOnSuccess expressionCursor
@@ -1883,7 +1883,7 @@ theorem optionalLetType_validFor :
   apply Parser.bind_validFor getState_validFor
   intro observed
   by_cases present : isSymbol observed .colon
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_validFor (symbol_validFor .colon .statement)
     intro colon
     apply Parser.bind_validFor_of_value typeExpr_validFor
@@ -1900,7 +1900,7 @@ theorem optionalLetType_preservesTokenWindow :
   apply Parser.bind_preservesTokenWindow getState_preservesTokenWindow
   intro observed
   by_cases present : isSymbol observed .colon
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_preservesTokenWindow
       (symbol_preservesTokenWindow .colon .statement)
     intro colon
@@ -1921,7 +1921,7 @@ theorem optionalLetType_cursorMonotoneOnSuccess :
   apply Parser.bind_cursorMonotoneOnSuccess getState_cursorMonotoneOnSuccess
   intro observed
   by_cases present : isSymbol observed .colon
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_cursorMonotoneOnSuccess
       (symbol_cursorMonotoneOnSuccess .colon .statement)
     intro colon
@@ -1941,7 +1941,7 @@ theorem optionalLetInitializer_validFor (expression : Parser Expr)
   apply Parser.bind_validFor getState_validFor
   intro observed
   by_cases present : isSymbol observed .equal
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_validFor (symbol_validFor .equal .statement)
     intro equal
     apply Parser.bind_validFor_of_value expressionValid
@@ -1960,7 +1960,7 @@ theorem optionalLetInitializer_preservesTokenWindow
   apply Parser.bind_preservesTokenWindow getState_preservesTokenWindow
   intro observed
   by_cases present : isSymbol observed .equal
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_preservesTokenWindow
       (symbol_preservesTokenWindow .equal .statement)
     intro equal
@@ -1986,7 +1986,7 @@ theorem optionalLetInitializer_cursorMonotoneOnSuccess
   apply Parser.bind_cursorMonotoneOnSuccess getState_cursorMonotoneOnSuccess
   intro observed
   by_cases present : isSymbol observed .equal
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_cursorMonotoneOnSuccess
       (symbol_cursorMonotoneOnSuccess .equal .statement)
     intro equal
@@ -2007,7 +2007,7 @@ theorem optionalLetType_some_startsAfterColon {input final : State}
   unfold optionalLetType getState at parsed
   simp only [bind] at parsed
   by_cases present : isSymbol input .colon
-  · simp only [present, if_true] at parsed
+  · simp only [present, ite_true] at parsed
     rcases simpleBind_ok_components parsed with
       ⟨colon, afterColon, colonResult, rest⟩
     rcases simpleBind_ok_components rest with
@@ -2037,7 +2037,7 @@ theorem optionalLetInitializer_some_startsAfterEqual
   unfold optionalLetInitializer getState at parsed
   simp only [bind] at parsed
   by_cases present : isSymbol input .equal
-  · simp only [present, if_true] at parsed
+  · simp only [present, ite_true] at parsed
     rcases simpleBind_ok_components parsed with
       ⟨equal, afterEqual, equalResult, rest⟩
     rcases simpleBind_ok_components rest with
@@ -2447,7 +2447,7 @@ theorem forItem_preservesTokenWindow (expression : Parser Expr)
   intro input
   unfold forItem
   by_cases letBranch : isKeyword input .letKw
-  · simp only [letBranch, if_true]
+  · simp only [letBranch, ite_true]
     exact StatementSimpleInternals.forLetItem_preservesTokenWindow
       expression expressionWindow input
   · simp only [letBranch]
@@ -2467,7 +2467,7 @@ theorem forItem_cursorMonotoneOnSuccess (expression : Parser Expr)
   intro input item next parsed
   unfold forItem at parsed
   by_cases letBranch : isKeyword input .letKw
-  · simp only [letBranch, if_true] at parsed
+  · simp only [letBranch, ite_true] at parsed
     exact StatementSimpleInternals.forLetItem_cursorMonotoneOnSuccess
       expression expressionCursor input item next parsed
   · simp only [letBranch] at parsed
@@ -2482,7 +2482,7 @@ theorem forItem_startsAtCurrentTokenOnSuccess (expression : Parser Expr)
   intro input item next parsed
   unfold forItem at parsed
   by_cases letBranch : isKeyword input .letKw
-  · simp only [letBranch, if_true] at parsed
+  · simp only [letBranch, ite_true] at parsed
     exact StatementSimpleInternals.forLetItem_startsAtCurrentTokenOnSuccess
       expression input item next parsed
   · simp only [letBranch] at parsed
@@ -2506,7 +2506,7 @@ theorem forItem_validFor
   intro input inputValid
   unfold forItem
   by_cases letBranch : isKeyword input .letKw
-  · simp only [letBranch, if_true]
+  · simp only [letBranch, ite_true]
     exact StatementSimpleInternals.forLetItem_validFor expression
       expressionValueValid expressionValid expressionSpan expressionStarts
         input inputValid
@@ -2972,7 +2972,7 @@ theorem assignmentOrExpressionStatement_preservesTokenWindow
       cases tail with
       | value operator right =>
           by_cases missing : semicolon.isNone
-          · simp only [missing, if_true]
+          · simp only [missing, ite_true]
             apply Parser.bind_preservesTokenWindow
               (emitDiagnostic_preservesTokenWindow _)
             intro _
@@ -2981,7 +2981,7 @@ theorem assignmentOrExpressionStatement_preservesTokenWindow
             exact Parser.pure_preservesTokenWindow _
       | bitNot operator =>
           by_cases missing : semicolon.isNone
-          · simp only [missing, if_true]
+          · simp only [missing, ite_true]
             apply Parser.bind_preservesTokenWindow
               (emitDiagnostic_preservesTokenWindow _)
             intro _
@@ -3020,7 +3020,7 @@ theorem assignmentOrExpressionStatement_cursorMonotoneOnSuccess
       cases tail with
       | value operator right =>
           by_cases missing : semicolon.isNone
-          · simp only [missing, if_true]
+          · simp only [missing, ite_true]
             apply Parser.bind_cursorMonotoneOnSuccess
               (emitDiagnostic_cursorMonotoneOnSuccess _)
             intro _
@@ -3029,7 +3029,7 @@ theorem assignmentOrExpressionStatement_cursorMonotoneOnSuccess
             exact Parser.pure_cursorMonotoneOnSuccess _
       | bitNot operator =>
           by_cases missing : semicolon.isNone
-          · simp only [missing, if_true]
+          · simp only [missing, ite_true]
             apply Parser.bind_cursorMonotoneOnSuccess
               (emitDiagnostic_cursorMonotoneOnSuccess _)
             intro _
@@ -3060,7 +3060,7 @@ theorem assignmentOrExpressionStatement_startsAtCurrentTokenOnSuccess
       cases tail with
       | value operator right =>
           by_cases missing : semicolon.isNone
-          · simp only [missing, if_true] at finished
+          · simp only [missing, ite_true] at finished
             rcases StatementSimpleInternals.simpleBind_ok_components finished
               with ⟨_, afterDiagnostic, _diagnosticResult, completed⟩
             cases completed
@@ -3070,7 +3070,7 @@ theorem assignmentOrExpressionStatement_startsAtCurrentTokenOnSuccess
             rfl
       | bitNot operator =>
           by_cases missing : semicolon.isNone
-          · simp only [missing, if_true] at finished
+          · simp only [missing, ite_true] at finished
             rcases StatementSimpleInternals.simpleBind_ok_components finished
               with ⟨_, afterDiagnostic, _diagnosticResult, completed⟩
             cases completed
@@ -3198,7 +3198,7 @@ theorem assignmentOrExpressionStatement_span_validFor_onSuccess
       cases tail with
       | value operator right =>
           by_cases missing : semicolon.isNone
-          · simp only [missing, if_true] at finished
+          · simp only [missing, ite_true] at finished
             rcases StatementSimpleInternals.simpleBind_ok_components finished with
               ⟨_, afterDiagnostic, _diagnosticResult, completed⟩
             cases completed
@@ -3208,7 +3208,7 @@ theorem assignmentOrExpressionStatement_span_validFor_onSuccess
             exact outerValid
       | bitNot operator =>
           by_cases missing : semicolon.isNone
-          · simp only [missing, if_true] at finished
+          · simp only [missing, ite_true] at finished
             rcases StatementSimpleInternals.simpleBind_ok_components finished with
               ⟨_, afterDiagnostic, _diagnosticResult, completed⟩
             cases completed
@@ -3270,7 +3270,7 @@ theorem assignmentOrExpressionStatement_value_validFor_onSuccess
             simpa [Option.ValidFor,
               StatementSimpleInternals.AssignmentTail.ValidFor] using tailValid
           by_cases missing : semicolon.isNone
-          · simp only [missing, if_true] at finished
+          · simp only [missing, ite_true] at finished
             rcases StatementSimpleInternals.simpleBind_ok_components finished with
               ⟨_, afterDiagnostic, _diagnosticResult, completed⟩
             cases completed
@@ -3285,7 +3285,7 @@ theorem assignmentOrExpressionStatement_value_validFor_onSuccess
             simpa [Option.ValidFor,
               StatementSimpleInternals.AssignmentTail.ValidFor] using tailValid
           by_cases missing : semicolon.isNone
-          · simp only [missing, if_true] at finished
+          · simp only [missing, ite_true] at finished
             rcases StatementSimpleInternals.simpleBind_ok_components finished with
               ⟨_, afterDiagnostic, _diagnosticResult, completed⟩
             cases completed
@@ -3354,7 +3354,7 @@ theorem assignmentOrExpressionStatement_validFor
           cases tail with
           | value operator right =>
               by_cases missing : semicolon.isNone
-              · simp only [missing, if_true] at finished
+              · simp only [missing, ite_true] at finished
                 unfold emitDiagnostic modifyState at finished
                 simp only [bind] at finished
                 cases finished
@@ -3365,7 +3365,7 @@ theorem assignmentOrExpressionStatement_validFor
                 exact ⟨semicolonContract.2.1, rfl⟩
           | bitNot operator =>
               by_cases missing : semicolon.isNone
-              · simp only [missing, if_true] at finished
+              · simp only [missing, ite_true] at finished
                 unfold emitDiagnostic modifyState at finished
                 simp only [bind] at finished
                 cases finished

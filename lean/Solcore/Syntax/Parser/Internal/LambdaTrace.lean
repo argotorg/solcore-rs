@@ -482,7 +482,7 @@ theorem optionalDotConstructorArguments_eq_none_of_absent (nested : Parser Expr)
       input.cursor (.symbol .leftParen)) :
     optionalDotConstructorArguments nested input = .ok none input := by
   simp only [optionalDotConstructorArguments, getState, bind,
-    DelimitedTraceInternals.symbol_absent .leftParen absent, Bool.false_eq_true, if_false, pure]
+    DelimitedTraceInternals.symbol_absent .leftParen absent, Bool.false_eq_true, ite_false, pure]
 
 theorem optionalDotConstructorArguments_eq_of_present (nested : Parser Expr)
     {input : State} {span : SourceSpan}
@@ -495,7 +495,7 @@ theorem optionalDotConstructorArguments_eq_of_present (nested : Parser Expr)
       | .invariant error => .invariant error := by
   have present := DelimitedTraceInternals.symbol_present .leftParen
     (input := input) (after := { input.declarativeRemainder with cursor := input.cursor + 1 }) ⟨opening, rfl⟩
-  simp only [optionalDotConstructorArguments, getState, bind, present, if_true, pure]
+  simp only [optionalDotConstructorArguments, getState, bind, present, ite_true, pure]
   cases delimitedNoTrailing .leftParen .rightParen true nested .expression .expression input <;> rfl
 
 theorem optionalDotConstructorArguments_trace_success_sound
@@ -600,7 +600,7 @@ theorem optionalLambdaReturnType_eq_none_of_absent {input : State}
       input.cursor (.symbol .arrow)) :
     optionalLambdaReturnType input = .ok none input := by
   simp only [optionalLambdaReturnType, getState, bind,
-    DelimitedTraceInternals.symbol_absent .arrow absent, Bool.false_eq_true, if_false, pure]
+    DelimitedTraceInternals.symbol_absent .arrow absent, Bool.false_eq_true, ite_false, pure]
 
 theorem optionalLambdaReturnType_eq_of_present {input : State} {span : SourceSpan}
     (arrow : DeclarativeGrammar.TokenAt input.tokens input.window.endIndex input.cursor
@@ -615,7 +615,7 @@ theorem optionalLambdaReturnType_eq_of_present {input : State} {span : SourceSpa
       { input.declarativeRemainder with cursor := input.cursor + 1 } := ⟨arrow, rfl⟩
   have selected := DelimitedTraceInternals.symbol_present .arrow parsed
   have arrowResult := symbol_eq_ok_of_exactTokenParses .arrow .typeExpr parsed
-  simp only [optionalLambdaReturnType, getState, bind, selected, if_true, arrowResult, pure]
+  simp only [optionalLambdaReturnType, getState, bind, selected, ite_true, arrowResult, pure]
   cases typeExpr { input with cursor := input.cursor + 1 } <;> rfl
 
 theorem optionalLambdaReturnType_trace_success_sound

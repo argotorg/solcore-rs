@@ -36,8 +36,8 @@ private theorem mload_copy (g dst : Word) (s : State) (bytes : Bytes) (effects :
   have size : 32 ≤ ((copyArgs g dst).after s).memorySize := by
     rw [CallArgs.after_size, show (copyArgs g dst).extent = 32 by rfl]
     exact Nat.le_max_right ..
-  simp only [mload, withMemory, show z.val = 0 by rfl, show ¬ (32 = 0) by decide, if_false, show 0 + 32 ≤ wordModulus by decide,
-    if_true, expandedSize, Nat.reduceAdd, Nat.reduceDiv, Nat.reduceMul, Nat.max_eq_left size]
+  simp only [mload, withMemory, show z.val = 0 by rfl, show ¬ (32 = 0) by decide, ite_false, show 0 + 32 ≤ wordModulus by decide,
+    ite_true, expandedSize, Nat.reduceAdd, Nat.reduceDiv, Nat.reduceMul, Nat.max_eq_left size]
   change Result.next (some (wordOfBytes (readBytes _ 0 32))) _ = _
   rw [read]
 
@@ -83,7 +83,7 @@ theorem staticcall_return_bytes (fuel : Nat) (src : Source) (s : State) (g dst :
         (m.after s) := by
     change Solcore.Evm.«return» z w32 _ = _
     simp only [Solcore.Evm.«return», withMemory, show w32.val = 32 by decide, show z.val = 0 by rfl,
-      show ¬ (32 = 0) by decide, if_false, show 0 + 32 ≤ wordModulus by decide, if_true,
+      show ¬ (32 = 0) by decide, ite_false, show 0 + 32 ≤ wordModulus by decide, ite_true,
       expandedSize, Nat.reduceAdd, Nat.reduceDiv, Nat.reduceMul, Nat.max_eq_left size, window]
   have popStep (w : Word) (u : State) : Opcode.pop.run [w] u = .next none u := rfl
   simp [Block.ofList, Args.ofList, -Opcode.run_staticcall, step, popStep, ret]
@@ -122,7 +122,7 @@ theorem call_failure_reverts (fuel : Nat) (src : Source) (s : State) (g dst : Wo
   change Opcode.call.run [g,dst,z,z,z,z,z] s = _ at step
   simp only [Answer.word, show m.outSize.val = 0 by rfl, List.take_zero, writeBytes_nil,
     show m.extent = 0 by rfl, expandedSize, Nat.reduceAdd, Nat.reduceDiv,
-    Nat.zero_mul, Nat.max_zero, admitted, if_true] at step
+    Nat.zero_mul, Nat.max_zero, admitted, ite_true] at step
   have iz (u : State) : Opcode.iszero.run [z] u = .next (some (Word.ofNatModulo 1)) u := rfl
   simp [Block.ofList, Args.ofList, -Opcode.run_call, step, iz, show Word.ofNatModulo 1 ≠ z by decide, revert, withMemory,
     show z.val = 0 by rfl]

@@ -39,7 +39,7 @@ theorem parseTypeAliasParameters_success_sound
   unfold parseTypeAliasParameters getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .leftParen
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     cases valuesResult : delimited .leftParen .rightParen true
         (identifier .parameter) .typeAlias .typeAlias input with
     | invariant error =>
@@ -57,7 +57,7 @@ theorem parseTypeAliasParameters_success_sound
         exact .present valuesGrammar
   · have absent : isSymbol input .leftParen = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent (symbolAbsentAt_of_isSymbol_eq_false .leftParen absent)
 
@@ -95,7 +95,7 @@ theorem parseTypeAliasParameters_reject_ordinaryOutcome_sound
   by_cases present : isSymbol input .leftParen
   · rcases symbol_eq_ok_of_isSymbol_eq_true .leftParen .typeAlias present with
       ⟨opening, openingResult⟩
-    simp only [present, if_true] at result
+    simp only [present, ite_true] at result
     cases parametersResult : delimited .leftParen .rightParen true
         (identifier .parameter) .typeAlias .typeAlias input with
     | invariant error => simp [parametersResult] at result
@@ -487,7 +487,7 @@ theorem parseTypeAliasParameters_validFor :
   apply Parser.bind_validFor getState_validFor
   intro observed
   by_cases present : isSymbol observed .leftParen
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_validFor_of_value
       (delimited_validFor Located.ValidFor .leftParen .rightParen true
         (identifier .parameter) .typeAlias .typeAlias
@@ -507,7 +507,7 @@ theorem parseTypeAliasParameters_preservesTokenWindow :
     getState_preservesTokenWindowForTypeAlias
   intro observed
   by_cases present : isSymbol observed .leftParen
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_preservesTokenWindow
       (delimited_preservesTokenWindow .leftParen .rightParen true
         (identifier .parameter) .typeAlias .typeAlias
@@ -528,7 +528,7 @@ theorem parseTypeAliasParameters_cursorMonotoneOnSuccess :
   apply Parser.bind_cursorMonotoneOnSuccess getState_cursorMonotoneOnSuccess
   intro observed
   by_cases present : isSymbol observed .leftParen
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_cursorMonotoneOnSuccess
       (delimited_cursorMonotoneOnSuccess .leftParen .rightParen true
         (identifier .parameter) .typeAlias .typeAlias)
@@ -1047,7 +1047,7 @@ theorem parseTypeAliasParameters_invariantFreeOnValid :
     Parser.getState_invariantFreeOnValid
   intro observed
   by_cases present : isSymbol observed .leftParen
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_invariantFreeOnValid
       (delimited_validFor Located.ValidFor .leftParen .rightParen true
         (identifier .parameter) .typeAlias .typeAlias
@@ -1305,7 +1305,7 @@ theorem recoverTypeAliasValueAux_success_ordinary_sound
       unfold recoverTypeAliasValueAux at result
       by_cases boundary :
           (input.atEnd || isSymbol input .semicolon) = true
-      · simp only [boundary, if_true] at result
+      · simp only [boundary, ite_true] at result
         unfold finishRecoveredType at result
         cases result
         simpa [State.emit, State.declarativeRemainder] using
@@ -1315,7 +1315,7 @@ theorem recoverTypeAliasValueAux_success_ordinary_sound
       · have boundaryFalse :
             (input.atEnd || isSymbol input .semicolon) = false :=
           Bool.eq_false_iff.mpr boundary
-        simp only [boundaryFalse, Bool.false_eq_true, if_false] at result
+        simp only [boundaryFalse, Bool.false_eq_true, ite_false] at result
         cases advanced : input.advance? with
         | none =>
             simp only [advanced] at result
@@ -1351,7 +1351,7 @@ theorem recoverTypeAliasValue_success_ordinary_sound
   · have boundaryFalse :
         (input.atEnd || isSymbol input .semicolon) = false :=
       Bool.eq_false_iff.mpr boundary
-    simp only [boundaryFalse, Bool.false_eq_true, if_false] at result
+    simp only [boundaryFalse, Bool.false_eq_true, ite_false] at result
     cases advanced : input.advance? with
     | none => simp [advanced, rejectAt] at result
     | some pair =>
@@ -1376,7 +1376,7 @@ theorem recoverTypeAliasValue_reject_ordinary_sound
       input.declarativeRemainder rejected.declarativeRemainder := by
   unfold recoverTypeAliasValue at result
   by_cases boundary : (input.atEnd || isSymbol input .semicolon) = true
-  · simp only [boundary, if_true] at result
+  · simp only [boundary, ite_true] at result
     unfold rejectAt at result
     cases result
     exact .boundary
@@ -1384,7 +1384,7 @@ theorem recoverTypeAliasValue_reject_ordinary_sound
   · have boundaryFalse :
         (input.atEnd || isSymbol input .semicolon) = false :=
       Bool.eq_false_iff.mpr boundary
-    simp only [boundaryFalse, Bool.false_eq_true, if_false] at result
+    simp only [boundaryFalse, Bool.false_eq_true, ite_false] at result
     cases advanced : input.advance? with
     | none =>
         simp only [advanced] at result
@@ -1557,7 +1557,7 @@ theorem parseAliasValue_success_ordinaryOutcome_sound
       · have boundaryFalse :
             (rewound.atEnd || isSymbol rewound .semicolon) = false :=
           Bool.eq_false_iff.mpr boundary
-        simp only [boundaryFalse, Bool.false_eq_true, if_false] at result
+        simp only [boundaryFalse, Bool.false_eq_true, ite_false] at result
         have recovered := recoverTypeAliasValue_success_ordinary_sound result
         rw [emittedEq] at recovered
         exact .recovered coreRejected recovered
@@ -1600,7 +1600,7 @@ theorem parseAliasValue_reject_ordinaryOutcome_sound
             .reject failure rejected at result
       by_cases boundary :
           (rewound.atEnd || isSymbol rewound .semicolon) = true
-      · simp only [boundary, if_true] at result
+      · simp only [boundary, ite_true] at result
         have rejectedEq : rewound = rejected := by injection result
         subst rejected
         have stops := typeAliasValueBoundaryStops_of_guard_eq_true rewound
@@ -1611,7 +1611,7 @@ theorem parseAliasValue_reject_ordinaryOutcome_sound
       · have boundaryFalse :
             (rewound.atEnd || isSymbol rewound .semicolon) = false :=
           Bool.eq_false_iff.mpr boundary
-        simp only [boundaryFalse, Bool.false_eq_true, if_false] at result
+        simp only [boundaryFalse, Bool.false_eq_true, ite_false] at result
         have continues := no_typeAliasValueBoundaryStops_of_guard_eq_false
           rewound boundaryFalse
         rw [rewoundEq] at continues

@@ -5750,7 +5750,7 @@ theorem let_of_accepted {solved : List SolvedRequirement} {source : TypedSource}
     have fresh : (scope.ids.contains binder.id || environment.contains binder.id) = false := by
       cases h : scope.ids.contains binder.id || environment.contains binder.id
       · rfl
-      · rw [if_pos h] at accepted
+      · rw [ite_eq_left h] at accepted
         simp [failWith] at accepted
     have scopeFresh : scope.ids.contains binder.id = false := (Bool.or_eq_false_iff.mp fresh).1
     have envFresh : environment.contains binder.id = false := (Bool.or_eq_false_iff.mp fresh).2

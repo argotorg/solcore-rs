@@ -536,7 +536,7 @@ theorem missing_or_wrong_ordered_actual_types_do_not_follow_from_static_compilat
   refine ⟨(compilation depth type).complete, ?_⟩
   rw [runRuntimeFunction?_factorization, (compilation depth type).complete]
   simp only [bind, Option.bind_some, show (compiled depth type).inputs.context.values.reverse = [.bool, type, type] from rfl,
-    if_neg mismatch]
+    ite_eq_right mismatch]
 
 private def publicEntry (depth : Nat) : Syntax.FunctionDecl :=
   ⟨span, ⟨{ (declaration depth).value.signature with modifiers := ⟨some span, none⟩ }, body depth, []⟩⟩

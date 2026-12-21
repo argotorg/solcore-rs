@@ -1582,7 +1582,7 @@ theorem table_diagnostic {context : SourceCoreCompatibleDataPlaceFaultSites.Cont
       rcases tableForRegistry_rows accepted selectedMember with old | missing
       · exact False.elim (fixed_different metadata budget (ranges.reserved site member) (fixed selected old) selectedToken)
       · exact row_error ranges budget member metadata missing selectedToken
-    exact ⟨selected.2, by simp only [SourceCoreFaultSites.Table.diagnostic?, positive, ordinary, found, if_false], error⟩
+    exact ⟨selected.2, by simp only [SourceCoreFaultSites.Table.diagnostic?, positive, ordinary, found, ite_false], error⟩
 
 end Solcore.SourceSemantics.CoreLowering.CompatiblePlaceMissingDiagnosticAssociation
 end

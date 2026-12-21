@@ -34,7 +34,7 @@ solcore_data addressEncoder : Program → Value → EvalM Value := fun p v => ap
 theorem unitBuffer {p} (ext : Sol.Std.program.Extends p) {s : Evm.State} (space : OutputSpace 32 s) :
     BufferOutput (unitEncoder p) .unit s [] (unitEncoded s) := by
   refine ⟨freePtr s, unitEncoded s, fun cells => abiEncodeUnit_law ext ⟨cells,s⟩ space.2, space.2, ?_⟩
-  simpa only [unitDispatchEnd, if_pos space.2] using unitDispatchEnd_output s space.1 space.2
+  simpa only [unitDispatchEnd, ite_eq_left space.2] using unitDispatchEnd_output s space.1 space.2
 
 private theorem wordFinish (s : Evm.State) (word : Word) (space : OutputSpace 64 s) :
     let t := wordEncoded s word

@@ -1972,7 +1972,7 @@ private theorem lookup_cons (parameters : List TypeParameterId) (candidate : Typ
     simp only [List.mem_cons, not_or] at missing
     rw [List.mapM_cons, List.mapM_cons]
     rw [show ParameterSubstitution.lookup? ((candidate, value) :: tail) parameter = tail.lookup? parameter by
-      simp only [ParameterSubstitution.lookup?, if_neg missing.1]]
+      simp only [ParameterSubstitution.lookup?, ite_eq_right missing.1]]
     rw [ih missing.2]
 
 private theorem ordered_lookup (substitution : ParameterSubstitution) (unique : (substitution.map Prod.fst).Nodup) :

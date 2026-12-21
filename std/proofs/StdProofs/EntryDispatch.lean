@@ -202,7 +202,7 @@ def Misses (rows : List Arm) (s : Evm.State) : Prop :=
 theorem Certificate.route_miss {base contract} (cert : Certificate base contract) {s}
     (unmatched : Misses cert.rows s) : route cert.rows s = none := by
   by_cases full : 4 ≤ s.call.calldata.length
-  · rw [route, if_pos full, pick, List.find?_eq_none]
+  · rw [route, ite_eq_left full, pick, List.find?_eq_none]
     intro r mem
     have v := cert.valid r mem
     have different := unmatched.resolve_left (by omega) r mem

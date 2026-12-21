@@ -961,7 +961,7 @@ fn prove_copies_std_proofs_into_a_project_and_checks_its_toolchain() {
     let error = stderr(&output);
     for part in [
         format!(
-            "{}` use Lean toolchain `leanprover/lean4:v4.33.1`",
+            "{}` use Lean toolchain `leanprover/lean4:v4.37.0`",
             copy.join("lean-toolchain").display()
         ),
         format!(

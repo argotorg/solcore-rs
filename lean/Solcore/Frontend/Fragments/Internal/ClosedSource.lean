@@ -3184,9 +3184,9 @@ private theorem exact_threshold_of_success {α : Type} (f : Nat → Option α)
           refine ⟨budget + 1, Nat.zero_lt_succ _, ?_⟩
           intro n
           by_cases order : budget + 1 ≤ n
-          · simp only [if_pos order]
+          · simp only [ite_eq_left order]
             exact monotone order accepted
-          · simp only [if_neg order]
+          · simp only [ite_eq_right order]
             cases actual : f n with
             | none => rfl
             | some result =>

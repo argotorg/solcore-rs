@@ -888,7 +888,7 @@ theorem source_body_with_post [FunctionCalls.FaultTokens faults] (size : Nat) :
         RecursiveNamedCallBounds.ExpressionOutcome program lastSize header.context header.function.evidence header.function.source
           entry.environment middle (expression boolean) lastOutcome after ∧ innerOutcome = returnedControl lastOutcome ∧ lastSize < bodySize := by
       apply RecursiveNamedLexicalTreeSourceBounds.returning (mode := false) unique (conditional.branchFound boolean) (conditional.branchForm boolean)
-      cases boolean <;> simpa only [RecursiveNamedLoopContracts.ExecutesAt, Bool.false_eq_true, if_false, if_true, Option.getD_some] using branchTrace
+      cases boolean <;> simpa only [RecursiveNamedLoopContracts.ExecutesAt, Bool.false_eq_true, ite_false, ite_true, Option.getD_some] using branchTrace
     obtain ⟨rfl, lastSize, lastOutcome, lastTrace, rfl, _strict⟩ := selectedReturn
     obtain ⟨firstValue, middleStore, middleMap, middleWorld, first, represented, middleHeaps,
         firstMaps, firstWorlds, firstFrame, firstMetadata, middleState, firstRelated, firstAdmission, _retained⟩ :=

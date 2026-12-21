@@ -2111,18 +2111,18 @@ private theorem body_certificate (m : Resolved.DeclarationId → Resolved.Declar
   obtain ⟨required,pos,cutoff⟩ := finiteOriginal.mapOwners_exact_depth_threshold m inj
   have low : evaluateClosedSourceBody? (h-1) (m o) (LocalNameTable.mapIds (ownerLocalIdMap m) ns)
       (mapRuntimeCapturedOwners m cs) (st.map (RuntimeValue.mapOwners m)) source=none :=
-    (evaluateClosedSourceBody?_mapOwners_none_iff m inj _ _ _ _ _ _).mpr (by rw [run,if_neg (by omega)])
+    (evaluateClosedSourceBody?_mapOwners_none_iff m inj _ _ _ _ _ _).mpr (by rw [run,ite_eq_right (by omega)])
   have upper : required≤h := by
     by_cases yes : required≤h
     · exact yes
     · have eqn := (cutoff h).1
-      rw [run,if_pos (Nat.le_refl _),if_neg yes] at eqn
+      rw [run,ite_eq_left (Nat.le_refl _),ite_eq_right yes] at eqn
       cases eqn
   have lower : h≤required := by
     by_cases yes : h≤required
     · exact yes
     · have eqn := (cutoff (h-1)).2
-      rw [low,if_pos (by omega)] at eqn
+      rw [low,ite_eq_left (by omega)] at eqn
       cases eqn
   refine ⟨pre,out,original,endpoints.1,endpoints.2,required,by omega,pos,?_⟩
   intro k
@@ -2146,18 +2146,18 @@ private theorem expression_certificate (m : Resolved.DeclarationId → Resolved.
   obtain ⟨required,pos,cutoff⟩ := finiteOriginal.mapOwners_exact_depth_threshold m inj
   have low : evaluateClosedSourceExpression? (h-1) (m o) (LocalNameTable.mapIds (ownerLocalIdMap m) ns)
       (mapRuntimeCapturedOwners m cs) (st.map (RuntimeValue.mapOwners m)) source=none :=
-    (evaluateClosedSourceExpression?_mapOwners_none_iff m inj _ _ _ _ _ _).mpr (by rw [run,if_neg (by omega)])
+    (evaluateClosedSourceExpression?_mapOwners_none_iff m inj _ _ _ _ _ _).mpr (by rw [run,ite_eq_right (by omega)])
   have upper : required≤h := by
     by_cases yes : required≤h
     · exact yes
     · have eqn := (cutoff h).1
-      rw [run,if_pos (Nat.le_refl _),if_neg yes] at eqn
+      rw [run,ite_eq_left (Nat.le_refl _),ite_eq_right yes] at eqn
       cases eqn
   have lower : h≤required := by
     by_cases yes : h≤required
     · exact yes
     · have eqn := (cutoff (h-1)).2
-      rw [low,if_pos (by omega)] at eqn
+      rw [low,ite_eq_left (by omega)] at eqn
       cases eqn
   refine ⟨pre,out,original,endpoints.1,endpoints.2,required,by omega,pos,?_⟩
   intro k
@@ -2178,7 +2178,7 @@ theorem fresh_body_recovers_complete_preimage
   apply body_certificate m inj (by omega) old
     (by simpa only [LocalNameTable.mapIds,mapRuntimeCapturedOwners,List.map_cons] using mapped)
     (fun k => body_run n k o ns cs st p id v annotation)
-  simpa only [LocalNameTable.mapIds,mapRuntimeCapturedOwners,List.map_cons,if_pos (Nat.le_refl _)] using actual
+  simpa only [LocalNameTable.mapIds,mapRuntimeCapturedOwners,List.map_cons,ite_eq_left (Nat.le_refl _)] using actual
 
 private theorem call_original {o ns cs st source savedOwner savedNames savedCaptured p annotation n f x fi xi v}
     (shape : SourceUnaryLambdaShape source p (block p annotation n))
@@ -2239,7 +2239,7 @@ theorem saved_call_recovers_complete_preimage
     call_original shape nfm ffm nxm fxm
   have actual := call_run (o:=m o) (st:=st.map (RuntimeValue.mapOwners m)) shape nfm ffm nxm fxm (n+4)
   refine ⟨creation,mappedCreation,expression_certificate m inj (by omega) old mapped (call_run shape nf ff nx fx) ?_⟩
-  simpa only [if_pos (Nat.le_refl _)] using actual
+  simpa only [ite_eq_left (Nat.le_refl _)] using actual
 
 private def owner (i : Nat) : Resolved.DeclarationId :=
   ⟨⟨.main,⟨[⟨"Reflection",by decide⟩],by decide⟩⟩,i⟩

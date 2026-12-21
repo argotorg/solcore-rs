@@ -918,7 +918,7 @@ theorem analyzeMatchScrutineeWith_sound
                       resolution.scrutinee)) =
                 .ok (stage, partStages, finalState) at success
               by_cases form : node.form = .tuple (part :: parts)
-              · rw [if_pos form] at success
+              · rw [ite_eq_left form] at success
                 cases analyzed : analyzeExpressionListWith analyzeExpression
                     (part :: parts) enteredState with
                 | error problem =>
@@ -972,7 +972,7 @@ theorem analyzeMatchScrutineeWith_sound
                                 .tuple contains (by rw [partsEq]; exact form), elementStages⟩
                             obtain ⟨rfl, rfl, rfl⟩ := success
                             exact finished
-              · rw [if_neg form] at success
+              · rw [ite_eq_right form] at success
                 cases success
 
 theorem analyzeOptionalStatementsWith_sound

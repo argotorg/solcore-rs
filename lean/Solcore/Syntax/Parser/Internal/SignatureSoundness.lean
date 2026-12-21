@@ -83,7 +83,7 @@ theorem optionalGenericParameters_reject_sound
   unfold optionalGenericParameters getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .less
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     cases parametersResult : genericParameters input with
     | invariant error => simp [parametersResult] at result
     | ok parameters afterParameters =>
@@ -518,7 +518,7 @@ theorem lambdaParameter_success_ordinaryOutcome_sound
       · have boundaryFalse : (rewound.atEnd || isSymbol rewound .comma ||
             isSymbol rewound .rightParen) = false :=
           Bool.eq_false_iff.mpr boundary
-        simp only [boundaryFalse, Bool.false_eq_true, if_false] at result
+        simp only [boundaryFalse, Bool.false_eq_true, ite_false] at result
         have continues := no_lambdaParameterBoundaryStops_of_guard_eq_false
           rewound boundaryFalse
         rw [rewoundEq] at continues
@@ -571,7 +571,7 @@ theorem lambdaParameter_reject_ordinaryOutcome_sound
             .reject failure rejected at result
       by_cases boundary : (rewound.atEnd || isSymbol rewound .comma ||
           isSymbol rewound .rightParen) = true
-      · simp only [boundary, if_true] at result
+      · simp only [boundary, ite_true] at result
         have rejectedEq : rewound = rejected := by injection result
         subst rejected
         have stops := lambdaParameterBoundaryStops_of_guard_eq_true rewound
@@ -582,7 +582,7 @@ theorem lambdaParameter_reject_ordinaryOutcome_sound
       · have boundaryFalse : (rewound.atEnd || isSymbol rewound .comma ||
             isSymbol rewound .rightParen) = false :=
           Bool.eq_false_iff.mpr boundary
-        simp only [boundaryFalse, Bool.false_eq_true, if_false] at result
+        simp only [boundaryFalse, Bool.false_eq_true, ite_false] at result
         have continues := no_lambdaParameterBoundaryStops_of_guard_eq_false
           rewound boundaryFalse
         rw [rewoundEq] at continues
@@ -757,7 +757,7 @@ theorem namedParameter_success_ordinaryOutcome_sound
       · have boundaryFalse : (rewound.atEnd || isSymbol rewound .comma ||
             isSymbol rewound .rightParen) = false :=
           Bool.eq_false_iff.mpr boundary
-        simp only [boundaryFalse, Bool.false_eq_true, if_false] at result
+        simp only [boundaryFalse, Bool.false_eq_true, ite_false] at result
         have continues := no_functionParameterBoundaryStops_of_guard_eq_false
           rewound boundaryFalse
         rw [rewoundEq] at continues
@@ -810,7 +810,7 @@ theorem namedParameter_reject_ordinaryOutcome_sound
             .reject failure rejected at result
       by_cases boundary : (rewound.atEnd || isSymbol rewound .comma ||
           isSymbol rewound .rightParen) = true
-      · simp only [boundary, if_true] at result
+      · simp only [boundary, ite_true] at result
         have rejectedEq : rewound = rejected := by injection result
         subst rejected
         have stops := functionParameterBoundaryStops_of_guard_eq_true rewound
@@ -821,7 +821,7 @@ theorem namedParameter_reject_ordinaryOutcome_sound
       · have boundaryFalse : (rewound.atEnd || isSymbol rewound .comma ||
             isSymbol rewound .rightParen) = false :=
           Bool.eq_false_iff.mpr boundary
-        simp only [boundaryFalse, Bool.false_eq_true, if_false] at result
+        simp only [boundaryFalse, Bool.false_eq_true, ite_false] at result
         have continues := no_functionParameterBoundaryStops_of_guard_eq_false
           rewound boundaryFalse
         rw [rewoundEq] at continues
@@ -1050,7 +1050,7 @@ theorem returnClause_reject_sound
   by_cases present : isContextual input .returns
   · rcases contextual_eq_ok_of_isContextual_eq_true .returns .typeExpr
         present with ⟨marker, markerResult⟩
-    simp only [present, if_true, markerResult] at result
+    simp only [present, ite_true, markerResult] at result
     cases typesResult : delimited .leftParen .rightParen true typeExpr
         .typeExpr .typeExpr { input with cursor := input.cursor + 1 } with
     | invariant error => simp [typesResult] at result
@@ -1371,7 +1371,7 @@ theorem whereClause_success_sound {input next : State}
   unfold whereClause getState at result
   simp only [bind] at result
   by_cases present : isContextual input .where
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     rcases predicateBind_ok_components result with
       ⟨marker, afterMarker, markerResult, rest⟩
     rcases predicateBind_ok_components rest with
@@ -1382,7 +1382,7 @@ theorem whereClause_success_sound {input next : State}
       (PredicateInternals.predicateSequence_success_sound predicatesResult)
   · have absent : isContextual input .where = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent
       (contextualAbsentAt_of_isContextual_eq_false .where absent)
@@ -1764,7 +1764,7 @@ theorem whereClause_reject_sound
   by_cases present : isContextual input .where
   · rcases contextual_eq_ok_of_isContextual_eq_true .where .typeExpr
         present with ⟨marker, markerResult⟩
-    simp only [present, if_true, markerResult] at result
+    simp only [present, ite_true, markerResult] at result
     cases predicatesResult : PredicateInternals.predicateSequence
         { input with cursor := input.cursor + 1 } with
     | invariant error => simp [predicatesResult] at result

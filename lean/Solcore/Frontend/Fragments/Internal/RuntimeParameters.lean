@@ -76,7 +76,7 @@ private theorem bindRuntimeParametersFrom?_complete
   induction bound with
   | nil => rfl
   | cons meaning unused _ ih =>
-      simpa only [bindRuntimeParametersFrom?, if_pos unused, if_pos meaning.complete] using ih
+      simpa only [bindRuntimeParametersFrom?, ite_eq_left unused, ite_eq_left meaning.complete] using ih
 
 private theorem bindRuntimeParametersFrom?_sound
     {types : TypeNameTable} {owner : Resolved.DeclarationId} {initial output : LocalInputs}
@@ -105,11 +105,11 @@ private theorem bindRuntimeParametersFrom?_sound
                   by_cases unused : name.value ∉ initial.names.map Prod.fst
                   · by_cases meaning : interpretStructuralType? types annotation = some argument.type
                     · exact .cons (interpretStructuralType?_sound meaning) unused
-                        (ih (by simpa only [bindRuntimeParametersFrom?, if_pos unused,
-                          if_pos meaning] using result))
-                    · simp only [bindRuntimeParametersFrom?, if_pos unused, if_neg meaning,
+                        (ih (by simpa only [bindRuntimeParametersFrom?, ite_eq_left unused,
+                          ite_eq_left meaning] using result))
+                    · simp only [bindRuntimeParametersFrom?, ite_eq_left unused, ite_eq_right meaning,
                         reduceCtorEq] at result
-                  · simp only [bindRuntimeParametersFrom?, if_neg unused, reduceCtorEq] at result
+                  · simp only [bindRuntimeParametersFrom?, ite_eq_right unused, reduceCtorEq] at result
 
 /-- Exactness of the empty-start adapter against independent paired binding. -/
 theorem bindRuntimeParameters?_iff {types : TypeNameTable} {owner : Resolved.DeclarationId}
@@ -753,7 +753,7 @@ private theorem buildValue?_complete {definitions : Core.DataEnvironment}
       obtain ⟨proof,checked⟩ := Option.isSome_iff_exists.mp (ih empty)
       have inferred := Core.infer_complete body
       rw [empty, ← environment_types environment] at inferred
-      simp only [buildValue?, checked, bind, Option.bind_some, dif_pos inferred, pure, Option.isSome_some]
+      simp only [buildValue?, checked, bind, Option.bind_some, dite_eq_left inferred, pure, Option.isSome_some]
   | constructed found _ _ => intro empty; rw [empty] at found; cases found
   | nil => simp only [buildEnvironment?, Option.isSome_some]
   | cons _ _ headIH tailIH =>

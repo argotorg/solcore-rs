@@ -492,7 +492,7 @@ namespace Solcore.ContractRuntime.CheckedContractRegistry
           have codeEq : installedCode = contract.code :=
             Option.some.inj (installedCodePresent.symm.trans codePresent)
           subst installedCode
-          simp only [dif_pos]
+          simp only [dite_eq_left]
 
 /-- Every successful resolution identifies the registry entry it consumed. -/
 theorem lookup_eq_some_of_resolve?_eq_some

@@ -372,7 +372,7 @@ theorem of_accepted {program : CheckedProgram} {project : Projector} {caller : S
     rename_i ownerNe
     have owner : caller.key = compilation.owner := Classical.not_not.mp ownerNe
     obtain ⟨available, resolved, accepted⟩ := bind_ok accepted
-    simp only [notEmpty, Bool.false_eq_true, if_false] at accepted
+    simp only [notEmpty, Bool.false_eq_true, ite_false] at accepted
     obtain ⟨selection, methodAccepted, accepted⟩ := bind_ok accepted
     obtain ⟨returned, discarded, accepted⟩ := bind_ok accepted
     have materialization : ∃ dictionary,
@@ -740,7 +740,7 @@ theorem MethodCall.of_accepted {program : CheckedProgram} {project : Projector} 
   rename_i ownerNe
   have owner : caller.key = compilation.owner := Classical.not_not.mp ownerNe
   obtain ⟨available, resolved, accepted⟩ := bind_ok accepted
-  simp only [notEmpty, Bool.false_eq_true, if_false] at accepted
+  simp only [notEmpty, Bool.false_eq_true, ite_false] at accepted
   obtain ⟨selection, methodAccepted, accepted⟩ := bind_ok accepted
   obtain ⟨returned, discarded, accepted⟩ := bind_ok accepted
   have materialization : ∃ dictionary,

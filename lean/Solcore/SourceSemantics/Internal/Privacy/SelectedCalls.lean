@@ -521,7 +521,7 @@ theorem recordBuiltinFunctionCall_private {protectedVars : List TypeVarId}
       LiveBindersSafe protectedVars result.2 ∧ result.2.requirements = state.requirements := by
   unfold Detail.recordBuiltinFunctionCall at accepted
   by_cases arity : arguments.length = function.parameterTypes.length
-  · simp only [if_pos arity, bind, Except.bind, pure, Pure.pure, Except.pure] at accepted
+  · simp only [ite_eq_left arity, bind, Except.bind, pure, Pure.pure, Except.pure] at accepted
     cases argumentsRun : Detail.unifyBuiltinFunctionArgumentsEqual arguments function.parameterTypes state with
     | error error => simp [argumentsRun] at accepted
     | ok argumentState =>
@@ -2115,9 +2115,9 @@ theorem inferExprFuel_call_private
                         simp only [calleeResult] at success
                         cases methodEq : lengthMethodCall callee arguments
                         case true =>
-                          simp only [methodEq, if_true] at success
+                          simp only [methodEq, ite_true] at success
                           exact finishMethod inferredCallee calleeState calleeResult success
-                        simp only [methodEq, Bool.false_eq_true, if_false] at success
+                        simp only [methodEq, Bool.false_eq_true, ite_false] at success
                         cases applicationResult : applyFunctionType
                             context id inferredCallee.type arguments
                             expected calleeState with
@@ -2214,7 +2214,7 @@ theorem inferExprFuel_call_private
                             simp only [typedefEq] at success
                             cases lengthEq : lengthCall namespacePath name
                             case true =>
-                              simp only [lengthEq, if_true] at success
+                              simp only [lengthEq, ite_true] at success
                               cases argumentResult : arrayLengthArgument arguments argumentState with
                               | error error => simp [argumentResult] at success
                               | ok array =>
@@ -2229,10 +2229,10 @@ theorem inferExprFuel_call_private
                                 intro row member fresh
                                 exact new_requirements_trans argumentsPrivacy.2.2.2 recorded.2.2.2
                                   recorded.1 row member fresh
-                            simp only [lengthEq, Bool.false_eq_true, if_false] at success
+                            simp only [lengthEq, Bool.false_eq_true, ite_false] at success
                             cases loadEq : loadCall namespacePath name
                             case true =>
-                              simp only [loadEq, if_true] at success
+                              simp only [loadEq, ite_true] at success
                               cases loadResult : memrefLoadArgument arguments argumentState with
                               | error error => simp [loadResult] at success
                               | ok loaded =>
@@ -2247,10 +2247,10 @@ theorem inferExprFuel_call_private
                                 intro row member fresh
                                 exact new_requirements_trans argumentsPrivacy.2.2.2 recorded.2.2.2
                                   recorded.1 row member fresh
-                            simp only [loadEq, Bool.false_eq_true, if_false] at success
+                            simp only [loadEq, Bool.false_eq_true, ite_false] at success
                             cases storeEq : storeCall namespacePath name
                             case true =>
-                              simp only [storeEq, if_true] at success
+                              simp only [storeEq, ite_true] at success
                               cases storeResult : memrefStoreArguments arguments argumentState with
                               | error error => simp [storeResult] at success
                               | ok stored =>
@@ -2280,7 +2280,7 @@ theorem inferExprFuel_call_private
                                   refine ⟨(prefixPrivacy.trans toUnified).trans recorded.1, recorded.2.1, recorded.2.2.1, ?_⟩
                                   intro row member fresh
                                   exact new_requirements_trans unifiedRows recorded.2.2.2 recorded.1 row member fresh
-                            simp only [storeEq, Bool.false_eq_true, if_false] at success
+                            simp only [storeEq, Bool.false_eq_true, ite_false] at success
                             cases calleeResult : inferExprFuel fuel
                                 context callee none argumentState with
                             | error error =>
@@ -2341,9 +2341,9 @@ theorem inferExprFuel_call_private
                         simp only [calleeResult] at success
                         cases methodEq : lengthMethodCall callee arguments
                         case true =>
-                          simp only [methodEq, if_true] at success
+                          simp only [methodEq, ite_true] at success
                           exact finishMethod inferredCallee calleeState calleeResult success
-                        simp only [methodEq, Bool.false_eq_true, if_false] at success
+                        simp only [methodEq, Bool.false_eq_true, ite_false] at success
                         cases applicationResult : applyFunctionType
                             context id inferredCallee.type arguments
                             expected calleeState with
@@ -2422,7 +2422,7 @@ theorem inferExprFuel_call_private
                                       cases refEq : lidxCall name
                                       case false =>
                                         simp [refEq] at success
-                                      simp only [refEq, if_true] at success
+                                      simp only [refEq, ite_true] at success
                                       cases refResult : elementRefArguments arguments argumentState with
                                       | error error => simp [refResult] at success
                                       | ok reference =>
@@ -2437,7 +2437,7 @@ theorem inferExprFuel_call_private
                                         intro row member fresh
                                         exact new_requirements_trans argumentsPrivacy.2.2.2 recorded.2.2.2
                                           recorded.1 row member fresh
-                                    simp only [copyEq, if_true] at success
+                                    simp only [copyEq, ite_true] at success
                                     cases copyResult : sliceCopyArgument arguments argumentState with
                                     | error error => simp [copyResult] at success
                                     | ok copied =>

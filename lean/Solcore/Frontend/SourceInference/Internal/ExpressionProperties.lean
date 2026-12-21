@@ -290,7 +290,7 @@ theorem inferExprFuel_success_builtinBooleanIdentifier_record
       (.reference name.value (.builtinBoolean (name.value == "true"))) []
       expected allocated = .ok result := by
   unfold inferExprFuel at success
-  simp only [allocationEq, expressionEq, lookupEq, isBoolean, if_true]
+  simp only [allocationEq, expressionEq, lookupEq, isBoolean, ite_true]
     at success
   simpa only using success
 
@@ -370,7 +370,7 @@ theorem inferExprFuel_success_declarationIdentifier_record
        requirements expected recorded = .ok result) := by
   unfold inferExprFuel at success
   simp only [allocationEq, expressionEq, lookupEq, notBoolean, functionsEq,
-    Bool.false_eq_true, if_false, bind, Except.bind] at success
+    Bool.false_eq_true, ite_false, bind, Except.bind] at success
   simpa only using success
 
 /-- Invert a successful nonlocal identifier with no visible declaration
@@ -395,7 +395,7 @@ theorem inferExprFuel_success_builtinFunctionIdentifier_record
       allocated = .ok result := by
   unfold inferExprFuel at success
   simp only [allocationEq, expressionEq, lookupEq, notBoolean, functionsEq,
-    builtinEq, Bool.false_eq_true, if_false, bind, Except.bind] at success
+    builtinEq, Bool.false_eq_true, ite_false, bind, Except.bind] at success
   simpa only using success
 
 /-- Invert successful grouping into the exact recursive inference call and
@@ -3936,11 +3936,11 @@ private theorem finishOperator_inferenceProperties
       result.type.VariablesBelow result.state.inference.next := by
   unfold finishOperator at success
   by_cases builtinMatch : operand = builtin
-  · simp only [builtinMatch, if_true] at success
+  · simp only [builtinMatch, ite_true] at success
     injection success with resultEq
     subst result
     exact ⟨.refl ready.solved, ready, builtinResultBelow⟩
-  · simp only [builtinMatch, if_false] at success
+  · simp only [builtinMatch, ite_false] at success
     cases dispatch with
     | function name =>
         cases deferredResult :
@@ -3951,7 +3951,7 @@ private theorem finishOperator_inferenceProperties
         | false =>
           simp [deferredResult] at success
         | true =>
-          simp only [deferredResult, if_true] at success
+          simp only [deferredResult, ite_true] at success
           injection success with resultEq
           subst result
           exact ⟨.refl ready.solved, ready, resultTypeBelow⟩
@@ -3971,7 +3971,7 @@ private theorem finishOperator_inferenceProperties
                 | false =>
                   simp [deferredResult] at success
                 | true =>
-                  simp only [deferredResult, if_true] at success
+                  simp only [deferredResult, ite_true] at success
                   injection success with resultEq
                   subst result
                   exact ⟨.refl ready.solved, ready, resultTypeBelow⟩
@@ -4043,10 +4043,10 @@ private theorem finishUnaryOperator_inferenceProperties
           state.inference.next := by
     by_cases returnsBool :
         (operator == Syntax.UnaryOp.logicalNot) = true
-    · simpa only [returnsBool, if_true, Ty.bool] using
+    · simpa only [returnsBool, ite_true, Ty.bool] using
         (Ty.variablesBelow_constructor state.inference.next
           (.builtin .bool))
-    · simpa only [returnsBool, Bool.false_eq_true, if_false] using
+    · simpa only [returnsBool, Bool.false_eq_true, ite_false] using
         resolvedOperandBelow
   simp only [finishUnaryOperator] at success
   split at success
@@ -4095,10 +4095,10 @@ private theorem finishBinaryOperator_inferenceProperties
         else binaryBuiltinType operator).VariablesBelow
           state.inference.next := by
     by_cases returnsBool : binaryResultIsBool operator = true
-    · simpa only [returnsBool, if_true, Ty.bool] using
+    · simpa only [returnsBool, ite_true, Ty.bool] using
         (Ty.variablesBelow_constructor state.inference.next
           (.builtin .bool))
-    · simp only [returnsBool, Bool.false_eq_true, if_false]
+    · simp only [returnsBool, Bool.false_eq_true, ite_false]
       cases operator <;>
         simpa only [binaryBuiltinType, Ty.word, Ty.bool] using
           (Ty.variablesBelow_constructor state.inference.next _)
@@ -4106,10 +4106,10 @@ private theorem finishBinaryOperator_inferenceProperties
       (if binaryResultIsBool operator then .bool
         else state.resolve left).VariablesBelow state.inference.next := by
     by_cases returnsBool : binaryResultIsBool operator = true
-    · simpa only [returnsBool, if_true, Ty.bool] using
+    · simpa only [returnsBool, ite_true, Ty.bool] using
         (Ty.variablesBelow_constructor state.inference.next
           (.builtin .bool))
-    · simpa only [returnsBool, Bool.false_eq_true, if_false] using
+    · simpa only [returnsBool, Bool.false_eq_true, ite_false] using
         resolvedLeftBelow
   simp only [finishBinaryOperator] at success
   split at success
@@ -4154,7 +4154,7 @@ theorem inferUnaryOperator_inferenceProperties
             (state.resolve operandType).freeVariables.isEmpty ||
               !hasOpenLiteralOperand) with
       | true =>
-          simp only [hasOpenLiteralOperand, skipResult, if_true, bind,
+          simp only [hasOpenLiteralOperand, skipResult, ite_true, bind,
             Except.bind, pure, Pure.pure, Except.pure] at success
           have tailSuccess : finishUnaryOperator context operator operandType
               hasOpenLiteralOperand state = .ok result := by
@@ -4165,7 +4165,7 @@ theorem inferUnaryOperator_inferenceProperties
             tailSuccess
       | false =>
           simp only [hasOpenLiteralOperand, skipResult, Bool.false_eq_true,
-            if_false] at success
+            ite_false] at success
           cases unifyResult : unify state (state.resolve operandType)
               expectedType with
           | error error =>
@@ -4248,7 +4248,7 @@ theorem inferBinaryOperator_inferenceProperties
         (leftAtUnified.weaken expectedProgress.next_le)
       exact ⟨unifyProgress.trans (expectedProgress.trans properties.1), properties.2⟩
   unfold inferBinaryOperator binaryOperatorTail at success
-  rw [if_neg shift] at success
+  rw [ite_eq_right shift] at success
   simp only [binaryDefers_of_not_unchecked unchecked] at success
   cases unifyResult : unify state left right with
   | error error =>
@@ -4285,7 +4285,7 @@ theorem inferBinaryOperator_inferenceProperties
                 (unifiedState.resolve left).freeVariables.isEmpty ||
                   !hasOpenLiteralOperand) with
           | true =>
-              simp only [hasOpenLiteralOperand, skipResult, if_true, bind,
+              simp only [hasOpenLiteralOperand, skipResult, ite_true, bind,
                 Except.bind, pure, Pure.pure, Except.pure] at success
               have tailSuccess : finishBinaryOperator context operator left
                   hasOpenLiteralOperand unifiedState = .ok result := by
@@ -4298,7 +4298,7 @@ theorem inferBinaryOperator_inferenceProperties
                 tailProperties.2⟩
           | false =>
               simp only [hasOpenLiteralOperand, skipResult,
-                Bool.false_eq_true, if_false] at success
+                Bool.false_eq_true, ite_false] at success
               have resolvedLeftBelow :
                   (unifiedState.resolve left).VariablesBelow
                     unifiedState.inference.next :=
@@ -7247,7 +7247,7 @@ private theorem inferBinaryOperator_state_header
   by_cases shift : isShiftOperator operator = true
   · exact inferBinaryOperator_shift_projection (fun state => state.header) shift success
   unfold inferBinaryOperator binaryOperatorTail at success
-  rw [if_neg shift] at success
+  rw [ite_eq_right shift] at success
   simp_all [bind, Except.bind]
   repeat' first | split at success
   all_goals try cases success
@@ -7267,7 +7267,7 @@ private theorem inferBinaryOperator_lexicalScope
   by_cases shift : isShiftOperator operator = true
   · exact inferBinaryOperator_shift_projection (fun state => state.lexicalScope) shift success
   unfold inferBinaryOperator binaryOperatorTail at success
-  rw [if_neg shift] at success
+  rw [ite_eq_right shift] at success
   simp only [bind, Except.bind] at success
   cases firstResult : unify state left right with
   | error error =>
@@ -7294,7 +7294,7 @@ private theorem inferBinaryOperator_nextLocal
   by_cases shift : isShiftOperator operator = true
   · exact inferBinaryOperator_shift_projection (fun state => state.nextLocal) shift success
   unfold inferBinaryOperator binaryOperatorTail at success
-  rw [if_neg shift] at success
+  rw [ite_eq_right shift] at success
   simp only [bind, Except.bind] at success
   cases firstResult : unify state left right with
   | error error =>
@@ -9978,7 +9978,7 @@ private theorem inferConstructorApplicationFuel_some_apply_eq
     outer.apply result.1.type = outer.apply expected := by
   unfold inferConstructorApplicationFuel at success
   by_cases arity : arguments.length = instantiation.payloadTypes.length
-  · simp only [arity, if_false, bind, Except.bind] at success
+  · simp only [arity, ite_false, bind, Except.bind] at success
     cases fittedResult : unify state instantiation.resultType expected with
     | error error =>
         simp [fittedResult, bind, Except.bind] at success
@@ -11186,7 +11186,7 @@ private theorem inferFuel_inferenceProperties_internal :
       exact (expectedBelow expectedType member).weaken
         allocationProperties.1.next_le
     unfold inferExprFuel at success
-    simp only [allocationEq, expressionEq, lookupNone, isBoolean, if_true]
+    simp only [allocationEq, expressionEq, lookupNone, isBoolean, ite_true]
       at success
     have recordedProperties :=
       recordExpressionWithExpected_inferenceProperties allocationProperties.2
@@ -11224,7 +11224,7 @@ private theorem inferFuel_inferenceProperties_internal :
         | nil =>
             cases builtinResult : builtinNamed? context name.value with
             | none =>
-                simp only [builtinResult, Bool.false_eq_true, if_false, bind, Except.bind] at success
+                simp only [builtinResult, Bool.false_eq_true, ite_false, bind, Except.bind] at success
                 cases candidatesResult :
                     constructorCalleeCandidates context allocated expression with
                 | error error =>
@@ -12222,7 +12222,7 @@ private theorem inferFuel_inferenceProperties_internal :
     intro ready validated canonical payloadTypesBelow resultTypeBelow
       expectedBelow result success
     unfold inferConstructorApplicationFuel at success
-    simp only [arityEq, if_false, bind, Except.bind] at success
+    simp only [arityEq, ite_false, bind, Except.bind] at success
     let fittedComputation : Except Error State :=
       match expected with
       | none => pure initial
@@ -12312,7 +12312,7 @@ private theorem inferFuel_inferenceProperties_internal :
                   recordedProperties.2⟩
   case case26 =>
     simp_all [InferConstructorApplicationFuelInferenceProperties,
-      inferConstructorApplicationFuel, bind, Except.bind]
+      inferConstructorApplicationFuel.eq_def, bind, Except.bind]
   case case27 =>
     intros fuel context initial
     unfold InferConstructorArgumentsFuelInferenceProperties
@@ -13376,9 +13376,9 @@ private theorem inferFuel_inferenceProperties_internal :
                                   Prod.eta] at success
                                 cases methodEq : lengthMethodCall callee arguments
                                 case true =>
-                                  simp only [methodEq, if_true] at success
+                                  simp only [methodEq, ite_true] at success
                                   exact finishMethod inferredCallee calleeState calleeResult success
-                                simp only [methodEq, Bool.false_eq_true, if_false] at success
+                                simp only [methodEq, Bool.false_eq_true, ite_false] at success
                                 cases applicationResult : applyFunctionType
                                     context id inferredCallee.type arguments
                                     expected calleeState with
@@ -13472,7 +13472,7 @@ private theorem inferFuel_inferenceProperties_internal :
                                     simp only [typedefEq] at success
                                     cases lengthEq : lengthCall namespacePath name
                                     case true =>
-                                      simp only [lengthEq, if_true] at success
+                                      simp only [lengthEq, ite_true] at success
                                       cases argumentResult : arrayLengthArgument arguments
                                           argumentState with
                                       | error error => simp [argumentResult, bind, Except.bind] at success
@@ -13485,10 +13485,10 @@ private theorem inferFuel_inferenceProperties_internal :
                                             expectedAtArguments success
                                         exact ⟨prefixProgress.trans recordedProperties.1,
                                           recordedProperties.2⟩
-                                    simp only [lengthEq, Bool.false_eq_true, if_false] at success
+                                    simp only [lengthEq, Bool.false_eq_true, ite_false] at success
                                     cases loadEq : loadCall namespacePath name
                                     case true =>
-                                      simp only [loadEq, if_true] at success
+                                      simp only [loadEq, ite_true] at success
                                       cases loadResult : memrefLoadArgument arguments argumentState with
                                       | error error => simp [loadResult, bind, Except.bind] at success
                                       | ok loaded =>
@@ -13500,10 +13500,10 @@ private theorem inferFuel_inferenceProperties_internal :
                                               argumentsProperties.2.2 loadResult)
                                             expectedAtArguments success
                                         exact ⟨prefixProgress.trans loadProperties.1, loadProperties.2⟩
-                                    simp only [loadEq, Bool.false_eq_true, if_false] at success
+                                    simp only [loadEq, Bool.false_eq_true, ite_false] at success
                                     cases storeEq : storeCall namespacePath name
                                     case true =>
-                                      simp only [storeEq, if_true] at success
+                                      simp only [storeEq, ite_true] at success
                                       cases storeResult : memrefStoreArguments arguments argumentState with
                                       | error error => simp [storeResult, bind, Except.bind] at success
                                       | ok stored =>
@@ -13524,7 +13524,7 @@ private theorem inferFuel_inferenceProperties_internal :
                                               (fun type member => (expectedAtArguments type member).weaken unifyProgress.next_le)
                                               success
                                           exact ⟨prefixProgress.trans (unifyProgress.trans storeProperties.1), storeProperties.2⟩
-                                    simp only [storeEq, Bool.false_eq_true, if_false] at success
+                                    simp only [storeEq, Bool.false_eq_true, ite_false] at success
                                     cases calleeResult : inferExprFuel fuel
                                         context callee none argumentState with
                                     | error error =>
@@ -13580,9 +13580,9 @@ private theorem inferFuel_inferenceProperties_internal :
                                   Prod.eta] at success
                                 cases methodEq : lengthMethodCall callee arguments
                                 case true =>
-                                  simp only [methodEq, if_true] at success
+                                  simp only [methodEq, ite_true] at success
                                   exact finishMethod inferredCallee calleeState calleeResult success
-                                simp only [methodEq, Bool.false_eq_true, if_false] at success
+                                simp only [methodEq, Bool.false_eq_true, ite_false] at success
                                 cases applicationResult : applyFunctionType
                                     context id inferredCallee.type arguments
                                     expected calleeState with
@@ -13660,7 +13660,7 @@ private theorem inferFuel_inferenceProperties_internal :
                                               cases refEq : lidxCall name
                                               case false =>
                                                 simp [refEq] at success
-                                              simp only [refEq, if_true] at success
+                                              simp only [refEq, ite_true] at success
                                               cases refResult : elementRefArguments arguments argumentState with
                                               | error error => simp [refResult, bind, Except.bind] at success
                                               | ok reference =>
@@ -13672,7 +13672,7 @@ private theorem inferFuel_inferenceProperties_internal :
                                                       argumentsProperties.2.2 refResult)
                                                     expectedAtArguments success
                                                 exact ⟨prefixProgress.trans refProperties.1, refProperties.2⟩
-                                            simp only [copyEq, if_true] at success
+                                            simp only [copyEq, ite_true] at success
                                             cases copyResult : sliceCopyArgument arguments argumentState with
                                             | error error => simp [copyResult, bind, Except.bind] at success
                                             | ok copied =>
@@ -14149,7 +14149,7 @@ private theorem inferFuel_inferenceProperties_internal :
         }) allocationProperties.2
     unfold inferStatementFuel at success
     simp only [allocationEq, statementEq, loopNonzero, Bool.false_eq_true,
-      if_false, finalState] at success
+      ite_false, finalState] at success
     injection success with resultEq
     subst result
     exact ⟨allocationProperties.1.trans recordProgress, finalReady,
@@ -14188,7 +14188,7 @@ private theorem inferFuel_inferenceProperties_internal :
         }) allocationProperties.2
     unfold inferStatementFuel at success
     simp only [allocationEq, statementEq, loopNonzero, Bool.false_eq_true,
-      if_false, finalState] at success
+      ite_false, finalState] at success
     injection success with resultEq
     subst result
     exact ⟨allocationProperties.1.trans recordProgress, finalReady,
@@ -14435,7 +14435,7 @@ private theorem inferFuel_inferenceProperties_internal :
     unfold InferPlaceFuelInferenceProperties
     intro ready _ _ result success
     unfold inferPlaceFuel at success
-    simp only [targetEq, lookupEq, monomorphic, if_true] at success
+    simp only [targetEq, lookupEq, monomorphic, ite_true] at success
     injection success with resultEq
     subst result
     have bodyBelow :=
@@ -15873,9 +15873,9 @@ private theorem inferFuel_preserves_lexicalScope_internal :
                                   Prod.eta] at success
                                 cases methodEq : lengthMethodCall callee arguments
                                 case true =>
-                                  simp only [methodEq, if_true] at success
+                                  simp only [methodEq, ite_true] at success
                                   exact finishMethod inferredCallee calleeState calleeResult success
-                                simp only [methodEq, Bool.false_eq_true, if_false] at success
+                                simp only [methodEq, Bool.false_eq_true, ite_false] at success
                                 cases applicationResult : applyFunctionType
                                     context id inferredCallee.type arguments
                                     expected calleeState with
@@ -15951,7 +15951,7 @@ private theorem inferFuel_preserves_lexicalScope_internal :
                                     simp only [typedefEq] at success
                                     cases lengthEq : lengthCall namespacePath name
                                     case true =>
-                                      simp only [lengthEq, if_true] at success
+                                      simp only [lengthEq, ite_true] at success
                                       cases argumentResult : arrayLengthArgument arguments
                                           argumentState with
                                       | error error => simp [argumentResult, bind, Except.bind] at success
@@ -15959,20 +15959,20 @@ private theorem inferFuel_preserves_lexicalScope_internal :
                                         simp only [argumentResult, bind, Except.bind] at success
                                         exact (recordExpressionWithExpected_lexicalScope success).trans
                                           throughArguments
-                                    simp only [lengthEq, Bool.false_eq_true, if_false] at success
+                                    simp only [lengthEq, Bool.false_eq_true, ite_false] at success
                                     cases loadEq : loadCall namespacePath name
                                     case true =>
-                                      simp only [loadEq, if_true] at success
+                                      simp only [loadEq, ite_true] at success
                                       cases loadResult : memrefLoadArgument arguments argumentState with
                                       | error error => simp [loadResult, bind, Except.bind] at success
                                       | ok loaded =>
                                         simp only [loadResult, bind, Except.bind] at success
                                         exact (recordExpressionWithExpected_lexicalScope success).trans
                                           throughArguments
-                                    simp only [loadEq, Bool.false_eq_true, if_false] at success
+                                    simp only [loadEq, Bool.false_eq_true, ite_false] at success
                                     cases storeEq : storeCall namespacePath name
                                     case true =>
-                                      simp only [storeEq, if_true] at success
+                                      simp only [storeEq, ite_true] at success
                                       cases storeResult : memrefStoreArguments arguments argumentState with
                                       | error error => simp [storeResult, bind, Except.bind] at success
                                       | ok stored =>
@@ -15983,7 +15983,7 @@ private theorem inferFuel_preserves_lexicalScope_internal :
                                           simp only [unifyResult, bind, Except.bind] at success
                                           exact (recordExpressionWithExpected_lexicalScope success).trans
                                             ((unify_preserves_lexicalScope unifyResult).trans throughArguments)
-                                    simp only [storeEq, Bool.false_eq_true, if_false] at success
+                                    simp only [storeEq, Bool.false_eq_true, ite_false] at success
                                     cases calleeResult : inferExprFuel fuel
                                         context callee none argumentState with
                                     | error error =>
@@ -16035,9 +16035,9 @@ private theorem inferFuel_preserves_lexicalScope_internal :
                                   Prod.eta] at success
                                 cases methodEq : lengthMethodCall callee arguments
                                 case true =>
-                                  simp only [methodEq, if_true] at success
+                                  simp only [methodEq, ite_true] at success
                                   exact finishMethod inferredCallee calleeState calleeResult success
-                                simp only [methodEq, Bool.false_eq_true, if_false] at success
+                                simp only [methodEq, Bool.false_eq_true, ite_false] at success
                                 cases applicationResult : applyFunctionType
                                     context id inferredCallee.type arguments
                                     expected calleeState with
@@ -16109,14 +16109,14 @@ private theorem inferFuel_preserves_lexicalScope_internal :
                                               cases refEq : lidxCall name
                                               case false =>
                                                 simp [refEq] at success
-                                              simp only [refEq, if_true] at success
+                                              simp only [refEq, ite_true] at success
                                               cases refResult : elementRefArguments arguments argumentState with
                                               | error error => simp [refResult, bind, Except.bind] at success
                                               | ok reference =>
                                                 simp only [refResult, bind, Except.bind] at success
                                                 exact (recordExpressionWithExpected_lexicalScope success).trans
                                                   throughArguments
-                                            simp only [copyEq, if_true] at success
+                                            simp only [copyEq, ite_true] at success
                                             cases copyResult : sliceCopyArgument arguments argumentState with
                                             | error error => simp [copyResult, bind, Except.bind] at success
                                             | ok copied =>
@@ -16223,7 +16223,7 @@ private theorem inferFuel_preserves_lexicalScope_internal :
     have allocationScope :=
       allocateExpressionId_success_lexicalScope allocationEq
     unfold inferExprFuel at success
-    simp only [allocationEq, expressionEq, lookupNone, notBool, Bool.false_eq_true, if_false, bind,
+    simp only [allocationEq, expressionEq, lookupNone, notBool, Bool.false_eq_true, ite_false, bind,
       Except.bind] at success
     cases functionsResult : functionsNamed context name.value with
     | error error => simp [functionsResult] at success

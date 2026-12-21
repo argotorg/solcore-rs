@@ -808,7 +808,7 @@ theorem sliced_within {sliceType : Ty} {view : Value} {first last count : Nat}
     have := (ofNatModulo_lt countSmall lastSmall).mp above
     omega
   unfold sliced
-  rw [if_pos ⟨notAbove, notBeyond⟩, ofNatModulo_sub ordered lastSmall]
+  rw [ite_eq_left ⟨notAbove, notBeyond⟩, ofNatModulo_sub ordered lastSmall]
 
 /-- A slice that is not inside its base panics with `0x32`. -/
 theorem sliced_outside {sliceType : Ty} {view : Value} {first last count : Nat}
@@ -823,7 +823,7 @@ theorem sliced_outside {sliceType : Ty} {view : Value} {first last count : Nat}
     · exact notAbove ((ofNatModulo_lt lastSmall firstSmall).mpr below)
     · exact notBeyond ((ofNatModulo_lt countSmall lastSmall).mpr beyond)
   unfold sliced
-  rw [if_neg bad]
+  rw [ite_eq_right bad]
 
 theorem viewShape_carrier {type : Ty} {depth : Nat} {layout : OrderedMapping.Layout}
     (shaped : SourceCoreDataExpressions.viewShape? type = some (depth, layout)) : ViewCarrier type := by

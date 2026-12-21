@@ -565,7 +565,7 @@ theorem inferBinaryOperator_preserves {relation : State → State → Prop}
     · exact trans (unified unifyResult) tail
     · exact trans (unified unifyResult) (trans (unified expectedResult) tail)
   unfold inferBinaryOperator at success
-  rw [if_neg shift] at success
+  rw [ite_eq_right shift] at success
   simp only [binaryDefers_of_not_unchecked unchecked] at success
   cases unifyResult : unify state left right with
   | error error => simp [unifyResult, bind, Except.bind] at success
@@ -582,12 +582,12 @@ theorem inferBinaryOperator_preserves {relation : State → State → Prop}
       cases skip : (binaryResultIsBool operator ||
           (unifiedState.resolve left).freeVariables.isEmpty || !openLiteral) with
       | true =>
-        simp only [openLiteral, skip, if_true, pure, Pure.pure, Except.pure] at success
+        simp only [openLiteral, skip, ite_true, pure, Pure.pure, Except.pure] at success
         exact trans first (binaryOperatorTail_preserves refl added
           (show binaryOperatorTail context operator left openLiteral unifiedState = .ok result
             from success))
       | false =>
-        simp only [openLiteral, skip, Bool.false_eq_true, if_false] at success
+        simp only [openLiteral, skip, Bool.false_eq_true, ite_false] at success
         cases fitted : unify unifiedState (unifiedState.resolve left) expectedType with
         | error error => simp [fitted] at success
         | ok fittedState =>

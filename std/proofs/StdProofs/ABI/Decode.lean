@@ -84,7 +84,7 @@ theorem staticRead_ok {shape : FlatArgs} {s : Evm.State} {ptr off : Word} {x : V
   unfold staticRead at ok
   cases r : shape.read s (ptr.val + off.val) <;>
     simp only [r, decodedResult, decodedState, Option.isSome, Prod.mk.injEq, reduceCtorEq, false_and] at ok
-  simp only [if_true] at ok
+  simp only [ite_true] at ok
   exact ok.2.symm
 
 solcore_prepare Sol.Std.std.«impl#ABIDecode<ABIDecoder(uint256,$0),uint256>».decode.definition as UintDecode
@@ -179,7 +179,7 @@ include ext
     CallOutcome (invokeBody p (AddressDecode.body p) AddressDecode.evidence [decoderValue addressTy ptr, .word off]) h
       (.ok (addressValue (wordAt h.evm (ptr.val + off.val)))) h.evm := by
   simp only [addressClean_iff] at clean
-  simpa only [FlatArgs.read_address, if_pos clean, decodedResult, decodedState, Option.isSome, if_true]
+  simpa only [FlatArgs.read_address, ite_eq_left clean, decodedResult, decodedState, Option.isSome, ite_true]
     using AddressDecode.law ext ptr off h bound
 
 @[solcore_law] theorem AddressDecode.dirty (ptr off : Word) (h : Heap)
@@ -188,7 +188,7 @@ include ext
     CallOutcome (invokeBody p (AddressDecode.body p) AddressDecode.evidence [decoderValue addressTy ptr, .word off]) h
       (selectorFault dirtyAddressSelector) (selectorState dirtyAddressSelector h.evm) := by
   simp only [addressClean_iff] at dirty
-  simpa only [FlatArgs.read_address, if_neg dirty, decodedResult, decodedState, Option.isSome, Bool.false_eq_true, if_false]
+  simpa only [FlatArgs.read_address, ite_eq_right dirty, decodedResult, decodedState, Option.isSome, Bool.false_eq_true, ite_false]
     using AddressDecode.law ext ptr off h bound
 
 

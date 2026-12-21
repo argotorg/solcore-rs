@@ -4,7 +4,10 @@
 //   2. `scripts/kernel-policy.lean` checks the built modules: every constant they declare
 //      reaches no assumption beyond Lean's three, and every theorem reaches no project constant
 //      whose executed code may differ from the checked one (see
-//      `Solcore/Prove/Tactic/Test/Axioms.lean`). Run it after `lake build`.
+//      `Solcore/Prove/Tactic/Test/Axioms.lean`). Of what Lean generates, it admits the
+//      `T.ctorIdx` of an inductive type with its alternative implementation, which reads the
+//      constructor's tag, and the `_functional` of a definition by `partial_fixpoint`, which has
+//      no executable code. Run it after `lake build`.
 // `--source-only` runs the first check alone. A root or an imported project module that is
 // missing is an error.
 import { readdirSync, readFileSync, statSync, existsSync } from "node:fs";

@@ -447,7 +447,7 @@ theorem pragmaKeyword_eq_ok_of_exactTokenParses
     unfold State.peek?
     simp only [current.1, ↓reduceIte, current.2]
   have accepted : ((.keyword .pragmaKw : TokenKind) == .keyword .pragmaKw) = true := rfl
-  simp only [keyword, acceptToken, found, accepted, if_true]
+  simp only [keyword, acceptToken, found, accepted, ite_true]
 
 namespace FileInternals
 
@@ -476,7 +476,7 @@ theorem plainTopItem_eq_pragma_of_exactTokenParses
   have pragmaPresent : isKeyword input .pragmaKw = true := by
     unfold isKeyword; rw [found]; rfl
   simp only [plainTopItem, importAbsent, exportAbsent, pragmaPresent,
-    Bool.false_eq_true, if_false, if_true]
+    Bool.false_eq_true, ite_false, ite_true]
 
 /-- The same marker is not a derive hash, so derive-aware dispatch is plain. -/
 theorem topItem_eq_pragma_of_exactTokenParses
@@ -487,7 +487,7 @@ theorem topItem_eq_pragma_of_exactTokenParses
   have found := peekKind_eq_pragma_of_exactTokenParses parsed
   have noHash : isSymbol input .hash = false := by
     unfold isSymbol; rw [found]; rfl
-  simp only [topItem, noHash, Bool.false_eq_true, if_false]
+  simp only [topItem, noHash, Bool.false_eq_true, ite_false]
   exact plainTopItem_eq_pragma_of_exactTokenParses parsed
 
 end FileInternals

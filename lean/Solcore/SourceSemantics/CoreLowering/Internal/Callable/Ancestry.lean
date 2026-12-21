@@ -874,7 +874,7 @@ theorem lookup_without (substitution : Substitution) (variables : List TypeVarId
       if metavariable ∈ variables then none else substitution.lookup? metavariable := by
   by_cases member : metavariable ∈ variables
   · simp [member, Substitution.lookup?_without_of_mem substitution member]
-  · rw [if_neg member]
+  · rw [ite_eq_right member]
     induction variables generalizing substitution with
     | nil => rfl
     | cons head rest ih =>

@@ -208,12 +208,12 @@ theorem run_hasType
           rw [run_of_suspended handler context fuel remainingFuel state suspension
             execution]
           by_cases supported : handler.supports suspension.request = true
-          · rw [if_pos supported]
+          · rw [ite_eq_left supported]
             apply ih remainingFuel
               (Core.HostRunResult.remainingFuel_lt execution)
             apply handler.handleSuspension_state_hasType
             exact Core.hostRun_suspended_hasType stateTyping execution
-          · rw [if_neg supported]
+          · rw [ite_eq_right supported]
             exact Core.hostRun_suspended_hasType stateTyping execution
 
 /-- A generic handled run cannot expose a fault from a typed start. -/

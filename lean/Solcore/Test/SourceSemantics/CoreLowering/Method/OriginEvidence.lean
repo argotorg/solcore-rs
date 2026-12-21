@@ -1138,8 +1138,8 @@ theorem selected_word_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, boolHeader.key] at headerKey
     have distinct : observed.wordRow.index ≠ observed.boolRow.index := by
       intro equal
-      have impossible : 0 = 1 := (List.getElem_inj
-        (i := 0) (j := 1) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 0 = 1 := (List.Nodup.getElem_inj
+        (i := 0) (j := 1) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.wordRow.toObservedRow.keys_ne observed.boolRow.toObservedRow distinct) headerKey.symm)
@@ -1147,8 +1147,8 @@ theorem selected_word_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, makeWordHeader.key] at headerKey
     have distinct : observed.wordRow.index ≠ observed.makeWordRow.index := by
       intro equal
-      have impossible : 0 = 2 := (List.getElem_inj
-        (i := 0) (j := 2) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 0 = 2 := (List.Nodup.getElem_inj
+        (i := 0) (j := 2) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.wordRow.toObservedRow.keys_ne observed.makeWordRow distinct) headerKey.symm)
@@ -1156,8 +1156,8 @@ theorem selected_word_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, makeBoolHeader.key] at headerKey
     have distinct : observed.wordRow.index ≠ observed.makeBoolRow.index := by
       intro equal
-      have impossible : 0 = 3 := (List.getElem_inj
-        (i := 0) (j := 3) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 0 = 3 := (List.Nodup.getElem_inj
+        (i := 0) (j := 3) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.wordRow.toObservedRow.keys_ne observed.makeBoolRow distinct) headerKey.symm)
@@ -1165,8 +1165,8 @@ theorem selected_word_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, relayWordHeader.key] at headerKey
     have distinct : observed.wordRow.index ≠ observed.relayWordRow.index := by
       intro equal
-      have impossible : 0 = 4 := (List.getElem_inj
-        (i := 0) (j := 4) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 0 = 4 := (List.Nodup.getElem_inj
+        (i := 0) (j := 4) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.wordRow.toObservedRow.keys_ne observed.relayWordRow distinct) headerKey.symm)
@@ -1174,8 +1174,8 @@ theorem selected_word_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, relayBoolHeader.key] at headerKey
     have distinct : observed.wordRow.index ≠ observed.relayBoolRow.index := by
       intro equal
-      have impossible : 0 = 5 := (List.getElem_inj
-        (i := 0) (j := 5) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 0 = 5 := (List.Nodup.getElem_inj
+        (i := 0) (j := 5) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.wordRow.toObservedRow.keys_ne observed.relayBoolRow distinct) headerKey.symm)
@@ -1183,8 +1183,8 @@ theorem selected_word_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, useWordHeader.key] at headerKey
     have distinct : observed.wordRow.index ≠ observed.useWordRow.index := by
       intro equal
-      have impossible : 0 = 6 := (List.getElem_inj
-        (i := 0) (j := 6) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 0 = 6 := (List.Nodup.getElem_inj
+        (i := 0) (j := 6) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.wordRow.toObservedRow.keys_ne observed.useWordRow.toObservedRow distinct) headerKey.symm)
@@ -1192,8 +1192,8 @@ theorem selected_word_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, useBoolHeader.key] at headerKey
     have distinct : observed.wordRow.index ≠ observed.useBoolRow.index := by
       intro equal
-      have impossible : 0 = 7 := (List.getElem_inj
-        (i := 0) (j := 7) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 0 = 7 := (List.Nodup.getElem_inj
+        (i := 0) (j := 7) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.wordRow.toObservedRow.keys_ne observed.useBoolRow.toObservedRow distinct) headerKey.symm)
@@ -1201,8 +1201,8 @@ theorem selected_word_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, identityWordHeader.key] at headerKey
     have distinct : observed.wordRow.index ≠ observed.identityWordRow.index := by
       intro equal
-      have impossible : 0 = 8 := (List.getElem_inj
-        (i := 0) (j := 8) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 0 = 8 := (List.Nodup.getElem_inj
+        (i := 0) (j := 8) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.wordRow.toObservedRow.keys_ne observed.identityWordRow distinct) headerKey.symm)
@@ -1210,8 +1210,8 @@ theorem selected_word_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, identityBoolHeader.key] at headerKey
     have distinct : observed.wordRow.index ≠ observed.identityBoolRow.index := by
       intro equal
-      have impossible : 0 = 9 := (List.getElem_inj
-        (i := 0) (j := 9) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 0 = 9 := (List.Nodup.getElem_inj
+        (i := 0) (j := 9) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.wordRow.toObservedRow.keys_ne observed.identityBoolRow distinct) headerKey.symm)
@@ -1241,8 +1241,8 @@ theorem selected_bool_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, wordHeader.key] at headerKey
     have distinct : observed.boolRow.index ≠ observed.wordRow.index := by
       intro equal
-      have impossible : 1 = 0 := (List.getElem_inj
-        (i := 1) (j := 0) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 1 = 0 := (List.Nodup.getElem_inj
+        (i := 1) (j := 0) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.boolRow.toObservedRow.keys_ne observed.wordRow.toObservedRow distinct) headerKey.symm)
@@ -1251,8 +1251,8 @@ theorem selected_bool_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, makeWordHeader.key] at headerKey
     have distinct : observed.boolRow.index ≠ observed.makeWordRow.index := by
       intro equal
-      have impossible : 1 = 2 := (List.getElem_inj
-        (i := 1) (j := 2) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 1 = 2 := (List.Nodup.getElem_inj
+        (i := 1) (j := 2) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.boolRow.toObservedRow.keys_ne observed.makeWordRow distinct) headerKey.symm)
@@ -1260,8 +1260,8 @@ theorem selected_bool_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, makeBoolHeader.key] at headerKey
     have distinct : observed.boolRow.index ≠ observed.makeBoolRow.index := by
       intro equal
-      have impossible : 1 = 3 := (List.getElem_inj
-        (i := 1) (j := 3) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 1 = 3 := (List.Nodup.getElem_inj
+        (i := 1) (j := 3) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.boolRow.toObservedRow.keys_ne observed.makeBoolRow distinct) headerKey.symm)
@@ -1269,8 +1269,8 @@ theorem selected_bool_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, relayWordHeader.key] at headerKey
     have distinct : observed.boolRow.index ≠ observed.relayWordRow.index := by
       intro equal
-      have impossible : 1 = 4 := (List.getElem_inj
-        (i := 1) (j := 4) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 1 = 4 := (List.Nodup.getElem_inj
+        (i := 1) (j := 4) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.boolRow.toObservedRow.keys_ne observed.relayWordRow distinct) headerKey.symm)
@@ -1278,8 +1278,8 @@ theorem selected_bool_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, relayBoolHeader.key] at headerKey
     have distinct : observed.boolRow.index ≠ observed.relayBoolRow.index := by
       intro equal
-      have impossible : 1 = 5 := (List.getElem_inj
-        (i := 1) (j := 5) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 1 = 5 := (List.Nodup.getElem_inj
+        (i := 1) (j := 5) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.boolRow.toObservedRow.keys_ne observed.relayBoolRow distinct) headerKey.symm)
@@ -1287,8 +1287,8 @@ theorem selected_bool_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, useWordHeader.key] at headerKey
     have distinct : observed.boolRow.index ≠ observed.useWordRow.index := by
       intro equal
-      have impossible : 1 = 6 := (List.getElem_inj
-        (i := 1) (j := 6) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 1 = 6 := (List.Nodup.getElem_inj
+        (i := 1) (j := 6) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.boolRow.toObservedRow.keys_ne observed.useWordRow.toObservedRow distinct) headerKey.symm)
@@ -1296,8 +1296,8 @@ theorem selected_bool_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, useBoolHeader.key] at headerKey
     have distinct : observed.boolRow.index ≠ observed.useBoolRow.index := by
       intro equal
-      have impossible : 1 = 7 := (List.getElem_inj
-        (i := 1) (j := 7) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 1 = 7 := (List.Nodup.getElem_inj
+        (i := 1) (j := 7) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.boolRow.toObservedRow.keys_ne observed.useBoolRow.toObservedRow distinct) headerKey.symm)
@@ -1305,8 +1305,8 @@ theorem selected_bool_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, identityWordHeader.key] at headerKey
     have distinct : observed.boolRow.index ≠ observed.identityWordRow.index := by
       intro equal
-      have impossible : 1 = 8 := (List.getElem_inj
-        (i := 1) (j := 8) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 1 = 8 := (List.Nodup.getElem_inj
+        (i := 1) (j := 8) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.boolRow.toObservedRow.keys_ne observed.identityWordRow distinct) headerKey.symm)
@@ -1314,8 +1314,8 @@ theorem selected_bool_root {fixture : CompiledFixture} {observed : ObservedProgr
     rw [same, identityBoolHeader.key] at headerKey
     have distinct : observed.boolRow.index ≠ observed.identityBoolRow.index := by
       intro equal
-      have impossible : 1 = 9 := (List.getElem_inj
-        (i := 1) (j := 9) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 1 = 9 := (List.Nodup.getElem_inj
+        (i := 1) (j := 9) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.boolRow.toObservedRow.keys_ne observed.identityBoolRow distinct) headerKey.symm)
@@ -1345,8 +1345,8 @@ theorem selected_useWord_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, wordHeader.key] at headerKey
     have distinct : observed.useWordRow.index ≠ observed.wordRow.index := by
       intro equal
-      have impossible : 6 = 0 := (List.getElem_inj
-        (i := 6) (j := 0) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 6 = 0 := (List.Nodup.getElem_inj
+        (i := 6) (j := 0) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useWordRow.toObservedRow.keys_ne observed.wordRow.toObservedRow distinct) headerKey.symm)
@@ -1354,8 +1354,8 @@ theorem selected_useWord_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, boolHeader.key] at headerKey
     have distinct : observed.useWordRow.index ≠ observed.boolRow.index := by
       intro equal
-      have impossible : 6 = 1 := (List.getElem_inj
-        (i := 6) (j := 1) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 6 = 1 := (List.Nodup.getElem_inj
+        (i := 6) (j := 1) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useWordRow.toObservedRow.keys_ne observed.boolRow.toObservedRow distinct) headerKey.symm)
@@ -1363,8 +1363,8 @@ theorem selected_useWord_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, makeWordHeader.key] at headerKey
     have distinct : observed.useWordRow.index ≠ observed.makeWordRow.index := by
       intro equal
-      have impossible : 6 = 2 := (List.getElem_inj
-        (i := 6) (j := 2) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 6 = 2 := (List.Nodup.getElem_inj
+        (i := 6) (j := 2) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useWordRow.toObservedRow.keys_ne observed.makeWordRow distinct) headerKey.symm)
@@ -1372,8 +1372,8 @@ theorem selected_useWord_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, makeBoolHeader.key] at headerKey
     have distinct : observed.useWordRow.index ≠ observed.makeBoolRow.index := by
       intro equal
-      have impossible : 6 = 3 := (List.getElem_inj
-        (i := 6) (j := 3) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 6 = 3 := (List.Nodup.getElem_inj
+        (i := 6) (j := 3) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useWordRow.toObservedRow.keys_ne observed.makeBoolRow distinct) headerKey.symm)
@@ -1381,8 +1381,8 @@ theorem selected_useWord_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, relayWordHeader.key] at headerKey
     have distinct : observed.useWordRow.index ≠ observed.relayWordRow.index := by
       intro equal
-      have impossible : 6 = 4 := (List.getElem_inj
-        (i := 6) (j := 4) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 6 = 4 := (List.Nodup.getElem_inj
+        (i := 6) (j := 4) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useWordRow.toObservedRow.keys_ne observed.relayWordRow distinct) headerKey.symm)
@@ -1390,8 +1390,8 @@ theorem selected_useWord_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, relayBoolHeader.key] at headerKey
     have distinct : observed.useWordRow.index ≠ observed.relayBoolRow.index := by
       intro equal
-      have impossible : 6 = 5 := (List.getElem_inj
-        (i := 6) (j := 5) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 6 = 5 := (List.Nodup.getElem_inj
+        (i := 6) (j := 5) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useWordRow.toObservedRow.keys_ne observed.relayBoolRow distinct) headerKey.symm)
@@ -1400,8 +1400,8 @@ theorem selected_useWord_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, useBoolHeader.key] at headerKey
     have distinct : observed.useWordRow.index ≠ observed.useBoolRow.index := by
       intro equal
-      have impossible : 6 = 7 := (List.getElem_inj
-        (i := 6) (j := 7) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 6 = 7 := (List.Nodup.getElem_inj
+        (i := 6) (j := 7) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useWordRow.toObservedRow.keys_ne observed.useBoolRow.toObservedRow distinct) headerKey.symm)
@@ -1409,8 +1409,8 @@ theorem selected_useWord_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, identityWordHeader.key] at headerKey
     have distinct : observed.useWordRow.index ≠ observed.identityWordRow.index := by
       intro equal
-      have impossible : 6 = 8 := (List.getElem_inj
-        (i := 6) (j := 8) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 6 = 8 := (List.Nodup.getElem_inj
+        (i := 6) (j := 8) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useWordRow.toObservedRow.keys_ne observed.identityWordRow distinct) headerKey.symm)
@@ -1418,8 +1418,8 @@ theorem selected_useWord_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, identityBoolHeader.key] at headerKey
     have distinct : observed.useWordRow.index ≠ observed.identityBoolRow.index := by
       intro equal
-      have impossible : 6 = 9 := (List.getElem_inj
-        (i := 6) (j := 9) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 6 = 9 := (List.Nodup.getElem_inj
+        (i := 6) (j := 9) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useWordRow.toObservedRow.keys_ne observed.identityBoolRow distinct) headerKey.symm)
@@ -1449,8 +1449,8 @@ theorem selected_useBool_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, wordHeader.key] at headerKey
     have distinct : observed.useBoolRow.index ≠ observed.wordRow.index := by
       intro equal
-      have impossible : 7 = 0 := (List.getElem_inj
-        (i := 7) (j := 0) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 7 = 0 := (List.Nodup.getElem_inj
+        (i := 7) (j := 0) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useBoolRow.toObservedRow.keys_ne observed.wordRow.toObservedRow distinct) headerKey.symm)
@@ -1458,8 +1458,8 @@ theorem selected_useBool_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, boolHeader.key] at headerKey
     have distinct : observed.useBoolRow.index ≠ observed.boolRow.index := by
       intro equal
-      have impossible : 7 = 1 := (List.getElem_inj
-        (i := 7) (j := 1) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 7 = 1 := (List.Nodup.getElem_inj
+        (i := 7) (j := 1) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useBoolRow.toObservedRow.keys_ne observed.boolRow.toObservedRow distinct) headerKey.symm)
@@ -1467,8 +1467,8 @@ theorem selected_useBool_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, makeWordHeader.key] at headerKey
     have distinct : observed.useBoolRow.index ≠ observed.makeWordRow.index := by
       intro equal
-      have impossible : 7 = 2 := (List.getElem_inj
-        (i := 7) (j := 2) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 7 = 2 := (List.Nodup.getElem_inj
+        (i := 7) (j := 2) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useBoolRow.toObservedRow.keys_ne observed.makeWordRow distinct) headerKey.symm)
@@ -1476,8 +1476,8 @@ theorem selected_useBool_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, makeBoolHeader.key] at headerKey
     have distinct : observed.useBoolRow.index ≠ observed.makeBoolRow.index := by
       intro equal
-      have impossible : 7 = 3 := (List.getElem_inj
-        (i := 7) (j := 3) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 7 = 3 := (List.Nodup.getElem_inj
+        (i := 7) (j := 3) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useBoolRow.toObservedRow.keys_ne observed.makeBoolRow distinct) headerKey.symm)
@@ -1485,8 +1485,8 @@ theorem selected_useBool_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, relayWordHeader.key] at headerKey
     have distinct : observed.useBoolRow.index ≠ observed.relayWordRow.index := by
       intro equal
-      have impossible : 7 = 4 := (List.getElem_inj
-        (i := 7) (j := 4) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 7 = 4 := (List.Nodup.getElem_inj
+        (i := 7) (j := 4) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useBoolRow.toObservedRow.keys_ne observed.relayWordRow distinct) headerKey.symm)
@@ -1494,8 +1494,8 @@ theorem selected_useBool_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, relayBoolHeader.key] at headerKey
     have distinct : observed.useBoolRow.index ≠ observed.relayBoolRow.index := by
       intro equal
-      have impossible : 7 = 5 := (List.getElem_inj
-        (i := 7) (j := 5) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 7 = 5 := (List.Nodup.getElem_inj
+        (i := 7) (j := 5) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useBoolRow.toObservedRow.keys_ne observed.relayBoolRow distinct) headerKey.symm)
@@ -1503,8 +1503,8 @@ theorem selected_useBool_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, useWordHeader.key] at headerKey
     have distinct : observed.useBoolRow.index ≠ observed.useWordRow.index := by
       intro equal
-      have impossible : 7 = 6 := (List.getElem_inj
-        (i := 7) (j := 6) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 7 = 6 := (List.Nodup.getElem_inj
+        (i := 7) (j := 6) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useBoolRow.toObservedRow.keys_ne observed.useWordRow.toObservedRow distinct) headerKey.symm)
@@ -1513,8 +1513,8 @@ theorem selected_useBool_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, identityWordHeader.key] at headerKey
     have distinct : observed.useBoolRow.index ≠ observed.identityWordRow.index := by
       intro equal
-      have impossible : 7 = 8 := (List.getElem_inj
-        (i := 7) (j := 8) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 7 = 8 := (List.Nodup.getElem_inj
+        (i := 7) (j := 8) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useBoolRow.toObservedRow.keys_ne observed.identityWordRow distinct) headerKey.symm)
@@ -1522,8 +1522,8 @@ theorem selected_useBool_root {fixture : CompiledFixture} {observed : ObservedPr
     rw [same, identityBoolHeader.key] at headerKey
     have distinct : observed.useBoolRow.index ≠ observed.identityBoolRow.index := by
       intro equal
-      have impossible : 7 = 9 := (List.getElem_inj
-        (i := 7) (j := 9) (h₀ := by simp) (h₁ := by simp)
+      have impossible : 7 = 9 := (List.Nodup.getElem_inj
+        (i := 7) (j := 9) (hi := by simp) (hj := by simp)
         observed.ordinarySlotsDistinct).mp equal
       omega
     exact False.elim ((observed.useBoolRow.toObservedRow.keys_ne observed.identityBoolRow distinct) headerKey.symm)

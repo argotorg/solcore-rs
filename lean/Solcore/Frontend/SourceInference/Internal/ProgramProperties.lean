@@ -1173,9 +1173,9 @@ theorem validateIntegerLiteralTarget_success_fits
   · by_cases fits : literalNodesFit state origin.expression
         (state.resolve (.variable origin.metavariable)) = true
     · exact fits
-    · rw [if_pos admitted] at success
+    · rw [ite_eq_left admitted] at success
       simp [fits] at success
-  · rw [if_neg admitted] at success
+  · rw [ite_eq_right admitted] at success
     cases success
 
 /-- A fitting expression identity bounds each of its literal nodes. -/

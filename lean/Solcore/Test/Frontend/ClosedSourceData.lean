@@ -176,9 +176,9 @@ theorem bodyDepth_transport :
     owner names captured store guardId valueId value word other guardNamed guardFound valueNamed valueFound
     literalMeaning missMeaning different
   have accepted : evaluateClosedSourceBody? (prefixes + 4) owner names captured store source =
-      some (value, store) := by simpa only [Nat.le_refl, if_true] using exactRun (prefixes + 4)
+      some (value, store) := by simpa only [Nat.le_refl, ite_true] using exactRun (prefixes + 4)
   have rejected : evaluateClosedSourceBody? (prefixes + 3) owner names captured store source = none := by
-    simpa only [show ¬ prefixes + 4 ≤ prefixes + 3 by omega, if_false] using exactRun (prefixes + 3)
+    simpa only [show ¬ prefixes + 4 ≤ prefixes + 3 by omega, ite_false] using exactRun (prefixes + 3)
   exact ⟨fun _ order => evaluateClosedSourceBody?_monotone order accepted,
     (fun _ order => evaluateClosedSourceBody?_none_of_le order rejected),
     evaluateClosedSourceBody?_none_of_le (Nat.zero_le _) rejected⟩
@@ -199,14 +199,14 @@ theorem bodyDepth_threshold :
     by_cases bound : required ≤ prefixes + 4
     · exact bound
     · have impossible := cutoff (prefixes + 4)
-      rw [if_neg bound, exactRun] at impossible
-      simp only [Nat.le_refl, if_true, reduceCtorEq] at impossible
+      rw [ite_eq_right bound, exactRun] at impossible
+      simp only [Nat.le_refl, ite_true, reduceCtorEq] at impossible
   have lower : prefixes + 3 < required := by
     by_cases bound : prefixes + 3 < required
     · exact bound
     · have impossible := cutoff (prefixes + 3)
-      rw [if_pos (show required ≤ prefixes + 3 by omega), exactRun] at impossible
-      simp only [show ¬ prefixes + 4 ≤ prefixes + 3 by omega, if_false, reduceCtorEq] at impossible
+      rw [ite_eq_left (show required ≤ prefixes + 3 by omega), exactRun] at impossible
+      simp only [show ¬ prefixes + 4 ≤ prefixes + 3 by omega, ite_false, reduceCtorEq] at impossible
   exact ⟨required, positive, by omega, cutoff⟩
 
 end Family
@@ -2674,7 +2674,7 @@ private def exercise (src : Syntax.Expr) (s : Ranges) (isOr : Bool) (shape : src
       have below : n < depth isOr left := by
         by_cases enough : depth isOr left ≤ n
         · have expected := cut n
-          rw [run,if_pos enough] at expected
+          rw [run,ite_eq_left enough] at expected
           cases expected
         · omega
       proof below; check (n < depth isOr left) "raw exact depth rejection"
@@ -2687,10 +2687,10 @@ private def exercise (src : Syntax.Expr) (s : Ranges) (isOr : Bool) (shape : src
         by_cases enough : depth isOr left ≤ n
         · exact enough
         · have expected := cut n
-          rw [run,if_neg enough] at expected
+          rw [run,ite_eq_right enough] at expected
           cases expected
       have back : evaluateClosedSourceExpression? n owner names (rawRows p left right) rawStore src = some (a,st) := by
-        rw [cut n,if_pos enough,endpoints.1,endpoints.2]
+        rw [cut n,ite_eq_left enough,endpoints.1,endpoints.2]
       proof back; check (n ≥ depth isOr left) "raw complete value/store image"
   for k in [0,cost isOr left-1,cost isOr left,cost isOr left+3] do
     match run : Core.runStateful k (.initial (core isOr) (coreRows left right).values coreStore) with

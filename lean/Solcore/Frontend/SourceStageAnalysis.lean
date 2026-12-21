@@ -809,7 +809,7 @@ theorem join_eq_runtime_of_mem {stages : List Stage}
     (member : .runtime ∈ stages) :
     join stages = .runtime := by
   have present := any_runtime_true_iff stages |>.mpr member
-  simp only [join, present, if_true]
+  simp only [join, present, ite_true]
 
 /-- A collection containing only compile-time stages stays compile-time. -/
 theorem join_eq_comptime_of_forall {stages : List Stage}
@@ -822,7 +822,7 @@ theorem join_eq_comptime_of_forall {stages : List Stage}
     have member := any_runtime_true_iff stages |>.mp present
     have equal := all .runtime member
     cases equal
-  simp only [join, noRuntime, onlyComptime, Bool.false_eq_true, if_false]
+  simp only [join, noRuntime, onlyComptime, Bool.false_eq_true, ite_false]
   simp
 
 /-- Deferred is precisely a non-runtime collection with a deferred member. -/
@@ -863,7 +863,7 @@ theorem join_eq_deferred_iff (stages : List Stage) :
     have notComptime :
         stages.all (fun stage => stage == .comptime) = false :=
       Bool.eq_false_iff.mpr notAll
-    simp only [join, noRuntime, notComptime, Bool.false_eq_true, if_false]
+    simp only [join, noRuntime, notComptime, Bool.false_eq_true, ite_false]
 
 /-- Joining concatenated inputs is the same as joining their aggregate stages. -/
 theorem join_append (left right : List Stage) :

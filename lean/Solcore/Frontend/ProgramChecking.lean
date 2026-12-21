@@ -435,7 +435,7 @@ theorem checkImplementationMethodBodies_success_ids
       change (if errors.isEmpty then Except.ok checked else Except.error errors) =
         Except.ok methods at success
       by_cases errorsEmpty : errors.isEmpty = true
-      · simp only [errorsEmpty, if_true, Except.ok.injEq] at success
+      · simp only [errorsEmpty, ite_true, Except.ok.injEq] at success
         have errorsEq : errors = [] := List.isEmpty_iff.mp errorsEmpty
         subst checked
         subst errors
@@ -466,7 +466,7 @@ theorem checkImplementationMethodBodies_success_corresponds
       change (if errors.isEmpty then Except.ok checked else Except.error errors) =
         Except.ok methods at success
       by_cases errorsEmpty : errors.isEmpty = true
-      · simp only [errorsEmpty, if_true, Except.ok.injEq] at success
+      · simp only [errorsEmpty, ite_true, Except.ok.injEq] at success
         have errorsEq : errors = [] := List.isEmpty_iff.mp errorsEmpty
         subst checked
         subst errors

@@ -118,11 +118,11 @@ theorem canonical_of_le_maxNat {type : FixedInteger} {n : Nat} (bounded : n ≤ 
   unfold canonical
   split
   · rename_i signed
-    rw [if_pos signed] at bounded
+    rw [ite_eq_left signed] at bounded
     have below : n < 2 ^ (type.width.bits - 1) := by omega
     simp [below]
   · rename_i unsigned
-    rw [if_neg unsigned] at bounded
+    rw [ite_eq_right unsigned] at bounded
     have below : n < 2 ^ type.width.bits := by omega
     simp [below]
 
@@ -390,9 +390,9 @@ private theorem insertVariable_nodup
     (insertVariable variables metavariable).Nodup := by
   unfold insertVariable
   by_cases present : metavariable ∈ variables
-  · rw [if_pos present]
+  · rw [ite_eq_left present]
     exact nodup
-  · rw [if_neg present, List.nodup_append]
+  · rw [ite_eq_right present, List.nodup_append]
     refine ⟨nodup, by simp, ?_⟩
     intro candidate member
     simp only [List.mem_singleton]
@@ -448,7 +448,7 @@ private theorem mem_unionVariables_iff (metavariable : TypeVarId)
         metavariable ∈ left ∨ metavariable ∈ head :: tail
       rw [induction]
       by_cases present : head ∈ left
-      · simp only [if_pos present, List.mem_cons]
+      · simp only [ite_eq_left present, List.mem_cons]
         constructor
         · rintro (member | member)
           · exact Or.inl member

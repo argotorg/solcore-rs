@@ -999,7 +999,7 @@ theorem insert_reuses {plan : Plan} {parents : List SourceCoreLocalEvidence.Prep
       (row.context.owner = candidate.context.owner ∧ row.context.active = candidate.context.active)) = some existing)
     (same : sameContext existing.context candidate.context) :
     insert rows candidate = .ok rows := by
-  simp only [insert, found, if_pos same]
+  simp only [insert, found, ite_eq_left same]
 
 structure Inventory (plan : Plan) (parents : List SourceCoreLocalEvidence.Prepared) where
   rows : List (Certified plan parents)

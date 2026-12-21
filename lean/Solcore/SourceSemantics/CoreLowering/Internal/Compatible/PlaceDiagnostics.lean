@@ -583,11 +583,11 @@ theorem prepare_fixed {context : SourceCoreCompatibleDataPlaceFaultSites.Context
       obtain ⟨owner, source⟩ := item
       dsimp only at ran
       by_cases ownerMismatch : source.owner ≠ owner.declaration
-      · rw [if_pos ownerMismatch] at ran
+      · rw [ite_eq_left ownerMismatch] at ran
         change (Except.error (.sourceOwnerMismatch owner.declaration source.owner) :
           Except SourceCoreCompatibleDataPlaceFaultSites.Error _) = .ok outcome at ran
         cases ran
-      · rw [if_neg ownerMismatch] at ran
+      · rw [ite_eq_right ownerMismatch] at ran
         obtain ⟨current, nodesLoop, finished⟩ := bind_ok ran
         refine ⟨_, (Except.ok.inj finished).symm, ?_⟩
         let nodeInvariant := fun (_ : List Node)
@@ -607,25 +607,25 @@ theorem prepare_fixed {context : SourceCoreCompatibleDataPlaceFaultSites.Context
             | skip
           case index mapping key =>
             by_cases nodeOwner : node.id.occurrence.owner ≠ source.owner
-            · rw [if_pos nodeOwner] at ran
+            · rw [ite_eq_left nodeOwner] at ran
               change (Except.error (.ownerMismatch node.id) : Except SourceCoreCompatibleDataPlaceFaultSites.Error _) = .ok outcome at ran
               cases ran
-            · rw [if_neg nodeOwner] at ran
+            · rw [ite_eq_right nodeOwner] at ran
               by_cases mappingOwner : mapping.occurrence.owner ≠ source.owner
-              · rw [if_pos mappingOwner] at ran
+              · rw [ite_eq_left mappingOwner] at ran
                 change (Except.error (.ownerMismatch mapping) : Except SourceCoreCompatibleDataPlaceFaultSites.Error _) = .ok outcome at ran
                 cases ran
-              · rw [if_neg mappingOwner] at ran
+              · rw [ite_eq_right mappingOwner] at ran
                 by_cases keyOwner : key.occurrence.owner ≠ source.owner
-                · rw [if_pos keyOwner] at ran
+                · rw [ite_eq_left keyOwner] at ran
                   change (Except.error (.ownerMismatch key) : Except SourceCoreCompatibleDataPlaceFaultSites.Error _) = .ok outcome at ran
                   cases ran
-                · rw [if_neg keyOwner] at ran
+                · rw [ite_eq_right keyOwner] at ran
                   by_cases duplicate : seenIndices.contains node.id = true
-                  · rw [if_pos duplicate] at ran
+                  · rw [ite_eq_left duplicate] at ran
                     change (Except.error (.duplicateOccurrence node.id) : Except SourceCoreCompatibleDataPlaceFaultSites.Error _) = .ok outcome at ran
                     cases ran
-                  · rw [if_neg duplicate] at ran
+                  · rw [ite_eq_right duplicate] at ran
                     split at ran
                     · rename_i _prior _found
                       try dsimp only [pure, Except.pure, bind, Except.bind] at ran
@@ -709,7 +709,7 @@ theorem table_diagnostic {context : SourceCoreCompatibleDataPlaceFaultSites.Cont
     change place.reason.val = 0 at equal
     omega
   refine ⟨?_, error⟩
-  simp only [SourceCoreFaultSites.Table.diagnostic?, nonzero, separate, if_false,
+  simp only [SourceCoreFaultSites.Table.diagnostic?, nonzero, separate, ite_false,
     List.find?_append, found]
   rfl
 
@@ -984,11 +984,11 @@ private theorem prepare_receipt {context : SourceCoreCompatibleDataPlaceFaultSit
     obtain ⟨owner, source⟩ := item
     dsimp only at ran
     by_cases ownerMismatch : source.owner ≠ owner.declaration
-    · rw [if_pos ownerMismatch] at ran
+    · rw [ite_eq_left ownerMismatch] at ran
       change (Except.error (.sourceOwnerMismatch owner.declaration source.owner) :
         Except SourceCoreCompatibleDataPlaceFaultSites.Error _) = .ok outcome at ran
       cases ran
-    · rw [if_neg ownerMismatch] at ran
+    · rw [ite_eq_right ownerMismatch] at ran
       obtain ⟨current, nodesLoop, finished⟩ := bind_ok ran
       have nodes : Growth places current.2.2.1 missing current.2.2.2.1 ∧
           ∀ retained, retained ∈ source.nodes →
@@ -1009,25 +1009,25 @@ private theorem prepare_receipt {context : SourceCoreCompatibleDataPlaceFaultSit
               | skip
             case index mapping key =>
               by_cases nodeOwner : node.id.occurrence.owner ≠ source.owner
-              · rw [if_pos nodeOwner] at ran
+              · rw [ite_eq_left nodeOwner] at ran
                 change (Except.error (.ownerMismatch node.id) : Except SourceCoreCompatibleDataPlaceFaultSites.Error _) = .ok outcome at ran
                 cases ran
-              · rw [if_neg nodeOwner] at ran
+              · rw [ite_eq_right nodeOwner] at ran
                 by_cases mappingOwner : mapping.occurrence.owner ≠ source.owner
-                · rw [if_pos mappingOwner] at ran
+                · rw [ite_eq_left mappingOwner] at ran
                   change (Except.error (.ownerMismatch mapping) : Except SourceCoreCompatibleDataPlaceFaultSites.Error _) = .ok outcome at ran
                   cases ran
-                · rw [if_neg mappingOwner] at ran
+                · rw [ite_eq_right mappingOwner] at ran
                   by_cases keyOwner : key.occurrence.owner ≠ source.owner
-                  · rw [if_pos keyOwner] at ran
+                  · rw [ite_eq_left keyOwner] at ran
                     change (Except.error (.ownerMismatch key) : Except SourceCoreCompatibleDataPlaceFaultSites.Error _) = .ok outcome at ran
                     cases ran
-                  · rw [if_neg keyOwner] at ran
+                  · rw [ite_eq_right keyOwner] at ran
                     by_cases duplicate : seenIndices.contains node.id = true
-                    · rw [if_pos duplicate] at ran
+                    · rw [ite_eq_left duplicate] at ran
                       change (Except.error (.duplicateOccurrence node.id) : Except SourceCoreCompatibleDataPlaceFaultSites.Error _) = .ok outcome at ran
                       cases ran
-                    · rw [if_neg duplicate] at ran
+                    · rw [ite_eq_right duplicate] at ran
                       split at ran
                       · try dsimp only [pure, Except.pure, bind, Except.bind] at ran
                         obtain ⟨updated, actual, growth⟩ := expression_growth ran
@@ -1740,7 +1740,7 @@ theorem FactoryAt.table_expression_missing_diagnostic
         obtain ⟨rfl, rfl, rfl⟩ := fields
         rfl
     refine ⟨missing, member, receipt, providerBase, ?_⟩
-    simp only [SourceCoreFaultSites.Table.diagnostic?, nonzero, ordinary, found, if_false]
+    simp only [SourceCoreFaultSites.Table.diagnostic?, nonzero, ordinary, found, ite_false]
     exact congrArg some diagnosticEq
 
 /-- Sealed compilation supplies actual contextual preparation and callable

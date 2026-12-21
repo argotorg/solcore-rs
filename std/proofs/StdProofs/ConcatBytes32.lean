@@ -101,7 +101,7 @@ def concatWordBytesState (a o : Word) (s : Evm.State) : Evm.State :=
 /-- After `concat` of two `bytes32`, the result holds their 64 bytes. -/
 theorem concatWords_bytesAt (a b : Word) (s : Evm.State) :
     BytesAt (concatWordsState a b s).memory (freePtr s).val (Evm.wordBytes a ++ Evm.wordBytes b) := by
-  simp only [concatWordsState, storeAt, allocState, if_true]
+  simp only [concatWordsState, storeAt, allocState, ite_true]
   constructor
   · rw [Evm.readWord_writeWord_disjoint _ _ _ _ (by omega), Evm.readWord_writeWord_disjoint _ _ _ _ (by omega),
       Evm.readWord_writeWord]
@@ -113,7 +113,7 @@ theorem concatWords_bytesAt (a b : Word) (s : Evm.State) :
 /-- `concat` of two `bytes32` moves the free pointer by 96. -/
 theorem concatWords_freePtr (a b : Word) (s : Evm.State) (low : 96 ≤ (freePtr s).val) :
     freePtr (concatWordsState a b s) = (freePtr s).add (Word.ofNatModulo 96) := by
-  simp only [freePtr, concatWordsState, storeAt, allocState, if_true, grow]
+  simp only [freePtr, concatWordsState, storeAt, allocState, ite_true, grow]
   rw [Evm.readWord_writeWord_disjoint _ _ _ _ (by simp only [freePtr] at low; omega),
     Evm.readWord_writeWord_disjoint _ _ _ _ (by simp only [freePtr] at low; omega),
     Evm.readWord_writeWord_disjoint _ _ _ _ (by simp only [freePtr] at low; omega), Evm.readWord_writeWord]
@@ -127,13 +127,13 @@ theorem concatWordBytes_bytesAt (a o : Word) (s : Evm.State) (bs : Evm.Bytes) (h
   simp only [concatWordBytesState, holds.length, len]
   constructor
   · rw [readWord_copyState_disjoint _ _ _ _ _ (by omega)]
-    simp only [storeAt, allocState, if_true, grow]
+    simp only [storeAt, allocState, ite_true, grow]
     rw [Evm.readWord_writeWord_disjoint _ _ _ _ (by omega), Evm.readWord_writeWord, ofNatModulo_add _ _ (by omega)]
     simp
   · simp only [List.length_append, Evm.wordBytes_length]
     rw [readBytes_split _ _ 32 bs.length, readBytes_copyState_disjoint _ _ _ _ _ _ (by omega),
       show (freePtr s).val + 32 + 32 = (freePtr s).val + 64 by omega, readBytes_copyState_dst]
-    simp only [storeAt, allocState, if_true, grow]
+    simp only [storeAt, allocState, ite_true, grow]
     rw [readBytes_writeWord, Evm.readBytes_writeWord_disjoint _ _ _ _ _ (by omega),
       Evm.readBytes_writeWord_disjoint _ _ _ _ _ (by omega), Evm.readBytes_writeWord_disjoint _ _ _ _ _ (by omega),
       holds.bytes]
@@ -145,7 +145,7 @@ theorem concatWordBytes_freePtr (a o : Word) (s : Evm.State) (low : 96 ≤ (free
   have low' : 96 ≤ (Evm.readWord s.memory 64).val := low
   simp only [freePtr, concatWordBytesState]
   rw [readWord_copyState_disjoint _ _ _ _ _ (by omega)]
-  simp only [storeAt, allocState, if_true, grow, freePtr]
+  simp only [storeAt, allocState, ite_true, grow, freePtr]
   rw [Evm.readWord_writeWord_disjoint _ _ _ _ (by omega), Evm.readWord_writeWord_disjoint _ _ _ _ (by omega),
     Evm.readWord_writeWord]
 
@@ -202,7 +202,7 @@ theorem concatWordBytes_law (a o : Word) (h : Heap) (low : 96 ≤ o.val)
   have keep : Evm.readWord (storeAt (storeAt (allocState true ((Word.ofNatModulo 64).add (Evm.readWord h.evm.memory o.val))
       (grow h.evm (o.val + 32))) (freePtr h.evm).val ((Word.ofNatModulo 32).add (Evm.readWord h.evm.memory o.val)))
       ((freePtr h.evm).val + 32) a).memory o.val = Evm.readWord h.evm.memory o.val := by
-    simp only [storeAt, allocState, if_true, grow]
+    simp only [storeAt, allocState, ite_true, grow]
     rw [Evm.readWord_writeWord_disjoint _ _ _ _ (by omega), Evm.readWord_writeWord_disjoint _ _ _ _ (by omega),
       Evm.readWord_writeWord_disjoint _ _ _ _ (by omega)]
   have efits : max (((freePtr h.evm).add (Word.ofNatModulo 32)).add (Word.ofNatModulo 32)).val (o.val + 32) +

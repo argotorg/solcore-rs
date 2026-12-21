@@ -74,7 +74,7 @@ open StdCoverage in
 #eval show CommandElabM Unit from do
   let env ← getEnv
   let mut laws : Std.HashMap String (Array String) := {}
-  for (n, ci) in env.constants.map₁.toList do
+  for (n, ci) in env.constants.map₁.toArray do
     unless ci matches .thmInfo _ do continue
     if n.isInternalDetail || !inStdProofs env n then continue
     let found := bodies env (← liftCoreM <| Meta.MetaM.run' <| conclusionConstants ci.type) 4

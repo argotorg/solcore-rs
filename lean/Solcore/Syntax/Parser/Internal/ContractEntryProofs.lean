@@ -220,7 +220,7 @@ theorem optionalModifier_validFor (modifier : HardKeyword) :
   apply Parser.bind_validFor getState_validFor
   intro observed
   by_cases present : isKeyword observed modifier
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_validFor_of_value
       (keyword_validFor modifier .contractMember)
     intro marker input inputValid markerValid
@@ -236,7 +236,7 @@ theorem optionalModifier_preservesTokenWindow (modifier : HardKeyword) :
   apply Parser.bind_preservesTokenWindow getState_preservesTokenWindowForEntry
   intro observed
   by_cases present : isKeyword observed modifier
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_preservesTokenWindow
       (keyword_preservesTokenWindow modifier .contractMember)
     intro marker
@@ -255,7 +255,7 @@ theorem optionalModifier_cursorMonotoneOnSuccess (modifier : HardKeyword) :
   apply Parser.bind_cursorMonotoneOnSuccess getState_cursorMonotoneOnSuccess
   intro observed
   by_cases present : isKeyword observed modifier
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_cursorMonotoneOnSuccess
       (keyword_cursorMonotoneOnSuccess modifier .contractMember)
     intro marker
@@ -272,7 +272,7 @@ theorem optionalModifier_some_startsAtCurrentTokenOnSuccess
   unfold optionalModifier getState at parsed
   simp only [bind] at parsed
   by_cases present : isKeyword input modifier
-  · simp only [present, if_true] at parsed
+  · simp only [present, ite_true] at parsed
     rcases entryBind_ok_components parsed with
       ⟨marker, afterMarker, markerResult, finished⟩
     have starts := acceptToken_startsAtCurrentTokenOnSuccess
@@ -623,7 +623,7 @@ theorem fallbackDecl_span_validOnSuccess
     (acceptToken_ok_state_shape (.keyword .fallbackKw) .contractMember
       (fun kind => kind == .keyword .fallbackKw) markerResult).1
   by_cases empty : parameters.elements.isEmpty
-  · simp only [empty, if_true] at rest
+  · simp only [empty, ite_true] at rest
     rcases ContractEntryInternals.entryBind_ok_components rest with
       ⟨payableMarker, afterModifiers, modifiersResult, rest⟩
     rcases ContractEntryInternals.entryBind_ok_components rest with
@@ -674,7 +674,7 @@ theorem fallbackDecl_span_validOnSuccess
         _ ≤ body.span.endByte := bodyValidInput.1.2.1
     cases finished
     exact SourceSpan.cover_validFor markerValidInput bodyValidInput.1 ordered
-  · simp only [empty, Bool.false_eq_true, if_false] at rest
+  · simp only [empty, Bool.false_eq_true, ite_false] at rest
     rcases ContractEntryInternals.entryBind_ok_components rest with
       ⟨_, afterValidation, validationResult, rest⟩
     rcases ContractEntryInternals.entryBind_ok_components rest with
@@ -775,9 +775,9 @@ theorem fallbackDecl_validFor_of_span
       intro body
       exact Parser.pure_validFor _ (fun _ _ => True) (fun _ => trivial)
     by_cases empty : parameters.elements.isEmpty
-    · simp only [empty, if_true]
+    · simp only [empty, ite_true]
       exact remainderValid input inputValid
-    · simp only [empty, Bool.false_eq_true, if_false]
+    · simp only [empty, Bool.false_eq_true, ite_false]
       let diagnostic : ParseDiagnostic := {
         span := parameters.span
         kind := .constraintViolation .fallbackRequiresNoParameters
@@ -818,7 +818,7 @@ theorem fallbackDecl_validFor_of_span
       have outerValid := spanValidOnSuccess input declaration final inputValid
         parsed
       by_cases empty : parameters.elements.isEmpty
-      · simp only [empty, if_true] at rest
+      · simp only [empty, ite_true] at rest
         rcases ContractEntryInternals.entryBind_ok_components rest with
           ⟨payableMarker, afterModifiers, modifiersResult, rest⟩
         rcases ContractEntryInternals.entryBind_ok_components rest with
@@ -842,7 +842,7 @@ theorem fallbackDecl_validFor_of_span
         exact ⟨⟨outerValid, parametersValidInput.1,
           parametersValidInput.2, payableRetained, bodyValidInput.1,
           bodyValidInput.2⟩, weakResult.2.1, weakResult.2.2⟩
-      · simp only [empty, Bool.false_eq_true, if_false] at rest
+      · simp only [empty, Bool.false_eq_true, ite_false] at rest
         rcases ContractEntryInternals.entryBind_ok_components rest with
           ⟨_, afterValidation, validationResult, rest⟩
         rcases ContractEntryInternals.entryBind_ok_components rest with
@@ -904,7 +904,7 @@ theorem fallbackDecl_preservesTokenWindow
     ContractEntryInternals.entryParameters_preservesTokenWindow
   intro parameters
   by_cases empty : parameters.elements.isEmpty
-  · simp only [empty, if_true]
+  · simp only [empty, ite_true]
     apply Parser.bind_preservesTokenWindow
       (ContractEntryInternals.implicitPublicModifiers_preservesTokenWindow
         .fallbackKw)
@@ -913,7 +913,7 @@ theorem fallbackDecl_preservesTokenWindow
       (isolateBlock_preservesTokenWindow (block .require) bodyShape)
     intro body
     exact Parser.pure_preservesTokenWindow _
-  · simp only [empty, Bool.false_eq_true, if_false]
+  · simp only [empty, Bool.false_eq_true, ite_false]
     apply Parser.bind_preservesTokenWindow
       (emitDiagnostic_preservesTokenWindow _)
     intro _
@@ -943,7 +943,7 @@ theorem fallbackDecl_cursorMonotoneOnSuccess
     ContractEntryInternals.entryParameters_cursorMonotoneOnSuccess
   intro parameters
   by_cases empty : parameters.elements.isEmpty
-  · simp only [empty, if_true]
+  · simp only [empty, ite_true]
     apply Parser.bind_cursorMonotoneOnSuccess
       (ContractEntryInternals.implicitPublicModifiers_cursorMonotoneOnSuccess
         .fallbackKw)
@@ -952,7 +952,7 @@ theorem fallbackDecl_cursorMonotoneOnSuccess
       (isolateBlock_cursorMonotoneOnSuccess (block .require) bodyMonotone)
     intro body
     exact Parser.pure_cursorMonotoneOnSuccess _
-  · simp only [empty, Bool.false_eq_true, if_false]
+  · simp only [empty, Bool.false_eq_true, ite_false]
     apply Parser.bind_cursorMonotoneOnSuccess
       (emitDiagnostic_cursorMonotoneOnSuccess _)
     intro _
@@ -976,14 +976,14 @@ theorem fallbackDecl_startsAtCurrentTokenOnSuccess :
   rcases ContractEntryInternals.entryBind_ok_components parsed with
     ⟨parameters, afterParameters, parametersResult, rest⟩
   by_cases empty : parameters.elements.isEmpty
-  · simp only [empty, if_true] at rest
+  · simp only [empty, ite_true] at rest
     rcases ContractEntryInternals.entryBind_ok_components rest with
       ⟨payableMarker, afterModifiers, modifiersResult, rest⟩
     rcases ContractEntryInternals.entryBind_ok_components rest with
       ⟨body, afterBody, bodyResult, finished⟩
     cases finished
     rfl
-  · simp only [empty, Bool.false_eq_true, if_false] at rest
+  · simp only [empty, Bool.false_eq_true, ite_false] at rest
     rcases ContractEntryInternals.entryBind_ok_components rest with
       ⟨_, afterValidation, validationResult, rest⟩
     rcases ContractEntryInternals.entryBind_ok_components rest with
@@ -1326,7 +1326,7 @@ theorem optionalModifier_success_sound (modifier : HardKeyword)
   unfold optionalModifier getState at result
   simp only [bind] at result
   by_cases present : isKeyword input modifier
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     cases markerResult : keyword modifier .contractMember input with
     | invariant error => simp [markerResult] at result
     | reject failure rejected => simp [markerResult] at result
@@ -1338,7 +1338,7 @@ theorem optionalModifier_success_sound (modifier : HardKeyword)
             markerResult)
   · have absent : isKeyword input modifier = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent (keywordAbsentAt_of_isKeyword_eq_false modifier absent)
 
@@ -1351,7 +1351,7 @@ private theorem optionalModifier_none_success
   unfold optionalModifier getState at result
   simp only [bind] at result
   by_cases present : isKeyword input modifier
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     cases markerResult : keyword modifier .contractMember input with
     | invariant error => simp [markerResult] at result
     | reject failure rejected => simp [markerResult] at result
@@ -1361,7 +1361,7 @@ private theorem optionalModifier_none_success
         contradiction
   · have absent : isKeyword input modifier = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact ⟨rfl, keywordAbsentAt_of_isKeyword_eq_false modifier absent⟩
 
@@ -1664,7 +1664,7 @@ theorem fallbackDecl_success_sound
   rcases contractEntrySoundness_bind_ok_components rest with
     ⟨parameters, afterParameters, parametersResult, rest⟩
   by_cases empty : parameters.elements.isEmpty
-  · simp only [empty, if_true] at rest
+  · simp only [empty, ite_true] at rest
     rcases contractEntrySoundness_bind_ok_components rest with
       ⟨payableMarker, afterModifiers, modifiersResult, rest⟩
     rcases contractEntrySoundness_bind_ok_components rest with
@@ -1685,7 +1685,7 @@ theorem fallbackDecl_success_sound
       (ContractEntryInternals.implicitPublicModifiers_success_sound
         .fallbackKw afterModifiersFree modifiersResult)
       (bodySound diagnosticFree bodyResult)
-  · simp only [empty, Bool.false_eq_true, if_false] at rest
+  · simp only [empty, Bool.false_eq_true, ite_false] at rest
     rcases contractEntrySoundness_bind_ok_components rest with
       ⟨validation, afterValidation, validationResult, rest⟩
     rcases contractEntrySoundness_bind_ok_components rest with
@@ -1778,7 +1778,7 @@ theorem fallbackDecl_success_ordinaryOutcome_sound
     ContractEntryInternals.entryParameters_success_ordinaryOutcome_sound
       parametersResult
   by_cases empty : parameters.elements.isEmpty
-  · simp only [empty, if_true] at rest
+  · simp only [empty, ite_true] at rest
     rcases bind_ok_components rest with
       ⟨payableMarker, afterModifiers, modifiersResult, rest⟩
     rcases bind_ok_components rest with
@@ -1789,7 +1789,7 @@ theorem fallbackDecl_success_ordinaryOutcome_sound
       (ContractEntryInternals.implicitPublicModifiers_success_ordinaryOutcome_sound
         .fallbackKw modifiersResult)
       (isolatedCoreBlockPublic_success_ordinary_sound .require bodyResult)
-  · simp only [empty, Bool.false_eq_true, if_false] at rest
+  · simp only [empty, Bool.false_eq_true, ite_false] at rest
     rcases bind_ok_components rest with
       ⟨validation, afterValidation, validationResult, rest⟩
     rcases bind_ok_components rest with
@@ -1903,7 +1903,7 @@ theorem fallbackDecl_reject_ordinaryOutcome_sound
             ContractEntryInternals.entryParameters_success_ordinaryOutcome_sound
               parametersResult
           by_cases empty : parameters.elements.isEmpty
-          · simp only [empty, if_true] at result
+          · simp only [empty, ite_true] at result
             have parameterless := List.nil_of_isEmpty empty
             cases modifiersResult :
                 ContractEntryInternals.implicitPublicModifiers .fallbackKw
@@ -1929,7 +1929,7 @@ theorem fallbackDecl_reject_ordinaryOutcome_sound
                       parametersParsed (.empty parameterless) modifiersParsed
                       (isolatedCoreBlockPublic_reject_ordinary_sound .require
                         bodyResult)
-          · simp only [empty, Bool.false_eq_true, if_false] at result
+          · simp only [empty, Bool.false_eq_true, ite_false] at result
             have nonempty : parameters.elements ≠ [] := by
               intro parameterless
               rw [parameterless] at empty

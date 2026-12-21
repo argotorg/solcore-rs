@@ -894,7 +894,7 @@ private theorem check_match_iff {check : Syntax.Block → Option (Core.Expr × C
         rcases compatible with word | allNone
         · exact .inl word
         · right; simpa only [cs, List.all_map, Function.comp_def, List.all_eq_true, Option.isNone_iff_eq_none] using allNone
-      rw [if_pos compatibleChecked]
+      rw [ite_eq_left compatibleChecked]
       simp only [Option.bind_eq_some_iff]
       refine ⟨type, ?_, ?_⟩
       · cases defaults with

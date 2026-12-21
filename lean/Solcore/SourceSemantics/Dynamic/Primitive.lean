@@ -279,7 +279,7 @@ theorem negativeLiteralWord_canonical {type : TypeSystem.FixedInteger} {raw : Na
   rw [modulus]
   split
   · next signed =>
-      simp only [signed, if_true] at fits
+      simp only [signed, ite_true] at fits
       have small : raw < 2 ^ 256 := by omega
       rw [Nat.mod_eq_of_lt small]
       by_cases zero : raw = 0
@@ -291,7 +291,7 @@ theorem negativeLiteralWord_canonical {type : TypeSystem.FixedInteger} {raw : Na
         right
         omega
   · next unsigned =>
-      simp only [unsigned, Bool.false_eq_true, if_false] at fits
+      simp only [unsigned, Bool.false_eq_true, ite_false] at fits
       have zero : raw = 0 := by omega
       subst zero
       simp [fullPositive]

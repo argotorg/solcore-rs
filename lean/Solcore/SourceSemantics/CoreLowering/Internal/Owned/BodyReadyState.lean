@@ -2776,7 +2776,7 @@ theorem capture_slots_for
     simp only [nativePrefix, List.length_cons, List.length_append, List.length_map, List.length_nil]
     omega
   change (canonical.take _)[_]? = _
-  rw [List.getElem?_take, if_pos within]
+  rw [List.getElem?_take, ite_eq_left within]
   exact allSlots slot signature found
 
 /-- The real parameter spine prepends local cells to the same captured suffix. -/

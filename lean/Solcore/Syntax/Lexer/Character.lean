@@ -105,7 +105,7 @@ theorem takeWhile_remaining_length_lt_of_true (predicate : Char → Bool)
     (accepted : predicate first = true) :
     (takeWhile predicate (first :: remaining)).remaining.length <
       (first :: remaining).length := by
-  simp only [takeWhile, takeWhileRev, accepted, if_true]
+  simp only [takeWhile, takeWhileRev, accepted, ite_true]
   have bound :=
     takeWhileRev_remaining_length_le predicate remaining [first]
   simp only [List.length_cons]

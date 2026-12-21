@@ -148,7 +148,7 @@ theorem tail_of_cons_of_hasOutcome {expected : TypeSystem.Ty}
     (complete : BodyCompletes expected (.cons head tail)) :
     BodyCompletes expected tail := by
   rcases complete with ⟨no_break, no_continue, completion⟩
-  simp only [BodyFacts.cons, ControlSummary.sequence, head_falls, if_true] at no_break no_continue completion
+  simp only [BodyFacts.cons, ControlSummary.sequence, head_falls, ite_true] at no_break no_continue completion
   have tail_no_break : tail.control.mayBreak = false := by
     exact Bool.or_eq_false_iff.mp no_break |>.2
   have tail_no_continue : tail.control.mayContinue = false := by

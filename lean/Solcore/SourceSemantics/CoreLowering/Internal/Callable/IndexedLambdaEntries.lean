@@ -1006,9 +1006,9 @@ theorem CaptureGlobals.take {canonical : Environment} {location : Location}
     CaptureGlobals headers locations callerPrefix scope (canonical.take count) location := by
   constructor
   · intro header member
-    rw [List.getElem?_take, if_pos (globalBounds header member)]
+    rw [List.getElem?_take, ite_eq_left (globalBounds header member)]
     exact observed.globals header member
-  · rw [List.getElem?_take, if_pos frameBound]
+  · rw [List.getElem?_take, ite_eq_left frameBound]
     exact observed.reference
 
 section Prefix
@@ -2512,7 +2512,7 @@ theorem parameter_projections {checked : SourceCoreCompatibleCatalog.Checked}
   | nil => simp
   | @cons scope finalScope parameter parameters type bindings head tail ih =>
     rw [binderPolicy, SourceCoreGeneralFunctions.contextualBinder,
-      monomorphic parameter (by simp), List.isEmpty_nil, if_pos rfl, ordinaryPolicy] at head
+      monomorphic parameter (by simp), List.isEmpty_nil, ite_eq_left rfl, ordinaryPolicy] at head
     intro binding member
     rcases List.mem_cons.mp member with rfl | member
     · exact binder_projection head

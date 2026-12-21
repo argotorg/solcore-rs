@@ -2050,7 +2050,7 @@ theorem certificate_of_site
   obtain ⟨ranked⟩ := body_at_zero caller site body
   have supported : LowerSupport (indexed := compiled.indexed) (values := .initial compiled.compatible.checked)
       (program := Program.ofChecked compiled.sourceProgram) headers caller registry faults 1 0 site.code := by
-    simpa only [LowerSupport, dif_pos (show 0 < 1 by decide)] using ranked
+    simpa only [LowerSupport, dite_eq_left (show 0 < 1 by decide)] using ranked
   exact ⟨1, CallableIndexedLambdaNestedRuntimeCertificates.Lambda.of_site
      (indexed := compiled.indexed) (values := .initial compiled.compatible.checked)
       (program := Program.ofChecked compiled.sourceProgram)

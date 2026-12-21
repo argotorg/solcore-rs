@@ -207,7 +207,7 @@ theorem array_return_isolated_success (policy : TailExpressionPolicy) (prior : L
     change output.tokens = successTokens.toArray at tokens
     change output.window.endIndex = 10 at endpoint
     change output.cursor = 9 at cursor
-    simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, if_true]
+    simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, ite_true]
     rfl
 
 theorem lex_ok_of_toOption {sourceFile : SourceFile} {lexed : LexedFile}
@@ -340,7 +340,7 @@ theorem array_return_raw_rejection (policy : TailExpressionPolicy) (prior : List
     change output.tokens = rejectionTokens.toArray at tokens
     change output.window.endIndex = 10 at endpoint
     change output.cursor = 5 at cursor
-    simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, if_true]
+    simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, ite_true]
     rfl
 
 /-- One isolation discards the rejected body and appends the one child report
@@ -371,7 +371,7 @@ theorem array_return_isolated_recovery (policy : TailExpressionPolicy) (prior : 
     change output.tokens = rejectionTokens.toArray at tokens
     change output.window.endIndex = 10 at endpoint
     change output.cursor = 9 at cursor
-    simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, if_true]
+    simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, ite_true]
     rfl
 
 set_option maxRecDepth 16384 in
@@ -719,7 +719,7 @@ theorem captured_rejection_preserves_tail
     change output.tokens = rejectionTokens at tokens
     change output.window.endIndex = 5 at endpoint
     change output.cursor = 4 at cursor
-    simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, if_true]
+    simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, ite_true]
     rfl
 
 end Solcore.Test.SyntaxBlockIdentifierTraceExamples
@@ -876,7 +876,7 @@ theorem break_captured_failure_restores_parent
     change output.tokens = tokens at carrier
     change output.window.endIndex = 7 at endpoint
     change output.cursor = 6 at cursor
-    simp only [State.peek?, carrier, endpoint, cursor, Nat.reduceLT, if_true]
+    simp only [State.peek?, carrier, endpoint, cursor, Nat.reduceLT, ite_true]
     rfl
 
 end Solcore.Test.SyntaxControlLeafBlockRejectionExamples
@@ -1284,7 +1284,7 @@ theorem name_returns_isolated (policy : TailExpressionPolicy) (prior : List Pars
     change output.tokens = successTokens.toArray at tokens
     change output.window.endIndex = 9 at endpoint
     change output.cursor = 8 at cursor
-    simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, if_true]
+    simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, ite_true]
     rfl
 
 theorem lex_ok_of_toOption {sourceFile : SourceFile} {lexed : LexedFile}
@@ -1415,7 +1415,7 @@ theorem name_return_rejection_isolated (policy : TailExpressionPolicy) (prior : 
     change output.tokens = rejectionTokens.toArray at tokens
     change output.window.endIndex = 6 at endpoint
     change output.cursor = 5 at cursor
-    simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, if_true]
+    simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, ite_true]
     rfl
 
 set_option maxRecDepth 16384 in
@@ -1569,7 +1569,7 @@ theorem nested_statement_success (prior : List ParseDiagnostic) :
   change output.tokens = nestedTokens .semicolon at tokens
   change output.window.endIndex = 11 at endpoint
   change output.cursor = 10 at cursor
-  simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, if_true]
+  simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, ite_true]
   rfl
 
 end Solcore.Test.SyntaxNestedBreakBlockTraceExamples
@@ -1681,7 +1681,7 @@ theorem nested_statement_rejects_without_skipping (prior : List ParseDiagnostic)
   change output.tokens = nestedTokens .plus at tokens
   change output.window.endIndex = 11 at endpoint
   change output.cursor = 7 at cursor
-  simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, if_true]
+  simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, ite_true]
   rfl
 
 /-- Only the outer wrapper isolates. It drops the unfinished nested body and
@@ -1712,7 +1712,7 @@ theorem one_outer_isolation_recovers_once (prior : List ParseDiagnostic) :
     change output.tokens = nestedTokens .plus at tokens
     change output.window.endIndex = 11 at endpoint
     change output.cursor = 10 at cursor
-    simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, if_true]
+    simp only [State.peek?, tokens, endpoint, cursor, Nat.reduceLT, ite_true]
     rfl
 
 end Solcore.Test.SyntaxNestedBreakBlockRejectionExamples

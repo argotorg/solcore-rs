@@ -2601,7 +2601,7 @@ theorem qualifiedLocalRequirementFormation
         ((qualifiedLocalTemplate fresh).id ==
           (qualifiedLocalTemplate fresh).id) = true :=
       by rfl
-    rw [List.filter_cons, if_pos selected]
+    rw [List.filter_cons, ite_eq_left selected]
     rfl
 
 /-- The source-ordered singleton set of qualified predicates satisfies the
@@ -2734,8 +2734,8 @@ theorem duplicateQualifiedLocalLedgerRowsRejected
       ((qualifiedLocalTemplate fresh).id ==
         (qualifiedLocalTemplate fresh).id) = true :=
     by rfl
-  rw [List.filter_cons, if_pos selected, List.filter_cons,
-    if_pos selected] at exactOne
+  rw [List.filter_cons, ite_eq_left selected, List.filter_cons,
+    ite_eq_left selected] at exactOne
   have lengths := congrArg List.length exactOne
   simp at lengths
 

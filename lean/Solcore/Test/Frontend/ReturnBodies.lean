@@ -720,7 +720,7 @@ private theorem stable (n cutoff : Nat) (positive : 0 < cutoff) : (core n).weake
   | zero => simp [core, Core.Expr.weakenAt, Nat.not_le.mpr positive]
   | succ n ih =>
       simp only [core, Core.Expr.weakenAt]
-      rw [if_neg (by omega), if_neg (by omega), ih (cutoff + 1 + 1) (by omega)]
+      rw [ite_eq_right (by omega), ite_eq_right (by omega), ih (cutoff + 1 + 1) (by omega)]
 private theorem eta (flag : Bool) (names : List String) (previous : String) :
     (⟨span, (mixed flag names previous).value⟩ : Syntax.Block) = mixed flag names previous := by cases names <;> rfl
 private theorem elaborated (flag : Bool) (names : List String) (previous : String) (type : Core.Ty)

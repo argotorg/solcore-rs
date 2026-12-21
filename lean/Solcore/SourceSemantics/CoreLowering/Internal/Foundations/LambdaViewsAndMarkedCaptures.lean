@@ -1318,7 +1318,7 @@ theorem copyReferences_frame (source : TypedSource) (scope : SourceCoreLocalCell
   cases named : source.inputs.any (fun input => decide (input.id = binder.id))
   · simp
   · simp only [↓reduceIte, Nat.add_zero]
-    rw [if_neg (by omega)]
+    rw [ite_eq_right (by omega)]
     congr 2
     omega
 

@@ -1019,7 +1019,7 @@ theorem contractMemberWithAttribute_invariantFreeOnValid
   intro input inputValid
   unfold contractMemberWithAttribute
   by_cases attributed : isSymbol input .hash
-  · simp only [attributed, if_true]
+  · simp only [attributed, ite_true]
     have deriveReply := deriveAttribute_validFor input inputValid
     rcases deriveAttribute_ordinary input inputValid with
       ⟨derive, afterDerive, deriveResult⟩ |

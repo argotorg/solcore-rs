@@ -144,7 +144,7 @@ theorem lambdaParameterCore_reflectsDiagnosticFreeOnSuccess :
         value next parsed diagnosticFree
     · exact ordinaryLambdaParameter_reflectsDiagnosticFreeOnSuccess input
         value next parsed diagnosticFree
-  · simp only [Bool.and_false, Bool.false_eq_true, if_false] at parsed
+  · simp only [Bool.and_false, Bool.false_eq_true, ite_false] at parsed
     exact ordinaryLambdaParameter_reflectsDiagnosticFreeOnSuccess input value
       next parsed diagnosticFree
 
@@ -317,7 +317,7 @@ private theorem namedParameterTail_success_sound
   unfold FunctionParameterInternals.namedParameterTail getState at result
   simp only [bind] at result
   by_cases typed : isSymbol input .colon
-  · simp only [typed, if_true] at result
+  · simp only [typed, ite_true] at result
     rcases bind_ok_components result with
       ⟨colon, afterColon, colonResult, rest⟩
     rcases bind_ok_components rest with
@@ -328,7 +328,7 @@ private theorem namedParameterTail_success_sound
     exact ⟨colon.span, afterColon.declarativeRemainder, type,
       symbol_success_exactTokenParses .colon .parameter colonResult,
       typeExpr_success_sound typeResult, typeAllowed, valueEq⟩
-  · simp only [typed, Bool.false_eq_true, if_false] at result
+  · simp only [typed, Bool.false_eq_true, ite_false] at result
     exact False.elim
       (FunctionParameterInternals.errorParameter_diagnostics_ne_nil_onSuccess
         errorSpan .namedParameterRequiresType result diagnosticFree)
@@ -342,7 +342,7 @@ private theorem ordinaryLambdaParameterTail_success_sound
   unfold ordinaryLambdaParameterTail getState at result
   simp only [bind] at result
   by_cases typed : isSymbol input .colon
-  · simp only [typed, if_true] at result
+  · simp only [typed, ite_true] at result
     rcases bind_ok_components result with
       ⟨parameter, afterParameter, parameterResult, finished⟩
     cases finished
@@ -354,7 +354,7 @@ private theorem ordinaryLambdaParameterTail_success_sound
     exact .typed colonSpan colonGrammar typeGrammar typeAllowed
   · have colonAbsent : isSymbol input .colon = false :=
       Bool.eq_false_iff.mpr typed
-    simp only [colonAbsent, Bool.false_eq_true, if_false, pure] at result
+    simp only [colonAbsent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .inferred
       (symbolAbsentAt_of_isSymbol_eq_false .colon colonAbsent)
@@ -373,7 +373,7 @@ private theorem ordinaryLambdaParameter_success_sound
     ⟨name, afterName, nameResult, rest⟩
   have nameGrammar := identifier_success_sound .parameter nameResult
   by_cases warned : name.value == ContextualKeyword.comptime.spelling
-  · simp only [warned, if_true, emitDiagnostic, modifyState, bind] at rest
+  · simp only [warned, ite_true, emitDiagnostic, modifyState, bind] at rest
     have emittedFree :=
       ordinaryLambdaParameterTail_reflectsDiagnosticFreeOnSuccess name
         (afterName.emit {
@@ -384,7 +384,7 @@ private theorem ordinaryLambdaParameter_success_sound
   · have warnedFalse :
         (name.value == ContextualKeyword.comptime.spelling) = false :=
       Bool.eq_false_iff.mpr warned
-    simp only [warnedFalse, Bool.false_eq_true, if_false] at rest
+    simp only [warnedFalse, Bool.false_eq_true, ite_false] at rest
     have tailGrammar := ordinaryLambdaParameterTail_success_sound name
       diagnosticFree rest
     exact .ordinary comptimeAbsent
@@ -409,7 +409,7 @@ private theorem comptimeLambdaParameterTail_success_sound
   unfold comptimeLambdaParameterTail getState at result
   simp only [bind] at result
   by_cases typed : isSymbol input .colon
-  · simp only [typed, if_true] at result
+  · simp only [typed, ite_true] at result
     rcases bind_ok_components result with
       ⟨parameter, afterParameter, parameterResult, finished⟩
     cases finished
@@ -420,7 +420,7 @@ private theorem comptimeLambdaParameterTail_success_sound
     subst parameter
     exact ⟨colonSpan, afterColon, type, colonGrammar, typeGrammar, typeAllowed,
       rfl⟩
-  · simp only [typed, Bool.false_eq_true, if_false] at result
+  · simp only [typed, Bool.false_eq_true, ite_false] at result
     cases parameterResult : FunctionParameterInternals.errorParameter
         (SourceSpan.cover marker.span name.span)
         .comptimeParameterRequiresType input with
@@ -470,7 +470,7 @@ theorem lambdaParameterCore_success_sound {input next : State}
     · exact ordinaryLambdaParameter_success_sound
         (comptimeLambdaParameterAbsent_of_core_false (by simp_all))
         diagnosticFree result
-  · simp only [Bool.and_false, Bool.false_eq_true, if_false] at result
+  · simp only [Bool.and_false, Bool.false_eq_true, ite_false] at result
     exact ordinaryLambdaParameter_success_sound
       (comptimeLambdaParameterAbsent_of_core_false (by simp_all))
       diagnosticFree result

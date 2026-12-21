@@ -471,7 +471,7 @@ theorem ChildStep.expression_binders_retained
       change inferExprFuel (fuel + 1) context source expected initial = .ok (value, final) at accepted
       unfold inferExprFuel at accepted
       simp only [allocation, form, unbound, notBoolean, functions, builtin, Bool.false_eq_true,
-          if_false, selected, fresh, childAccepted, bind, Except.bind] at accepted
+          ite_false, selected, fresh, childAccepted, bind, Except.bind] at accepted
       exact Except.ok.inj accepted
     cases same
     exact .refl _

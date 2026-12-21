@@ -140,7 +140,7 @@ theorem afterDelimitedElement_noTrailing_reject_trace_sound
       by_cases commaPresent : isSymbol input .comma = true
       · rcases symbol_eq_ok_of_isSymbol_eq_true .comma context commaPresent with ⟨comma, commaResult⟩
         have commaParsed := symbol_success_exactTokenParses .comma context commaResult
-        simp only [commaPresent, if_true, commaResult, Bool.false_and, Bool.false_eq_true, if_false] at result
+        simp only [commaPresent, ite_true, commaResult, Bool.false_and, Bool.false_eq_true, ite_false] at result
         cases childResult : element { input with cursor := input.cursor + 1 } with
         | invariant error => simp [childResult] at result
         | reject childFailure childRejected =>
@@ -151,7 +151,7 @@ theorem afterDelimitedElement_noTrailing_reject_trace_sound
         | ok value next =>
             simp only [childResult] at result
             by_cases progress : next.cursor > input.cursor + 1
-            · simp only [progress, if_true] at result
+            · simp only [progress, ite_true] at result
               rcases ih (value :: elementsRev) next failure rejected result with ⟨tailEvents, tailRejected, tailEq⟩
               rcases successSound childResult with ⟨childEvents, childParsed, childEq⟩
               have frame := contextFrame childResult
@@ -163,15 +163,15 @@ theorem afterDelimitedElement_noTrailing_reject_trace_sound
                 .laterRejected comma.span commaParsed childParsed progress tailAtInput, ?_⟩
               rw [tailEq, childEq, List.append_assoc]
               rfl
-            · simp only [progress, if_false] at result
+            · simp only [progress, ite_false] at result
               contradiction
       · have commaFalse := Bool.eq_false_iff.mpr commaPresent
-        simp only [commaFalse, Bool.false_eq_true, if_false] at result
+        simp only [commaFalse, Bool.false_eq_true, ite_false] at result
         by_cases closingPresent : isSymbol input closing = true
         · rcases symbol_eq_ok_of_isSymbol_eq_true closing context closingPresent with ⟨token, parsed⟩
           simp [closingPresent, closeDelimited, parsed] at result
         · have closingFalse := Bool.eq_false_iff.mpr closingPresent
-          simp only [closingFalse, Bool.false_eq_true, if_false] at result
+          simp only [closingFalse, Bool.false_eq_true, ite_false] at result
           have reported := rejectAt_reject_reports { head := .symbol .comma, tail := [.symbol closing] }
             context result
           unfold rejectAt at result
@@ -213,7 +213,7 @@ theorem delimitedNoTrailing_reject_trace_sound
         simp [emptyClose, closeDelimited, parsed] at result
       · have emptyFalse := Bool.eq_false_iff.mpr emptyClose
         have continues := preferredCloseNotTaken_of_guard_false closing allowEmpty emptyFalse
-        simp only [emptyFalse, Bool.false_eq_true, if_false] at result
+        simp only [emptyFalse, Bool.false_eq_true, ite_false] at result
         cases childResult : element afterOpening with
         | invariant error => simp [childResult] at result
         | reject childFailure childRejected =>
@@ -226,7 +226,7 @@ theorem delimitedNoTrailing_reject_trace_sound
         | ok value next =>
             simp only [childResult] at result
             by_cases progress : next.cursor > afterOpening.cursor
-            · simp only [progress, if_true] at result
+            · simp only [progress, ite_true] at result
               rcases afterDelimitedElement_noTrailing_reject_trace_sound successSound rejectSound contextFrame
                   closing context phase openingToken (afterOpening.remainingCount + 1) [value] next
                   failure rejected result with ⟨tailEvents, tailRejected, tailEq⟩
@@ -242,7 +242,7 @@ theorem delimitedNoTrailing_reject_trace_sound
                 .tailRejected openingToken.span openingParsed continues childAtInput progress tailAtInput, ?_⟩
               rw [tailEq, childEq, List.append_assoc]
               simp only [shape, State.diagnostics]
-            · simp only [progress, if_false] at result
+            · simp only [progress, ite_false] at result
               contradiction
 
 end Solcore.Syntax.Parser
@@ -290,7 +290,7 @@ theorem afterDelimitedElement_noTrailing_trace_reject_complete
           rcases (rejectAt_reports_iff (alpha := DelimitedList α)).mp reported with ⟨failure, result, reportEq⟩
           exact ⟨failure, input, by
             simp only [afterDelimitedElement, symbol_absent .comma commaAbsent, Bool.false_eq_true,
-              if_false, symbol_absent closing closingAbsent, result], rfl, reportEq, by simp⟩
+              ite_false, symbol_absent closing closingAbsent, result], rfl, reportEq, by simp⟩
       | elementRejected commaSpan commaParsed childRejected =>
           have commaResult := symbol_eq_ok_of_exactTokenParses .comma context commaParsed
           have commaPresent := symbol_present .comma commaParsed
@@ -298,8 +298,8 @@ theorem afterDelimitedElement_noTrailing_trace_reject_complete
           rcases rejectComplete (input := { input with cursor := input.cursor + 1 }) childRejected with
             ⟨failure, rejected, result, afterEq, reportEq, diagnostics⟩
           exact ⟨failure, rejected, by
-            simp only [afterDelimitedElement, commaPresent, if_true, commaResult,
-              Bool.false_and, Bool.false_eq_true, if_false, result], afterEq, reportEq, diagnostics⟩
+            simp only [afterDelimitedElement, commaPresent, ite_true, commaResult,
+              Bool.false_and, Bool.false_eq_true, ite_false, result], afterEq, reportEq, diagnostics⟩
       | laterRejected commaSpan commaParsed childParsed progress tailRejected =>
           rename_i afterComma afterElement value childEvents tailEvents
           have commaResult := symbol_eq_ok_of_exactTokenParses .comma context commaParsed
@@ -320,8 +320,8 @@ theorem afterDelimitedElement_noTrailing_trace_reject_complete
           rcases ih (value :: elementsRev) tailAtNext nextAdequate with
             ⟨failure, rejected, tailResult, afterEq, reportEq, diagnostics⟩
           refine ⟨failure, rejected, ?_, afterEq, reportEq, ?_⟩
-          · simp only [afterDelimitedElement, commaPresent, if_true, commaResult, Bool.false_and,
-              Bool.false_eq_true, if_false, childResult, nextProgress]
+          · simp only [afterDelimitedElement, commaPresent, ite_true, commaResult, Bool.false_and,
+              Bool.false_eq_true, ite_false, childResult, nextProgress]
             exact tailResult
           · rw [diagnostics, childEq, List.append_assoc]
             rfl
@@ -351,7 +351,7 @@ theorem delimitedNoTrailing_trace_reject_complete
         ⟨failure, rejected, result, afterEq, reportEq, diagnostics⟩
       exact ⟨failure, rejected, by
         simp only [delimitedNoTrailing, delimitedWithPolicy, openingResult, guard,
-          Bool.false_eq_true, if_false, result], afterEq, reportEq, diagnostics⟩
+          Bool.false_eq_true, ite_false, result], afterEq, reportEq, diagnostics⟩
   | tailRejected openingSpan openingParsed continues childParsed progress tailRejected =>
       rename_i afterOpening afterFirst value childEvents tailEvents
       have openingResult := symbol_eq_ok_of_exactTokenParses opening context openingParsed
@@ -376,7 +376,7 @@ theorem delimitedNoTrailing_trace_reject_complete
           tailAtNext adequate with ⟨failure, rejected, tailResult, afterEq, reportEq, diagnostics⟩
       refine ⟨failure, rejected, ?_, afterEq, reportEq, ?_⟩
       · simp only [delimitedNoTrailing, delimitedWithPolicy, openingResult, guard, Bool.false_eq_true,
-          if_false, childResult, nextProgress, if_true]
+          ite_false, childResult, nextProgress, ite_true]
         exact tailResult
       · rw [diagnostics, childEq, List.append_assoc]
         rfl
@@ -604,7 +604,7 @@ theorem afterDelimitedElement_noTrailing_success_trace_sound
       unfold afterDelimitedElement at result
       by_cases commaPresent : isSymbol input .comma = true
       · rcases symbol_eq_ok_of_isSymbol_eq_true .comma context commaPresent with ⟨comma, commaResult⟩
-        simp only [commaPresent, if_true, commaResult, Bool.false_and, Bool.false_eq_true, if_false]
+        simp only [commaPresent, ite_true, commaResult, Bool.false_and, Bool.false_eq_true, ite_false]
           at result
         cases elementResult : element { input with cursor := input.cursor + 1 } with
         | invariant error => simp [elementResult] at result
@@ -624,7 +624,7 @@ theorem afterDelimitedElement_noTrailing_success_trace_sound
               · rw [tailEq, headEq]; exact List.append_assoc _ _ _
             · contradiction
       · have commaFalse : isSymbol input .comma = false := Bool.eq_false_iff.mpr commaPresent
-        simp only [commaFalse, Bool.false_eq_true, if_false] at result
+        simp only [commaFalse, Bool.false_eq_true, ite_false] at result
         split at result
         · rcases closeDelimited_success_trace_sound opening closing context elementsRev result with
             ⟨closingSpan, closingParsed, valuesEq, stateEq⟩
@@ -726,8 +726,8 @@ theorem afterDelimitedElement_noTrailing_trace_success_complete
           rcases (closeDelimited_trace_success_iff opening closing context elementsRev).mp
               ⟨⟨closingSpan, finish, rfl⟩, rfl⟩ with ⟨output, result, afterEq, diagnostics⟩
           refine ⟨output, ?_, afterEq, diagnostics⟩
-          simpa only [afterDelimitedElement, symbol_absent .comma absent, Bool.false_eq_true, if_false,
-            symbol_present closing finish, if_true, List.append_nil] using result
+          simpa only [afterDelimitedElement, symbol_absent .comma absent, Bool.false_eq_true, ite_false,
+            symbol_present closing finish, ite_true, List.append_nil] using result
       | next commaSpan comma headParsed progress tailParsed =>
           rename_i afterComma afterElement value rest headEvents tailEvents
           have commaResult := symbol_eq_ok_of_exactTokenParses .comma context comma
@@ -748,8 +748,8 @@ theorem afterDelimitedElement_noTrailing_trace_success_complete
           rcases ih (value :: elementsRev) tailAtNext nextAdequate with
             ⟨output, tailResult, finalEq, tailEq⟩
           refine ⟨output, ?_, finalEq, ?_⟩
-          · simp only [afterDelimitedElement, commaPresent, if_true, commaResult, Bool.false_and,
-              Bool.false_eq_true, if_false, headResult, nextProgress]
+          · simp only [afterDelimitedElement, commaPresent, ite_true, commaResult, Bool.false_and,
+              Bool.false_eq_true, ite_false, headResult, nextProgress]
             simpa only [List.reverse_cons, List.append_assoc, List.singleton_append] using tailResult
           · rw [tailEq, headEq]; exact List.append_assoc _ _ _
 
@@ -785,7 +785,7 @@ theorem delimitedNoTrailing_trace_success_complete
         (input := { input with cursor := input.cursor + 1 }) finish
       refine ⟨{ input with cursor := input.cursor + 2 }, ?_, finish.2.symm, ?_⟩
       · simp only [delimitedNoTrailing, delimitedWithPolicy, markerResult, allowed, Bool.true_and,
-          finishPresent, if_true, closeDelimited, finishResult, List.reverse_nil]
+          finishPresent, ite_true, closeDelimited, finishResult, List.reverse_nil]
       · simp only [State.diagnostics, List.append_nil]
   | nonempty openingSpan closingSpan marker continues firstParsed progress tailParsed =>
       rename_i afterOpening afterFirst first rest firstEvents tailEvents
@@ -811,7 +811,7 @@ theorem delimitedNoTrailing_trace_success_complete
           tailAtNext adequate with ⟨output, result, finalEq, diagnostics⟩
       refine ⟨output, ?_, finalEq, ?_⟩
       · simp only [delimitedNoTrailing, delimitedWithPolicy, markerResult, guard, Bool.false_eq_true,
-          if_false, firstResult, nextProgress, if_true]
+          ite_false, firstResult, nextProgress, ite_true]
         simpa using result
       · rw [diagnostics, firstEq]; exact List.append_assoc _ _ _
 
@@ -909,7 +909,7 @@ theorem afterDelimitedElement_noTrailing_success_context
       unfold afterDelimitedElement at result
       by_cases commaPresent : isSymbol input .comma = true
       · rcases symbol_eq_ok_of_isSymbol_eq_true .comma context commaPresent with ⟨comma, commaResult⟩
-        simp only [commaPresent, if_true, commaResult, Bool.false_and, Bool.false_eq_true, if_false]
+        simp only [commaPresent, ite_true, commaResult, Bool.false_and, Bool.false_eq_true, ite_false]
           at result
         cases elementResult : element { input with cursor := input.cursor + 1 } with
         | invariant error => simp [elementResult] at result
@@ -922,7 +922,7 @@ theorem afterDelimitedElement_noTrailing_success_context
               exact ⟨tail.1.trans frame.1, tail.2.trans frame.2⟩
             · contradiction
       · have commaFalse : isSymbol input .comma = false := Bool.eq_false_iff.mpr commaPresent
-        simp only [commaFalse, Bool.false_eq_true, if_false] at result
+        simp only [commaFalse, Bool.false_eq_true, ite_false] at result
         split at result
         · rcases closeDelimited_success_trace_sound opening closing context elementsRev result with
             ⟨_, _, _, stateEq⟩
@@ -1002,14 +1002,14 @@ theorem afterDelimitedElement_trailing_reject_trace_sound
       by_cases commaPresent : isSymbol input .comma = true
       · rcases symbol_eq_ok_of_isSymbol_eq_true .comma context commaPresent with ⟨comma, commaResult⟩
         have commaParsed := symbol_success_exactTokenParses .comma context commaResult
-        simp only [commaPresent, if_true, commaResult, Bool.true_and] at result
+        simp only [commaPresent, ite_true, commaResult, Bool.true_and] at result
         by_cases closingPresent : isSymbol { input with cursor := input.cursor + 1 } closing = true
         · rcases symbol_eq_ok_of_isSymbol_eq_true closing context closingPresent with ⟨token, parsed⟩
-          simp only [closingPresent, if_true, closeDelimited, parsed] at result
+          simp only [closingPresent, ite_true, closeDelimited, parsed] at result
           contradiction
         · have closingFalse := Bool.eq_false_iff.mpr closingPresent
           have closingAbsent := symbolAbsentAt_of_isSymbol_eq_false closing closingFalse
-          simp only [closingFalse, Bool.false_eq_true, if_false] at result
+          simp only [closingFalse, Bool.false_eq_true, ite_false] at result
           cases childResult : element { input with cursor := input.cursor + 1 } with
           | invariant error => simp [childResult] at result
           | reject childFailure childRejected =>
@@ -1020,7 +1020,7 @@ theorem afterDelimitedElement_trailing_reject_trace_sound
           | ok value next =>
               simp only [childResult] at result
               by_cases progress : next.cursor > input.cursor + 1
-              · simp only [progress, if_true] at result
+              · simp only [progress, ite_true] at result
                 rcases ih (value :: elementsRev) next failure rejected result with ⟨tailEvents, tailRejected, tailEq⟩
                 rcases successSound childResult with ⟨childEvents, childParsed, childEq⟩
                 have frame := contextFrame childResult
@@ -1032,15 +1032,15 @@ theorem afterDelimitedElement_trailing_reject_trace_sound
                   .laterRejected comma.span commaParsed closingAbsent childParsed progress tailAtInput, ?_⟩
                 rw [tailEq, childEq, List.append_assoc]
                 rfl
-              · simp only [progress, if_false] at result
+              · simp only [progress, ite_false] at result
                 contradiction
       · have commaFalse := Bool.eq_false_iff.mpr commaPresent
-        simp only [commaFalse, Bool.false_eq_true, if_false] at result
+        simp only [commaFalse, Bool.false_eq_true, ite_false] at result
         by_cases closingPresent : isSymbol input closing = true
         · rcases symbol_eq_ok_of_isSymbol_eq_true closing context closingPresent with ⟨token, parsed⟩
           simp [closingPresent, closeDelimited, parsed] at result
         · have closingFalse := Bool.eq_false_iff.mpr closingPresent
-          simp only [closingFalse, Bool.false_eq_true, if_false] at result
+          simp only [closingFalse, Bool.false_eq_true, ite_false] at result
           have reported := rejectAt_reject_reports { head := .symbol .comma, tail := [.symbol closing] }
             context result
           unfold rejectAt at result
@@ -1082,7 +1082,7 @@ theorem delimited_reject_trace_sound
         simp [emptyClose, closeDelimited, parsed] at result
       · have emptyFalse := Bool.eq_false_iff.mpr emptyClose
         have continues := preferredCloseNotTaken_of_guard_false closing allowEmpty emptyFalse
-        simp only [emptyFalse, Bool.false_eq_true, if_false] at result
+        simp only [emptyFalse, Bool.false_eq_true, ite_false] at result
         cases childResult : element afterOpening with
         | invariant error => simp [childResult] at result
         | reject childFailure childRejected =>
@@ -1095,7 +1095,7 @@ theorem delimited_reject_trace_sound
         | ok value next =>
             simp only [childResult] at result
             by_cases progress : next.cursor > afterOpening.cursor
-            · simp only [progress, if_true] at result
+            · simp only [progress, ite_true] at result
               rcases afterDelimitedElement_trailing_reject_trace_sound successSound rejectSound contextFrame
                   closing context phase openingToken (afterOpening.remainingCount + 1) [value] next
                   failure rejected result with ⟨tailEvents, tailRejected, tailEq⟩
@@ -1111,7 +1111,7 @@ theorem delimited_reject_trace_sound
                 .tailRejected openingToken.span openingParsed continues childAtInput progress tailAtInput, ?_⟩
               rw [tailEq, childEq, List.append_assoc]
               simp only [shape, State.diagnostics]
-            · simp only [progress, if_false] at result
+            · simp only [progress, ite_false] at result
               contradiction
 
 end Solcore.Syntax.Parser
@@ -1159,7 +1159,7 @@ theorem afterDelimitedElement_trailing_trace_reject_complete
           rcases (rejectAt_reports_iff (alpha := DelimitedList α)).mp reported with ⟨failure, result, reportEq⟩
           exact ⟨failure, input, by
             simp only [afterDelimitedElement, symbol_absent .comma commaAbsent, Bool.false_eq_true,
-              if_false, symbol_absent closing closingAbsent, result], rfl, reportEq, by simp⟩
+              ite_false, symbol_absent closing closingAbsent, result], rfl, reportEq, by simp⟩
       | elementRejected commaSpan commaParsed closingAbsent childRejected =>
           have commaResult := symbol_eq_ok_of_exactTokenParses .comma context commaParsed
           have commaPresent := symbol_present .comma commaParsed
@@ -1169,8 +1169,8 @@ theorem afterDelimitedElement_trailing_trace_reject_complete
           rcases rejectComplete (input := { input with cursor := input.cursor + 1 }) childRejected with
             ⟨failure, rejected, result, afterEq, reportEq, diagnostics⟩
           exact ⟨failure, rejected, by
-            simp only [afterDelimitedElement, commaPresent, if_true, commaResult,
-              Bool.true_and, closingFalse, Bool.false_eq_true, if_false, result], afterEq, reportEq, diagnostics⟩
+            simp only [afterDelimitedElement, commaPresent, ite_true, commaResult,
+              Bool.true_and, closingFalse, Bool.false_eq_true, ite_false, result], afterEq, reportEq, diagnostics⟩
       | laterRejected commaSpan commaParsed closingAbsent childParsed progress tailRejected =>
           rename_i afterComma afterElement value childEvents tailEvents
           have commaResult := symbol_eq_ok_of_exactTokenParses .comma context commaParsed
@@ -1193,8 +1193,8 @@ theorem afterDelimitedElement_trailing_trace_reject_complete
           rcases ih (value :: elementsRev) tailAtNext nextAdequate with
             ⟨failure, rejected, tailResult, afterEq, reportEq, diagnostics⟩
           refine ⟨failure, rejected, ?_, afterEq, reportEq, ?_⟩
-          · simp only [afterDelimitedElement, commaPresent, if_true, commaResult, Bool.true_and, closingFalse,
-              Bool.false_eq_true, if_false, childResult, nextProgress]
+          · simp only [afterDelimitedElement, commaPresent, ite_true, commaResult, Bool.true_and, closingFalse,
+              Bool.false_eq_true, ite_false, childResult, nextProgress]
             exact tailResult
           · rw [diagnostics, childEq, List.append_assoc]
             rfl
@@ -1224,7 +1224,7 @@ theorem delimited_trace_reject_complete
         ⟨failure, rejected, result, afterEq, reportEq, diagnostics⟩
       exact ⟨failure, rejected, by
         simp only [delimited, delimitedWithPolicy, openingResult, guard,
-          Bool.false_eq_true, if_false, result], afterEq, reportEq, diagnostics⟩
+          Bool.false_eq_true, ite_false, result], afterEq, reportEq, diagnostics⟩
   | tailRejected openingSpan openingParsed continues childParsed progress tailRejected =>
       rename_i afterOpening afterFirst value childEvents tailEvents
       have openingResult := symbol_eq_ok_of_exactTokenParses opening context openingParsed
@@ -1249,7 +1249,7 @@ theorem delimited_trace_reject_complete
           tailAtNext adequate with ⟨failure, rejected, tailResult, afterEq, reportEq, diagnostics⟩
       refine ⟨failure, rejected, ?_, afterEq, reportEq, ?_⟩
       · simp only [delimited, delimitedWithPolicy, openingResult, guard, Bool.false_eq_true,
-          if_false, childResult, nextProgress, if_true]
+          ite_false, childResult, nextProgress, ite_true]
         exact tailResult
       · rw [diagnostics, childEq, List.append_assoc]
         rfl
@@ -1477,7 +1477,7 @@ theorem afterDelimitedElement_trailing_success_trace_sound
       unfold afterDelimitedElement at result
       by_cases commaPresent : isSymbol input .comma = true
       · rcases symbol_eq_ok_of_isSymbol_eq_true .comma context commaPresent with ⟨comma, commaResult⟩
-        simp only [commaPresent, if_true, commaResult, Bool.true_and] at result
+        simp only [commaPresent, ite_true, commaResult, Bool.true_and] at result
         split at result
         · rcases closeDelimited_success_trace_sound opening closing context elementsRev result with
             ⟨closingSpan, closingParsed, valuesEq, stateEq⟩
@@ -1505,7 +1505,7 @@ theorem afterDelimitedElement_trailing_success_trace_sound
                 · rw [tailEq, headEq]; exact List.append_assoc _ _ _
               · contradiction
       · have commaFalse : isSymbol input .comma = false := Bool.eq_false_iff.mpr commaPresent
-        simp only [commaFalse, Bool.false_eq_true, if_false] at result
+        simp only [commaFalse, Bool.false_eq_true, ite_false] at result
         split at result
         · rcases closeDelimited_success_trace_sound opening closing context elementsRev result with
             ⟨closingSpan, closingParsed, valuesEq, stateEq⟩
@@ -1607,8 +1607,8 @@ theorem afterDelimitedElement_trailing_trace_success_complete
           rcases (closeDelimited_trace_success_iff opening closing context elementsRev).mp
               ⟨⟨closingSpan, finish, rfl⟩, rfl⟩ with ⟨output, result, afterEq, diagnostics⟩
           refine ⟨output, ?_, afterEq, diagnostics⟩
-          simpa only [afterDelimitedElement, symbol_absent .comma absent, Bool.false_eq_true, if_false,
-            symbol_present closing finish, if_true, List.append_nil] using result
+          simpa only [afterDelimitedElement, symbol_absent .comma absent, Bool.false_eq_true, ite_false,
+            symbol_present closing finish, ite_true, List.append_nil] using result
       | trailing commaSpan comma finish =>
           have commaResult := symbol_eq_ok_of_exactTokenParses .comma context comma
           have commaPresent := symbol_present .comma comma
@@ -1617,9 +1617,9 @@ theorem afterDelimitedElement_trailing_trace_success_complete
               (input := { input with cursor := input.cursor + 1 })).mp
               ⟨⟨closingSpan, finish, rfl⟩, rfl⟩ with ⟨output, result, afterEq, diagnostics⟩
           refine ⟨output, ?_, afterEq, diagnostics⟩
-          simpa only [afterDelimitedElement, commaPresent, if_true, commaResult, Bool.true_and,
+          simpa only [afterDelimitedElement, commaPresent, ite_true, commaResult, Bool.true_and,
             symbol_present closing (input := { input with cursor := input.cursor + 1 }) finish,
-            if_true, List.append_nil] using result
+            ite_true, List.append_nil] using result
       | next commaSpan comma closingAbsent headParsed progress tailParsed =>
           rename_i afterComma afterElement value rest headEvents tailEvents
           have commaResult := symbol_eq_ok_of_exactTokenParses .comma context comma
@@ -1640,9 +1640,9 @@ theorem afterDelimitedElement_trailing_trace_success_complete
           rcases ih (value :: elementsRev) tailAtNext nextAdequate with
             ⟨output, tailResult, finalEq, tailEq⟩
           refine ⟨output, ?_, finalEq, ?_⟩
-          · simp only [afterDelimitedElement, commaPresent, if_true, commaResult, Bool.true_and,
+          · simp only [afterDelimitedElement, commaPresent, ite_true, commaResult, Bool.true_and,
               symbol_absent closing (input := { input with cursor := input.cursor + 1 }) closingAbsent,
-              Bool.false_eq_true, if_false, headResult, nextProgress]
+              Bool.false_eq_true, ite_false, headResult, nextProgress]
             simpa only [List.reverse_cons, List.append_assoc, List.singleton_append] using tailResult
           · rw [tailEq, headEq]; exact List.append_assoc _ _ _
 
@@ -1678,7 +1678,7 @@ theorem delimited_trace_success_complete
         (input := { input with cursor := input.cursor + 1 }) finish
       refine ⟨{ input with cursor := input.cursor + 2 }, ?_, finish.2.symm, ?_⟩
       · simp only [delimited, delimitedWithPolicy, markerResult, allowed, Bool.true_and,
-          finishPresent, if_true, closeDelimited, finishResult, List.reverse_nil]
+          finishPresent, ite_true, closeDelimited, finishResult, List.reverse_nil]
       · simp only [State.diagnostics, List.append_nil]
   | nonempty openingSpan closingSpan marker continues firstParsed progress tailParsed =>
       rename_i afterOpening afterFirst first rest firstEvents tailEvents
@@ -1704,7 +1704,7 @@ theorem delimited_trace_success_complete
           tailAtNext adequate with ⟨output, result, finalEq, diagnostics⟩
       refine ⟨output, ?_, finalEq, ?_⟩
       · simp only [delimited, delimitedWithPolicy, markerResult, guard, Bool.false_eq_true,
-          if_false, firstResult, nextProgress, if_true]
+          ite_false, firstResult, nextProgress, ite_true]
         simpa using result
       · rw [diagnostics, firstEq]; exact List.append_assoc _ _ _
 
@@ -1802,7 +1802,7 @@ theorem afterDelimitedElement_trailing_success_context
       unfold afterDelimitedElement at result
       by_cases commaPresent : isSymbol input .comma = true
       · rcases symbol_eq_ok_of_isSymbol_eq_true .comma context commaPresent with ⟨comma, commaResult⟩
-        simp only [commaPresent, if_true, commaResult, Bool.true_and] at result
+        simp only [commaPresent, ite_true, commaResult, Bool.true_and] at result
         split at result
         · rcases closeDelimited_success_trace_sound opening closing context elementsRev result with
             ⟨_, _, _, stateEq⟩
@@ -1818,7 +1818,7 @@ theorem afterDelimitedElement_trailing_success_context
                 exact ⟨tail.1.trans frame.1, tail.2.trans frame.2⟩
               · contradiction
       · have commaFalse : isSymbol input .comma = false := Bool.eq_false_iff.mpr commaPresent
-        simp only [commaFalse, Bool.false_eq_true, if_false] at result
+        simp only [commaFalse, Bool.false_eq_true, ite_false] at result
         split at result
         · rcases closeDelimited_success_trace_sound opening closing context elementsRev result with
             ⟨_, _, _, stateEq⟩

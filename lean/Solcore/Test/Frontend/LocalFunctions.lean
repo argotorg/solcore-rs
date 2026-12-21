@@ -808,7 +808,7 @@ private theorem counted (app : Bool) (n : Nat) (argument captured : Core.Value) 
   cases app
   · exact .pure (.identifier (.tail (by decide) .head) .head)
   · have count : 3 * n + 6 = 1 + 1 + (3 * n + 1) + 3 := by omega
-    rw [cost, if_pos rfl, count]
+    rw [cost, ite_eq_left rfl, count]
     exact .application (.call (.identifier .head (.tail (by decide) .head))
       (.identifier (.tail (by decide) .head) .head) (bodyPath n 1 argument [captured] captured store [] rfl))
 private theorem manual (app : Bool) (n : Nat) (argument captured : Core.Value) (store : Core.Store) (k : List Core.Frame) :

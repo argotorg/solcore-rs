@@ -67,7 +67,7 @@ private theorem addressByteModulusProperties : addressModulus = 256 ^ 20 := by
 @[simp] theorem decodeAddressBytesBE?_encodeAddressBytesBE (value : Address) :
     decodeAddressBytesBE? (encodeAddressBytesBE value) = some value := by
   unfold decodeAddressBytesBE?
-  rw [dif_pos (encodeAddressBytesBE_size value)]
+  rw [dite_eq_left (encodeAddressBytesBE_size value)]
   let decodedDigits : FixedRadix.Digits 256 20 :=
     ⟨(encodeAddressBytesBE value).data.map UInt8.toFin, by simp⟩
   have digitsEqual :
@@ -136,7 +136,7 @@ theorem decodeAddressBytesBE?_success_iff (bytes : ByteArray) :
     next _ => contradiction
   · intro lengthEq
     unfold decodeAddressBytesBE?
-    rw [dif_pos lengthEq]
+    rw [dite_eq_left lengthEq]
     exact ⟨_, rfl⟩
 
 theorem encodeAddressBytesBE_injective :

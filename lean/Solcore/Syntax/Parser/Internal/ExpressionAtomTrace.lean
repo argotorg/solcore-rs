@@ -29,7 +29,7 @@ namespace Solcore.Syntax.Parser
 private theorem peek_of_token {input : State} {token : Token}
     (present : DeclarativeGrammar.TokenAt input.tokens input.window.endIndex input.cursor token) :
     input.peek? = some token := by
-  simp only [State.peek?, present.1, if_true, present.2]
+  simp only [State.peek?, present.1, ite_true, present.2]
 
 theorem coreLiteral_eq_ok_of_ordinary
     {input : State} {literal : CoreLiteral} {after : DeclarativeGrammar.Remainder}
@@ -366,7 +366,7 @@ theorem isBooleanValue_true_of_booleanParses
       change input.cursor < input.window.endIndex ∧
         input.tokens[input.cursor]? = some { span, value := .keyword .trueKw } at token
       have found : input.peek? = some { span, value := .keyword .trueKw } := by
-        simp only [State.peek?, token.1, if_true, token.2]
+        simp only [State.peek?, token.1, ite_true, token.2]
       simp only [isBooleanValue, isKeyword, State.peekKind?, found, Option.map_some]
       rfl
   | falseKeyword token =>
@@ -374,7 +374,7 @@ theorem isBooleanValue_true_of_booleanParses
       change input.cursor < input.window.endIndex ∧
         input.tokens[input.cursor]? = some { span, value := .keyword .falseKw } at token
       have found : input.peek? = some { span, value := .keyword .falseKw } := by
-        simp only [State.peek?, token.1, if_true, token.2]
+        simp only [State.peek?, token.1, ite_true, token.2]
       simp only [isBooleanValue, isKeyword, State.peekKind?, found, Option.map_some]
       rfl
 
@@ -402,7 +402,7 @@ theorem booleanAbsent_of_isBooleanValue_false {input : State}
 theorem expressionName_eq_identifier_of_booleanAbsent {input : State}
     (absent : DeclarativeGrammar.BooleanPatternAbsentAt input.declarativeRemainder) :
     expressionName input = identifier .expression input := by
-  simp only [expressionName, isBooleanValue_false_of_absent absent, Bool.false_eq_true, if_false]
+  simp only [expressionName, isBooleanValue_false_of_absent absent, Bool.false_eq_true, ite_false]
 
 theorem expressionName_success_trace_sound
     {input output : State} {name : Identifier}
@@ -413,11 +413,11 @@ theorem expressionName_success_trace_sound
   unfold expressionName at result
   cases present : isBooleanValue input with
   | true =>
-      simp only [present, if_true] at result
+      simp only [present, ite_true] at result
       exact ⟨[], .boolean ⟨booleanIdentifier_success_sound result, rfl⟩,
         by simpa only [List.append_nil] using booleanIdentifier_success_diagnostics_eq result⟩
   | false =>
-      simp only [present, Bool.false_eq_true, if_false] at result
+      simp only [present, Bool.false_eq_true, ite_false] at result
       rcases identifier_success_trace_sound .expression result with ⟨trace, parsed, events⟩
       exact ⟨trace, .identifier (booleanAbsent_of_isBooleanValue_false present) parsed, events⟩
 
@@ -432,7 +432,7 @@ theorem expressionName_trace_success_complete
   | boolean parsed =>
       rcases booleanIdentifier_trace_success_iff.mp parsed with ⟨output, result, afterEq, events⟩
       exact ⟨output, by simp only [expressionName, isBooleanValue_true_of_booleanParses parsed.1,
-        if_true, result], afterEq, events⟩
+        ite_true, result], afterEq, events⟩
   | identifier absent parsed =>
       rcases (identifier_trace_success_iff .expression).mp parsed with ⟨output, result, afterEq, events⟩
       exact ⟨output, (expressionName_eq_identifier_of_booleanAbsent absent).trans result, afterEq, events⟩

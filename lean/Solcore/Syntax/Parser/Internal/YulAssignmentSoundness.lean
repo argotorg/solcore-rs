@@ -328,7 +328,7 @@ theorem optionalYulCallArguments_success_ordinary_sound
         next.declarativeRemainder := by
   unfold optionalYulCallArguments at result
   by_cases present : isSymbol input .leftParen = true
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     unfold orElse at result
     cases argumentsResult : delimited .leftParen .rightParen true nested
         .yulExpression .yul input with
@@ -352,7 +352,7 @@ theorem optionalYulCallArguments_success_ordinary_sound
               nestedShape argumentsResult)
   · have absent : isSymbol input .leftParen = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false] at result
+    simp only [absent, Bool.false_eq_true, ite_false] at result
     cases result
     exact .absent (symbolAbsentAt_of_isSymbol_eq_false .leftParen absent)
 
@@ -674,13 +674,13 @@ theorem recoverAux_success_ordinary_sound (first : SourceSpan) :
       intro last input expression output result
       unfold recoverAux at result
       by_cases boundary : isBoundary input = true
-      · simp only [boundary, if_true] at result
+      · simp only [boundary, ite_true] at result
         unfold finishRecovered at result
         cases result
         exact .stop (yulExpressionRejects_of_isBoundary input boundary)
       · have boundaryFalse : isBoundary input = false :=
           Bool.eq_false_iff.mpr boundary
-        simp only [boundaryFalse, Bool.false_eq_true, if_false] at result
+        simp only [boundaryFalse, Bool.false_eq_true, ite_false] at result
         cases advanced : input.advance? with
         | none =>
             simp only [advanced] at result
@@ -757,11 +757,11 @@ theorem layer_success_ordinary_sound
               (afterToken.emit failure.toDiagnostic)
         | none => .reject failure input) = .ok expression output at result
       by_cases boundary : isBoundary input = true
-      · simp only [boundary, if_true] at result
+      · simp only [boundary, ite_true] at result
         contradiction
       · have boundaryFalse : isBoundary input = false :=
           Bool.eq_false_iff.mpr boundary
-        simp only [boundaryFalse, Bool.false_eq_true, if_false] at result
+        simp only [boundaryFalse, Bool.false_eq_true, ite_false] at result
         cases advanced : input.advance? with
         | none => simp [advanced] at result
         | some pair =>
@@ -1075,7 +1075,7 @@ private theorem keyword_eq_ok_of_isKeyword_eq_true_variant (value : HardKeyword)
       change (token.value == .keyword value) = true at present
       refine ⟨token, ?_⟩
       unfold keyword acceptToken
-      simp only [found, present, if_true]
+      simp only [found, present, ite_true]
 
 private theorem keyword_reject_tokenKindAbsentAt_variant (value : HardKeyword)
     (context : ParseContext) {input rejected : State} {failure : Failure}
@@ -1461,7 +1461,7 @@ theorem yulStatementCore_success_sound
         next.declarativeRemainder := by
   unfold yulStatementCore at result
   by_cases blockPresent : isSymbol input .leftBrace
-  · simp only [blockPresent, if_true] at result
+  · simp only [blockPresent, ite_true] at result
     have primary :=
       recognizedYulStatementOrFallback_primary_of_diagnosticFree_success
         (yulBlockStatement nested) yulExpressionStatement result diagnosticFree
@@ -1469,13 +1469,13 @@ theorem yulStatementCore_success_sound
       statementParses nestedReflects nestedSound diagnosticFree primary)
   · have blockFalse : isSymbol input .leftBrace = false :=
       Bool.eq_false_iff.mpr blockPresent
-    simp only [blockFalse, Bool.false_eq_true, if_false] at result
+    simp only [blockFalse, Bool.false_eq_true, ite_false] at result
     have beforeLet : DeclarativeGrammar.YulStatementCorePrefixAbsent
         input.declarativeRemainder .letGuard :=
       .afterBlock .start
         (symbolAbsentAt_of_isSymbol_eq_false .leftBrace blockFalse)
     by_cases letPresent : isKeyword input .letKw
-    · simp only [letPresent, if_true] at result
+    · simp only [letPresent, ite_true] at result
       have primary :=
         recognizedYulStatementOrFallback_primary_of_diagnosticFree_success
           yulLetStatement yulExpressionStatement result diagnosticFree
@@ -1483,13 +1483,13 @@ theorem yulStatementCore_success_sound
         expressionSound diagnosticFree primary)
     · have letFalse : isKeyword input .letKw = false :=
         Bool.eq_false_iff.mpr letPresent
-      simp only [letFalse, Bool.false_eq_true, if_false] at result
+      simp only [letFalse, Bool.false_eq_true, ite_false] at result
       have beforeIf : DeclarativeGrammar.YulStatementCorePrefixAbsent
           input.declarativeRemainder .ifGuard :=
         .afterLet beforeLet
           (keywordAbsentAt_of_isKeyword_eq_false .letKw letFalse)
       by_cases ifPresent : isKeyword input .ifKw
-      · simp only [ifPresent, if_true] at result
+      · simp only [ifPresent, ite_true] at result
         have primary :=
           recognizedYulStatementOrFallback_primary_of_diagnosticFree_success
             (yulIfStatement nested) yulExpressionStatement result
@@ -1499,13 +1499,13 @@ theorem yulStatementCore_success_sound
             expressionSound diagnosticFree primary)
       · have ifFalse : isKeyword input .ifKw = false :=
           Bool.eq_false_iff.mpr ifPresent
-        simp only [ifFalse, Bool.false_eq_true, if_false] at result
+        simp only [ifFalse, Bool.false_eq_true, ite_false] at result
         have beforeFor : DeclarativeGrammar.YulStatementCorePrefixAbsent
             input.declarativeRemainder .forGuard :=
           .afterIf beforeIf
             (keywordAbsentAt_of_isKeyword_eq_false .ifKw ifFalse)
         by_cases forPresent : isKeyword input .forKw
-        · simp only [forPresent, if_true] at result
+        · simp only [forPresent, ite_true] at result
           have primary :=
             recognizedYulStatementOrFallback_primary_of_diagnosticFree_success
               (yulForStatement nested) yulExpressionStatement result
@@ -1515,13 +1515,13 @@ theorem yulStatementCore_success_sound
               expressionSound diagnosticFree primary)
         · have forFalse : isKeyword input .forKw = false :=
             Bool.eq_false_iff.mpr forPresent
-          simp only [forFalse, Bool.false_eq_true, if_false] at result
+          simp only [forFalse, Bool.false_eq_true, ite_false] at result
           have beforeSwitch : DeclarativeGrammar.YulStatementCorePrefixAbsent
               input.declarativeRemainder .switchGuard :=
             .afterFor beforeFor
               (keywordAbsentAt_of_isKeyword_eq_false .forKw forFalse)
           by_cases switchPresent : isKeyword input .switchKw
-          · simp only [switchPresent, if_true] at result
+          · simp only [switchPresent, ite_true] at result
             have primary :=
               recognizedYulStatementOrFallback_primary_of_diagnosticFree_success
                 (yulSwitchStatement nested) yulExpressionStatement result
@@ -1531,14 +1531,14 @@ theorem yulStatementCore_success_sound
                 nestedSound expressionSound diagnosticFree primary)
           · have switchFalse : isKeyword input .switchKw = false :=
               Bool.eq_false_iff.mpr switchPresent
-            simp only [switchFalse, Bool.false_eq_true, if_false] at result
+            simp only [switchFalse, Bool.false_eq_true, ite_false] at result
             have beforeFunction :
                 DeclarativeGrammar.YulStatementCorePrefixAbsent
                   input.declarativeRemainder .functionGuard :=
               .afterSwitch beforeSwitch
                 (keywordAbsentAt_of_isKeyword_eq_false .switchKw switchFalse)
             by_cases functionPresent : isKeyword input .functionKw
-            · simp only [functionPresent, if_true] at result
+            · simp only [functionPresent, ite_true] at result
               have primary :=
                 recognizedYulStatementOrFallback_primary_of_diagnosticFree_success
                   (yulFunctionStatement nested) yulExpressionStatement result
@@ -1548,7 +1548,7 @@ theorem yulStatementCore_success_sound
                   nestedReflects nestedSound diagnosticFree primary)
             · have functionFalse : isKeyword input .functionKw = false :=
                 Bool.eq_false_iff.mpr functionPresent
-              simp only [functionFalse, Bool.false_eq_true, if_false]
+              simp only [functionFalse, Bool.false_eq_true, ite_false]
                 at result
               have beforeReturn :
                   DeclarativeGrammar.YulStatementCorePrefixAbsent
@@ -1557,7 +1557,7 @@ theorem yulStatementCore_success_sound
                   (keywordAbsentAt_of_isKeyword_eq_false .functionKw
                     functionFalse)
               by_cases returnPresent : isKeyword input .returnKw
-              · simp only [returnPresent, if_true] at result
+              · simp only [returnPresent, ite_true] at result
                 have primary :=
                   recognizedYulStatementOrFallback_primary_of_diagnosticFree_success
                     yulReturnBuiltin yulExpressionStatement result
@@ -1567,7 +1567,7 @@ theorem yulStatementCore_success_sound
                     expressionSound diagnosticFree primary)
               · have returnFalse : isKeyword input .returnKw = false :=
                   Bool.eq_false_iff.mpr returnPresent
-                simp only [returnFalse, Bool.false_eq_true, if_false] at result
+                simp only [returnFalse, Bool.false_eq_true, ite_false] at result
                 have beforeLeave :
                     DeclarativeGrammar.YulStatementCorePrefixAbsent
                       input.declarativeRemainder .leaveGuard :=
@@ -1575,7 +1575,7 @@ theorem yulStatementCore_success_sound
                     (keywordAbsentAt_of_isKeyword_eq_false .returnKw
                       returnFalse)
                 by_cases leavePresent : isKeyword input .leaveKw
-                · simp only [leavePresent, if_true] at result
+                · simp only [leavePresent, ite_true] at result
                   have primary :=
                     recognizedYulStatementOrFallback_primary_of_diagnosticFree_success
                       (yulControlToken .leaveKw .leave) yulExpressionStatement
@@ -1584,7 +1584,7 @@ theorem yulStatementCore_success_sound
                     (yulControlToken_success_sound .leaveKw .leave primary)
                 · have leaveFalse : isKeyword input .leaveKw = false :=
                     Bool.eq_false_iff.mpr leavePresent
-                  simp only [leaveFalse, Bool.false_eq_true, if_false] at result
+                  simp only [leaveFalse, Bool.false_eq_true, ite_false] at result
                   have beforeBreak :
                       DeclarativeGrammar.YulStatementCorePrefixAbsent
                         input.declarativeRemainder .breakGuard :=
@@ -1592,7 +1592,7 @@ theorem yulStatementCore_success_sound
                       (keywordAbsentAt_of_isKeyword_eq_false .leaveKw
                         leaveFalse)
                   by_cases breakPresent : isKeyword input .breakKw
-                  · simp only [breakPresent, if_true] at result
+                  · simp only [breakPresent, ite_true] at result
                     have primary :=
                       recognizedYulStatementOrFallback_primary_of_diagnosticFree_success
                         (yulControlToken .breakKw .break) yulExpressionStatement
@@ -1601,7 +1601,7 @@ theorem yulStatementCore_success_sound
                       (yulControlToken_success_sound .breakKw .break primary)
                   · have breakFalse : isKeyword input .breakKw = false :=
                       Bool.eq_false_iff.mpr breakPresent
-                    simp only [breakFalse, Bool.false_eq_true, if_false]
+                    simp only [breakFalse, Bool.false_eq_true, ite_false]
                       at result
                     have beforeContinue :
                         DeclarativeGrammar.YulStatementCorePrefixAbsent
@@ -1610,7 +1610,7 @@ theorem yulStatementCore_success_sound
                         (keywordAbsentAt_of_isKeyword_eq_false .breakKw
                           breakFalse)
                     by_cases continuePresent : isKeyword input .continueKw
-                    · simp only [continuePresent, if_true] at result
+                    · simp only [continuePresent, ite_true] at result
                       have primary :=
                         recognizedYulStatementOrFallback_primary_of_diagnosticFree_success
                           (yulControlToken .continueKw .continue)
@@ -1621,7 +1621,7 @@ theorem yulStatementCore_success_sound
                     · have continueFalse :
                           isKeyword input .continueKw = false :=
                         Bool.eq_false_iff.mpr continuePresent
-                      simp only [continueFalse, Bool.false_eq_true, if_false]
+                      simp only [continueFalse, Bool.false_eq_true, ite_false]
                         at result
                       have beforeName :
                           DeclarativeGrammar.YulStatementCorePrefixAbsent
@@ -1630,7 +1630,7 @@ theorem yulStatementCore_success_sound
                           (keywordAbsentAt_of_isKeyword_eq_false .continueKw
                             continueFalse)
                       by_cases namePresent : startsYulName input
-                      · simp only [namePresent, if_true] at result
+                      · simp only [namePresent, ite_true] at result
                         have nameStart :=
                           yulNameStartAt_of_startsYulName_eq_true namePresent
                         unfold orElse at result
@@ -1652,7 +1652,7 @@ theorem yulStatementCore_success_sound
                                   result))
                       · have nameFalse : startsYulName input = false :=
                           Bool.eq_false_iff.mpr namePresent
-                        simp only [nameFalse, Bool.false_eq_true, if_false]
+                        simp only [nameFalse, Bool.false_eq_true, ite_false]
                           at result
                         have beforeFallback :
                             DeclarativeGrammar.YulStatementCorePrefixAbsent
@@ -1917,12 +1917,12 @@ theorem yulStatementLayer_success_ordinary_sound
         | none => .reject failure rewound) = .ok statement output at result
       by_cases boundary :
           (rewound.atEnd || isSymbol rewound .rightBrace) = true
-      · simp only [boundary, if_true] at result
+      · simp only [boundary, ite_true] at result
         contradiction
       · have boundaryFalse :
             (rewound.atEnd || isSymbol rewound .rightBrace) = false :=
           Bool.eq_false_iff.mpr boundary
-        simp only [boundaryFalse, Bool.false_eq_true, if_false] at result
+        simp only [boundaryFalse, Bool.false_eq_true, ite_false] at result
         cases advanced : rewound.advance? with
         | none => simp [advanced] at result
         | some pair =>
@@ -1980,7 +1980,7 @@ theorem yulStatementLayer_reject_sound
           .reject failure rejected at result
       by_cases boundary :
           (rewound.atEnd || isSymbol rewound .rightBrace) = true
-      · simp only [boundary, if_true] at result
+      · simp only [boundary, ite_true] at result
         have stateEq := reject_state_eq result
         rw [← stateEq]
         simpa [rewound, State.declarativeRemainder, failedShape.1,
@@ -1989,7 +1989,7 @@ theorem yulStatementLayer_reject_sound
       · have boundaryFalse :
             (rewound.atEnd || isSymbol rewound .rightBrace) = false :=
           Bool.eq_false_iff.mpr boundary
-        simp only [boundaryFalse, Bool.false_eq_true, if_false] at result
+        simp only [boundaryFalse, Bool.false_eq_true, ite_false] at result
         cases advanced : rewound.advance? with
         | none =>
             simp only [advanced] at result

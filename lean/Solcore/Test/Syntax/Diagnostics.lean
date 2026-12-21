@@ -1956,7 +1956,7 @@ private theorem tail_rejected :
       .reject missingDelimiter finalState := by
   have commaAbsent : isSymbol finalState .comma = false := rfl
   have closingAbsent : isSymbol finalState .rightParen = false := rfl
-  simp only [afterDelimitedElement, commaAbsent, closingAbsent, Bool.false_eq_true, if_false]
+  simp only [afterDelimitedElement, commaAbsent, closingAbsent, Bool.false_eq_true, ite_false]
   rfl
 
 /-- At EOF the synthetic child advances by ten, replaces all prior events,
@@ -1976,7 +1976,7 @@ theorem exact_rejection_after_rewriting (prior : List ParseDiagnostic) :
   refine ⟨?_, rfl, rfl⟩
   unfold delimited delimitedWithPolicy
   rw [opening]
-  simp only [Bool.false_and, Bool.false_eq_true, if_false]
+  simp only [Bool.false_and, Bool.false_eq_true, ite_false]
   rw [child]
   change afterDelimitedElement rewritingChild .rightParen true .typeExpr .typeExpr openingToken 1 [7] finalState = _
   exact tail_rejected

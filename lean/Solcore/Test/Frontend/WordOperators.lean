@@ -4426,9 +4426,9 @@ theorem arithmetic_comparison_selects_a_branch_with_exact_cost
       store guarded (.word (if left.mul right > right then left.sub right else left)) store
       (if left.mul right > right then 16 else 12) := by
     by_cases selected : left.mul right > right
-    · simp only [if_pos selected]
+    · simp only [ite_eq_left selected]
       exact .ifTrue (by simpa [selected] using guardCost) (.subtract leftCost rightCost)
-    · simp only [if_neg selected]
+    · simp only [ite_eq_right selected]
       exact .ifFalse (by simpa [selected] using guardCost) leftCost
   refine ⟨typing, accepted, evaluation, ?_⟩
   intro fuel

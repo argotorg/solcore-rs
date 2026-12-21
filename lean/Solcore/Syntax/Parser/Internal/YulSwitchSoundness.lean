@@ -209,20 +209,20 @@ theorem caseList_success_sound
       unfold caseList at result
       cases casePresent : isKeyword input .caseKw with
       | false =>
-          simp only [casePresent, Bool.false_eq_true, if_false] at result
+          simp only [casePresent, Bool.false_eq_true, ite_false] at result
           cases result
           exact ⟨[], by simp,
             .done (keywordAbsentAt_of_isKeyword_eq_false .caseKw casePresent),
             diagnosticFree⟩
       | true =>
-          simp only [casePresent, if_true] at result
+          simp only [casePresent, ite_true] at result
           cases armResult : caseArm statement input with
           | invariant error => simp [armResult] at result
           | reject failure rejected => simp [armResult] at result
           | ok arm afterArm =>
               simp only [armResult] at result
               by_cases progress : afterArm.cursor > input.cursor
-              · simp only [progress, if_true] at result
+              · simp only [progress, ite_true] at result
                 rcases inductionHypothesis (arm :: casesRev) afterArm cases
                     next diagnosticFree result with
                   ⟨suffix, casesEq, tailGrammar, afterArmFree⟩
@@ -238,7 +238,7 @@ theorem caseList_success_sound
                     tailGrammar,
                   inputFree⟩
                 simpa [List.reverse_cons, List.append_assoc] using casesEq
-              · simp only [progress, if_false] at result
+              · simp only [progress, ite_false] at result
                 contradiction
 
 /-- Optional default success retains exact keyword priority and its block. -/
@@ -261,7 +261,7 @@ theorem optionalDefault_success_sound
   unfold optionalDefault getState at result
   simp only [bind] at result
   by_cases present : isKeyword input .defaultKw
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     rcases bind_ok_components result with
       ⟨marker, afterMarker, markerResult, bodyStage⟩
     rcases bind_ok_components bodyStage with
@@ -273,7 +273,7 @@ theorem optionalDefault_success_sound
         statementSound diagnosticFree bodyResult)
   · have absent : isKeyword input .defaultKw = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent
       (keywordAbsentAt_of_isKeyword_eq_false .defaultKw absent)

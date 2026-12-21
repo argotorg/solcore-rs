@@ -1568,7 +1568,7 @@ private theorem lookup_none (substitution : ParameterSubstitution) (parameter : 
   | cons head tail ih =>
     obtain ⟨other, type⟩ := head
     simp only [List.map_cons, List.mem_cons, not_or] at missing
-    simp only [ParameterSubstitution.lookup?, if_neg (Ne.symm missing.1)]
+    simp only [ParameterSubstitution.lookup?, ite_eq_right (Ne.symm missing.1)]
     exact ih missing.2
 
 private theorem mapped_lookup_congr (left right : ParameterSubstitution)

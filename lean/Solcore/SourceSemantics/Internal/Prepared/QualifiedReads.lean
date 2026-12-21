@@ -282,7 +282,7 @@ theorem metadata_bindings {caller : Specialized}
   | none => simp only [ownedEq] at nodeChecked; cases nodeChecked
   | some owned =>
     have notEmpty : binder.schemeRequirements.isEmpty = false := List.isEmpty_eq_false_iff.mpr qualified
-    simp only [ownedEq, found, notEmpty, Bool.false_eq_true, if_false] at nodeChecked
+    simp only [ownedEq, found, notEmpty, Bool.false_eq_true, ite_false] at nodeChecked
     run_tac unfoldCheck `nodeChecked
     obtain ⟨covered, _coverage, issued⟩ := bind_ok nodeChecked
     cases covered
@@ -473,7 +473,7 @@ private theorem coverage_of_metadata {caller : Specialized}
   | none => simp only [ownedEq] at nodeChecked; cases nodeChecked
   | some owned =>
     have notEmpty := List.isEmpty_eq_false_iff.mpr qualified
-    simp only [ownedEq, found, notEmpty, Bool.false_eq_true, if_false] at nodeChecked
+    simp only [ownedEq, found, notEmpty, Bool.false_eq_true, ite_false] at nodeChecked
     run_tac unfoldCheck `nodeChecked
     obtain ⟨covered, coverage, _issued⟩ := bind_ok nodeChecked
     cases covered
@@ -921,7 +921,7 @@ theorem aux {program : CheckedProgram} {budget fuel next : Nat} {before after : 
           simp only [form] at originalExecuted
           obtain ⟨coercionPlan, _coercions, checked⟩ := bind_ok originalExecuted
           have nonempty : binder.schemeRequirements.isEmpty = false := List.isEmpty_eq_false_iff.mpr qualified
-          simp only [detected, nonempty, Bool.false_eq_true, if_false] at checked
+          simp only [detected, nonempty, Bool.false_eq_true, ite_false] at checked
           obtain ⟨validated, evidence, _returned⟩ := bind_ok checked
           cases validated
           run_tac unfoldCheck `evidence

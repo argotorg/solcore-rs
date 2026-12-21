@@ -90,18 +90,18 @@ theorem argumentsWithHints_kept_cases {hinted : Option (List Ty × State)}
           rw [found] at success
           dsimp only at success
           by_cases kept : plannedCoercionCount state = plannedCoercionCount start
-          · rw [if_pos kept] at success
+          · rw [ite_eq_left kept] at success
             refine .inr ⟨hints, start, rfl, ?_, found.trans success⟩
             dsimp only [keptArgumentHints]
             rw [found]
             dsimp only
-            rw [if_pos kept]
-          · rw [if_neg kept] at success
+            rw [ite_eq_left kept]
+          · rw [ite_eq_right kept] at success
             refine .inl ⟨?_, success⟩
             dsimp only [keptArgumentHints]
             rw [found]
             dsimp only
-            rw [if_neg kept]
+            rw [ite_eq_right kept]
 
 /-- The hints' start state is progress from the arm's, and ready when the arm's is: it differs
 only in its type-variable counter. -/

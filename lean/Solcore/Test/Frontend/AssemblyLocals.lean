@@ -134,7 +134,7 @@ example (a : Core.Word) (s : Evm.State) :
       simp [after, Evm.expandedSize, Nat.max_assoc]
     simp only [Evm.revert, Evm.withMemory, show (w 0).val = 0 by decide,
       show (w 32).val = 32 by decide, Nat.zero_add, show 32 ≤ Core.wordModulus by decide,
-      if_true, reduceCtorEq, size, bytes, if_false]
+      ite_true, reduceCtorEq, size, bytes, ite_false]
   simp [haltBlock, Evm.Yul.Block.ofList, Evm.Yul.Args.ofList, Evm.Yul.Frame.read, assemblySource, store, halt]
   rfl
 

@@ -69,7 +69,7 @@ theorem buffer64 (s : Evm.State) (room : AddFits (freePtr s) w64) :
   exact ⟨fits, word_add_zero _, cursor_add_val _ _ (by rw [v32]; omega)⟩
 
 theorem zeroed_call (s : Evm.State) : (zeroedState true w64 s).call = s.call := by
-  simp only [zeroedState, if_true, zeroFill]; split <;> rfl
+  simp only [zeroedState, ite_true, zeroFill]; split <;> rfl
 
 theorem sub64_32 : ((Word.ofNatModulo 64).sub (Word.ofNatModulo 32)).val = 32 := rfl
 theorem sub64_64 : ((Word.ofNatModulo 64).sub (Word.ofNatModulo 64)).val = 0 := rfl
@@ -91,14 +91,14 @@ theorem noneEncoded_tag (s : Evm.State) (room : AddFits (freePtr s) w64) :
     Evm.readWord (noneEncoded s).memory (freePtr s).val = Word.zero := by
   obtain ⟨_, zero, next⟩ := buffer64 s room
   simp only [noneEncoded, staticSumState, zeroFill, usedUnit, sumWidth, sub64_32, zero, next, storeAt]
-  rw [if_neg (by decide), Evm.readWord_writeBytes_disjoint _ _ _ _ (.inl (by omega)), Evm.readWord_writeWord]
+  rw [ite_eq_right (by decide), Evm.readWord_writeBytes_disjoint _ _ _ _ (.inl (by omega)), Evm.readWord_writeWord]
 
 theorem someEncoded_read (s : Evm.State) (n : Word) (room : AddFits (freePtr s) w64) :
     Evm.readWord (someEncoded s n).memory (freePtr s).val = Word.ofNatModulo 1 ∧
       Evm.readWord (someEncoded s n).memory ((freePtr s).val + 32) = n := by
   obtain ⟨_, zero, next⟩ := buffer64 s room
   simp only [someEncoded, staticSumState, zeroFill, usedUint, sumWidth, sub64_64, zero, zero_add32, next, storeAt,
-    if_true]
+    ite_true]
   refine ⟨?_, Evm.readWord_writeWord _ _ _⟩
   rw [Evm.readWord_writeWord_disjoint _ _ _ _ (.inl (Nat.le_refl _)), Evm.readWord_writeWord]
 

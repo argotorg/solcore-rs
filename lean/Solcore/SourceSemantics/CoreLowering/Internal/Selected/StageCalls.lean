@@ -351,7 +351,7 @@ theorem lifts [RecursiveStageMeaning.FaultTokens faults]
         (RecursiveNamedLambdaFormationHeads.nativePrefix (values := .initial compiled.compatible.checked) header).length)) := by
     intro slot signature found
     have bound := (List.getElem?_eq_some_iff.mp found).1
-    rw [List.getElem?_take, if_pos]
+    rw [List.getElem?_take, ite_eq_left]
     · exact slots slot signature found
     · simp only [RecursiveNamedLambdaFormationHeads.nativePrefix, List.length_cons, List.length_append,
         List.length_map, List.length_nil]
@@ -1291,14 +1291,14 @@ theorem source_continuation [RecursiveStageMeaning.FaultTokens faults]
       (entry.canonical.take ((parameterScope principal).length + (nativePrefix principal).length)) := by
     intro slot signature found
     have bound := (List.getElem?_eq_some_iff.mp found).1
-    rw [List.getElem?_take, if_pos]
+    rw [List.getElem?_take, ite_eq_left]
     · exact slots slot signature found
     · simp only [nativePrefix, List.length_cons, List.length_append, List.length_map, List.length_nil]
       omega
   have reference : (entry.canonical.take ((parameterScope principal).length + (nativePrefix principal).length))[
       (parameterScope principal).length + 1 + compiled.indexed.base.globals.length]? =
       some (.cellRef compiled.indexed.ancestry.layout.frame.type owner.key.frameLocation) := by
-    rw [List.getElem?_take, if_pos]
+    rw [List.getElem?_take, ite_eq_left]
     · exact entry.reference
     · simp only [nativePrefix, List.length_cons, List.length_append, List.length_map, List.length_nil]
       omega

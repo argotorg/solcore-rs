@@ -439,7 +439,7 @@ theorem recoverTopItemAux_success_ordinaryOutcome_sound
       intro last input item output result
       unfold recoverTopItemAux at result
       by_cases guard : (input.atEnd || atTopItemStart input) = true
-      · simp only [guard, if_true] at result
+      · simp only [guard, ite_true] at result
         unfold finishRecoveredTopItem at result
         cases result
         simpa [State.emit, State.declarativeRemainder,
@@ -450,7 +450,7 @@ theorem recoverTopItemAux_success_ordinaryOutcome_sound
       · have guardFalse :
             (input.atEnd || atTopItemStart input) = false :=
           Bool.eq_false_iff.mpr guard
-        simp only [guardFalse, Bool.false_eq_true, if_false] at result
+        simp only [guardFalse, Bool.false_eq_true, ite_false] at result
         cases advanced : input.advance? with
         | none =>
             simp only [advanced] at result
@@ -864,16 +864,16 @@ theorem importDecl_cursor_lt_onSuccess {input final : State}
   apply Parser.bind_cursorMonotoneOnSuccess getState_cursorMonotoneOnSuccess
   intro observed
   by_cases star : isSymbol observed .star
-  · simp only [star, if_true]
+  · simp only [star, ite_true]
     by_cases namespaceAlias :
         observed.peekOffsetKind? 1 == some (.keyword .asKw)
-    · simp only [namespaceAlias, if_true]
+    · simp only [namespaceAlias, ite_true]
       exact namespaceImport_cursorMonotoneOnSuccess importKeyword.span
     · simp only [namespaceAlias]
       exact wildcardImport_cursorMonotoneOnSuccess importKeyword.span
   · simp only [star]
     by_cases selected : isSymbol observed .leftBrace
-    · simp only [selected, if_true]
+    · simp only [selected, ite_true]
       exact selectiveImport_cursorMonotoneOnSuccess importKeyword.span
     · simp only [selected]
       exact plainImport_cursorMonotoneOnSuccess importKeyword.span
@@ -1132,14 +1132,14 @@ theorem parseItems_reject_ordinaryOutcome_sound :
       cases ended : input.atEnd with
       | true => simp [ended] at result
       | false =>
-          simp only [ended, Bool.false_eq_true, if_false] at result
+          simp only [ended, Bool.false_eq_true, ite_false] at result
           have inside := fileItemsCursor_lt_endIndex_of_atEnd_eq_false ended
           cases itemResult : parseItemsItem input with
           | invariant error => simp [itemResult] at result
           | ok item afterItem =>
               simp only [itemResult] at result
               by_cases progress : afterItem.cursor > input.cursor
-              · simp only [progress, if_true] at result
+              · simp only [progress, ite_true] at result
                 exact .laterDirect inside
                   (topItem_ordinaryOutcome_sound.1
                     (by simpa only [parseItemsItem] using itemResult))
@@ -1177,7 +1177,7 @@ theorem parseItems_reject_ordinaryOutcome_sound :
               cases boundary : atTopItemStart input with
               | true => simp [boundary] at result
               | false =>
-                  simp only [boundary, Bool.false_eq_true, if_false] at result
+                  simp only [boundary, Bool.false_eq_true, ite_false] at result
                   have boundaryAbsent :=
                     no_fileItemsBoundaryStartsAt_of_guard_eq_false boundary
                   cases recoveryResult : recoverTopItem rewound with
@@ -1232,19 +1232,19 @@ theorem parseItems_success_ordinaryOutcome_sound_strong :
       unfold parseItems at result
       cases ended : input.atEnd with
       | true =>
-          simp only [ended, if_true] at result
+          simp only [ended, ite_true] at result
           cases result
           refine ⟨[], by simp, .done ?_⟩
           simpa [State.atEnd, State.declarativeRemainder] using ended
       | false =>
-          simp only [ended, Bool.false_eq_true, if_false] at result
+          simp only [ended, Bool.false_eq_true, ite_false] at result
           have inside := fileItemsCursor_lt_endIndex_of_atEnd_eq_false ended
           cases itemResult : parseItemsItem input with
           | invariant error => simp [itemResult] at result
           | ok item afterItem =>
               simp only [itemResult] at result
               by_cases progress : afterItem.cursor > input.cursor
-              · simp only [progress, if_true] at result
+              · simp only [progress, ite_true] at result
                 rcases inductionHypothesis (item :: itemsRev) afterItem items
                     output result with
                   ⟨suffix, itemsEq, tailParsed⟩
@@ -1257,7 +1257,7 @@ theorem parseItems_success_ordinaryOutcome_sound_strong :
                 refine ⟨item :: suffix, ?_, .direct inside itemParsed
                   declarativeProgress tailParsed⟩
                 · simpa [List.reverse_cons, List.append_assoc] using itemsEq
-              · simp only [progress, if_false] at result
+              · simp only [progress, ite_false] at result
                 contradiction
           | reject failure failedState =>
               simp only [itemResult] at result
@@ -1288,7 +1288,7 @@ theorem parseItems_success_ordinaryOutcome_sound_strong :
                 .ok items output at result
               cases boundary : atTopItemStart input with
               | true =>
-                  simp only [boundary, if_true] at result
+                  simp only [boundary, ite_true] at result
                   cases result
                   refine ⟨[], by simp, ?_⟩
                   have outputEq :
@@ -1300,7 +1300,7 @@ theorem parseItems_success_ordinaryOutcome_sound_strong :
                   exact .boundaryStop inside itemRejected
                     (fileItemsBoundaryStartsAt_of_guard_eq_true boundary)
               | false =>
-                  simp only [boundary, Bool.false_eq_true, if_false] at result
+                  simp only [boundary, Bool.false_eq_true, ite_false] at result
                   cases recoveryResult : recoverTopItem rewound with
                   | invariant error => simp [recoveryResult] at result
                   | reject recoveryFailure rejected =>

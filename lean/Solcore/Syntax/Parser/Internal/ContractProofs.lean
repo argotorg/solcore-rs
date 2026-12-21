@@ -93,7 +93,7 @@ theorem optionalFieldInitializer_validFor (expression : Parser Expr)
   apply Parser.bind_validFor getState_validFor
   intro observed
   by_cases present : isSymbol observed .equal
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_validFor (symbol_validFor .equal .contractMember)
     intro equal
     apply Parser.bind_validFor_of_value expressionValid
@@ -111,7 +111,7 @@ theorem optionalFieldInitializer_preservesTokenWindow
   apply Parser.bind_preservesTokenWindow getState_preservesTokenWindow
   intro observed
   by_cases present : isSymbol observed .equal
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_preservesTokenWindow
       (symbol_preservesTokenWindow .equal .contractMember)
     intro equal
@@ -136,7 +136,7 @@ theorem optionalFieldInitializer_cursorMonotoneOnSuccess
   apply Parser.bind_cursorMonotoneOnSuccess getState_cursorMonotoneOnSuccess
   intro observed
   by_cases present : isSymbol observed .equal
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_cursorMonotoneOnSuccess
       (symbol_cursorMonotoneOnSuccess .equal .contractMember)
     intro equal
@@ -699,7 +699,7 @@ theorem contractMemberWithAttribute_canonical_contract :
     intro input inputValid
     unfold contractMemberWithAttribute
     by_cases attributed : isSymbol input .hash
-    · simp only [attributed, if_true]
+    · simp only [attributed, ite_true]
       have deriveReply := deriveAttribute_validFor input inputValid
       cases deriveResult : deriveAttribute input with
       | invariant error => simp only [Reply.ValidFor]
@@ -876,7 +876,7 @@ theorem optionalFieldInitializer_success_sound
   unfold optionalFieldInitializer getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .equal
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     cases equalResult : symbol .equal .contractMember input with
     | invariant error => simp [equalResult] at result
     | reject failure rejected => simp [equalResult] at result
@@ -894,7 +894,7 @@ theorem optionalFieldInitializer_success_sound
               (expressionSound diagnosticFree valueResult)
   · have absent : isSymbol input .equal = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent (symbolAbsentAt_of_isSymbol_eq_false .equal absent)
 
@@ -2722,7 +2722,7 @@ theorem optionalFieldInitializer_success_ordinaryOutcome_sound
   · rcases Solcore.Syntax.Parser.symbol_eq_ok_of_isSymbol_eq_true
       .equal .contractMember present
       with ⟨equal, equalResult⟩
-    simp only [present, if_true, equalResult] at result
+    simp only [present, ite_true, equalResult] at result
     cases expressionResult : expression
         { input with cursor := input.cursor + 1 } with
     | invariant error => simp [expressionResult] at result
@@ -2735,7 +2735,7 @@ theorem optionalFieldInitializer_success_ordinaryOutcome_sound
           (expressionSuccessSound expressionResult)
   · have absent : isSymbol input .equal = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent (symbolAbsentAt_of_isSymbol_eq_false .equal absent)
 
@@ -2761,7 +2761,7 @@ theorem optionalFieldInitializer_reject_ordinaryOutcome_sound
   · rcases Solcore.Syntax.Parser.symbol_eq_ok_of_isSymbol_eq_true
       .equal .contractMember present
       with ⟨equal, equalResult⟩
-    simp only [present, if_true, equalResult] at result
+    simp only [present, ite_true, equalResult] at result
     cases expressionResult : expression
         { input with cursor := input.cursor + 1 } with
     | invariant error => simp [expressionResult] at result

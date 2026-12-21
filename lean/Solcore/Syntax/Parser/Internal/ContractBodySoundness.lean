@@ -214,7 +214,7 @@ theorem recoverTail_success_ordinaryOutcome_sound (hash : SourceSpan) :
       unfold recoverTail at result
       cases closingPresent : isSymbol input .rightBracket with
       | true =>
-          simp only [closingPresent, if_true] at result
+          simp only [closingPresent, ite_true] at result
           cases closingResult : symbol .rightBracket .topItem input with
           | invariant error => simp [closingResult] at result
           | reject failure rejected => simp [closingResult] at result
@@ -231,11 +231,11 @@ theorem recoverTail_success_ordinaryOutcome_sound (hash : SourceSpan) :
       | false =>
           have closingAbsent :=
             symbolAbsentAt_of_isSymbol_eq_false .rightBracket closingPresent
-          simp only [closingPresent, Bool.false_eq_true, if_false] at result
+          simp only [closingPresent, Bool.false_eq_true, ite_false] at result
           cases unclosedGuard :
               (input.atEnd || atDeriveDeclarationBoundary input) with
           | true =>
-              simp only [unclosedGuard, if_true] at result
+              simp only [unclosedGuard, ite_true] at result
               unfold finishRecovered at result
               cases result
               simpa [State.emit, State.declarativeRemainder,
@@ -245,7 +245,7 @@ theorem recoverTail_success_ordinaryOutcome_sound (hash : SourceSpan) :
                   (recoveryStops_of_unclosedGuard_eq_true input
                     unclosedGuard))
           | false =>
-              simp only [unclosedGuard, Bool.false_eq_true, if_false] at result
+              simp only [unclosedGuard, Bool.false_eq_true, ite_false] at result
               cases advanced : input.advance? with
               | none =>
                   simp only [advanced] at result
@@ -645,12 +645,12 @@ theorem contractMemberWithAttribute_reject_ordinaryOutcome_sound
   unfold contractMemberWithAttribute at result
   cases hashPresent : isSymbol input .hash with
   | false =>
-      simp only [hashPresent, Bool.false_eq_true, if_false] at result
+      simp only [hashPresent, Bool.false_eq_true, ite_false] at result
       exact .plainCoreRejected
         (symbolAbsentAt_of_isSymbol_eq_false .hash hashPresent)
         (contractMemberCore_reject_ordinaryOutcome_sound result)
   | true =>
-      simp only [hashPresent, if_true] at result
+      simp only [hashPresent, ite_true] at result
       cases deriveResult : deriveAttribute input with
       | invariant error => simp [deriveResult] at result
       | reject deriveFailure deriveRejected =>
@@ -821,12 +821,12 @@ theorem contractMemberWithAttribute_success_ordinaryOutcome_sound
   unfold contractMemberWithAttribute at result
   cases hashPresent : isSymbol input .hash with
   | false =>
-      simp only [hashPresent, Bool.false_eq_true, if_false] at result
+      simp only [hashPresent, Bool.false_eq_true, ite_false] at result
       exact .plain
         (symbolAbsentAt_of_isSymbol_eq_false .hash hashPresent)
         (contractMemberCore_success_ordinaryOutcome_sound result)
   | true =>
-      simp only [hashPresent, if_true] at result
+      simp only [hashPresent, ite_true] at result
       cases deriveResult : deriveAttribute input with
       | invariant error => simp [deriveResult] at result
       | reject failure rejected => simp [deriveResult] at result
@@ -993,12 +993,12 @@ theorem contractMemberWithAttribute_reflectsDiagnosticFreeOnSuccess
   unfold contractMemberWithAttribute at result
   cases hashPresent : isSymbol input .hash with
   | false =>
-      simp only [hashPresent, Bool.false_eq_true, if_false] at result
+      simp only [hashPresent, Bool.false_eq_true, ite_false] at result
       exact contractMemberCore_reflectsDiagnosticFreeOnSuccess
         expressionReflects allowBodyReflects requiredBodyReflects input member
           next result diagnosticFree
   | true =>
-      simp only [hashPresent, if_true] at result
+      simp only [hashPresent, ite_true] at result
       cases deriveResult : deriveAttribute input with
       | reject failure rejected => simp [deriveResult] at result
       | invariant error => simp [deriveResult] at result
@@ -1062,13 +1062,13 @@ theorem contractMemberWithAttribute_success_sound
   unfold contractMemberWithAttribute at result
   cases hashPresent : isSymbol input .hash with
   | false =>
-      simp only [hashPresent, Bool.false_eq_true, if_false] at result
+      simp only [hashPresent, Bool.false_eq_true, ite_false] at result
       exact .plain (symbolAbsentAt_of_isSymbol_eq_false .hash hashPresent)
         (contractMemberCore_success_sound expressionParses allowBodyParses
           requiredBodyParses expressionSound allowBodyReflects allowBodySound
           requiredBodyReflects requiredBodySound diagnosticFree result)
   | true =>
-      simp only [hashPresent, if_true] at result
+      simp only [hashPresent, ite_true] at result
       cases deriveResult : deriveAttribute input with
       | reject failure rejected => simp [deriveResult] at result
       | invariant error => simp [deriveResult] at result
@@ -1170,31 +1170,31 @@ private theorem contractMembers_reflectsDiagnosticFreeOnSuccess
       unfold contractMembers at result
       cases closingPresent : isSymbol input .rightBrace with
       | true =>
-          simp only [closingPresent, if_true] at result
+          simp only [closingPresent, ite_true] at result
           exact closeContractBody_reflectsDiagnosticFreeOnSuccess opening
             membersRev input body next result diagnosticFree
       | false =>
-          simp only [closingPresent, Bool.false_eq_true, if_false] at result
+          simp only [closingPresent, Bool.false_eq_true, ite_false] at result
           cases ended : input.atEnd with
           | true =>
-              simp only [ended, if_true] at result
+              simp only [ended, ite_true] at result
               cases closingResult : symbol .rightBrace .topItem input <;>
                 simp [closingResult] at result
           | false =>
-              simp only [ended, Bool.false_eq_true, if_false] at result
+              simp only [ended, Bool.false_eq_true, ite_false] at result
               cases memberResult : contractMemberWithAttribute input with
               | invariant error => simp [memberResult] at result
               | ok member afterMember =>
                   simp only [memberResult] at result
                   by_cases progress : afterMember.cursor > input.cursor
-                  · simp only [progress, if_true] at result
+                  · simp only [progress, ite_true] at result
                     have afterMemberFree := inductionHypothesis
                       (member :: membersRev) afterMember body next result
                         diagnosticFree
                     exact contractMemberWithAttribute_reflectsDiagnosticFreeOnSuccess
                       expressionReflects allowBodyReflects requiredBodyReflects
                         input member afterMember memberResult afterMemberFree
-                  · simp only [progress, if_false] at result
+                  · simp only [progress, ite_false] at result
                     contradiction
               | reject failure failedState =>
                   simp only [memberResult] at result
@@ -1351,27 +1351,27 @@ private theorem contractMembers_success_sound_strong
       unfold contractMembers at result
       cases closingPresent : isSymbol input .rightBrace with
       | true =>
-          simp only [closingPresent, if_true] at result
+          simp only [closingPresent, ite_true] at result
           rcases closeContractBody_success_sound_and_reflects opening membersRev
               diagnosticFree result with
             ⟨closingSpan, bodyEq, closingGrammar, inputFree⟩
           exact ⟨[], closingSpan, by simpa using bodyEq,
             .close closingSpan closingGrammar, inputFree⟩
       | false =>
-          simp only [closingPresent, Bool.false_eq_true, if_false] at result
+          simp only [closingPresent, Bool.false_eq_true, ite_false] at result
           cases ended : input.atEnd with
           | true =>
-              simp only [ended, if_true] at result
+              simp only [ended, ite_true] at result
               cases closingResult : symbol .rightBrace .topItem input <;>
                 simp [closingResult] at result
           | false =>
-              simp only [ended, Bool.false_eq_true, if_false] at result
+              simp only [ended, Bool.false_eq_true, ite_false] at result
               cases memberResult : contractMemberWithAttribute input with
               | invariant error => simp [memberResult] at result
               | ok member afterMember =>
                   simp only [memberResult] at result
                   by_cases progress : afterMember.cursor > input.cursor
-                  · simp only [progress, if_true] at result
+                  · simp only [progress, ite_true] at result
                     rcases inductionHypothesis (member :: membersRev)
                         afterMember body next diagnosticFree result with
                       ⟨members, closingSpan, bodyEq, tailGrammar,
@@ -1393,7 +1393,7 @@ private theorem contractMembers_success_sound_strong
                         memberGrammar progress tailGrammar,
                       inputFree⟩
                     simpa [List.reverse_cons, List.append_assoc] using bodyEq
-                  · simp only [progress, if_false] at result
+                  · simp only [progress, ite_false] at result
                     contradiction
               | reject failure failedState =>
                   simp only [memberResult] at result

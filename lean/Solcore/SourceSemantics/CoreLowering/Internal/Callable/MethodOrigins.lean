@@ -1676,12 +1676,12 @@ theorem lambdaFrame_read {layout : Layout} {environment : Environment} {store : 
   | view id target caller =>
     apply Evaluates.matchData currentRead rfl rfl
     by_cases equal : target = origin
-    · simp only [selectedFrame, if_pos equal]
+    · simp only [selectedFrame, ite_eq_left equal]
       apply Evaluates.ifTrue (.binary (.first (.second (.var rfl))) .word ?_)
       · exact .construct (.pair (.first (.var rfl)) (.pair .word
           (.pair (.second (.second (.var rfl))) ((lexicalSelected.weaken _).evaluates store))))
       · simp [BinaryOp.apply, equal]
-    · simp only [selectedFrame, if_neg equal]
+    · simp only [selectedFrame, ite_eq_right equal]
       apply Evaluates.ifFalse (.binary (.first (.second (.var rfl))) .word ?_)
       · simpa [lambda, Expr.weakenAt, selectedFrame] using lambda_selected
           (lexicalSelected.weaken (.pair (.word id) (.pair (.word target) (encode layout caller)))) origin store

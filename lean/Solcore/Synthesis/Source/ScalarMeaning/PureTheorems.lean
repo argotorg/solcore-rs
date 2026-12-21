@@ -2263,7 +2263,7 @@ theorem Aggregate.emit_preserves_meaning {graph : CheckedDAG}
   have aliasesOk : uses = true → aggregateAliases bodies = primitiveAliases := by
     intro used
     simp only [aggregateAliases]
-    rw [if_pos used]
+    rw [ite_eq_left used]
   have bodyUses : ∀ body ∈ bodies, AggregateRenderer.usesOpcodeAliases body = true →
       uses = true := fun body mem used => List.any_eq_true.mpr ⟨body, mem, used⟩
   have startPrimitive : uses = true → PrimitiveContext ⟨[], aggregateAliases bodies⟩ := by

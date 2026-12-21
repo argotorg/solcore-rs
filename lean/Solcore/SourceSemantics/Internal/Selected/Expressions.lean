@@ -290,7 +290,7 @@ theorem actualInferExprFuelRetainedSoundness_identifier {fuel : Nat}
               rw [allocateExpressionId_inferenceNext_eq allocationEq]; exact expectedBelow
             unfold Detail.inferExprFuel at success
             simp only [allocationEq, expressionEq, found, boolean, functions, builtin,
-              Bool.false_eq_true, if_false, bind, Except.bind] at success
+              Bool.false_eq_true, ite_false, bind, Except.bind] at success
             cases discovery : Detail.constructorCalleeCandidates inferenceContext allocated expression with
             | error error => simp [discovery] at success
             | ok candidates =>

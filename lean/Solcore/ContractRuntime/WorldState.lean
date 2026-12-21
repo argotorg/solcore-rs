@@ -102,11 +102,11 @@ private theorem mem_insertSlot (slot other : Core.Word) :
   | head :: tail => by
       unfold insertSlot
       by_cases lower : slot.val < head.val
-      · rw [if_pos lower]
+      · rw [ite_eq_left lower]
         simp
-      · rw [if_neg lower]
+      · rw [ite_eq_right lower]
         by_cases same : slot.val = head.val
-        · rw [if_pos same]
+        · rw [ite_eq_left same]
           have equal : slot = head := Fin.ext same
           subst equal
           simp only [List.mem_cons]
@@ -116,7 +116,7 @@ private theorem mem_insertSlot (slot other : Core.Word) :
           · rintro (selected | member)
             · exact Or.inl selected
             · exact member
-        · rw [if_neg same]
+        · rw [ite_eq_right same]
           simp only [List.mem_cons, mem_insertSlot slot other tail]
           constructor
           · rintro (atHead | selected | member)
@@ -137,18 +137,18 @@ private theorem insertSlot_sorted (slot : Core.Word) :
       rw [List.pairwise_cons] at sorted
       unfold insertSlot
       by_cases lower : slot.val < head.val
-      · rw [if_pos lower]
+      · rw [ite_eq_left lower]
         refine List.Pairwise.cons ?_ (List.Pairwise.cons sorted.1 sorted.2)
         intro other member
         rcases List.mem_cons.mp member with atHead | member
         · rw [atHead]
           exact lower
         · exact Nat.lt_trans lower (sorted.1 other member)
-      · rw [if_neg lower]
+      · rw [ite_eq_right lower]
         by_cases same : slot.val = head.val
-        · rw [if_pos same]
+        · rw [ite_eq_left same]
           exact List.Pairwise.cons sorted.1 sorted.2
-        · rw [if_neg same]
+        · rw [ite_eq_right same]
           refine List.Pairwise.cons ?_ (insertSlot_sorted slot tail sorted.2)
           intro other member
           rcases (mem_insertSlot slot other tail).mp member with selected | member

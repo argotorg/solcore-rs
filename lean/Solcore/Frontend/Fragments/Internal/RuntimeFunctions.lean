@@ -63,7 +63,7 @@ private theorem declareRuntimeParametersFrom?_complete {types : TypeNameTable}
   induction declared with
   | nil => rfl
   | cons meaning unused _ ih =>
-      simpa only [declareRuntimeParametersFrom?, if_pos unused, meaning.complete,
+      simpa only [declareRuntimeParametersFrom?, ite_eq_left unused, meaning.complete,
         bind, Option.bind_some] using ih
 
 private theorem declareRuntimeParametersFrom?_sound {types : TypeNameTable}
@@ -87,13 +87,13 @@ private theorem declareRuntimeParametersFrom?_sound {types : TypeNameTable}
               by_cases unused : name.value ∉ initial.names.map Prod.fst
               · cases interpreted : interpretStructuralType? types annotation with
                 | none =>
-                    simp only [declareRuntimeParametersFrom?, if_pos unused, interpreted,
+                    simp only [declareRuntimeParametersFrom?, ite_eq_left unused, interpreted,
                       bind, Option.bind_none, reduceCtorEq] at result
                 | some type =>
                     exact .cons (interpretStructuralType?_sound interpreted) unused
-                      (ih (by simpa only [declareRuntimeParametersFrom?, if_pos unused,
+                      (ih (by simpa only [declareRuntimeParametersFrom?, ite_eq_left unused,
                         interpreted, bind, Option.bind_some] using result))
-              · simp only [declareRuntimeParametersFrom?, if_neg unused, reduceCtorEq] at result
+              · simp only [declareRuntimeParametersFrom?, ite_eq_right unused, reduceCtorEq] at result
 
 theorem RuntimeParametersDeclare.complete {types : TypeNameTable}
     {owner : Resolved.DeclarationId} {params : List Syntax.FunctionParameter}

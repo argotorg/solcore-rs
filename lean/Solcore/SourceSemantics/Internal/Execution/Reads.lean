@@ -872,7 +872,7 @@ theorem ChildStep.local_suffix {parent child : CallIndex} (step : ChildStep pare
       exact Nat.le_refl _
   | constructorApplication_arguments accepted arity fitting child =>
       all_goals simp only [CallIndex.Accepted] at *
-      all_goals simp only [CallIndex.Accepted, inferConstructorApplicationFuel] at accepted
+      all_goals simp only [CallIndex.Accepted, inferConstructorApplicationFuel.eq_def] at accepted
       finish_local_suffix accepted
   | constructorArguments_head accepted child =>
       all_goals simp only [CallIndex.Accepted] at *
@@ -981,7 +981,7 @@ theorem ChildStep.local_suffix {parent child : CallIndex} (step : ChildStep pare
   | expression_identifier_constructor accepted form allocation unbound notBoolean functions builtin selected fresh child =>
       all_goals simp only [CallIndex.Accepted] at *
       all_goals unfold inferExprFuel at accepted
-      all_goals simp only [allocation, form, unbound, notBoolean, Bool.false_eq_true, if_false] at accepted
+      all_goals simp only [allocation, form, unbound, notBoolean, Bool.false_eq_true, ite_false] at accepted
       finish_local_suffix accepted
   | matchCases_body accepted patternAccepted child =>
       all_goals simp only [CallIndex.Accepted] at *

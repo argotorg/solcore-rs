@@ -78,7 +78,7 @@ theorem basis_le (bps amount : Word) (small : bps.val ≤ 10000) (fits : MulFits
   have wrap : (amount.mul bps).val = amount.val * bps.val :=
     Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt fits (Fin.isLt _))
   show ((amount.mul bps).udiv (Word.ofNatModulo 10000)).val ≤ amount.val
-  rw [Word.udiv, if_neg (by decide), Fin.div_val, wrap, show (Word.ofNatModulo 10000).val = 10000 from rfl]
+  rw [Word.udiv, ite_eq_right (by decide), Fin.div_val, wrap, show (Word.ofNatModulo 10000).val = 10000 from rfl]
   calc amount.val * bps.val / 10000 ≤ amount.val * 10000 / 10000 :=
         Nat.div_le_div_right (Nat.mul_le_mul_left _ small)
     _ = amount.val := Nat.mul_div_cancel _ (by decide)

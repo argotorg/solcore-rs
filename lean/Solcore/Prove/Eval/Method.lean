@@ -394,7 +394,7 @@ theorem selectEntry?_of_facts {program context caller args requirements goal pre
     selectEntry? program context caller args requirements goal premises entry =
       some (methodBodyInstance program entry (methodInstantiation head entry.method args),
         calleeEvidence) := by
-  simp only [selectEntry?, matched, produced, designated, accepted, covered, and_self, if_true]
+  simp only [selectEntry?, matched, produced, designated, accepted, covered, and_self, ite_true]
 
 theorem selectMethod?_sound {program : SourceSemantics.Program}
     {context : SourceSemantics.Context} {callerEvidence calleeEvidence : EvidenceEnvironment}
@@ -587,7 +587,7 @@ theorem selectIntegerEntry?_of_facts {program goal premises entry head calleeEvi
     selectIntegerEntry? program goal premises entry =
       some (fromIntegerBodyInstance program entry.implementation entry.method entry.definition
         head, calleeEvidence) := by
-  simp only [selectIntegerEntry?, matched, designated, accepted, covered, and_self, if_true]
+  simp only [selectIntegerEntry?, matched, designated, accepted, covered, and_self, ite_true]
 
 theorem selectFromInteger?_sound {program : SourceSemantics.Program}
     {context : SourceSemantics.Context} {callerEvidence calleeEvidence : EvidenceEnvironment}

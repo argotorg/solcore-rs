@@ -75,11 +75,11 @@ private theorem member_filter {entries : List Specialized} {row : Specialized}
           apply List.filter_eq_nil_iff.mpr
           intro other present matched
           exact absent (List.mem_map.mpr ⟨other, present, of_decide_eq_true matched⟩)
-        simp only [List.filter_cons, decide_true, if_true, empty]
+        simp only [List.filter_cons, decide_true, ite_true, empty]
       · have different : first.key ≠ row.key := by
           intro same
           exact absent (List.mem_map.mpr ⟨row, member, same.symm⟩)
-        simpa only [List.filter_cons, decide_eq_false different, Bool.false_eq_true, if_false] using ih unique member
+        simpa only [List.filter_cons, decide_eq_false different, Bool.false_eq_true, ite_false] using ih unique member
 
 private theorem metadata_aux {program : CheckedProgram} {budget fuel next : Nat}
     {before after : Plan}

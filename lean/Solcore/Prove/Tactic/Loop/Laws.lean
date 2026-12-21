@@ -155,7 +155,7 @@ def updateAt (l : Nat) (c : Cell) : List (Nat × Cell) → List (Nat × Cell)
 theorem getElem?_written_cons (cells : List Cell) (l i : Nat) (c : Cell)
     (rest : List (Nat × Cell)) (bound : l < cells.length) :
     (written cells ((l, c) :: rest))[i]? = if l = i then some c else (written cells rest)[i]? := by
-  simp only [written, List.getElem?_set, length_written, bound, if_true]
+  simp only [written, List.getElem?_set, length_written, bound, ite_true]
 
 /-- `getElem?_written_cons` in the form `simp` reaches when it knows the index's bound. -/
 theorem getElem_written_cons (cells : List Cell) (l i : Nat) (c : Cell)
@@ -172,7 +172,7 @@ theorem set_written (cells : List Cell) (writes : List (Nat × Cell)) (l : Nat) 
     obtain ⟨l', c'⟩ := w
     by_cases same : l' = l
     · subst same; simp [written, updateAt]
-    · simp only [written, updateAt, same, if_false]
+    · simp only [written, updateAt, same, ite_false]
       rw [List.set_comm _ _ same, more]
 
 /-- A frame's local inside a round, whose heap is the written cells followed by callee cells. -/

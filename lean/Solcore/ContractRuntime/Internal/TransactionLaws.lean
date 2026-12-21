@@ -440,7 +440,7 @@ theorem run_of_suspended
   simpa only [run, handleSuspension] using
     (HostDriver.run_of_suspended (handler inputs)
       context fuel remainingFuel state suspension execution
-      |>.trans (by rw [if_pos (handler_supports inputs suspension.request)]))
+      |>.trans (by rw [ite_eq_left (handler_supports inputs suspension.request)]))
 
 theorem run_of_suspended_emitLogWord
     (context : Context)
@@ -591,7 +591,7 @@ theorem run_of_suspended_emitLogWord
           | emitLogWord topic payload =>
               simp [handler, handleRequest] <;> rfl)
         context fuel state
-  simpa only [run_storageAddress, if_neg different] using preserved
+  simpa only [run_storageAddress, ite_eq_right different] using preserved
 
 theorem run_hasType
     {definitions : Core.DataEnvironment} {resultType : Core.Ty}

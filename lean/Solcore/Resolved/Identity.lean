@@ -65,13 +65,13 @@ theorem lt_freshLocalId_binderIndex {owner : DeclarationId} {scope : List LocalI
   | cons head rest ih =>
       rcases List.mem_cons.mp member with same | member
       · subst head
-        simp only [freshBinderIndex, if_pos sameOwner]
+        simp only [freshBinderIndex, ite_eq_left sameOwner]
         exact Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (Nat.le_max_left _ _)
       · have tailBound := ih member
         by_cases headOwner : head.owner = owner
-        · simp only [freshBinderIndex, if_pos headOwner]
+        · simp only [freshBinderIndex, ite_eq_left headOwner]
           exact Nat.lt_of_lt_of_le tailBound (Nat.le_max_right _ _)
-        · simpa only [freshBinderIndex, if_neg headOwner] using tailBound
+        · simpa only [freshBinderIndex, ite_eq_right headOwner] using tailBound
 
 theorem freshLocalId_not_mem (owner : DeclarationId) (scope : List LocalId) :
     freshLocalId owner scope ∉ scope := by
@@ -95,7 +95,7 @@ theorem freshLocalId_cons_fresh_ne (owner : DeclarationId) (scope : List LocalId
 theorem freshLocalId_cons_of_ne_owner (owner : DeclarationId) (scope : List LocalId)
     (id : LocalId) (different : id.owner ≠ owner) :
     freshLocalId owner (id :: scope) = freshLocalId owner scope := by
-  simp only [freshLocalId, freshBinderIndex, if_neg different]
+  simp only [freshLocalId, freshBinderIndex, ite_eq_right different]
 
 /-- Allocation is independent of scope ordering, even with repeated identities. -/
 theorem freshLocalId_eq_of_perm (owner : DeclarationId) {left right : List LocalId}

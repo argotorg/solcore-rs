@@ -770,7 +770,7 @@ theorem find?_zipIdx_of_mem {function : BuiltinFunctionId} {index : Nat}
     subst same
     have first := List.mk_mem_zipIdx_iff_getElem?.mp (List.mem_of_find?_eq_some found)
     have second := List.mk_mem_zipIdx_iff_getElem?.mp member
-    have equal := (List.getElem?_inj (List.getElem?_eq_some_iff.mp first).1 all_nodup).mp
+    have equal := (List.Nodup.getElem?_inj (List.getElem?_eq_some_iff.mp first).1 all_nodup).mp
       (first.trans second.symm)
     rw [equal]
 
@@ -2774,7 +2774,7 @@ theorem loadValidatedProgram_success_environment
   | mk parseErrors sources =>
       simp only [loadValidatedProgram, parsed] at success
       by_cases noParseErrors : parseErrors.isEmpty
-      · simp only [noParseErrors, if_true] at success
+      · simp only [noParseErrors, ite_true] at success
         cases environmentResult : buildProgramEnvironment (withBuiltinSum workspace sources) with
         | error errors => simp [environmentResult] at success
         | ok environment =>

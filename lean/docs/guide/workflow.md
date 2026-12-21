@@ -110,7 +110,7 @@ On success the only line on standard output is `solcore-proofs-v1 N T`, where `N
 modules and `T` counts theorems. The first failed check stops the script with exit code 1
 and a `project proofs:` diagnostic on standard error. A module failure names the module
 and path. Resolution can fail before a module is known. A missing or wrong protocol version,
-an empty file list or a Lean version other than 4.33.1 gives exit code 2.
+an empty file list or a Lean version other than 4.37.0 gives exit code 2.
 
 `scripts/check-project.sh` runs the script on its fixture project: on the files that pass, and
 on files it must refuse.

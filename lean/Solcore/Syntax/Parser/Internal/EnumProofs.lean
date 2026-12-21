@@ -57,7 +57,7 @@ theorem enumConstructorFields_validFor :
   apply Parser.bind_validFor getState_validFor
   intro observed
   by_cases present : isSymbol observed .leftParen
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_validFor_of_value
       (delimitedNoTrailing_validFor TypeExpr.ValidFor .leftParen .rightParen
         true typeExpr .typeExpr .topLevel typeExpr_validFor
@@ -75,7 +75,7 @@ theorem enumConstructorFields_preservesTokenWindow :
   apply Parser.bind_preservesTokenWindow getState_preservesTokenWindowForEnum
   intro observed
   by_cases present : isSymbol observed .leftParen
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_preservesTokenWindow
       (delimitedWithPolicy_preservesTokenWindow .leftParen .rightParen true
         false typeExpr .typeExpr .topLevel typeExpr_preservesTokenWindow)
@@ -95,7 +95,7 @@ theorem enumConstructorFields_cursorMonotoneOnSuccess :
   apply Parser.bind_cursorMonotoneOnSuccess getState_cursorMonotoneOnSuccess
   intro observed
   by_cases present : isSymbol observed .leftParen
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_cursorMonotoneOnSuccess
       (delimitedNoTrailing_cursorMonotoneOnSuccess .leftParen .rightParen true
         typeExpr .typeExpr .topLevel)
@@ -113,7 +113,7 @@ theorem enumConstructorFields_some_startsAtCurrentTokenOnSuccess
   unfold enumConstructorFields getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .leftParen
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     rcases enumBind_ok_components result with
       ⟨parsed, afterParsed, parsedResult, finished⟩
     have starts := delimitedNoTrailing_startsAtCurrentTokenOnSuccess .leftParen
@@ -958,7 +958,7 @@ theorem enumConstructorFields_success_sound {input next : State}
   unfold enumConstructorFields getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .leftParen
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     cases fieldsResult : delimitedNoTrailing .leftParen .rightParen true
         typeExpr .typeExpr .topLevel input with
     | invariant error =>
@@ -975,7 +975,7 @@ theorem enumConstructorFields_success_sound {input next : State}
         exact .present fieldsGrammar
   · have absent : isSymbol input .leftParen = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent (symbolAbsentAt_of_isSymbol_eq_false .leftParen absent)
 
@@ -1074,7 +1074,7 @@ theorem enumConstructorFields_reject_ordinaryOutcome_sound
   by_cases present : isSymbol input .leftParen
   · rcases symbol_eq_ok_of_isSymbol_eq_true .leftParen .typeExpr present with
       ⟨opening, openingResult⟩
-    simp only [present, if_true] at result
+    simp only [present, ite_true] at result
     cases fieldsResult : delimitedNoTrailing .leftParen .rightParen true
         typeExpr .typeExpr .topLevel input with
     | invariant error => simp [fieldsResult] at result
@@ -1460,7 +1460,7 @@ private theorem enumConstructors_success_sound_strong (opening : Token) :
       unfold enumConstructors at result
       cases commaPresent : isSymbol input .comma with
       | false =>
-          simp only [commaPresent, Bool.false_eq_true, if_false] at result
+          simp only [commaPresent, Bool.false_eq_true, ite_false] at result
           rcases closeEnumBody_success_sound opening constructorsRev result with
             ⟨closingSpan, bodyEq, closingGrammar⟩
           refine ⟨[], closingSpan, ?_,
@@ -1469,7 +1469,7 @@ private theorem enumConstructors_success_sound_strong (opening : Token) :
               closingGrammar⟩
           simpa using bodyEq
       | true =>
-          simp only [commaPresent, if_true] at result
+          simp only [commaPresent, ite_true] at result
           cases commaResult : symbol .comma .topItem input with
           | invariant error => simp [commaResult] at result
           | reject failure rejected => simp [commaResult] at result
@@ -1479,14 +1479,14 @@ private theorem enumConstructors_success_sound_strong (opening : Token) :
                 symbol_success_exactTokenParses .comma .topItem commaResult
               cases closingPresent : isSymbol afterComma .rightBrace with
               | true =>
-                  simp only [closingPresent, if_true] at result
+                  simp only [closingPresent, ite_true] at result
                   rcases closeEnumBody_success_sound opening constructorsRev
                       result with ⟨closingSpan, bodyEq, closingGrammar⟩
                   refine ⟨[], closingSpan, ?_,
                     tail_trailing_of_exact commaGrammar closingGrammar⟩
                   simpa using bodyEq
               | false =>
-                  simp only [closingPresent, Bool.false_eq_true, if_false]
+                  simp only [closingPresent, Bool.false_eq_true, ite_false]
                     at result
                   cases constructorResult : enumConstructor afterComma with
                   | invariant error => simp [constructorResult] at result
@@ -1496,7 +1496,7 @@ private theorem enumConstructors_success_sound_strong (opening : Token) :
                       simp only [constructorResult] at result
                       by_cases progress :
                           afterComma.cursor < afterConstructor.cursor
-                      · simp only [progress, if_true] at result
+                      · simp only [progress, ite_true] at result
                         rcases inductionHypothesis
                             (constructor :: constructorsRev) afterConstructor
                             body next result with
@@ -1508,7 +1508,7 @@ private theorem enumConstructors_success_sound_strong (opening : Token) :
                             (enumConstructor_success_sound constructorResult)
                             progress tailGrammar⟩
                         simpa [List.reverse_cons, List.append_assoc] using bodyEq
-                      · simp only [progress, if_false] at result
+                      · simp only [progress, ite_false] at result
                         contradiction
 
 private theorem enumBody_empty_of_exact
@@ -1543,13 +1543,13 @@ theorem enumBody_success_sound {input next : State} {body : EnumBody}
         symbol_success_exactTokenParses .leftBrace .topItem openingResult
       cases emptyPresent : isSymbol afterOpening .rightBrace with
       | true =>
-          simp only [emptyPresent, if_true] at result
+          simp only [emptyPresent, ite_true] at result
           rcases closeEnumBody_success_sound opening [] result with
             ⟨closingSpan, bodyEq, closingGrammar⟩
           rw [bodyEq]
           simpa using enumBody_empty_of_exact openingGrammar closingGrammar
       | false =>
-          simp only [emptyPresent, Bool.false_eq_true, if_false] at result
+          simp only [emptyPresent, Bool.false_eq_true, ite_false] at result
           cases firstResult : enumConstructor afterOpening with
           | invariant error => simp [firstResult] at result
           | reject failure rejected => simp [firstResult] at result
@@ -1661,20 +1661,20 @@ private theorem enumConstructors_reject_ordinaryOutcome_sound
       by_cases commaPresent : isSymbol input .comma = true
       · rcases symbol_eq_ok_of_isSymbol_eq_true .comma .topItem commaPresent
           with ⟨comma, commaResult⟩
-        simp only [commaPresent, if_true, commaResult] at result
+        simp only [commaPresent, ite_true, commaResult] at result
         by_cases closingPresent :
             isSymbol { input with cursor := input.cursor + 1 }
               .rightBrace = true
         · rcases symbol_eq_ok_of_isSymbol_eq_true .rightBrace .topItem
               closingPresent with ⟨closing, closingResult⟩
-          simp only [closingPresent, if_true] at result
+          simp only [closingPresent, ite_true] at result
           unfold closeEnumBody at result
           simp [bind, closingResult, pure] at result
         · have closingAbsent :
               isSymbol { input with cursor := input.cursor + 1 }
                 .rightBrace = false :=
             Bool.eq_false_iff.mpr closingPresent
-          simp only [closingAbsent, Bool.false_eq_true, if_false] at result
+          simp only [closingAbsent, Bool.false_eq_true, ite_false] at result
           cases constructorResult : enumConstructor
               { input with cursor := input.cursor + 1 } with
           | invariant error => simp [constructorResult] at result
@@ -1697,7 +1697,7 @@ private theorem enumConstructors_reject_ordinaryOutcome_sound
               simp only [constructorResult] at result
               by_cases progress :
                   afterConstructor.cursor > input.cursor + 1
-              · simp only [progress, if_true] at result
+              · simp only [progress, ite_true] at result
                 exact .laterRejected comma.span
                   (symbol_ok_tokenAt .comma .topItem commaResult).1
                   (by
@@ -1718,7 +1718,7 @@ private theorem enumConstructors_reject_ordinaryOutcome_sound
               · simp [progress] at result
       · have commaAbsent : isSymbol input .comma = false :=
           Bool.eq_false_iff.mpr commaPresent
-        simp only [commaAbsent, Bool.false_eq_true, if_false] at result
+        simp only [commaAbsent, Bool.false_eq_true, ite_false] at result
         rcases closeEnumBody_reject_sound opening constructorsRev result with
           ⟨rejectedEq, closingAbsent⟩
         subst rejected
@@ -1750,12 +1750,12 @@ theorem enumBody_reject_ordinaryOutcome_sound
       by_cases closingPresent : isSymbol afterOpening .rightBrace = true
       · rcases symbol_eq_ok_of_isSymbol_eq_true .rightBrace .topItem
             closingPresent with ⟨closing, closingResult⟩
-        simp only [closingPresent, if_true] at result
+        simp only [closingPresent, ite_true] at result
         unfold closeEnumBody at result
         simp [bind, closingResult, pure] at result
       · have closingAbsent : isSymbol afterOpening .rightBrace = false :=
           Bool.eq_false_iff.mpr closingPresent
-        simp only [closingAbsent, Bool.false_eq_true, if_false] at result
+        simp only [closingAbsent, Bool.false_eq_true, ite_false] at result
         have continues : DeclarativeGrammar.PreferredCloseNotTaken
             .rightBrace true {
               input.declarativeRemainder with cursor := input.cursor + 1
@@ -1902,7 +1902,7 @@ theorem enumConstructors_ordinary :
       intro constructorsRev input inputValid adequate
       unfold enumConstructors
       by_cases commaPresent : isSymbol input .comma
-      · simp only [commaPresent, if_true]
+      · simp only [commaPresent, ite_true]
         rcases (symbol_ordinary .comma .topItem) input with
           ⟨comma, afterComma, commaResult⟩ |
           ⟨failure, rejected, commaResult⟩
@@ -1916,7 +1916,7 @@ theorem enumConstructors_ordinary :
             remainingCount_lt_after_strict_progress commaReply.2.1
               commaWindow.2 commaProgress adequate
           by_cases closes : isSymbol afterComma .rightBrace
-          · simpa only [commaResult, closes, if_true] using
+          · simpa only [commaResult, closes, ite_true] using
               closeEnumBody_ordinary opening constructorsRev afterComma
           · rcases enumConstructor_ordinary afterComma commaReply.2.1 with
               ⟨constructor, next, constructorResult⟩ |
@@ -1935,15 +1935,15 @@ theorem enumConstructors_ordinary :
               have nextAdequate : next.remainingCount < fuel :=
                 remainingCount_lt_of_cursor_le constructorWindow.2
                   (Nat.le_of_lt progress) afterCommaAdequate
-              simpa only [commaResult, closes, Bool.false_eq_true, if_false,
-                constructorResult, if_pos progress] using
+              simpa only [commaResult, closes, Bool.false_eq_true, ite_false,
+                constructorResult, ite_eq_left progress] using
                   inductionHypothesis (constructor :: constructorsRev) next
                     constructorReply.2.1 nextAdequate
             · exact Or.inr ⟨failure, rejected, by
-                simp only [commaResult, closes, Bool.false_eq_true, if_false,
+                simp only [commaResult, closes, Bool.false_eq_true, ite_false,
                   constructorResult]⟩
         · exact Or.inr ⟨failure, rejected, by simp only [commaResult]⟩
-      · simp only [commaPresent, Bool.false_eq_true, if_false]
+      · simp only [commaPresent, Bool.false_eq_true, ite_false]
         exact closeEnumBody_ordinary opening constructorsRev input
 
 theorem enumConstructors_ne_invariant
@@ -1969,7 +1969,7 @@ theorem enumBody_ordinary (input : State) (inputValid : input.ValidFor) :
   · have openingReply := symbol_validFor .leftBrace .topItem input inputValid
     rw [openingResult] at openingReply
     by_cases empty : isSymbol afterOpening .rightBrace
-    · simpa only [enumBody, openingResult, empty, if_true] using
+    · simpa only [enumBody, openingResult, empty, ite_true] using
         closeEnumBody_ordinary opening [] afterOpening
     · rcases enumConstructor_ordinary afterOpening openingReply.2.1 with
         ⟨constructor, afterFirst, constructorResult⟩ |
@@ -1979,13 +1979,13 @@ theorem enumBody_ordinary (input : State) (inputValid : input.ValidFor) :
             openingReply.2.1
         rw [constructorResult] at constructorReply
         simpa only [enumBody, openingResult, empty, Bool.false_eq_true,
-          if_false, constructorResult] using
+          ite_false, constructorResult] using
             enumConstructors_ordinary opening
               (afterFirst.remainingCount + 1) [constructor] afterFirst
                 constructorReply.2.1 (by omega)
       · exact Or.inr ⟨failure, rejected, by
           simp only [enumBody, openingResult, empty, Bool.false_eq_true,
-            if_false, constructorResult]⟩
+            ite_false, constructorResult]⟩
   · exact Or.inr ⟨failure, rejected, by
       simp only [enumBody, openingResult]⟩
 

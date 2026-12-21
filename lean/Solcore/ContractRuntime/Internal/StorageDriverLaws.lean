@@ -286,7 +286,7 @@ theorem exists_wordBE?_eq_some_iff_full_window
         (input.bytes.extract offset.val (offset.val + 32))).2 extractedSize
     refine ⟨word, ?_⟩
     unfold wordBE?
-    rw [if_pos (by simpa using full)]
+    rw [ite_eq_left (by simpa using full)]
     exact decoded
 
 /-- Absence means exactly that fewer than 32 bytes remain at the exact offset. -/
@@ -304,7 +304,7 @@ theorem exists_wordBE?_eq_some_iff_full_window
     contradiction
   · intro incomplete
     unfold wordBE?
-    rw [if_neg]
+    rw [ite_eq_right]
     exact Nat.not_le_of_gt (by simpa using incomplete)
 
 /-- Every successful observation selected an exact 32-byte carrier. -/
@@ -357,7 +357,7 @@ theorem wordBE?_byte?_eq_encoded_byte
   have sourceLookup :
       input.bytes.data[offset.val + index.val]? = some byte := by
     simpa only [ByteArray.data_extract, Array.getElem?_extract,
-      if_pos extractIndex] using selectedLookup
+      ite_eq_left extractIndex] using selectedLookup
   have lookup : input.bytes.data[position.val]? = some byte := by
     simpa only [positionEq] using sourceLookup
   apply (byte?_eq_some_iff input position _).2
@@ -2028,7 +2028,7 @@ theorem run_of_suspended_emitLogWord
           | emitLogWord topic payload =>
               simp [handler, handleRequest] <;> rfl)
         context fuel state
-  simpa only [run_storageAddress, if_neg different] using preserved
+  simpa only [run_storageAddress, ite_eq_right different] using preserved
 
 end Solcore.ContractRuntime.HostStorageDriver
 

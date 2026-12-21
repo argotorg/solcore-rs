@@ -395,28 +395,28 @@ private theorem checkNestingAux_eq_map_of_scan
   induction scan with
   | done => rfl
   | conditionalExceeded action exceeds =>
-      simp [checkNestingAux, action, if_pos exceeds, nestingError,
+      simp [checkNestingAux, action, ite_eq_left exceeds, nestingError,
         nestingOverflowDiagnostic, DeclarativeGrammar.nestingOverflow]
   | conditionalContinues action within tail inductionHypothesis =>
       have notExceeded :
           ¬ maxSyntaxNesting < _ + 1 := Nat.not_lt_of_ge within
-      simp [checkNestingAux, action, if_neg notExceeded,
+      simp [checkNestingAux, action, ite_eq_right notExceeded,
         inductionHypothesis]
   | groupExceeded action exceeds =>
-      simp [checkNestingAux, action, if_pos exceeds, nestingError,
+      simp [checkNestingAux, action, ite_eq_left exceeds, nestingError,
         nestingOverflowDiagnostic, DeclarativeGrammar.nestingOverflow]
   | groupContinues action within tail inductionHypothesis =>
       have notExceeded :
           ¬ maxSyntaxNesting < _ + 1 := Nat.not_lt_of_ge within
-      simp [checkNestingAux, action, if_neg notExceeded,
+      simp [checkNestingAux, action, ite_eq_right notExceeded,
         inductionHypothesis]
   | blockExceeded action exceeds =>
-      simp [checkNestingAux, action, if_pos exceeds, nestingError,
+      simp [checkNestingAux, action, ite_eq_left exceeds, nestingError,
         nestingOverflowDiagnostic, DeclarativeGrammar.nestingOverflow]
   | blockContinues action within tail inductionHypothesis =>
       have notExceeded :
           ¬ maxSyntaxNesting < _ + 1 := Nat.not_lt_of_ge within
-      simp [checkNestingAux, action, if_neg notExceeded,
+      simp [checkNestingAux, action, ite_eq_right notExceeded,
         inductionHypothesis]
   | close action tail inductionHypothesis =>
       simp [checkNestingAux, action, inductionHypothesis]

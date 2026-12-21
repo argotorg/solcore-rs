@@ -790,7 +790,7 @@ def actualCode (environment : Dynamic.Environment) : Code indexed (formed head e
   recaptureCode head.code environment
 
 def childBody : BodyAt headers caller registry faults head.childRank head.code := by
-  simpa only [LowerSupport, dif_pos head.smaller] using head.body
+  simpa only [LowerSupport, dite_eq_left head.smaller] using head.body
 
 def actualSupport (environment : Dynamic.Environment) :
     Support headers registry faults (actualCode head environment) :=
@@ -852,7 +852,7 @@ theorem formation
       simp only [nativePrefix, List.length_cons, List.length_append, List.length_map, List.length_nil]
       omega
     change (canonical.take (scope.length + (nativePrefix caller).length))[head.code.referenceIndex]? = _
-    rw [List.getElem?_take, if_pos bound, reference_index head, ← globals]
+    rw [List.getElem?_take, ite_eq_left bound, reference_index head, ← globals]
     exact entry.reference
   obtain ⟨formedRecord⟩ := CallableIndexedLambdaValues.formation captured code history head.snapshots
     (reference_index head) heaps reference entry.catalog.authority.frame.read

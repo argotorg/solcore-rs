@@ -198,12 +198,12 @@ theorem expressionName_reject_ordinary_sound
       rejected.declarativeRemainder := by
   unfold expressionName at result
   by_cases starts : isBooleanValue input = true
-  · simp only [starts, if_true] at result
+  · simp only [starts, ite_true] at result
     exact False.elim
       (booleanIdentifier_ne_reject_of_isBooleanValue starts result)
   · have startsFalse : isBooleanValue input = false :=
       Bool.eq_false_iff.mpr starts
-    simp only [startsFalse, Bool.false_eq_true, if_false] at result
+    simp only [startsFalse, Bool.false_eq_true, ite_false] at result
     have rejectedEq := identifier_reject_state_eq .expression result
     subst rejected
     have booleanAbsences :
@@ -326,7 +326,7 @@ theorem optionalDotConstructorArguments_success_sound
   unfold optionalDotConstructorArguments getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .leftParen
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     cases argumentsResult : delimitedNoTrailing .leftParen .rightParen true
         nested .expression .expression input with
     | invariant error => simp [argumentsResult] at result
@@ -341,7 +341,7 @@ theorem optionalDotConstructorArguments_success_sound
             argumentsResult)
   · have absent : isSymbol input .leftParen = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent (symbolAbsentAt_of_isSymbol_eq_false .leftParen absent)
 
@@ -409,7 +409,7 @@ theorem optionalDotConstructorArguments_success_ordinary_sound
   unfold optionalDotConstructorArguments getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .leftParen
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     cases argumentsResult :
         delimitedNoTrailing .leftParen .rightParen true nested .expression
           .expression input with
@@ -424,7 +424,7 @@ theorem optionalDotConstructorArguments_success_ordinary_sound
               nestedSuccessSound nestedShape argumentsResult)
   · have absent : isSymbol input .leftParen = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent
       (symbolAbsentAt_of_isSymbol_eq_false .leftParen absent)
@@ -452,7 +452,7 @@ theorem optionalDotConstructorArguments_reject_ordinary_sound
   unfold optionalDotConstructorArguments getState at result
   simp only [bind] at result
   by_cases present : isSymbol input .leftParen
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     cases argumentsResult :
         delimitedNoTrailing .leftParen .rightParen true nested .expression
           .expression input with
@@ -805,8 +805,8 @@ private theorem head_acceptToken_eq_ok
   change input.cursor < input.window.endIndex ∧
     input.tokens[input.cursor]? = some { span, value := kind } at current
   have found : input.peek? = some { span, value := kind } := by
-    simp only [State.peek?, current.1, if_true, current.2]
-  simp only [acceptToken, found, accepted, if_true]
+    simp only [State.peek?, current.1, ite_true, current.2]
+  simp only [acceptToken, found, accepted, ite_true]
 
 private theorem head_contextual_eq_ok (value : ContextualKeyword) (context : ParseContext)
     {input : State} {span : SourceSpan} {after : DeclarativeGrammar.Remainder}
@@ -1483,7 +1483,7 @@ theorem conditionalTail_preservesTokenWindow
       intro heads condition input
       unfold conditionalTail
       by_cases present : isSymbol input .question
-      · simp only [present, if_true]
+      · simp only [present, ite_true]
         have questionShape :=
           symbol_preservesTokenWindow .question .expression input
         cases questionResult : symbol .question .expression input with
@@ -1561,7 +1561,7 @@ theorem conditionalTail_cursorMonotoneOnSuccess
       intro heads condition input expression final parsed
       unfold conditionalTail at parsed
       by_cases present : isSymbol input .question
-      · simp only [present, if_true] at parsed
+      · simp only [present, ite_true] at parsed
         cases questionResult : symbol .question .expression input with
         | invariant error => simp [questionResult] at parsed
         | reject failure rejected => simp [questionResult] at parsed
@@ -1621,7 +1621,7 @@ theorem conditionalTail_preservesFoldStartOnSuccess
       intro heads condition input expression final parsed
       unfold conditionalTail at parsed
       by_cases present : isSymbol input .question
-      · simp only [present, if_true] at parsed
+      · simp only [present, ite_true] at parsed
         cases questionResult : symbol .question .expression input with
         | invariant error => simp [questionResult] at parsed
         | reject failure rejected => simp [questionResult] at parsed
@@ -1700,7 +1700,7 @@ theorem conditionalTail_validFor
         headsBefore conditionBefore
       unfold conditionalTail
       by_cases present : isSymbol input .question
-      · simp only [present, if_true]
+      · simp only [present, ite_true]
         cases questionResult : symbol .question .expression input with
         | invariant error => trivial
         | reject failure rejected =>

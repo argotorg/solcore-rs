@@ -1174,7 +1174,7 @@ theorem post_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     intro covered childrenReached members control context final signatures typed native
     obtain ⟨mono, covered⟩ := covered
     have monomorphic : binder.scheme.quantified.isEmpty = true := by rw [mono]; rfl
-    rw [if_pos monomorphic] at allocated
+    rw [ite_eq_left monomorphic] at allocated
     cases typed with
     | @cons _ _ middle _ _ _ headTyped restTyped =>
     have typedInitializer : ExpressionHasType index.source context expression binder.scheme.body ∧
@@ -1531,7 +1531,7 @@ theorem initial_correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat
     intro covered childrenReached members context signatures typed native
     obtain ⟨mono, covered⟩ := covered
     have monomorphic : binder.scheme.quantified.isEmpty = true := by rw [mono]; rfl
-    rw [if_pos monomorphic] at allocated
+    rw [ite_eq_left monomorphic] at allocated
     cases typed with
     | @cons _ _ middle _ _ _ headTyped restTyped =>
     have typedInitializer : ExpressionHasType index.source context expression binder.scheme.body ∧
@@ -2462,7 +2462,7 @@ theorem correct [RecursiveStageMeaning.FaultTokens faults] (budget : Nat)
     obtain ⟨nativeType, native⟩ := native
     by_cases mono : binder.scheme.quantified = []
     · have monomorphic : binder.scheme.quantified.isEmpty = true := by rw [mono]; rfl
-      rw [if_pos monomorphic] at allocated
+      rw [ite_eq_left monomorphic] at allocated
       obtain ⟨allocation, annotation, same, emitted⟩ := index.let_initialized_receipt allocated
       have tailNative := TypedLexicalWhile.Native.initialized_child allocation annotation same (emitted ▸ native)
       have typedInitializer : ExpressionHasType index.source context initializer binder.scheme.body ∧

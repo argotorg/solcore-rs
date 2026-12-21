@@ -71,7 +71,7 @@ private theorem signExtend_val {index : Word} (word : Word) (small : index.val <
         word.val % 2 ^ (8 * (index.val + 1)) % 2 ^ 256
       else (2 ^ 256 - 2 ^ (8 * (index.val + 1)) + word.val % 2 ^ (8 * (index.val + 1))) % 2 ^ 256 := by
   unfold Word.signExtend
-  rw [if_pos small]
+  rw [ite_eq_left small]
   exact apply_ite Fin.val _ _ _
 
 set_option linter.unusedSimpArgs false in
@@ -84,12 +84,12 @@ private theorem signed_beq (width : TypeSystem.IntegerWidth) (word : Word) :
   rw [beq_iff_eq, Fin.ext_iff, Bool.or_eq_true, decide_eq_true_iff, decide_eq_true_iff, signExtend_val word small]
   by_cases low : word.val % 2 ^ (8 * ((Word.ofNatModulo (width.bits / 8 - 1)).val + 1)) <
       2 ^ (8 * ((Word.ofNatModulo (width.bits / 8 - 1)).val + 1) - 1)
-  · rw [if_pos low]
+  · rw [ite_eq_left low]
     cases width <;>
       simp only [TypeSystem.IntegerWidth.bits, Word.ofNatModulo, wordModulus, Nat.reduceDiv, Nat.reduceSub,
         Nat.reduceMod, Nat.reducePow, Nat.reduceMul, Nat.reduceAdd] at low ⊢ <;>
       constructor <;> intro h <;> omega
-  · rw [if_neg low]
+  · rw [ite_eq_right low]
     cases width <;>
       simp only [TypeSystem.IntegerWidth.bits, Word.ofNatModulo, wordModulus, Nat.reduceDiv, Nat.reduceSub,
         Nat.reduceMod, Nat.reducePow, Nat.reduceMul, Nat.reduceAdd] at low ⊢ <;>
@@ -166,7 +166,7 @@ theorem conversion_dirty {type : TypeSystem.FixedInteger} {environment : Environ
       (.inLeft .word (.word SourceCorePanics.dirtyReason)) after := by
   have narrow : type.width ≠ .w256 := fun wide => by simp [canonical_w256 wide word] at dirty
   unfold SourceCoreInteger.conversion
-  rw [if_neg narrow]
+  rw [ite_eq_right narrow]
   exact LanguageResult.bind_success _ evaluation (check_failure dirty)
 
 theorem conversion_failure {type : TypeSystem.FixedInteger} {environment : Environment} {before after : Store}

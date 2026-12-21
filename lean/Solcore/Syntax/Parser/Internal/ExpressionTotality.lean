@@ -1349,7 +1349,7 @@ theorem bracketContents_ordinary_of_elementFuel
         afterStart startResult
     simp only [startResult]
     by_cases colonPresent : isSymbol afterStart .colon = true
-    · simp only [colonPresent, if_true]
+    · simp only [colonPresent, ite_true]
       rcases symbol_eq_ok_of_isSymbol_eq_true .colon .expression colonPresent with
         ⟨colon, colonResult⟩
       have colonReply := symbol_validFor .colon .expression afterStart startReply.2.1
@@ -1388,7 +1388,7 @@ theorem postfixTail_ordinary_of_fuel
       intro base input inputValid loopAdequate nestedAdequate
       unfold postfixTail
       by_cases indexed : isSymbol input .leftBracket
-      · simp only [indexed, if_true]
+      · simp only [indexed, ite_true]
         rcases (symbol_ordinary .leftBracket .expression) input with
           ⟨opening, afterOpening, openingResult⟩ |
           ⟨failure, rejected, openingResult⟩
@@ -1464,9 +1464,9 @@ theorem postfixTail_ordinary_of_fuel
           · exact Or.inr ⟨failure, rejected, by
               simp only [openingResult, indexResult]⟩
         · exact Or.inr ⟨failure, rejected, by simp only [openingResult]⟩
-      · simp only [indexed, Bool.false_eq_true, if_false]
+      · simp only [indexed, Bool.false_eq_true, ite_false]
         by_cases called : isSymbol input .leftParen
-        · simp only [called, if_true]
+        · simp only [called, ite_true]
           rcases delimitedWithPolicy_ordinary_of_elementFuel .leftParen
               .rightParen true false nested .expression .expression nestedFuel
               contract input inputValid nestedAdequate with
@@ -1504,9 +1504,9 @@ theorem postfixTail_ordinary_of_fuel
                 simp only [ordinaryResult, tailResult]⟩
           · exact Or.inr ⟨failure, rejected, by
               simp only [delimitedNoTrailing, argumentsResult]⟩
-        · simp only [called, Bool.false_eq_true, if_false]
+        · simp only [called, Bool.false_eq_true, ite_false]
           by_cases field : isSymbol input .dot
-          · simp only [field, if_true]
+          · simp only [field, ite_true]
             rcases (symbol_ordinary .dot .expression) input with
               ⟨dot, afterDot, dotResult⟩ | ⟨failure, rejected, dotResult⟩
             · have dotValid := symbol_validFor .dot .expression input inputValid
@@ -1555,7 +1555,7 @@ theorem postfixTail_ordinary_of_fuel
               | false => rfl
               | true => exact False.elim (field found)
             exact Or.inl ⟨base, input, by
-              simp only [absent, Bool.false_eq_true, if_false]⟩
+              simp only [absent, Bool.false_eq_true, ite_false]⟩
 
 theorem postfixTail_ne_invariant_of_fuel
     (nested : Parser Expr) (block : Parser Block) (nestedFuel loopFuel : Nat)

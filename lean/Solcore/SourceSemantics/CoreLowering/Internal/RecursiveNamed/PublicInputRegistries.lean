@@ -71,10 +71,10 @@ private theorem suffix_preserved {context : SourceCoreCompatibleDataPlaceFaultSi
   rw [oldShape, reserved.sameRoot] at decoded
   rw [newShape, reserved.sameRoot]
   by_cases zero : token = Word.zero
-  · simpa only [SourceCoreFaultSites.Table.diagnostic?, zero, if_pos] using decoded
+  · simpa only [SourceCoreFaultSites.Table.diagnostic?, zero, ite_eq_left] using decoded
   by_cases escaped : token = base.rootTable.escapedReason
-  · simpa only [SourceCoreFaultSites.Table.diagnostic?, zero, escaped, if_false, if_pos] using decoded
-  simp only [SourceCoreFaultSites.Table.diagnostic?, zero, escaped, if_false, List.find?_append] at decoded ⊢
+  · simpa only [SourceCoreFaultSites.Table.diagnostic?, zero, escaped, ite_false, ite_eq_left] using decoded
+  simp only [SourceCoreFaultSites.Table.diagnostic?, zero, escaped, ite_false, List.find?_append] at decoded ⊢
   cases fixed : program.fixed.find? (fun item => decide (item.1 = token)) with
   | some row => simpa only [fixed, Option.some_or] using decoded
   | none =>

@@ -876,7 +876,7 @@ theorem optionalHiding_reject_ordinaryOutcome_sound
   unfold ImportInternals.optionalHiding getState at result
   simp only [bind] at result
   by_cases present : isContextual input .hiding = true
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     rcases contextual_eq_ok_of_isContextual_eq_true .hiding .importDecl
         present with
       ⟨marker, markerResult⟩
@@ -992,7 +992,7 @@ theorem importTerminator_success_ordinaryOutcome_sound (lastSpan : SourceSpan)
       input.declarativeRemainder endSpan output.declarativeRemainder := by
   unfold ImportInternals.terminator at result
   by_cases semicolonPresent : isSymbol input .semicolon = true
-  · simp only [semicolonPresent, if_true] at result
+  · simp only [semicolonPresent, ite_true] at result
     cases semicolonResult : symbol .semicolon .importDecl input with
     | invariant error => simp [semicolonResult] at result
     | reject failure rejected => simp [semicolonResult] at result
@@ -1004,9 +1004,9 @@ theorem importTerminator_success_ordinaryOutcome_sound (lastSpan : SourceSpan)
             semicolonResult)
   · have semicolonAbsent : isSymbol input .semicolon = false :=
       Bool.eq_false_iff.mpr semicolonPresent
-    simp only [semicolonAbsent, Bool.false_eq_true, if_false] at result
+    simp only [semicolonAbsent, Bool.false_eq_true, ite_false] at result
     by_cases topItemPresent : atTopItemStart input = true
-    · simp only [topItemPresent, if_true] at result
+    · simp only [topItemPresent, ite_true] at result
       cases result
       simpa only [State.emit, State.declarativeRemainder] using
         (DeclarativeGrammar.ImportTerminatorOrdinaryParses.recovered
@@ -1044,12 +1044,12 @@ theorem importTerminator_reject_ordinaryOutcome_sound (lastSpan : SourceSpan)
     simp [semicolonPresent, semicolonResult] at result
   · have semicolonAbsent : isSymbol input .semicolon = false :=
       Bool.eq_false_iff.mpr semicolonPresent
-    simp only [semicolonAbsent, Bool.false_eq_true, if_false] at result
+    simp only [semicolonAbsent, Bool.false_eq_true, ite_false] at result
     by_cases topItemPresent : atTopItemStart input = true
     · simp [topItemPresent] at result
     · have topItemAbsent : atTopItemStart input = false :=
         Bool.eq_false_iff.mpr topItemPresent
-      simp only [topItemAbsent, Bool.false_eq_true, if_false] at result
+      simp only [topItemAbsent, Bool.false_eq_true, ite_false] at result
       unfold rejectAt at result
       cases result
       exact .missing
@@ -1471,7 +1471,7 @@ theorem selectedAlias_reject_ordinaryOutcome_sound
   by_cases present : isKeyword input .asKw = true
   · rcases keyword_eq_ok_of_isKeyword_eq_true .asKw .importDecl present with
       ⟨marker, markerResult⟩
-    simp only [present, if_true, markerResult] at result
+    simp only [present, ite_true, markerResult] at result
     cases nameResult : identifier .importDecl
         { input with cursor := input.cursor + 1 } with
     | invariant error => simp [nameResult] at result
@@ -1522,7 +1522,7 @@ theorem selectedAlias_validFor :
   apply Parser.bind_validFor getState_validFor
   intro observed
   by_cases present : isKeyword observed .asKw
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_validFor (keyword_validFor .asKw .importDecl)
     intro marker
     apply Parser.bind_validFor_of_value (identifier_validFor .importDecl)
@@ -1540,7 +1540,7 @@ theorem selectedAlias_preservesTokenWindow :
   apply Parser.bind_preservesTokenWindow getState_preservesTokenWindow
   intro observed
   by_cases present : isKeyword observed .asKw
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_preservesTokenWindow
       (keyword_preservesTokenWindow .asKw .importDecl)
     intro marker
@@ -1563,7 +1563,7 @@ theorem selectedAlias_cursorMonotoneOnSuccess :
   apply Parser.bind_cursorMonotoneOnSuccess getState_cursorMonotoneOnSuccess
   intro observed
   by_cases present : isKeyword observed .asKw
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_cursorMonotoneOnSuccess
       (keyword_cursorMonotoneOnSuccess .asKw .importDecl)
     intro marker
@@ -1842,7 +1842,7 @@ private theorem importTerminator_end_order (start last : SourceSpan)
     start.startByte ≤ endSpan.endByte := by
   unfold ImportInternals.terminator at parsed
   by_cases present : isSymbol input .semicolon
-  · simp only [present, if_true] at parsed
+  · simp only [present, ite_true] at parsed
     cases semicolonResult : symbol .semicolon .importDecl input with
     | invariant error => simp [semicolonResult] at parsed
     | reject failure rejected => simp [semicolonResult] at parsed
@@ -1863,7 +1863,7 @@ private theorem importTerminator_end_order (start last : SourceSpan)
             semicolonValid.2.1)
   · simp only [present] at parsed
     by_cases topStart : atTopItemStart input = true
-    · simp only [topStart, if_true] at parsed
+    · simp only [topStart, ite_true] at parsed
       cases parsed
       exact ordered
     · simp only [topStart] at parsed
@@ -3054,16 +3054,16 @@ private theorem importDecl_weakValidFor :
   apply Parser.bind_validFor getState_validFor
   intro observed
   by_cases star : isSymbol observed .star
-  · simp only [star, if_true]
+  · simp only [star, ite_true]
     by_cases namespaceAlias :
         observed.peekOffsetKind? 1 == some (.keyword .asKw)
-    · simp only [namespaceAlias, if_true]
+    · simp only [namespaceAlias, ite_true]
       exact namespaceImport_weakValidFor importKeyword.span
     · simp only [namespaceAlias]
       exact wildcardImport_weakValidFor importKeyword.span
   · simp only [star]
     by_cases selected : isSymbol observed .leftBrace
-    · simp only [selected, if_true]
+    · simp only [selected, ite_true]
       exact selectiveImport_weakValidFor importKeyword.span
     · simp only [selected]
       exact plainImport_weakValidFor importKeyword.span
@@ -3198,16 +3198,16 @@ theorem importDecl_preservesTokenWindow :
   apply Parser.bind_preservesTokenWindow getState_preservesTokenWindow
   intro observed
   by_cases star : isSymbol observed .star
-  · simp only [star, if_true]
+  · simp only [star, ite_true]
     by_cases namespaceAlias :
         observed.peekOffsetKind? 1 == some (.keyword .asKw)
-    · simp only [namespaceAlias, if_true]
+    · simp only [namespaceAlias, ite_true]
       exact namespaceImport_preservesTokenWindow importKeyword.span
     · simp only [namespaceAlias]
       exact wildcardImport_preservesTokenWindow importKeyword.span
   · simp only [star]
     by_cases selected : isSymbol observed .leftBrace
-    · simp only [selected, if_true]
+    · simp only [selected, ite_true]
       exact selectiveImport_preservesTokenWindow importKeyword.span
     · simp only [selected]
       exact plainImport_preservesTokenWindow importKeyword.span
@@ -3226,16 +3226,16 @@ theorem importDecl_cursorMonotoneOnSuccess :
   apply Parser.bind_cursorMonotoneOnSuccess getState_cursorMonotoneOnSuccess
   intro observed
   by_cases star : isSymbol observed .star
-  · simp only [star, if_true]
+  · simp only [star, ite_true]
     by_cases namespaceAlias :
         observed.peekOffsetKind? 1 == some (.keyword .asKw)
-    · simp only [namespaceAlias, if_true]
+    · simp only [namespaceAlias, ite_true]
       exact namespaceImport_cursorMonotoneOnSuccess importKeyword.span
     · simp only [namespaceAlias]
       exact wildcardImport_cursorMonotoneOnSuccess importKeyword.span
   · simp only [star]
     by_cases selected : isSymbol observed .leftBrace
-    · simp only [selected, if_true]
+    · simp only [selected, ite_true]
       exact selectiveImport_cursorMonotoneOnSuccess importKeyword.span
     · simp only [selected]
       exact plainImport_cursorMonotoneOnSuccess importKeyword.span

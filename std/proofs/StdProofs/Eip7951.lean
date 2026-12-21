@@ -144,9 +144,9 @@ theorem p256verify_fits (digest r sig qx qy : Word) (h : Heap) (fits : (freePtr 
   by_cases one : p256Word digest r sig qx qy h.evm = Word.ofNatModulo 1
   · exact p256verify_one ext digest r sig qx qy h fits failed one
   have result : p256Result digest r sig qx qy h.evm = .ok (.bool false) := by
-    simp only [p256Result, if_neg failed, decide_eq_false one]
+    simp only [p256Result, ite_eq_right failed, decide_eq_false one]
   have state : p256State digest r sig qx qy h.evm = p256After digest r sig qx qy h.evm := by
-    simp only [p256State, if_neg failed]
+    simp only [p256State, ite_eq_right failed]
   rw [result, state]
   exact p256verify_other ext digest r sig qx qy _ h fits failed rfl one
 

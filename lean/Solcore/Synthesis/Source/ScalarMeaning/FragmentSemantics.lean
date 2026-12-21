@@ -1145,7 +1145,7 @@ theorem LoopFile.call_mono {file : LoopFile} {method : String} {arguments : List
     file.call more method arguments = some result := by
   unfold LoopFile.call at called ⊢
   by_cases named : file.method.name = method
-  · rw [if_pos named] at called ⊢
+  · rw [ite_eq_left named] at called ⊢
     simp only [LoopMethod.run, Option.bind_eq_bind] at called ⊢
     cases parameters : Method.bindParameters file.method.parameters arguments with
     | none => simp [parameters] at called
@@ -1157,7 +1157,7 @@ theorem LoopFile.call_mono {file : LoopFile} {method : String} {arguments : List
         | some frames =>
             rw [LoopStmt.execList_mono enough file.method.body executed]
             simpa [executed] using called
-  · rw [if_neg named] at called
+  · rw [ite_eq_right named] at called
     cases called
 
 /-- All completed calls of a loop file return the same word. -/

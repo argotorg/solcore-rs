@@ -142,7 +142,7 @@ private theorem wordByteValue_wordOfByteValue
     RuntimeScalar.Internal.wordDigitsOfBytes?
         (RuntimeScalar.Internal.bytesOfWordDigits digits) = some digits := by
   unfold RuntimeScalar.Internal.wordDigitsOfBytes?
-  rw [dif_pos (bytesOfWordDigits_size digits)]
+  rw [dite_eq_left (bytesOfWordDigits_size digits)]
   congr 1
   apply Vector.toArray_inj.mp
   simp only [RuntimeScalar.Internal.bytesOfWordDigits, Array.map_map]

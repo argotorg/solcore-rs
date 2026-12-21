@@ -270,14 +270,14 @@ theorem insert_reuses {program : CheckedProgram} {plan : Plan} {parents : List P
     {rows : List (Entry program plan parents)} {candidate existing : Entry program plan parents}
     (found : rows.find? (fun row => decide (row.key = candidate.key)) = some existing)
     (equal : existing.metadata = candidate.metadata) : insert rows candidate = .ok rows := by
-  simp only [insert, found, if_pos equal]
+  simp only [insert, found, ite_eq_left equal]
 
 theorem insert_rejects_conflict {program : CheckedProgram} {plan : Plan} {parents : List Parent}
     {rows : List (Entry program plan parents)} {candidate existing : Entry program plan parents}
     (found : rows.find? (fun row => decide (row.key = candidate.key)) = some existing)
     (different : existing.metadata ≠ candidate.metadata) :
     insert rows candidate = .error (.conflictingPrincipal candidate.context.owner candidate.context.active candidate.principal.binder.id) := by
-  simp only [insert, found, if_neg different]
+  simp only [insert, found, ite_eq_right different]
 
 structure ContextKey where
   owner : Key

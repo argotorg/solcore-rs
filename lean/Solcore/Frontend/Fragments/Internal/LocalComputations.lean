@@ -1369,11 +1369,11 @@ private theorem complete
   | block _ ih => simpa only [elaborateLocalComputationReturnTree?] using ih
   | binding meaning unused initializer _ ih =>
       rw [elaborateLocalComputationReturnTree?]
-      simp only [if_pos unused, meaning.complete, elaborateLocalComputation?_iff.mpr initializer,
+      simp only [ite_eq_left unused, meaning.complete, elaborateLocalComputation?_iff.mpr initializer,
         ih, bind, Option.bind_some, ite_true, pure, Pure.pure]
   | inferred unused initializer _ ih =>
       rw [elaborateLocalComputationReturnTree?]
-      simp only [if_pos unused, elaborateLocalComputation?_iff.mpr initializer,
+      simp only [ite_eq_left unused, elaborateLocalComputation?_iff.mpr initializer,
         ih, bind, Option.bind_some, pure, Pure.pure]
   | discard expression _ ih =>
       rw [elaborateLocalComputationReturnTree?]

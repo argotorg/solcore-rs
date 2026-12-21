@@ -418,9 +418,9 @@ theorem exportName_invariantFreeOnValid
                 span := SourceSpan.cover name.span constructors.span
                 value := .identifier name (some constructors)
               }, next, by
-                simp only [nameResult, present, if_true, constructorsResult]⟩
+                simp only [nameResult, present, ite_true, constructorsResult]⟩
           · exact Or.inr ⟨failure, rejected, by
-              simp only [nameResult, present, if_true, constructorsResult]⟩
+              simp only [nameResult, present, ite_true, constructorsResult]⟩
         · exact Or.inl ⟨{
               span := name.span
               value := .identifier name none
@@ -429,7 +429,7 @@ theorem exportName_invariantFreeOnValid
                 cases found : isSymbol afterName .leftParen with
                 | false => rfl
                 | true => exact False.elim (present found)
-              simp only [nameResult, absent, Bool.false_eq_true, if_false]⟩
+              simp only [nameResult, absent, Bool.false_eq_true, ite_false]⟩
       · exact Or.inr ⟨failure, rejected, by simp only [nameResult]⟩
 
 theorem exportName_ordinary
@@ -714,7 +714,7 @@ theorem pathExport_invariantFreeOnValid (contract : ExportLeafTotalityContract)
     Parser.getState_invariantFreeOnValid
   intro state
   by_cases dotted : isSymbol state .dot
-  · simp only [dotted, if_true]
+  · simp only [dotted, ite_true]
     apply Parser.bind_invariantFreeOnValid
       (symbol_validFor .dot .exportDecl)
       (symbol_ordinary .dot .exportDecl).invariantFreeOnValid
@@ -725,7 +725,7 @@ theorem pathExport_invariantFreeOnValid (contract : ExportLeafTotalityContract)
     exact finishExport_invariantFreeOnValid start (.itemsFrom path selection)
   · simp only [dotted]
     by_cases aliased : isKeyword state .asKw
-    · simp only [aliased, if_true]
+    · simp only [aliased, ite_true]
       apply Parser.bind_invariantFreeOnValid
         (keyword_validFor .asKw .exportDecl)
         (keyword_ordinary .asKw .exportDecl).invariantFreeOnValid
@@ -765,7 +765,7 @@ theorem exportDecl_invariantFreeOnValid_of_leafContract
     Parser.getState_invariantFreeOnValid
   intro state
   by_cases isLocal : isSymbol state .leftBrace
-  · simp only [isLocal, if_true]
+  · simp only [isLocal, ite_true]
     exact ExportInternals.localExport_invariantFreeOnValid contract
       exportKeyword.span
   · simp only [isLocal]
@@ -1021,13 +1021,13 @@ theorem selectedAlias_ordinary :
   apply bind_ordinary getState_ordinary
   intro observed
   by_cases present : isKeyword observed .asKw = true
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply bind_ordinary (keyword_ordinary .asKw .importDecl)
     intro marker
     apply bind_ordinary (identifier_ordinary .importDecl)
     intro name
     exact pure_ordinary (some name)
-  · simp only [present, Bool.false_eq_true, if_false]
+  · simp only [present, Bool.false_eq_true, ite_false]
     exact pure_ordinary none
 
 theorem selectedAlias_ne_invariant (input : State)
@@ -1446,21 +1446,21 @@ theorem importDecl_invariantFreeOnValid :
     Parser.getState_invariantFreeOnValid
   intro observed
   by_cases star : isSymbol observed .star
-  · simp only [star, if_true]
+  · simp only [star, ite_true]
     by_cases namespaceAlias :
         observed.peekOffsetKind? 1 == some (.keyword .asKw)
-    · simp only [namespaceAlias, if_true]
+    · simp only [namespaceAlias, ite_true]
       exact (ImportInternals.namespaceImport_ordinary
         importKeyword.span).invariantFreeOnValid
-    · simp only [namespaceAlias, Bool.false_eq_true, if_false]
+    · simp only [namespaceAlias, Bool.false_eq_true, ite_false]
       exact ImportInternals.wildcardImport_invariantFreeOnValid
         importKeyword.span
-  · simp only [star, Bool.false_eq_true, if_false]
+  · simp only [star, Bool.false_eq_true, ite_false]
     by_cases selected : isSymbol observed .leftBrace
-    · simp only [selected, if_true]
+    · simp only [selected, ite_true]
       exact ImportInternals.selectiveImport_invariantFreeOnValid
         importKeyword.span
-    · simp only [selected, Bool.false_eq_true, if_false]
+    · simp only [selected, Bool.false_eq_true, ite_false]
       exact (ImportInternals.plainImport_ordinary
         importKeyword.span).invariantFreeOnValid
 

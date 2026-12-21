@@ -388,7 +388,7 @@ theorem parseItems_pragmaSequence_trace_of_length_lt
           have ended : input.atEnd = true := by
             exact decide_eq_true atEnd
           refine ⟨input, ?_, rfl, by simp⟩
-          simp only [parseItems, ended, if_true, List.map_nil, List.append_nil]
+          simp only [parseItems, ended, ite_true, List.map_nil, List.append_nil]
       | cons headParsed tailParsed =>
           rename_i afterHead head tail headTrace tailTrace
           rcases (pragmaDecl_trace_success_iff (input := input)).mp headParsed with
@@ -412,8 +412,8 @@ theorem parseItems_pragmaSequence_trace_of_length_lt
               simp only [List.length_cons] at adequate; omega) with
             ⟨output, result, remainderEq, traceEq⟩
           refine ⟨output, ?_, remainderEq, ?_⟩
-          · simp only [parseItems, notEnded, Bool.false_eq_true, if_false,
-              itemResult, progress, if_true]
+          · simp only [parseItems, notEnded, Bool.false_eq_true, ite_false,
+              itemResult, progress, ite_true]
             simpa only [List.reverse_cons, List.append_assoc,
               List.singleton_append, List.map_cons] using result
           · rw [traceEq, nextTrace, List.append_assoc]
@@ -526,7 +526,7 @@ theorem pragmaItemsTail_reject_trace_sound :
       | true =>
           rcases symbol_eq_ok_of_isSymbol_eq_true .comma .pragmaDecl commaPresent with
             ⟨comma, commaResult⟩
-          simp only [commaPresent, if_true, commaResult] at result
+          simp only [commaPresent, ite_true, commaResult] at result
           split at result
           · contradiction
           · rename_i semicolonAbsent

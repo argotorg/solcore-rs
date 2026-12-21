@@ -1275,7 +1275,7 @@ theorem Receipt.diagnostic {contracts : Table} {base : SourceCoreFaultSites.Tabl
       rw [receipt.inventory.found site siteMember]; rfl
     refine ⟨site.diagnostic, ?_, (receipt.inventory.error site siteMember).trans same.2.2.2.2⟩
     rw [token, receipt.table]
-    simp only [SourceCoreFaultSites.Table.diagnostic?, positive, escaped, if_false]
+    simp only [SourceCoreFaultSites.Table.diagnostic?, positive, escaped, ite_false]
     rw [List.find?_append, List.find?_append, baseAbsent]
     simp only [List.find?_cons, decide_eq_false unknownDistinct,
       List.find?_nil, Option.or_none, siteFound, Option.or_some]

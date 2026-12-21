@@ -196,13 +196,13 @@ private theorem structFields_reject_ordinaryOutcome_sound (opening : Token) :
       unfold structFields at result
       cases closingPresent : isSymbol input .rightBrace with
       | true =>
-          simp only [closingPresent, if_true] at result
+          simp only [closingPresent, ite_true] at result
           rcases symbol_eq_ok_of_isSymbol_eq_true .rightBrace .topItem
               closingPresent with ⟨closing, closingResult⟩
           unfold closeStructBody at result
           simp [bind, closingResult, pure] at result
       | false =>
-          simp only [closingPresent, Bool.false_eq_true, if_false] at result
+          simp only [closingPresent, Bool.false_eq_true, ite_false] at result
           cases fieldResult : structField input with
           | invariant error => simp [fieldResult] at result
           | reject fieldFailure fieldRejected =>
@@ -214,7 +214,7 @@ private theorem structFields_reject_ordinaryOutcome_sound (opening : Token) :
           | ok field afterField =>
               simp only [fieldResult] at result
               by_cases progress : afterField.cursor > input.cursor
-              · simp only [progress, if_true] at result
+              · simp only [progress, ite_true] at result
                 exact .laterRejected
                   (symbolAbsentAt_of_isSymbol_eq_false .rightBrace closingPresent)
                   (structField_success_ordinaryOutcome_sound fieldResult)
@@ -284,19 +284,19 @@ private theorem structFields_success_ordinary_sound_strong (opening : Token) :
       unfold structFields at result
       cases closingPresent : isSymbol input .rightBrace with
       | true =>
-          simp only [closingPresent, if_true] at result
+          simp only [closingPresent, ite_true] at result
           rcases closeStructBody_success_ordinary_sound opening fieldsRev result with
             ⟨closingSpan, bodyEq, closingParsed⟩
           exact ⟨[], closingSpan, by simpa using bodyEq, .close closingSpan closingParsed⟩
       | false =>
-          simp only [closingPresent, Bool.false_eq_true, if_false] at result
+          simp only [closingPresent, Bool.false_eq_true, ite_false] at result
           cases fieldResult : structField input with
           | invariant error => simp [fieldResult] at result
           | reject failure rejected => simp [fieldResult] at result
           | ok field afterField =>
               simp only [fieldResult] at result
               by_cases progress : afterField.cursor > input.cursor
-              · simp only [progress, if_true] at result
+              · simp only [progress, ite_true] at result
                 rcases inductionHypothesis (field :: fieldsRev) afterField body output
                     result with ⟨fields, closingSpan, bodyEq, tailParsed⟩
                 refine ⟨field :: fields, closingSpan, ?_,
@@ -1211,7 +1211,7 @@ theorem structFields_ordinary_of_remainingCount_lt (opening : Token) :
       intro fieldsRev input inputValid adequate
       unfold structFields
       by_cases closes : isSymbol input .rightBrace
-      · simpa only [closes, if_true] using closeStructBody_ordinary opening fieldsRev input
+      · simpa only [closes, ite_true] using closeStructBody_ordinary opening fieldsRev input
       · rcases structField_ordinary input inputValid with
           ⟨field, next, fieldResult⟩ | ⟨failure, rejected, fieldResult⟩
         · have fieldReply := structField_validFor input inputValid
@@ -1222,10 +1222,10 @@ theorem structFields_ordinary_of_remainingCount_lt (opening : Token) :
           have nextAdequate : next.remainingCount < fuel :=
             remainingCount_lt_after_strict_progress fieldReply.2.1 fieldWindow.2 progress
               adequate
-          simpa only [closes, Bool.false_eq_true, if_false, fieldResult, if_pos progress] using
+          simpa only [closes, Bool.false_eq_true, ite_false, fieldResult, ite_eq_left progress] using
             inductionHypothesis (field :: fieldsRev) next fieldReply.2.1 nextAdequate
         · exact Or.inr ⟨failure, rejected, by
-            simp only [closes, Bool.false_eq_true, if_false, fieldResult]⟩
+            simp only [closes, Bool.false_eq_true, ite_false, fieldResult]⟩
 
 /-- Production fuel is exactly one more than the remaining token count. -/
 theorem structFields_production_ordinary (opening : Token)

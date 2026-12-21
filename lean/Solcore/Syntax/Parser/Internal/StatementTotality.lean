@@ -2711,7 +2711,7 @@ theorem matchCases_ordinary_of_fuels
                 else
                   .invariant (.noProgress .statement next.currentSpan)) =
                     .reject failure final)
-            rw [if_pos progress]
+            rw [ite_eq_left progress]
             exact inductionHypothesis (retainedCase :: casesRev) next
               caseReply.2.1 nextLoop nextCase
       · exact Or.inl ⟨casesRev.reverse, input, rfl⟩
@@ -3714,14 +3714,14 @@ private theorem assignmentOrExpression_cursor_lt_onSuccess
   | none => exact Parser.pure_cursorMonotoneOnSuccess _
   | some tail =>
       cases tail <;> by_cases missing : semicolon.isNone
-      · simp only [missing, if_true]
+      · simp only [missing, ite_true]
         apply Parser.bind_cursorMonotoneOnSuccess
           (emitDiagnostic_cursorMonotoneOnSuccess _)
         intro _
         exact Parser.pure_cursorMonotoneOnSuccess _
       · simp only [missing, Bool.false_eq_true, ↓reduceIte]
         exact Parser.pure_cursorMonotoneOnSuccess _
-      · simp only [missing, if_true]
+      · simp only [missing, ite_true]
         apply Parser.bind_cursorMonotoneOnSuccess
           (emitDiagnostic_cursorMonotoneOnSuccess _)
         intro _

@@ -108,7 +108,7 @@ theorem preserves [RecursiveStageMeaning.FaultTokens faults]
         (RecursiveNamedLambdaFormationHeads.nativePrefix (values := .initial compiled.compatible.checked) header).length)) := by
     intro slot signature found
     have bound := (List.getElem?_eq_some_iff.mp found).1
-    rw [List.getElem?_take, if_pos]
+    rw [List.getElem?_take, ite_eq_left]
     · exact slots slot signature found
     · simp only [RecursiveNamedLambdaFormationHeads.nativePrefix, List.length_cons, List.length_append,
         List.length_map, List.length_nil]
@@ -222,7 +222,7 @@ theorem reflects [RecursiveStageMeaning.FaultTokens faults]
         (RecursiveNamedLambdaFormationHeads.nativePrefix (values := .initial compiled.compatible.checked) header).length)) := by
     intro slot signature found
     have bound := (List.getElem?_eq_some_iff.mp found).1
-    rw [List.getElem?_take, if_pos]
+    rw [List.getElem?_take, ite_eq_left]
     · exact slots slot signature found
     · simp only [RecursiveNamedLambdaFormationHeads.nativePrefix, List.length_cons, List.length_append,
         List.length_map, List.length_nil]

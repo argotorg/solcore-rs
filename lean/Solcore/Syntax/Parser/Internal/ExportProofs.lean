@@ -1024,7 +1024,7 @@ theorem modulePath_reject_ordinaryOutcome_sound (context : ParseContext)
   by_cases markerPresent : isSymbol input .at = true
   · rcases symbol_eq_ok_of_isSymbol_eq_true .at context markerPresent with
       ⟨marker, markerResult⟩
-    simp only [markerPresent, if_true, markerResult] at result
+    simp only [markerPresent, ite_true, markerResult] at result
     cases nameResult : qualifiedName context .topLevel
         { input with cursor := input.cursor + 1 } with
     | invariant error => simp [nameResult] at result
@@ -1037,7 +1037,7 @@ theorem modulePath_reject_ordinaryOutcome_sound (context : ParseContext)
           (qualifiedName_reject_type_sound context .topLevel nameResult)
   · have markerAbsent : isSymbol input .at = false :=
       Bool.eq_false_iff.mpr markerPresent
-    simp only [markerAbsent, Bool.false_eq_true, if_false] at result
+    simp only [markerAbsent, Bool.false_eq_true, ite_false] at result
     cases nameResult : qualifiedName context .topLevel input with
     | invariant error => simp [nameResult] at result
     | ok name output => simp [nameResult] at result
@@ -1655,7 +1655,7 @@ theorem selectorName_reject_ordinaryOutcome_sound
       rejected.declarativeRemainder := by
   unfold selectorName at result
   by_cases openingPresent : isSymbol input .leftParen = true
-  · simp only [openingPresent, if_true] at result
+  · simp only [openingPresent, ite_true] at result
     rcases symbol_eq_ok_of_isSymbol_eq_true .leftParen context
         openingPresent with
       ⟨opening, openingResult⟩
@@ -1705,7 +1705,7 @@ theorem selectorName_reject_ordinaryOutcome_sound
                 closingResult)
   · have openingAbsent : isSymbol input .leftParen = false :=
       Bool.eq_false_iff.mpr openingPresent
-    simp only [openingAbsent, Bool.false_eq_true, if_false] at result
+    simp only [openingAbsent, Bool.false_eq_true, ite_false] at result
     cases nameResult : identifier context input with
     | invariant error => simp [nameResult] at result
     | ok name output => simp [nameResult] at result

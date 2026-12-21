@@ -734,7 +734,7 @@ theorem implDefaultMarker_success_sound {input next : State}
   unfold implDefaultMarker getState at result
   simp only [bind] at result
   by_cases present : isKeyword input .defaultKw
-  · simp only [present, if_true] at result
+  · simp only [present, ite_true] at result
     cases markerResult : keyword .defaultKw .topItem input with
     | invariant error => simp [markerResult] at result
     | reject failure rejected => simp [markerResult] at result
@@ -745,7 +745,7 @@ theorem implDefaultMarker_success_sound {input next : State}
           (keyword_success_exactTokenParses .defaultKw .topItem markerResult)
   · have absent : isKeyword input .defaultKw = false :=
       Bool.eq_false_iff.mpr present
-    simp only [absent, Bool.false_eq_true, if_false, pure] at result
+    simp only [absent, Bool.false_eq_true, ite_false, pure] at result
     cases result
     exact .absent
       (keywordAbsentAt_of_isKeyword_eq_false .defaultKw absent)
@@ -1180,16 +1180,16 @@ private theorem implMethods_reject_ordinaryOutcome_sound
       unfold implMethods at result
       cases closingPresent : isSymbol input .rightBrace with
       | true =>
-          simp only [closingPresent, if_true] at result
+          simp only [closingPresent, ite_true] at result
           rcases symbol_eq_ok_of_isSymbol_eq_true .rightBrace .topItem
               closingPresent with ⟨closing, closingResult⟩
           unfold closeImplBody at result
           simp [bind, closingResult, pure] at result
       | false =>
-          simp only [closingPresent, Bool.false_eq_true, if_false] at result
+          simp only [closingPresent, Bool.false_eq_true, ite_false] at result
           cases functionPresent : isKeyword input .functionKw with
           | false =>
-              simp only [functionPresent, Bool.false_eq_true, if_false]
+              simp only [functionPresent, Bool.false_eq_true, ite_false]
                 at result
               unfold rejectAt at result
               cases result
@@ -1199,7 +1199,7 @@ private theorem implMethods_reject_ordinaryOutcome_sound
                 (keywordAbsentAt_of_isKeyword_eq_false .functionKw
                   functionPresent)
           | true =>
-              simp only [functionPresent, if_true] at result
+              simp only [functionPresent, ite_true] at result
               cases methodResult : implMethod input with
               | invariant error => simp [methodResult] at result
               | reject methodFailure methodRejected =>
@@ -1214,7 +1214,7 @@ private theorem implMethods_reject_ordinaryOutcome_sound
               | ok method afterMethod =>
                   simp only [methodResult] at result
                   by_cases progress : afterMethod.cursor > input.cursor
-                  · simp only [progress, if_true] at result
+                  · simp only [progress, ite_true] at result
                     exact .laterRejected
                       (symbolAbsentAt_of_isSymbol_eq_false .rightBrace
                         closingPresent)
@@ -1330,24 +1330,24 @@ private theorem implMethods_success_ordinary_sound_strong
       unfold implMethods at result
       cases closingPresent : isSymbol input .rightBrace with
       | true =>
-          simp only [closingPresent, if_true] at result
+          simp only [closingPresent, ite_true] at result
           rcases closeImplBody_success_ordinary_sound opening methodsRev
               result with ⟨closingSpan, bodyEq, closingParsed⟩
           exact ⟨[], closingSpan, by simpa using bodyEq,
             .close closingSpan closingParsed⟩
       | false =>
-          simp only [closingPresent, Bool.false_eq_true, if_false] at result
+          simp only [closingPresent, Bool.false_eq_true, ite_false] at result
           cases functionPresent : isKeyword input .functionKw with
           | false => simp [functionPresent, rejectAt] at result
           | true =>
-              simp only [functionPresent, if_true] at result
+              simp only [functionPresent, ite_true] at result
               cases methodResult : implMethod input with
               | invariant error => simp [methodResult] at result
               | reject failure rejected => simp [methodResult] at result
               | ok method afterMethod =>
                   simp only [methodResult] at result
                   by_cases progress : afterMethod.cursor > input.cursor
-                  · simp only [progress, if_true] at result
+                  · simp only [progress, ite_true] at result
                     rcases inductionHypothesis (method :: methodsRev)
                         afterMethod body output result with
                       ⟨methods, closingSpan, bodyEq, tailParsed⟩
@@ -2110,7 +2110,7 @@ theorem implDefaultMarker_preservesTokenWindow :
   apply Parser.bind_preservesTokenWindow getState_preservesTokenWindow
   intro observed
   by_cases present : isKeyword observed .defaultKw
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_preservesTokenWindow
       (keyword_preservesTokenWindow .defaultKw .topItem)
     intro marker
@@ -2163,7 +2163,7 @@ theorem implDefaultMarker_cursorMonotoneOnSuccess :
   apply Parser.bind_cursorMonotoneOnSuccess getState_cursorMonotoneOnSuccess
   intro observed
   by_cases present : isKeyword observed .defaultKw
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_cursorMonotoneOnSuccess
       (keyword_cursorMonotoneOnSuccess .defaultKw .topItem)
     intro marker
@@ -2180,7 +2180,7 @@ theorem implDefaultMarker_some_startsAtCurrentTokenOnSuccess
   unfold implDefaultMarker getState at parsed
   simp only [bind] at parsed
   by_cases present : isKeyword input .defaultKw
-  · simp only [present, if_true] at parsed
+  · simp only [present, ite_true] at parsed
     cases tokenResult : keyword .defaultKw .topItem input with
     | invariant error => simp [tokenResult] at parsed
     | reject failure rejected => simp [tokenResult] at parsed
@@ -2191,7 +2191,7 @@ theorem implDefaultMarker_some_startsAtCurrentTokenOnSuccess
           input defaultToken next tokenResult
         cases parsed
         exact starts
-  · simp only [present, Bool.false_eq_true, if_false] at parsed
+  · simp only [present, Bool.false_eq_true, ite_false] at parsed
     change Reply.ok none input = Reply.ok (some marker) final at parsed
     cases parsed
 
@@ -2312,7 +2312,7 @@ theorem implDecl_startsAtCurrentTokenOnSuccess :
   unfold implDefaultMarker getState at defaultResult
   simp only [bind] at defaultResult
   by_cases present : isKeyword input .defaultKw
-  · simp only [present, if_true] at defaultResult
+  · simp only [present, ite_true] at defaultResult
     cases tokenResult : keyword .defaultKw .topItem input with
     | invariant error => simp [tokenResult] at defaultResult
     | reject failure rejected => simp [tokenResult] at defaultResult
@@ -2324,7 +2324,7 @@ theorem implDecl_startsAtCurrentTokenOnSuccess :
         cases defaultResult
         rcases starts with ⟨token, found, start⟩
         exact ⟨token, found, by simpa [declarationStart] using start⟩
-  · simp only [present, Bool.false_eq_true, if_false] at defaultResult
+  · simp only [present, Bool.false_eq_true, ite_false] at defaultResult
     cases defaultResult
     rcases contextual_startsAtCurrentTokenOnSuccess .impl .topItem
         input marker afterMarker markerResult with ⟨token, found, start⟩
@@ -2545,7 +2545,7 @@ theorem implDefaultMarker_validFor :
   apply Parser.bind_validFor getState_validFor
   intro observed
   by_cases present : isKeyword observed .defaultKw
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_validFor_of_value
       (keyword_validFor .defaultKw .topItem)
     intro marker input inputValid markerValid
@@ -2887,7 +2887,7 @@ theorem implMethods_ordinary_of_remainingCount_lt (opening : Token) :
       intro methodsRev input inputValid adequate
       unfold implMethods
       by_cases closes : isSymbol input .rightBrace
-      · simpa only [closes, if_true] using
+      · simpa only [closes, ite_true] using
           closeImplBody_ordinary opening methodsRev input
       · by_cases methodPresent : isKeyword input .functionKw
         · rcases implMethod_ordinary input inputValid with
@@ -2903,14 +2903,14 @@ theorem implMethods_ordinary_of_remainingCount_lt (opening : Token) :
             have nextAdequate : next.remainingCount < fuel :=
               remainingCount_lt_after_strict_progress methodReply.2.1
                 methodWindow.2 progress adequate
-            simpa only [closes, Bool.false_eq_true, if_false,
-              methodPresent, if_true, methodResult, if_pos progress] using
+            simpa only [closes, Bool.false_eq_true, ite_false,
+              methodPresent, ite_true, methodResult, ite_eq_left progress] using
                 inductionHypothesis (method :: methodsRev) next
                   methodReply.2.1 nextAdequate
           · exact Or.inr ⟨failure, rejected, by
-              simp only [closes, Bool.false_eq_true, if_false,
-                methodPresent, if_true, methodResult]⟩
-        · simpa only [closes, Bool.false_eq_true, if_false,
+              simp only [closes, Bool.false_eq_true, ite_false,
+                methodPresent, ite_true, methodResult]⟩
+        · simpa only [closes, Bool.false_eq_true, ite_false,
             methodPresent] using
               (Parser.rejectAt_invariantFreeOnValid
                 (alpha := ImplBody)
@@ -3019,13 +3019,13 @@ theorem implDefaultMarker_invariantFreeOnValid :
     Parser.getState_invariantFreeOnValid
   intro observed
   by_cases present : isKeyword observed .defaultKw
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_invariantFreeOnValid
       (keyword_validFor .defaultKw .topItem)
       (keyword_ordinary .defaultKw .topItem).invariantFreeOnValid
     intro marker
     exact Parser.pure_invariantFreeOnValid (some marker.span)
-  · simp only [present, Bool.false_eq_true, if_false]
+  · simp only [present, Bool.false_eq_true, ite_false]
     exact Parser.pure_invariantFreeOnValid none
 
 theorem implDefaultMarker_ne_invariant
@@ -3342,31 +3342,31 @@ private theorem implMethods_reflectsDiagnosticFreeOnSuccess
       unfold implMethods at result
       cases closingPresent : isSymbol input .rightBrace with
       | true =>
-          simp only [closingPresent, if_true] at result
+          simp only [closingPresent, ite_true] at result
           rcases closeImplBody_success_sound_and_reflects opening methodsRev
               diagnosticFree result with
             ⟨closingSpan, bodyEq, closingGrammar, inputFree⟩
           exact inputFree
       | false =>
-          simp only [closingPresent, Bool.false_eq_true, if_false] at result
+          simp only [closingPresent, Bool.false_eq_true, ite_false] at result
           cases methodPresent : isKeyword input .functionKw with
           | false => simp [methodPresent, rejectAt] at result
           | true =>
-              simp only [methodPresent, if_true] at result
+              simp only [methodPresent, ite_true] at result
               cases methodResult : implMethod input with
               | invariant error => simp [methodResult] at result
               | reject failure rejected => simp [methodResult] at result
               | ok method afterMethod =>
                   simp only [methodResult] at result
                   by_cases progress : afterMethod.cursor > input.cursor
-                  · simp only [progress, if_true] at result
+                  · simp only [progress, ite_true] at result
                     have afterMethodFree := inductionHypothesis
                       (method :: methodsRev) afterMethod body next result
                         diagnosticFree
                     exact implMethod_reflectsDiagnosticFreeOnSuccess
                       bodyReflects input method afterMethod methodResult
                         afterMethodFree
-                  · simp only [progress, if_false] at result
+                  · simp only [progress, ite_false] at result
                     contradiction
 
 /-- Implementation-body parsing cannot erase an incoming diagnostic. -/
@@ -3420,25 +3420,25 @@ private theorem implMethods_success_sound_strong
       unfold implMethods at result
       cases closingPresent : isSymbol input .rightBrace with
       | true =>
-          simp only [closingPresent, if_true] at result
+          simp only [closingPresent, ite_true] at result
           rcases closeImplBody_success_sound_and_reflects opening methodsRev
               diagnosticFree result with
             ⟨closingSpan, bodyEq, closingGrammar, inputFree⟩
           exact ⟨[], closingSpan, by simpa using bodyEq,
             .close closingSpan closingGrammar, inputFree⟩
       | false =>
-          simp only [closingPresent, Bool.false_eq_true, if_false] at result
+          simp only [closingPresent, Bool.false_eq_true, ite_false] at result
           cases methodPresent : isKeyword input .functionKw with
           | false => simp [methodPresent, rejectAt] at result
           | true =>
-              simp only [methodPresent, if_true] at result
+              simp only [methodPresent, ite_true] at result
               cases methodResult : implMethod input with
               | invariant error => simp [methodResult] at result
               | reject failure rejected => simp [methodResult] at result
               | ok method afterMethod =>
                   simp only [methodResult] at result
                   by_cases progress : afterMethod.cursor > input.cursor
-                  · simp only [progress, if_true] at result
+                  · simp only [progress, ite_true] at result
                     rcases inductionHypothesis (method :: methodsRev)
                         afterMethod body next diagnosticFree result with
                       ⟨methods, closingSpan, bodyEq, tailGrammar,
@@ -3455,7 +3455,7 @@ private theorem implMethods_success_sound_strong
                         methodGrammar progress tailGrammar,
                       inputFree⟩
                     simpa [List.reverse_cons, List.append_assoc] using bodyEq
-                  · simp only [progress, if_false] at result
+                  · simp only [progress, ite_false] at result
                     contradiction
 
 /-!

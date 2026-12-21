@@ -100,8 +100,8 @@ def allowed (env : Environment) (projects : NameSet) (n : Name) : Bool := Id.run
   let some idx := env.getModuleIdxFor? n | return false
   let some src := env.header.modules[idx.toNat]? | return false
   if projects.contains src.module then return false
-  return (src.module == `Init.Core && (n == ``propext || n == ``Quot.sound)) ||
-    (src.module == `Init.Prelude && n == ``Classical.choice)
+  return (src.module == `Init.Core && n == ``propext) ||
+    (src.module == `Init.Prelude && (n == ``Classical.choice || n == ``Quot.sound))
 
 def route (parents : Std.HashMap Name Name) (n : Name) : String := Id.run do
   let mut current := n
@@ -140,8 +140,7 @@ def checkDependencies (env : Environment) (projects : NameSet) (own : Constants)
 /-- The replay implementation may reuse an imported theorem with the same signature.
 Check the local proof of each such theorem under another name as well. -/
 def replay (base : Environment) (own : Constants) : IO Unit := do
-  let checked ← base.replay own
-  let kernel := checked.toKernelEnv
+  let kernel ← base.toKernelEnv.replay own
   for (n, info) in own do
     let .thmInfo thm := info | continue
     let some (.thmInfo _) := base.toKernelEnv.find? n | continue
@@ -231,8 +230,8 @@ unsafe def main (args : List String) : IO UInt32 := do
   let "v1" :: first :: rest := args
     | IO.eprintln "usage: check-project-proofs.lean v1 FILE.lean ..."
       return 2
-  unless Lean.versionString == "4.33.1" do
-    IO.eprintln s!"expected Lean 4.33.1, found {Lean.versionString}"
+  unless Lean.versionString == "4.37.0" do
+    IO.eprintln s!"expected Lean 4.37.0, found {Lean.versionString}"
     return 2
   try
     ProjectProofs.check (first :: rest)

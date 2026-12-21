@@ -292,7 +292,7 @@ theorem missing_first_capture_never_uses_a_later_duplicate
     Failed owner n e store (ref s ⟨s,"x"⟩) := by
   dsimp only
   have absent : Resolved.LocalScope.lookup? ((later,RuntimeValue.word word)::captured) first = none := by
-    simp only [Resolved.LocalScope.lookup?,if_neg different,missing]
+    simp only [Resolved.LocalScope.lookup?,ite_eq_right different,missing]
   exact missing_name_or_capture_at_every_depth owner _ _ store s ⟨s,"x"⟩
     (.inr ⟨first,.head,absent⟩)
 

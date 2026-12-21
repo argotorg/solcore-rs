@@ -102,10 +102,10 @@ theorem lookup_reference : source.lookupExpression? (expression 6) = some refere
 theorem lookup_successor : source.lookupExpression? (expression 7) = some successor := rfl
 
 theorem proves_zero :
-    requirementProves context ⟨0⟩ (ProgramSignatures.builtinIntPredicate .word) = true := rfl
+    requirementProves context ⟨0⟩ (ProgramSignatures.builtinIntPredicate .word) = true := by rfl
 
 theorem proves_one :
-    requirementProves context ⟨1⟩ (ProgramSignatures.builtinIntPredicate .word) = true := rfl
+    requirementProves context ⟨1⟩ (ProgramSignatures.builtinIntPredicate .word) = true := by rfl
 
 theorem seven_value :
     integerLiteralValue? (.decimal "7") ⟨7, .word, ⟨0⟩, none⟩ =

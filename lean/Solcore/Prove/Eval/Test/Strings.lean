@@ -135,7 +135,7 @@ private theorem run_unary_literal (op : StringPrim) (bs : Bytes) (h : Heap) :
 private theorem run_revert (bs : Bytes) (fits : bs.length < Core.wordModulus) (h : Heap) :
     run .unit (revertBody bs) h = some (.error (.fault (.halted (.revert bs))),
       {h with evm := Evm.StringMemory.revertState bs h.evm}) := by
-  exact (run_unary_literal .revert bs h).trans (by rw [applyStringPrim_revert, if_pos fits])
+  exact (run_unary_literal .revert bs h).trans (by rw [applyStringPrim_revert, ite_eq_left fits])
 
 -- The entire halted heap for the former 33-byte refusal, from any initial heap.
 example (h : Heap) :
@@ -147,7 +147,7 @@ example (h : Heap) :
 
 example (bs : Bytes) (large : Core.wordModulus ≤ bs.length) (h : Heap) :
     run .unit (revertBody bs) h = some (.error (.refused (.failed "string primitive domain")), h) := by
-  exact (run_unary_literal .revert bs h).trans (by rw [applyStringPrim_revert, if_neg (Nat.not_lt_of_ge large)])
+  exact (run_unary_literal .revert bs h).trans (by rw [applyStringPrim_revert, ite_eq_right (Nat.not_lt_of_ge large)])
 
 private def revertsWith (bs : Bytes) (extent : Nat) (wordAt64 : Core.Word) (h : Heap) : Bool :=
   match run .unit (revertBody bs) h with

@@ -2123,7 +2123,7 @@ theorem constructor_identifier_for {callProvenance : CallIndex → Prop}
       target selected.body.finalized.substitution inferred := by
   have success := boundary.accepted
   unfold Detail.inferExprFuel at success
-  simp only [allocation, form, unbound, notBoolean, functions, builtin, Bool.false_eq_true, if_false,
+  simp only [allocation, form, unbound, notBoolean, functions, builtin, Bool.false_eq_true, ite_false,
     discovery, bind, Except.bind] at success
   have members := Detail.constructorCalleeCandidates_success_members discovery dataType constructor (by simp)
   generalize fresh : Detail.freshDataConstructorInstantiation dataType constructor allocated = pair at success

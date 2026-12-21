@@ -94,7 +94,7 @@ private theorem initializer_paths (f : Frame) (s : Core.Store) (b : Bool) :
       (s.map RuntimeValue.ofCore) (initializer f.useOr f.spans) (.bool f.useOr) (s.map RuntimeValue.ofCore) ∧
     LocalExpressionEvaluates (entered f).names (entry f b) s (initializer f.useOr f.spans) (.bool f.useOr) s ∧
     Core.Evaluates (.bool b :: f.environment.values) s (initCode f.useOr) (.bool f.useOr) s := by
-  cases choice : f.useOr <;> cases b <;> simp only [initializer, initCode, Bool.false_eq_true, if_false, if_true,
+  cases choice : f.useOr <;> cases b <;> simp only [initializer, initCode, Bool.false_eq_true, ite_false, ite_true,
     entry, embedded, List.map_cons, RuntimeValue.ofCore, entered, LocalTypeInputs.bindFresh_names, ref, neg]
   · exact ⟨.andFalse (.reference .head .head), .andFalse (.identifier .head .head), .ifFalse (.var rfl) .bool⟩
   · exact ⟨.andTrue (.reference .head .head) (.logicalNot (value := true) (.reference .head .head)),

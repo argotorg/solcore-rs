@@ -1031,7 +1031,7 @@ theorem yulLetInitializer_invariantFreeOnValid :
     Parser.getState_invariantFreeOnValid
   intro observed
   by_cases present : isSymbol observed .colonEqual
-  · simp only [present, if_true]
+  · simp only [present, ite_true]
     apply Parser.bind_invariantFreeOnValid
       (symbol_validFor .colonEqual .yulStatement)
       (symbol_ordinary .colonEqual .yulStatement).invariantFreeOnValid
@@ -2890,7 +2890,7 @@ theorem yulCases_ordinary_of_fuels
                 else
                   .invariant (.noProgress .yul next.currentSpan)) =
                     .reject failure final)
-            rw [if_pos progress]
+            rw [ite_eq_left progress]
             exact inductionHypothesis (arm :: casesRev) next armReply.2.1
               nextLoop nextStatement
       · exact Or.inl ⟨casesRev.reverse, input, rfl⟩

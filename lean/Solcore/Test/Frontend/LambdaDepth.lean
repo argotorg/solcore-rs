@@ -257,7 +257,7 @@ theorem successful_inputs_do_not_repair_missing_saved_capture
       | reference named found =>
         cases named.id_unique (LocalNameTable.Lookup.tail different savedName)
         have accepted := Resolved.LocalScope.lookup?_iff.mpr found
-        simp only [Resolved.LocalScope.lookup?,if_neg freshNe,missing] at accepted
+        simp only [Resolved.LocalScope.lookup?,ite_eq_right freshNe,missing] at accepted
         cases accepted
   have absent : ∀ actual final, ¬ E co cn ce st (call s (ref s f) (call s (ref s g) (ref s x))) actual final := by
     intro actual final original
@@ -3360,7 +3360,7 @@ theorem caller_value_does_not_fill_missing_saved_capture
         have lookup := Resolved.LocalScope.lookup?_iff.mpr actualValue
         have missing : Resolved.LocalScope.lookup?
             ((Resolved.freshLocalId so (sn.map Prod.snd),RuntimeValue.unit)::se) id = none := by
-          simp only [Resolved.LocalScope.lookup?,if_neg (fresh_ne (so:=so) savedName),savedMissing]
+          simp only [Resolved.LocalScope.lookup?,ite_eq_right (fresh_ne (so:=so) savedName),savedMissing]
         rw [missing] at lookup
         cases lookup
 

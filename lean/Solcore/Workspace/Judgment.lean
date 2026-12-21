@@ -160,11 +160,11 @@ theorem functional {workspace : RawWorkspace}
     intro error
     rw [firstFor.unique.count, secondFor.unique.count]
     by_cases applies : ValidationError.Applies workspace error
-    · rw [if_pos ((firstFor.applies_iff_mem error).2 applies)]
-      rw [if_pos ((secondFor.applies_iff_mem error).2 applies)]
-    · rw [if_neg fun member =>
+    · rw [ite_eq_left ((firstFor.applies_iff_mem error).2 applies)]
+      rw [ite_eq_left ((secondFor.applies_iff_mem error).2 applies)]
+    · rw [ite_eq_right fun member =>
           applies ((firstFor.applies_iff_mem error).1 member)]
-      rw [if_neg fun member =>
+      rw [ite_eq_right fun member =>
           applies ((secondFor.applies_iff_mem error).1 member)]
   apply List.Perm.eq_of_pairwise
       (le := ValidationError.before) _

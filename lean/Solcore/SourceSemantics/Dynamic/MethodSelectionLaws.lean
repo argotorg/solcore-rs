@@ -60,7 +60,7 @@ theorem headers_extend {before after : List ProgramImplRule} (extendsRules : bef
   | primarySuffix => exact ok
   | native pinned =>
     by_cases h : pinned <+: before
-    · simpa only [headers?, headerSource?, guard, h, h.trans extendsRules, if_true] using ok
+    · simpa only [headers?, headerSource?, guard, h, h.trans extendsRules, ite_true] using ok
     · simp [headers?, headerSource?, guard, h, failure] at ok
 
 mutual
@@ -109,7 +109,7 @@ theorem headers_valid (ok : headers? r rules gs ps = some trees)
   | native pinned =>
     change (guard (pinned <+: rules) >>= fun _ => gs.mapM (nativeHeader? pinned)) = some trees at first
     by_cases sub : pinned <+: rules
-    · simp only [guard, sub, if_true, pure] at first
+    · simp only [guard, sub, ite_true, pure] at first
       obtain ⟨_, selected⟩ := mapM_sources (mapM_each first) mem
       exact weaken sub.subset (native_valid selected)
     · simp [guard, sub, failure] at first

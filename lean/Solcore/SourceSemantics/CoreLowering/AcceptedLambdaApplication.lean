@@ -498,7 +498,7 @@ private theorem parameter_projections {checked : SourceCoreCompatibleCatalog.Che
   | nil => simp
   | @cons scope finalScope parameter parameters type bindings head tail ih =>
     rw [binderPolicy, SourceCoreGeneralFunctions.contextualBinder,
-      monomorphic parameter (by simp), List.isEmpty_nil, if_pos rfl, ordinaryPolicy] at head
+      monomorphic parameter (by simp), List.isEmpty_nil, ite_eq_left rfl, ordinaryPolicy] at head
     intro binding member
     rcases List.mem_cons.mp member with rfl | member
     · exact binder_projection head

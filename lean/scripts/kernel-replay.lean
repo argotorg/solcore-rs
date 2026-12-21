@@ -33,8 +33,8 @@ unsafe def replayModule (module : Name) : IO Unit := do
   let mut constants := {}
   for name in parts[parts.size - 1].1.constNames, info in parts[parts.size - 1].1.constants do
     constants := constants.insert name info
-  let replayed ← env.replay constants
-  replayed.freeRegions
+  let replayed ← env.toKernelEnv.replay constants
+  (Environment.ofKernelEnv replayed).freeRegions
 
 unsafe def main (args : List String) : IO UInt32 := do
   initSearchPath (← findSysroot)

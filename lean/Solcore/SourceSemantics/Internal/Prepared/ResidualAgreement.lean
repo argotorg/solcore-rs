@@ -29,7 +29,7 @@ private theorem masked_fixed (active : Substitution) (variables : List TypeVarId
   apply Ty.apply_eq_self_of_domain_disjoint_freeVariables
   intro v member occurs
   have absent : (active.without variables).lookup? v = none := by
-    rw [lookup_without, if_pos (scope v occurs)]
+    rw [lookup_without, ite_eq_left (scope v occurs)]
   exact ((Substitution.lookup?_eq_none_iff_not_mem_domain _ v).mp absent) member
 
 /-- Concrete matching excludes all unquantified variables of the scheme body. -/

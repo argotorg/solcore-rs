@@ -3128,7 +3128,7 @@ theorem formation_tree
   have support : CallableIndexedLambdaNestedRuntimeBodyMeaning.LowerSupport
       (indexed := compiled.indexed) (values := .initial compiled.compatible.checked)
       headers header registry faults (ranks header) 0 receipt.site.code := by
-    simpa only [CallableIndexedLambdaNestedRuntimeBodyMeaning.LowerSupport, dif_pos smaller] using receipt.literalBody
+    simpa only [CallableIndexedLambdaNestedRuntimeBodyMeaning.LowerSupport, dite_eq_left smaller] using receipt.literalBody
   obtain ⟨head⟩ := CallableIndexedLambdaNestedRuntimeCertificates.Lambda.of_site
     (support := CallableIndexedLambdaNestedRuntimeBodyMeaning.LowerSupport
       (indexed := compiled.indexed) (values := .initial compiled.compatible.checked) headers header registry faults (ranks header))

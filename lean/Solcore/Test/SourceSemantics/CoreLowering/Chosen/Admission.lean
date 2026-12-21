@@ -236,14 +236,14 @@ def graph (packet : Packet) : Except String (Graph packet) := do
 /-- The real approved literal body domain permits the external indirect call
 in this same Source. This proof needs neither a runtime classification nor a
 completed body meaning. -/
-theorem Graph.body_no_indirect {packet : Packet} (given : Graph packet) :
+theorem Graph.body_no_indirect {packet : Packet} (givenGraph : Graph packet) :
     CallableIndexedOwnedPreparedMixedBodyRuntimeBounds.NoIndirectOn (source packet.named)
       (fun id => id = expressionId packet 3) := by
   intro id node callee ids metadata allowed found
   subst id
-  have same : node = given.literal := Option.some.inj (found.symm.trans given.literalFound)
+  have same : node = givenGraph.literal := Option.some.inj (found.symm.trans givenGraph.literalFound)
   subst node
-  rw [given.literalForm]
+  rw [givenGraph.literalForm]
   intro impossible
   cases impossible
 
@@ -253,10 +253,10 @@ theorem Graph.parent_outside_body {packet : Packet} (_given : Graph packet) :
   have indices := congrArg (fun id : ExpressionId => id.occurrence.index) same
   cases indices
 
-theorem Graph.whole_source_has_indirect {packet : Packet} (given : Graph packet) :
+theorem Graph.whole_source_has_indirect {packet : Packet} (givenGraph : Graph packet) :
     ¬ CallableIndexedOwnedPreparedMixedBodyRuntimeBounds.NoIndirect (source packet.named) := by
   intro excluded
-  exact excluded given.parentFound given.parentForm
+  exact excluded givenGraph.parentFound givenGraph.parentForm
 
 def initialScope (packet : Packet) : SourceCoreLocalCell.Scope :=
   packet.named.inputs.reverse.map (fun binding => (binding.1.id, binding.2))
@@ -276,31 +276,31 @@ def contextualAction (packet : Packet) (parents : List SourceCoreLocalEvidence.P
     fuel (source packet.named) scope id
     ((effectiveDiagnostics packet.compiled packet.diagnostics).reasonAt packet.named.signature.key)
 
-def binderAction (packet : Packet) (given : Graph packet) :=
+def binderAction (packet : Packet) (givenGraph : Graph packet) :=
   SourceCoreGeneralFunctions.contextualBinder
     ((representation packet.compiled.indexed).atContext packet.named.signature.key [])
     packet.compiled.indexed.base.locals packet.named.signature.key []
-    (source packet.named) (initialScope packet) given.binder
+    (source packet.named) (initialScope packet) givenGraph.binder
 
 /-- The original contextual calls at the actual named body's two child
 budgets. These equations do not identify their separately selected policies. -/
-structure CompilerCalls (packet : Packet) (given : Graph packet) where
+structure CompilerCalls (packet : Packet) (givenGraph : Graph packet) where
   fuel : packet.compiled.indexed.fuel = 500
   parents : List SourceCoreLocalEvidence.Prepared
   parentsPrepared : parentContexts packet = .ok parents
   own : SourceCoreProgramFaultSites.Function
   ownFound : (effectiveDiagnostics packet.compiled packet.diagnostics).base.find? packet.named.signature.key = some own
   payload : Ty
-  binderPrepared : binderAction packet given = .ok payload
+  binderPrepared : binderAction packet givenGraph = .ok payload
   initializedRead : SourceCoreCompatibleDataExpressions.readStatement packet.compiled.compatible.checked
-    (source packet.named) (statementId packet 0) = .ok (given.initialized, .unit)
+    (source packet.named) (statementId packet 0) = .ok (givenGraph.initialized, .unit)
   returnedRead : SourceCoreCompatibleDataExpressions.readStatement packet.compiled.compatible.checked
-    (source packet.named) (statementId packet 4) = .ok (given.outerReturn, packet.named.signature.resultType)
+    (source packet.named) (statementId packet 4) = .ok (givenGraph.outerReturn, packet.named.signature.resultType)
   initializer : SourceCoreBasic.LoweredExpr
   initializerCompiled : contextualAction packet parents own 499 (initialScope packet) (expressionId packet 1) = .ok initializer
   parent : SourceCoreBasic.LoweredExpr
   parentCompiled : contextualAction packet parents own 498
-    ((given.binder.id, payload) :: initialScope packet) (expressionId packet 5) = .ok parent
+    ((givenGraph.binder.id, payload) :: initialScope packet) (expressionId packet 5) = .ok parent
   body : Expr
   bodyCompiled : bodyAction packet.compiled.indexed packet.named
     (effectiveDiagnostics packet.compiled packet.diagnostics) parents own
@@ -330,30 +330,30 @@ private def ordinaryAt (packet : Packet) (id : ExpressionId) :
   | none => .ok ⟨found⟩
   | some _ => .error "actual initialized generalized-local entry is present"
 
-def compilerCalls (packet : Packet) (given : Graph packet) : Except String (CompilerCalls packet given) := do
+def compilerCalls (packet : Packet) (givenGraph : Graph packet) : Except String (CompilerCalls packet givenGraph) := do
   let parents ← match accepted : parentContexts packet with
     | .error error => throw s!"actual parent contexts: {reprStr error}"
     | .ok parents => pure (⟨parents, accepted⟩ : {p // parentContexts packet = .ok p})
   let own ← match found : (effectiveDiagnostics packet.compiled packet.diagnostics).base.find? packet.named.signature.key with
     | none => throw "actual owning diagnostics missing"
     | some own => pure (⟨own, found⟩ : {o // (effectiveDiagnostics packet.compiled packet.diagnostics).base.find? packet.named.signature.key = some o})
-  let payload ← match accepted : binderAction packet given with
+  let payload ← match accepted : binderAction packet givenGraph with
     | .error error => throw s!"actual contextual binder: {reprStr error}"
-    | .ok type => pure (⟨type, accepted⟩ : {t // binderAction packet given = .ok t})
+    | .ok type => pure (⟨type, accepted⟩ : {t // binderAction packet givenGraph = .ok t})
   let initializer ← match accepted : contextualAction packet parents.val own.val 499 (initialScope packet) (expressionId packet 1) with
     | .error error => throw s!"actual lambda initializer: {reprStr error}"
     | .ok lowered => pure (⟨lowered, accepted⟩ : {l // contextualAction packet parents.val own.val 499 (initialScope packet) (expressionId packet 1) = .ok l})
   let parent ← match accepted : contextualAction packet parents.val own.val 498
-      ((given.binder.id, payload.val) :: initialScope packet) (expressionId packet 5) with
+      ((givenGraph.binder.id, payload.val) :: initialScope packet) (expressionId packet 5) with
     | .error error => throw s!"actual indirect parent: {reprStr error}"
-    | .ok lowered => pure (⟨lowered, accepted⟩ : {l // contextualAction packet parents.val own.val 498 ((given.binder.id, payload.val) :: initialScope packet) (expressionId packet 5) = .ok l})
+    | .ok lowered => pure (⟨lowered, accepted⟩ : {l // contextualAction packet parents.val own.val 498 ((givenGraph.binder.id, payload.val) :: initialScope packet) (expressionId packet 5) = .ok l})
   let body ← match accepted : bodyAction packet.compiled.indexed packet.named
       (effectiveDiagnostics packet.compiled packet.diagnostics) parents.val own.val
       [statementId packet 0, statementId packet 4] with
     | .error error => throw s!"actual named body: {reprStr error}"
     | .ok body => pure (⟨body, accepted⟩ : {b // bodyAction packet.compiled.indexed packet.named (effectiveDiagnostics packet.compiled packet.diagnostics) parents.val own.val [statementId packet 0, statementId packet 4] = .ok b})
-  let initializedRead ← readStatementAt packet (statementId packet 0) given.initialized .unit
-  let returnedRead ← readStatementAt packet (statementId packet 4) given.outerReturn packet.named.signature.resultType
+  let initializedRead ← readStatementAt packet (statementId packet 0) givenGraph.initialized .unit
+  let returnedRead ← readStatementAt packet (statementId packet 4) givenGraph.outerReturn packet.named.signature.resultType
   let literalOrdinary ← ordinaryAt packet (expressionId packet 3)
   let lambdaOrdinary ← ordinaryAt packet (expressionId packet 1)
   let parentOrdinary ← ordinaryAt packet (expressionId packet 5)
@@ -365,8 +365,8 @@ def compilerCalls (packet : Packet) (given : Graph packet) : Except String (Comp
 
 /-- These are the same parent context, owning row, statements, and body as
 every Compilation supplied by the original accepted named producer. -/
-theorem CompilerCalls.compilation_alignment {packet : Packet} {given : Graph packet}
-    (calls : CompilerCalls packet given)
+theorem CompilerCalls.compilation_alignment {packet : Packet} {givenGraph : Graph packet}
+    (calls : CompilerCalls packet givenGraph)
     (compilation : Compilation packet.compiled.indexed packet.named
       (effectiveDiagnostics packet.compiled packet.diagnostics) packet.namedCode) :
     compilation.parents = calls.parents ∧ compilation.own = calls.own ∧
@@ -378,14 +378,14 @@ theorem CompilerCalls.compilation_alignment {packet : Packet} {given : Graph pac
     (compilation.diagnostic.symm.trans calls.ownFound)
   have roots : compilation.statements = [statementId packet 0, statementId packet 4] := by
     have found := compilation.roots
-    rw [given.roots] at found
+    rw [givenGraph.roots] at found
     simpa only [List.mapM_cons, List.mapM_nil, pure, Except.pure, bind, Except.bind,
       Except.ok.injEq] using found.symm
   have body := compilation.bodyCompiled
   rw [parents, own, roots] at body
   exact ⟨parents, own, roots, Except.ok.inj (body.symm.trans calls.bodyCompiled)⟩
 
-structure NamedTail (packet : Packet) {given : Graph packet} (calls : CompilerCalls packet given) where
+structure NamedTail (packet : Packet) {givenGraph : Graph packet} (calls : CompilerCalls packet givenGraph) where
   parameters : Expr
   parametersCompiled : SourceCoreSourceCells.bindParameters
     (allocator packet.compiled.indexed packet.named) (source packet.named) [] packet.named.inputs
@@ -398,7 +398,7 @@ structure NamedTail (packet : Packet) {given : Graph packet} (calls : CompilerCa
 
 /-- Retain the real parameter installation and named hook as computable data.
 The sealed Compilation still comes from its original accepted producer. -/
-def namedTail (packet : Packet) {given : Graph packet} (calls : CompilerCalls packet given) :
+def namedTail (packet : Packet) {givenGraph : Graph packet} (calls : CompilerCalls packet givenGraph) :
     Except String (NamedTail packet calls) := do
   let parameters ← match accepted : SourceCoreSourceCells.bindParameters
       (allocator packet.compiled.indexed packet.named) (source packet.named) [] packet.named.inputs
@@ -417,8 +417,8 @@ def namedTail (packet : Packet) {given : Graph packet} (calls : CompilerCalls pa
     pure ⟨parameters.val, parameters.property, output.val, output.property, emitted⟩
   else throw "actual named hook emission disagrees with cached compiler output"
 
-theorem NamedTail.compilation_alignment {packet : Packet} {given : Graph packet}
-    {calls : CompilerCalls packet given} (tail : NamedTail packet calls)
+theorem NamedTail.compilation_alignment {packet : Packet} {givenGraph : Graph packet}
+    {calls : CompilerCalls packet givenGraph} (tail : NamedTail packet calls)
     (compilation : Compilation packet.compiled.indexed packet.named
       (effectiveDiagnostics packet.compiled packet.diagnostics) packet.namedCode) :
     compilation.parameterCode = tail.parameters ∧ compilation.output = tail.output := by
@@ -499,7 +499,7 @@ def argumentResolution (value requirement : Nat) : IntegerLiteralResolution :=
 
 /-- These are the original local read, tuple, and numeric child rows used by
 the accepted parent. Their override exclusions are checked at the actual catalog. -/
-structure ParentRows (packet : Packet) (given : Graph packet) where
+structure ParentRows (packet : Packet) (givenGraph : Graph packet) where
   left : ExpressionNode
   leftFound : (source packet.named).lookupExpression? (expressionId packet 7) = some left
   leftForm : left.form = .integerLiteral (.decimal "1") (argumentResolution 1 1)
@@ -510,12 +510,12 @@ structure ParentRows (packet : Packet) (given : Graph packet) where
   rightForm : right.form = .integerLiteral (.decimal "2") (argumentResolution 2 2)
   rightCoercions : right.coercions = []
   rightOwned : SourceCompilationPlan.ordinaryOwnedRequirements? right = some [⟨2⟩]
-  calleeRequirements : given.callee.requirements = []
-  calleeCoercions : given.callee.coercions = []
-  argumentRequirements : given.argument.requirements = []
-  argumentCoercions : given.argument.coercions = []
+  calleeRequirements : givenGraph.callee.requirements = []
+  calleeCoercions : givenGraph.callee.coercions = []
+  argumentRequirements : givenGraph.argument.requirements = []
+  argumentCoercions : givenGraph.argument.coercions = []
   generalized : packet.compiled.indexed.base.locals.bindings.any (fun binding =>
-    decide (binding.caller = packet.named.signature.key ∧ binding.binder.id = given.binder.id)) = false
+    decide (binding.caller = packet.named.signature.key ∧ binding.binder.id = givenGraph.binder.id)) = false
   leftOrdinary : packet.compiled.indexed.base.locals.bindings.find? (fun binding =>
     decide (binding.caller = packet.named.signature.key ∧ binding.initializer = expressionId packet 7)) = none
   rightOrdinary : packet.compiled.indexed.base.locals.bindings.find? (fun binding =>
@@ -526,13 +526,13 @@ structure ParentRows (packet : Packet) (given : Graph packet) where
     decide (binding.caller = packet.named.signature.key ∧ binding.initializer = expressionId packet 6)) = none
   calleeCore : Ty
   calleeRead : SourceCoreCompatibleDataExpressions.readExpression packet.compiled.compatible.checked
-    (source packet.named) (expressionId packet 9) = .ok (given.callee, calleeCore)
+    (source packet.named) (expressionId packet 9) = .ok (givenGraph.callee, calleeCore)
   argumentCore : Ty
   argumentRead : SourceCoreCompatibleDataExpressions.readExpression packet.compiled.compatible.checked
-    (source packet.named) (expressionId packet 6) = .ok (given.argument, argumentCore)
+    (source packet.named) (expressionId packet 6) = .ok (givenGraph.argument, argumentCore)
   parentCore : Ty
   parentRead : SourceCoreCompatibleDataExpressions.readExpression packet.compiled.compatible.checked
-    (source packet.named) (expressionId packet 5) = .ok (given.parent, parentCore)
+    (source packet.named) (expressionId packet 5) = .ok (givenGraph.parent, parentCore)
 
 private def expressionReadAt (packet : Packet) (id : ExpressionId) (node : ExpressionNode) :
     Except String {type // SourceCoreCompatibleDataExpressions.readExpression packet.compiled.compatible.checked
@@ -544,24 +544,24 @@ private def expressionReadAt (packet : Packet) (id : ExpressionId) (node : Expre
     if same : actual = node then .ok ⟨type, same ▸ rfl⟩
     else .error "actual expression read selected another row"
 
-def parentRows (packet : Packet) (given : Graph packet) : Except String (ParentRows packet given) := do
+def parentRows (packet : Packet) (givenGraph : Graph packet) : Except String (ParentRows packet givenGraph) := do
   let left ← expressionAt packet 7
   let right ← expressionAt packet 8
   let leftOrdinary ← ordinaryAt packet (expressionId packet 7)
   let rightOrdinary ← ordinaryAt packet (expressionId packet 8)
   let calleeOrdinary ← ordinaryAt packet (expressionId packet 9)
   let argumentOrdinary ← ordinaryAt packet (expressionId packet 6)
-  let calleeRead ← expressionReadAt packet (expressionId packet 9) given.callee
-  let argumentRead ← expressionReadAt packet (expressionId packet 6) given.argument
-  let parentRead ← expressionReadAt packet (expressionId packet 5) given.parent
+  let calleeRead ← expressionReadAt packet (expressionId packet 9) givenGraph.callee
+  let argumentRead ← expressionReadAt packet (expressionId packet 6) givenGraph.argument
+  let parentRead ← expressionReadAt packet (expressionId packet 5) givenGraph.parent
   if correct : left.val.form = .integerLiteral (.decimal "1") (argumentResolution 1 1) ∧
       left.val.coercions = [] ∧ SourceCompilationPlan.ordinaryOwnedRequirements? left.val = some [⟨1⟩] ∧
       right.val.form = .integerLiteral (.decimal "2") (argumentResolution 2 2) ∧
       right.val.coercions = [] ∧ SourceCompilationPlan.ordinaryOwnedRequirements? right.val = some [⟨2⟩] ∧
-      given.callee.requirements = [] ∧ given.callee.coercions = [] ∧
-      given.argument.requirements = [] ∧ given.argument.coercions = [] ∧
+      givenGraph.callee.requirements = [] ∧ givenGraph.callee.coercions = [] ∧
+      givenGraph.argument.requirements = [] ∧ givenGraph.argument.coercions = [] ∧
       packet.compiled.indexed.base.locals.bindings.any (fun binding =>
-        decide (binding.caller = packet.named.signature.key ∧ binding.binder.id = given.binder.id)) = false then
+        decide (binding.caller = packet.named.signature.key ∧ binding.binder.id = givenGraph.binder.id)) = false then
     have ⟨leftForm, leftCoercions, leftOwned, rightForm, rightCoercions, rightOwned,
       calleeRequirements, calleeCoercions, argumentRequirements, argumentCoercions, generalized⟩ := correct
     pure ⟨left.val, left.property, leftForm, leftCoercions, leftOwned,
@@ -579,7 +579,7 @@ def ordinaryPolicy (packet : Packet) : SourceCoreFunctions.Policy := {
   readExpression := SourceCoreCompatibleDataExpressions.readExpression packet.compiled.compatible.checked
   lowerSpecial? := none }
 
-def ordinaryBody (packet : Packet) {given : Graph packet} (calls : CompilerCalls packet given) :
+def ordinaryBody (packet : Packet) {givenGraph : Graph packet} (calls : CompilerCalls packet givenGraph) :
     SourceCoreFunctions.BodyLowerer :=
   SourceCoreGeneralFunctions.bodyLowererWithRepresentation
     ((representation packet.compiled.indexed).atContext packet.named.signature.key [])
@@ -589,13 +589,13 @@ def ordinaryBody (packet : Packet) {given : Graph packet} (calls : CompilerCalls
       ((representation packet.compiled.indexed).atContext packet.named.signature.key [])
       packet.compiled.indexed.base.locals packet.named.signature.key [])
 
-def ordinaryParentAction (packet : Packet) {given : Graph packet} (calls : CompilerCalls packet given) :=
+def ordinaryParentAction (packet : Packet) {givenGraph : Graph packet} (calls : CompilerCalls packet givenGraph) :=
   SourceCoreFunctions.lowerExpressionWithPolicy (ordinaryPolicy packet) (ordinaryBody packet calls) 498
     (context packet.compiled.indexed packet.named) (source packet.named)
-    ((given.binder.id, calls.payload) :: initialScope packet) (expressionId packet 5)
+    ((givenGraph.binder.id, calls.payload) :: initialScope packet) (expressionId packet 5)
     ((effectiveDiagnostics packet.compiled packet.diagnostics).reasonAt packet.named.signature.key)
 
-def ordinaryParent (packet : Packet) {given : Graph packet} (calls : CompilerCalls packet given) :
+def ordinaryParent (packet : Packet) {givenGraph : Graph packet} (calls : CompilerCalls packet givenGraph) :
     Except String (PLift (ordinaryParentAction packet calls = .ok calls.parent)) :=
   match _accepted : ordinaryParentAction packet calls with
   | .error error => .error s!"same compatible parent action: {reprStr error}"
@@ -706,8 +706,8 @@ private theorem indirect_branch_same
 
 /-- The one initializer selector is evaluated only against the authentic
 Compilation. Its accepted action is transported by original callback alignment. -/
-def CompilerCalls.initializer_root {packet : Packet} {given : Graph packet}
-    (calls : CompilerCalls packet given)
+def CompilerCalls.initializer_root {packet : Packet} {givenGraph : Graph packet}
+    (calls : CompilerCalls packet givenGraph)
     (compilation : Compilation packet.compiled.indexed packet.named
       (effectiveDiagnostics packet.compiled packet.diagnostics) packet.namedCode) :
     CallableIndexedOwnedLiteralReturnSiteShells.LiteralRootReceipt
@@ -779,18 +779,18 @@ private theorem ordinary_pointwise {packet : Packet}
 /-- The original parent output is accepted under the initializer's SAME fixed
 policy and body callback. Only the actual four finite compiler branches are
 reduced; no policy equality or fresh contextual selector is required. -/
-theorem CompilerCalls.parent_at_initializer_root {packet : Packet} {given : Graph packet}
-    (calls : CompilerCalls packet given) (rows : ParentRows packet given)
+theorem CompilerCalls.parent_at_initializer_root {packet : Packet} {givenGraph : Graph packet}
+    (calls : CompilerCalls packet givenGraph) (rows : ParentRows packet givenGraph)
     (checked : ordinaryParentAction packet calls = .ok calls.parent)
     (compilation : Compilation packet.compiled.indexed packet.named
       (effectiveDiagnostics packet.compiled packet.diagnostics) packet.namedCode) :
     let root := calls.initializer_root compilation
     SourceCoreFunctions.lowerExpressionWithPolicy root.root.selected.policy root.root.selected.lowerBody 498
       (context packet.compiled.indexed packet.named) (source packet.named)
-      ((given.binder.id, calls.payload) :: initialScope packet) (expressionId packet 5)
+      ((givenGraph.binder.id, calls.payload) :: initialScope packet) (expressionId packet 5)
       ((effectiveDiagnostics packet.compiled packet.diagnostics).reasonAt packet.named.signature.key) = .ok calls.parent := by
   let root := calls.initializer_root compilation
-  let scope := (given.binder.id, calls.payload) :: initialScope packet
+  let scope := (givenGraph.binder.id, calls.payload) :: initialScope packet
   let reasonAt := (effectiveDiagnostics packet.compiled packet.diagnostics).reasonAt packet.named.signature.key
   have emptyOwned (node : ExpressionNode) (requirements : node.requirements = []) (coercions : node.coercions = []) :
       SourceCompilationPlan.ordinaryOwnedRequirements? node = some [] := by
@@ -803,35 +803,35 @@ theorem CompilerCalls.parent_at_initializer_root {packet : Packet} {given : Grap
   have rightPolicy := ordinary_pointwise root.root (childScope := scope) rows.rightFound
     (.inr (.inr ⟨_, _, rows.rightForm⟩)) rows.rightOwned rows.rightCoercions
     (.inr ⟨_, _, rows.rightForm⟩) rows.rightOrdinary
-  have calleePolicy := ordinary_pointwise root.root (childScope := scope) given.calleeFound
-    (.inl ⟨_, _, given.calleeForm, rows.generalized⟩)
-    (emptyOwned given.callee rows.calleeRequirements rows.calleeCoercions) rows.calleeCoercions
+  have calleePolicy := ordinary_pointwise root.root (childScope := scope) givenGraph.calleeFound
+    (.inl ⟨_, _, givenGraph.calleeForm, rows.generalized⟩)
+    (emptyOwned givenGraph.callee rows.calleeRequirements rows.calleeCoercions) rows.calleeCoercions
     (.inl rows.calleeRequirements) rows.calleeOrdinary
-  have argumentPolicy := ordinary_pointwise root.root (childScope := scope) given.argumentFound
-    (.inr (.inl ⟨_, given.argumentForm⟩))
-    (emptyOwned given.argument rows.argumentRequirements rows.argumentCoercions) rows.argumentCoercions
+  have argumentPolicy := ordinary_pointwise root.root (childScope := scope) givenGraph.argumentFound
+    (.inr (.inl ⟨_, givenGraph.argumentForm⟩))
+    (emptyOwned givenGraph.argument rows.argumentRequirements rows.argumentCoercions) rows.argumentCoercions
     (.inl rows.argumentRequirements) rows.argumentOrdinary
   have parentPolicy := CallableIndexedOwnedContextualCompilerPolicyProfiles.indirect_policy root.root
-    (scope := scope) (reasonAt := reasonAt) given.parentFound given.parentForm given.parentRequirements given.parentCoercions rfl calls.parentOrdinary
+    (scope := scope) (reasonAt := reasonAt) givenGraph.parentFound givenGraph.parentForm givenGraph.parentRequirements givenGraph.parentCoercions rfl calls.parentOrdinary
   have bypass (id : ExpressionId) : SpecialNone (ordinaryPolicy packet)
       (context packet.compiled.indexed packet.named) (source packet.named) scope id reasonAt := by intro child budget; rfl
-  have leftSame := integer_branch_same (firstBody := root.root.selected.lowerBody)
+  have leftSame := integer_branch_same (first := root.root.selected.policy) (firstBody := root.root.selected.lowerBody)
     (second := ordinaryPolicy packet) (secondBody := ordinaryBody packet calls)
     495 rfl rows.leftFound rows.leftForm leftPolicy.special (bypass _)
-  have rightSame := integer_branch_same (firstBody := root.root.selected.lowerBody)
+  have rightSame := integer_branch_same (first := root.root.selected.policy) (firstBody := root.root.selected.lowerBody)
     (second := ordinaryPolicy packet) (secondBody := ordinaryBody packet calls)
     495 rfl rows.rightFound rows.rightForm rightPolicy.special (bypass _)
-  have calleeSame := reference_branch_same (firstBody := root.root.selected.lowerBody)
+  have calleeSame := reference_branch_same (first := root.root.selected.policy) (firstBody := root.root.selected.lowerBody)
     (second := ordinaryPolicy packet) (secondBody := ordinaryBody packet calls)
-    496 rfl given.calleeFound given.calleeForm calleePolicy.special (bypass _)
+    496 rfl givenGraph.calleeFound givenGraph.calleeForm calleePolicy.special (bypass _)
     (calleePolicy.read.trans rows.calleeRead) rows.calleeRead root.lowerRead
-  have argumentSame := tuple_branch_same (firstBody := root.root.selected.lowerBody)
+  have argumentSame := tuple_branch_same (first := root.root.selected.policy) (firstBody := root.root.selected.lowerBody)
     (second := ordinaryPolicy packet) (secondBody := ordinaryBody packet calls)
-    496 rfl given.argumentFound given.argumentForm argumentPolicy.special (bypass _)
+    496 rfl givenGraph.argumentFound givenGraph.argumentForm argumentPolicy.special (bypass _)
     (argumentPolicy.read.trans rows.argumentRead) rows.argumentRead leftSame rightSame
-  have parentSame := indirect_branch_same (firstBody := root.root.selected.lowerBody)
+  have parentSame := indirect_branch_same (first := root.root.selected.policy) (firstBody := root.root.selected.lowerBody)
     (second := ordinaryPolicy packet) (secondBody := ordinaryBody packet calls)
-    497 rfl given.parentFound given.parentForm parentPolicy.special (bypass _)
+    497 rfl givenGraph.parentFound givenGraph.parentForm parentPolicy.special (bypass _)
     (parentPolicy.read.trans rows.parentRead) rows.parentRead calleePolicy.read
     root.root.projectType root.root.selected.callables calleeSame argumentSame
   exact parentSame.trans checked
@@ -873,13 +873,13 @@ structure AcceptedFixture where
 
 def acceptedFixture : Except String AcceptedFixture := do
   let packet ← prepare
-  let given ← graph packet
-  let calls ← compilerCalls packet given
+  let givenGraph ← graph packet
+  let calls ← compilerCalls packet givenGraph
   let tail ← namedTail packet calls
-  let rows ← parentRows packet given
+  let rows ← parentRows packet givenGraph
   let accepted ← ordinaryParent packet calls
   let runtime ← runtimeReceipt packet
-  pure ⟨packet, given, calls, tail, rows, accepted.down, runtime.down⟩
+  pure ⟨packet, givenGraph, calls, tail, rows, accepted.down, runtime.down⟩
 
 /-- The sealed named producer supplies the Compilation. Exactly one
 initializer selector then retains the original parent output at its fixed policy. -/
@@ -963,15 +963,15 @@ theorem empty_coercions_of_checked {view : TypedSource}
 
 /-- Static facts obtained by checking the actual node table and checked
 projection; no compiler output, Source node or requirement is replaced. -/
-structure Receipt (packet : Packet) (given : Graph packet) : Prop where
+structure Receipt (packet : Packet) (givenGraph : Graph packet) : Prop where
   noMatches : checkNoMatches (source packet.named) = true
   emptyCoercions : checkEmptyCoercions (source packet.named) = true
   inputs : packet.named.inputs = []
   projected : SourceCoreCompatibleDataExpressions.projectType packet.compiled.compatible.checked
-    (.occurrence (statementId packet 2).occurrence) given.returned.type = .ok .word
+    (.occurrence (statementId packet 2).occurrence) givenGraph.returned.type = .ok .word
 
 /-- Each successful finite check retains its original equation. -/
-def receipt (packet : Packet) (given : Graph packet) : Except String (PLift (Receipt packet given)) := do
+def receipt (packet : Packet) (givenGraph : Graph packet) : Except String (PLift (Receipt packet givenGraph)) := do
   if noMatches : checkNoMatches (source packet.named) = true then
     if emptyCoercions : checkEmptyCoercions (source packet.named) = true then
       if noInputs : packet.named.inputs.isEmpty = true then
@@ -980,39 +980,39 @@ def receipt (packet : Packet) (given : Graph packet) : Except String (PLift (Rec
           | nil => rfl
           | cons _ _ => simp only [rows, List.isEmpty_cons, Bool.false_eq_true] at noInputs
         match projected : SourceCoreCompatibleDataExpressions.projectType packet.compiled.compatible.checked
-            (.occurrence (statementId packet 2).occurrence) given.returned.type with
+            (.occurrence (statementId packet 2).occurrence) givenGraph.returned.type with
         | .ok .word => pure ⟨⟨noMatches, emptyCoercions, inputs, projected⟩⟩
         | _ => throw "actual inner return projection differs from Word"
       else throw "actual named parameter list is nonempty"
     else throw "actual retained Source contains an output coercion"
   else throw "actual retained Source contains a match form"
 
-theorem Receipt.no_matches {packet : Packet} {given : Graph packet}
-    (checked : Receipt packet given) :
+theorem Receipt.no_matches {packet : Packet} {givenGraph : Graph packet}
+    (checked : Receipt packet givenGraph) :
     ∀ statement node, (source packet.named).lookupStatement? statement = some node →
       ∀ resolution, node.form ≠ .matchWith resolution :=
   no_matches_of_checked checked.noMatches
 
-theorem Receipt.empty_coercions {packet : Packet} {given : Graph packet}
-    (checked : Receipt packet given) :
+theorem Receipt.empty_coercions {packet : Packet} {givenGraph : Graph packet}
+    (checked : Receipt packet givenGraph) :
     ∀ expression node, (source packet.named).lookupExpression? expression = some node → node.coercions = [] :=
   empty_coercions_of_checked checked.emptyCoercions
 
 /-- Original lookup and checked projection yield the real compatible read. -/
-theorem Receipt.return_read {packet : Packet} {given : Graph packet}
-    (checked : Receipt packet given) :
+theorem Receipt.return_read {packet : Packet} {givenGraph : Graph packet}
+    (checked : Receipt packet givenGraph) :
     SourceCoreCompatibleDataExpressions.readStatement packet.compiled.compatible.checked
-      (source packet.named) (statementId packet 2) = .ok (given.returned, .word) := by
+      (source packet.named) (statementId packet 2) = .ok (givenGraph.returned, .word) := by
   unfold SourceCoreCompatibleDataExpressions.readStatement
   have owner : (statementId packet 2).occurrence.owner = (source packet.named).owner := rfl
   simp only [owner, ne_eq, not_true_eq_false, ↓reduceIte]
-  rw [given.returnedFound]
+  rw [givenGraph.returnedFound]
   simp only [checked.projected, bind, Except.bind, pure, Except.pure]
 
 /-- Empty compiler scope has no visible native binder needing a Source
 local declaration; this retains the caller's actual declaration context. -/
-theorem Receipt.initial_declarations {packet : Packet} {given : Graph packet}
-    (checked : Receipt packet given) :
+theorem Receipt.initial_declarations {packet : Packet} {givenGraph : Graph packet}
+    (checked : Receipt packet givenGraph) :
     CompatibleExpressionReads.ScopeDeclarations (source packet.named) (initialScope packet)
       (runtimeContext packet) := by
   intro binder declared index type found _root
@@ -1259,16 +1259,16 @@ def acceptedHeaderFixture : Except String HeaderFixture := do
   let checked ← metadata fixture.packet
   pure ⟨fixture, selected, checked.down⟩
 
-theorem HeaderFixture.header (given : HeaderFixture) :
-    ∃ header : ActualHeader given.fixture, HeaderAt given.fixture header :=
-  header_exists given.fixture given.selected given.checked
+theorem HeaderFixture.header (givenFixture : HeaderFixture) :
+    ∃ header : ActualHeader givenFixture.fixture, HeaderAt givenFixture.fixture header :=
+  header_exists givenFixture.fixture givenFixture.selected givenFixture.checked
 
-theorem HeaderFixture.runtime (given : HeaderFixture) :
-    ∃ header : ActualHeader given.fixture, HeaderAt given.fixture header ∧
-      Dynamic.SourceRuntimeValid (Program.ofChecked given.fixture.packet.compiled.sourceProgram)
+theorem HeaderFixture.runtime (givenFixture : HeaderFixture) :
+    ∃ header : ActualHeader givenFixture.fixture, HeaderAt givenFixture.fixture header ∧
+      Dynamic.SourceRuntimeValid (Program.ofChecked givenFixture.fixture.packet.compiled.sourceProgram)
         header.context header.function.source := by
-  obtain ⟨header, atHeader⟩ := given.header
-  exact ⟨header, atHeader, source_runtime_at_header given.fixture atHeader⟩
+  obtain ⟨header, atHeader⟩ := givenFixture.header
+  exact ⟨header, atHeader, source_runtime_at_header givenFixture.fixture atHeader⟩
 
 theorem Metadata.initial_scope {packet : Packet} (checked : Metadata packet) : initialScope packet = [] := by
   simp only [initialScope, checked.named_inputs, List.reverse_nil, List.map_nil]
@@ -1713,10 +1713,10 @@ theorem header_exists_with_evidence (fixture : AcceptedFixture) (selected : Orig
     policy] using fixture.calls.bodyCompiled
 
 /-- The checked fixture supplies the same authentic Header and evidence receipt. -/
-theorem header_fixture_with_evidence (given : HeaderFixture) :
-    ∃ header : ActualHeader given.fixture,
-      HeaderAt given.fixture header ∧ header.function.evidence = [] :=
-  header_exists_with_evidence given.fixture given.selected given.checked
+theorem header_fixture_with_evidence (givenFixture : HeaderFixture) :
+    ∃ header : ActualHeader givenFixture.fixture,
+      HeaderAt givenFixture.fixture header ∧ header.function.evidence = [] :=
+  header_exists_with_evidence givenFixture.fixture givenFixture.selected givenFixture.checked
 
 end Tests.SourceCoreChosenOrdinaryAcceptedHeaderEvidence
 end
@@ -1801,10 +1801,10 @@ theorem header_exists_with_runtime (fixture : AcceptedFixture) (selected : Origi
     policy] using fixture.calls.bodyCompiled
 
 /-- The checked fixture supplies the same authentic Header and runtime facts. -/
-theorem header_fixture_with_runtime (given : HeaderFixture) :
-    ∃ header : ActualHeader given.fixture,
-      RuntimeEvidence given.fixture header :=
-  header_exists_with_runtime given.fixture given.selected given.checked
+theorem header_fixture_with_runtime (givenFixture : HeaderFixture) :
+    ∃ header : ActualHeader givenFixture.fixture,
+      RuntimeEvidence givenFixture.fixture header :=
+  header_exists_with_runtime givenFixture.fixture givenFixture.selected givenFixture.checked
 
 end Tests.SourceCoreChosenOrdinaryAcceptedHeaderRuntimeEvidence
 end
@@ -2080,22 +2080,22 @@ def inventory (fixture : AcceptedFixture) : Except String (PLift (Inventory fixt
 
 variable {fixture : AcceptedFixture}
 
-theorem Inventory.statement_ids (given : Inventory fixture) {id : StatementId} {node : StatementNode}
+theorem Inventory.statement_ids (givenInventory : Inventory fixture) {id : StatementId} {node : StatementNode}
     (found : (source fixture.packet.named).lookupStatement? id = some node) :
     id = statementId fixture.packet 0 ∨ id = statementId fixture.packet 2 ∨ id = statementId fixture.packet 4 := by
   have contains := lookupStatement?_sound found
-  have checked := List.all_eq_true.mp given.nodes (.statement node) contains.1
+  have checked := List.all_eq_true.mp givenInventory.nodes (.statement node) contains.1
   change decide (node.id = statementId fixture.packet 0 ∨ node.id = statementId fixture.packet 2 ∨
     node.id = statementId fixture.packet 4) = true at checked
   simpa only [contains.2] using of_decide_eq_true checked
 
-theorem Inventory.expression_ids (given : Inventory fixture) {id : ExpressionId} {node : ExpressionNode}
+theorem Inventory.expression_ids (givenInventory : Inventory fixture) {id : ExpressionId} {node : ExpressionNode}
     (found : (source fixture.packet.named).lookupExpression? id = some node) :
     id = expressionId fixture.packet 1 ∨ id = expressionId fixture.packet 3 ∨ id = expressionId fixture.packet 5 ∨
     id = expressionId fixture.packet 6 ∨ id = expressionId fixture.packet 7 ∨
     id = expressionId fixture.packet 8 ∨ id = expressionId fixture.packet 9 := by
   have contains := lookupExpression?_sound found
-  have checked := List.all_eq_true.mp given.nodes (.expression node) contains.1
+  have checked := List.all_eq_true.mp givenInventory.nodes (.expression node) contains.1
   change decide (node.id = expressionId fixture.packet 1 ∨ node.id = expressionId fixture.packet 3 ∨
     node.id = expressionId fixture.packet 5 ∨ node.id = expressionId fixture.packet 6 ∨
     node.id = expressionId fixture.packet 7 ∨ node.id = expressionId fixture.packet 8 ∨
@@ -2103,19 +2103,19 @@ theorem Inventory.expression_ids (given : Inventory fixture) {id : ExpressionId}
   simpa only [contains.2] using of_decide_eq_true checked
 
 /-- Full row equality uses genuine lookup receipts, including raw metadata. -/
-theorem Inventory.statements (given : Inventory fixture) {id : StatementId} {node : StatementNode}
+theorem Inventory.statements (givenInventory : Inventory fixture) {id : StatementId} {node : StatementNode}
     (found : (source fixture.packet.named).lookupStatement? id = some node) :
     node = fixture.graph.initialized ∨ node = fixture.graph.returned ∨ node = fixture.graph.outerReturn := by
-  rcases given.statement_ids found with rfl | rfl | rfl
+  rcases givenInventory.statement_ids found with rfl | rfl | rfl
   · exact .inl (Option.some.inj (found.symm.trans fixture.graph.initializedFound))
   · exact .inr (.inl (Option.some.inj (found.symm.trans fixture.graph.returnedFound)))
   · exact .inr (.inr (Option.some.inj (found.symm.trans fixture.graph.outerReturnFound)))
 
-theorem Inventory.expressions (given : Inventory fixture) {id : ExpressionId} {node : ExpressionNode}
+theorem Inventory.expressions (givenInventory : Inventory fixture) {id : ExpressionId} {node : ExpressionNode}
     (found : (source fixture.packet.named).lookupExpression? id = some node) :
     node = fixture.graph.lambdaNode ∨ node = fixture.graph.literal ∨ node = fixture.graph.parent ∨
     node = fixture.graph.argument ∨ node = fixture.parentRows.left ∨ node = fixture.parentRows.right ∨ node = fixture.graph.callee := by
-  rcases given.expression_ids found with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  rcases givenInventory.expression_ids found with rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact .inl (Option.some.inj (found.symm.trans fixture.graph.lambdaFound))
   · exact .inr (.inl (Option.some.inj (found.symm.trans fixture.graph.literalFound)))
   · exact .inr (.inr (.inl (Option.some.inj (found.symm.trans fixture.graph.parentFound))))
@@ -2124,47 +2124,47 @@ theorem Inventory.expressions (given : Inventory fixture) {id : ExpressionId} {n
   · exact .inr (.inr (.inr (.inr (.inr (.inl (Option.some.inj (found.symm.trans fixture.parentRows.rightFound)))))))
   · exact .inr (.inr (.inr (.inr (.inr (.inr (Option.some.inj (found.symm.trans fixture.graph.calleeFound)))))))
 
-private theorem no_statement_forms (given : Inventory fixture) {id : StatementId} {node : StatementNode}
+private theorem no_statement_forms (givenInventory : Inventory fixture) {id : StatementId} {node : StatementNode}
     (found : (source fixture.packet.named).lookupStatement? id = some node) :
     (∀ assignment, node.form ≠ .assignBitNot assignment) ∧
     (∀ assignment operator rhs, node.form ≠ .assignValue assignment operator rhs) ∧
     (∀ initial condition post body, node.form ≠ .forLoop initial condition post body) := by
-  rcases given.statements found with rfl | rfl | rfl <;>
+  rcases givenInventory.statements found with rfl | rfl | rfl <;>
     simp [fixture.graph.initializedForm, fixture.graph.returnedForm, fixture.graph.outerReturnForm]
 
 /-- No unary statement or for-header occurrence exists in this full Source. -/
-theorem Inventory.unary_typed (given : Inventory fixture) : EmittedDiagnosticTokenPlan.UnaryTyped (source fixture.packet.named) := by
+theorem Inventory.unary_typed (givenInventory : Inventory fixture) : EmittedDiagnosticTokenPlan.UnaryTyped (source fixture.packet.named) := by
   intro site assignment origin
   cases origin with
-  | statement found form => exact ((no_statement_forms given found).1 _ form).elim
-  | header found form _ => exact ((no_statement_forms given found).2.2 _ _ _ _ form).elim
+  | statement found form => exact ((no_statement_forms givenInventory found).1 _ form).elim
+  | header found form _ => exact ((no_statement_forms givenInventory found).2.2 _ _ _ _ form).elim
 
 /-- No assignment statement or for-header occurrence exists in this full Source. -/
-theorem Inventory.operands_typed (given : Inventory fixture) : AssignmentDiagnosticOrigins.OperandsTyped (source fixture.packet.named) := by
+theorem Inventory.operands_typed (givenInventory : Inventory fixture) : AssignmentDiagnosticOrigins.OperandsTyped (source fixture.packet.named) := by
   intro site assignment operator rhs origin
   cases origin with
-  | statement found form => exact ((no_statement_forms given found).2.1 _ _ _ form).elim
-  | header found form _ => exact ((no_statement_forms given found).2.2 _ _ _ _ form).elim
+  | statement found form => exact ((no_statement_forms givenInventory found).2.1 _ _ _ form).elim
+  | header found form _ => exact ((no_statement_forms givenInventory found).2.2 _ _ _ _ form).elim
 
-theorem Inventory.typing (given : Inventory fixture) :
+theorem Inventory.typing (givenInventory : Inventory fixture) :
     EmittedDiagnosticTokenPlan.UnaryTyped (source fixture.packet.named) ∧
-    AssignmentDiagnosticOrigins.OperandsTyped (source fixture.packet.named) := ⟨given.unary_typed, given.operands_typed⟩
+    AssignmentDiagnosticOrigins.OperandsTyped (source fixture.packet.named) := ⟨givenInventory.unary_typed, givenInventory.operands_typed⟩
 
 /-- Genuine full inventory excludes every constructor, at any static context. -/
-theorem Inventory.constructor_law (given : Inventory fixture) (context : SourceSemantics.Context)
+theorem Inventory.constructor_law (givenInventory : Inventory fixture) (context : SourceSemantics.Context)
     (allowed : ExpressionId → Prop) : CompatibleExpressionInstantiationLaws.ConstructorLaw (source fixture.packet.named) context allowed := by
   intro id node instantiation arguments _allowed found form _valid
-  rcases given.expressions found with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  rcases givenInventory.expressions found with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     simp [fixture.graph.lambdaForm, fixture.graph.literalForm, fixture.graph.parentForm,
       fixture.graph.argumentForm, fixture.parentRows.leftForm, fixture.parentRows.rightForm, fixture.graph.calleeForm] at form
 
 /-- Local references are the original nongeneralized callee row. -/
-theorem Inventory.reference_profile (given : Inventory fixture) {id : ExpressionId} {node : ExpressionNode}
+theorem Inventory.reference_profile (givenInventory : Inventory fixture) {id : ExpressionId} {node : ExpressionNode}
     {name : String} {binder : Resolved.LocalId} (found : (source fixture.packet.named).lookupExpression? id = some node)
     (form : node.form = .reference name (.local binder)) :
     fixture.packet.compiled.indexed.base.locals.bindings.any (fun binding =>
       decide (binding.caller = fixture.packet.named.signature.key ∧ binding.binder.id = binder)) = false := by
-  rcases given.expressions found with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  rcases givenInventory.expressions found with rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals try simp [fixture.graph.lambdaForm, fixture.graph.literalForm, fixture.graph.parentForm,
     fixture.graph.argumentForm, fixture.parentRows.leftForm, fixture.parentRows.rightForm] at form
   have same := ExpressionForm.reference.inj (fixture.graph.calleeForm.symm.trans form)
@@ -2272,12 +2272,12 @@ private theorem builtin_root {view : TypedSource} {id : ExpressionId}
 
 /-- Every actual builtin row is one of the retained numeric/read/pair rows.
 This finite root-form inversion never visits semantic children. -/
-theorem Inventory.builtin_ids (given : Inventory fixture) {id : ExpressionId}
+theorem Inventory.builtin_ids (givenInventory : Inventory fixture) {id : ExpressionId}
     (tree : CompatibleExpressionBuiltins.Syntax (source fixture.packet.named) id) :
     id = expressionId fixture.packet 3 ∨ id = expressionId fixture.packet 6 ∨
     id = expressionId fixture.packet 7 ∨ id = expressionId fixture.packet 8 ∨ id = expressionId fixture.packet 9 := by
   obtain ⟨node, found, ordinary⟩ := builtin_root tree
-  rcases given.expression_ids found with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  rcases givenInventory.expression_ids found with rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · have same := Option.some.inj (found.symm.trans fixture.graph.lambdaFound)
     rw [same, fixture.graph.lambdaForm] at ordinary
     cases ordinary
@@ -2290,10 +2290,10 @@ theorem Inventory.builtin_ids (given : Inventory fixture) {id : ExpressionId}
   · exact .inr (.inr (.inr (.inl rfl)))
   · exact .inr (.inr (.inr (.inr rfl)))
 
-theorem Inventory.fragment_coercions (given : Inventory fixture) {id : ExpressionId} {node : ExpressionNode}
+theorem Inventory.fragment_coercions (givenInventory : Inventory fixture) {id : ExpressionId} {node : ExpressionNode}
     (tree : CompatibleExpressionBuiltins.Syntax (source fixture.packet.named) id)
     (found : (source fixture.packet.named).lookupExpression? id = some node) : node.coercions = [] := by
-  rcases given.builtin_ids tree with rfl | rfl | rfl | rfl | rfl
+  rcases givenInventory.builtin_ids tree with rfl | rfl | rfl | rfl | rfl
   · have same := Option.some.inj (found.symm.trans fixture.graph.literalFound)
     exact same ▸ fixture.graph.literalCoercions
   · have same := Option.some.inj (found.symm.trans fixture.graph.argumentFound)
@@ -2366,7 +2366,7 @@ theorem ordinary_policy {packet : Packet}
 
 /-- Whole builtin policy fields follow from actual finite row profiles. The
 root selector is supplied once by the original initializer acceptance. -/
-theorem Inventory.builtin_policy (given : Inventory fixture)
+theorem Inventory.builtin_policy (givenInventory : Inventory fixture)
     {compilation : Compilation fixture.packet.compiled.indexed fixture.packet.named
       (effectiveDiagnostics fixture.packet.compiled fixture.packet.diagnostics) fixture.packet.namedCode}
     {rootFuel : Nat} {rootSource : TypedSource} {rootScope : SourceCoreLocalCell.Scope}
@@ -2386,7 +2386,7 @@ theorem Inventory.builtin_policy (given : Inventory fixture)
     unfold SourceCompilationPlan.ordinaryOwnedRequirements?
     rw [requirements, coercions]
     rfl
-  rcases given.builtin_ids tree with rfl | rfl | rfl | rfl | rfl
+  rcases givenInventory.builtin_ids tree with rfl | rfl | rfl | rfl | rfl
   · exact ordinary_policy root fixture.graph.literalFound
       (.inr (.inr ⟨_, _, fixture.graph.literalForm⟩)) fixture.graph.literalOwned fixture.graph.literalCoercions
       (.inr ⟨_, _, fixture.graph.literalForm⟩) fixture.calls.literalOrdinary
@@ -2576,9 +2576,9 @@ def shape (fixture : AcceptedFixture) : Except String (Shape fixture) :=
 
 variable {fixture : AcceptedFixture}
 
-def Shape.bodyContext (given : Shape fixture) : SourceSemantics.Context :=
-  (runtimeContext fixture.packet).withLocal given.parameter.id
-    given.parameter.scheme given.parameter.schemeRequirements
+def Shape.bodyContext (givenShape : Shape fixture) : SourceSemantics.Context :=
+  (runtimeContext fixture.packet).withLocal givenShape.parameter.id
+    givenShape.parameter.scheme givenShape.parameter.schemeRequirements
 
 theorem initial_binders : TypeParameterBindersWellFormed (runtimeContext fixture.packet) := by
   constructor
@@ -2586,45 +2586,45 @@ theorem initial_binders : TypeParameterBindersWellFormed (runtimeContext fixture
   · intro parameter member
     cases member
 
-theorem Shape.body_binders (given : Shape fixture) :
-    TypeParameterBindersWellFormed given.bodyContext := initial_binders
+theorem Shape.body_binders (givenShape : Shape fixture) :
+    TypeParameterBindersWellFormed givenShape.bodyContext := initial_binders
 
-theorem Shape.fresh (given : Shape fixture) :
-    LocalFresh (runtimeContext fixture.packet) given.parameter.id := by
+theorem Shape.fresh (givenShape : Shape fixture) :
+    LocalFresh (runtimeContext fixture.packet) givenShape.parameter.id := by
   constructor <;> exact List.not_mem_nil
 
 /-- The actual monomorphic parameter extends the exact fixture context. -/
-theorem Shape.parameters_extend (given : Shape fixture) :
+theorem Shape.parameters_extend (givenShape : Shape fixture) :
     MonoBindersExtend (source fixture.packet.named).owner (runtimeContext fixture.packet)
-      fixture.graph.parameters [parameterType] given.bodyContext := by
-  rw [given.parameters]
-  refine .cons given.scheme (.intro ?_ given.fresh) (.nil _)
-  refine ⟨given.owned, ?_, ?_, fun _ => given.requirements⟩
-  · rw [given.scheme]
+      fixture.graph.parameters [parameterType] givenShape.bodyContext := by
+  rw [givenShape.parameters]
+  refine .cons givenShape.scheme (.intro ?_ givenShape.fresh) (.nil _)
+  refine ⟨givenShape.owned, ?_, ?_, fun _ => givenShape.requirements⟩
+  · rw [givenShape.scheme]
     exact ⟨initial_binders, List.nodup_nil, .product (.builtin .word) (.builtin .word)⟩
-  · rw [given.scheme]
+  · rw [givenShape.scheme]
     intro metavariable member
     cases member
 
 /-- Requirement zero is the original solved numeric row in the same body
 context; extending a lexical binder does not replace the ledger. -/
-theorem Shape.literal_valid (given : Shape fixture) :
-    IntegerLiteralValid given.bodyContext (.decimal "7") literalResolution := by
+theorem Shape.literal_valid (givenShape : Shape fixture) :
+    IntegerLiteralValid givenShape.bodyContext (.decimal "7") literalResolution := by
   refine .word (numericLiteralValue?_sound rfl) rfl ?_
-  apply numeric_requirement (context := given.bodyContext)
+  apply numeric_requirement (context := givenShape.bodyContext)
   · exact fixture.runtime.rows
   · exact Or.inl rfl
 
 /-- The genuine literal occurrence is typed with its original requirement. -/
-theorem literal_typed (given : Shape fixture) :
-    ExpressionHasType (source fixture.packet.named) given.bodyContext
+theorem literal_typed (givenShape : Shape fixture) :
+    ExpressionHasType (source fixture.packet.named) givenShape.bodyContext
       (expressionId fixture.packet 3) wordType := by
-  have valid : TypeAdmissible given.bodyContext wordType := .word given.body_binders
-  have typed : ExpressionHasType (source fixture.packet.named) given.bodyContext
+  have valid : TypeAdmissible givenShape.bodyContext wordType := .word givenShape.body_binders
+  have typed : ExpressionHasType (source fixture.packet.named) givenShape.bodyContext
       (expressionId fixture.packet 3) fixture.graph.literal.type := by
     refine ExpressionHasType.intro (plan := .ordinary [⟨0⟩]) (lookupExpression?_sound fixture.graph.literalFound) ?_ ?_ valid ?_ ?_
     · rw [fixture.graph.literalForm]
-      exact .integerLiteral given.literal_valid
+      exact .integerLiteral givenShape.literal_valid
     · simp only [ExpressionNode.rawType, fixture.graph.literalCoercions, fixture.graph.literalType]
     · simpa only [fixture.graph.literalType] using valid
     · apply ExpressionRequirementPlan.Valid.ordinary
@@ -2643,23 +2643,23 @@ def returnFacts : StatementFacts := {
 
 /-- The real return row uses the literal derivation at the installed body
 context and the checked return node type. -/
-theorem return_typed (given : Shape fixture) :
-    StatementHasType (source fixture.packet.named) ⟨wordType, 0⟩ given.bodyContext
-      (statementId fixture.packet 2) given.bodyContext returnFacts :=
+theorem return_typed (givenShape : Shape fixture) :
+    StatementHasType (source fixture.packet.named) ⟨wordType, 0⟩ givenShape.bodyContext
+      (statementId fixture.packet 2) givenShape.bodyContext returnFacts :=
   .returnValue (lookupStatement?_sound fixture.graph.returnedFound)
-    fixture.graph.returnedForm (literal_typed given) given.returnedType
+    fixture.graph.returnedForm (literal_typed givenShape) givenShape.returnedType
 
-theorem body_typed (given : Shape fixture) :
-    StatementsHaveType (source fixture.packet.named) ⟨wordType, 0⟩ given.bodyContext
-      [statementId fixture.packet 2] given.bodyContext (BodyFacts.singleton returnFacts) :=
-  .singleton (return_typed given)
+theorem body_typed (givenShape : Shape fixture) :
+    StatementsHaveType (source fixture.packet.named) ⟨wordType, 0⟩ givenShape.bodyContext
+      [statementId fixture.packet 2] givenShape.bodyContext (BodyFacts.singleton returnFacts) :=
+  .singleton (return_typed givenShape)
 
 theorem body_completes : BodyCompletes wordType (BodyFacts.singleton returnFacts) := by
   exact ⟨rfl, rfl, Or.inl ⟨rfl, rfl⟩⟩
 
 /-- The actual lambda judgment is built from its genuine binder extension
 and singleton return, at the original runtime context. -/
-theorem lambda_typed (given : Shape fixture) :
+theorem lambda_typed (givenShape : Shape fixture) :
     ExpressionHasType (source fixture.packet.named) (runtimeContext fixture.packet)
       (expressionId fixture.packet 1) fixture.graph.lambdaNode.type := by
   have word : TypeAdmissible (runtimeContext fixture.packet) wordType := .word initial_binders
@@ -2668,10 +2668,10 @@ theorem lambda_typed (given : Shape fixture) :
   refine ExpressionHasType.intro (plan := .ordinary []) (lookupExpression?_sound fixture.graph.lambdaFound) ?_ ?_ function ?_ ?_
   · rw [fixture.graph.lambdaForm]
     apply ExpressionFormHasRawType.lambda (parameterTypes := [parameterType])
-    · rw [given.parameters]
+    · rw [givenShape.parameters]
       simp
-    · exact given.parameters_extend
-    · exact body_typed given
+    · exact givenShape.parameters_extend
+    · exact body_typed givenShape
     · exact body_completes
   · simp only [ExpressionNode.rawType, fixture.graph.lambdaCoercions, fixture.graph.lambdaType]
   · simpa only [fixture.graph.lambdaType] using function
@@ -2685,14 +2685,14 @@ theorem lambda_typed (given : Shape fixture) :
 
 /-- Raw lambda facts come from this actual typing judgment and the original
 well-formed occurrence graph, independently of native compiler typing. -/
-theorem source_facts (given : Shape fixture) :
+theorem source_facts (givenShape : Shape fixture) :
     CallableIndexedOwnedOrdinaryLambdaSourceFacts.Facts
       (CallableIndexedLambdaGeneration.closure fixture.packet.named fixture.graph.parameters
         wordType [statementId fixture.packet 2] (runtimeContext fixture.packet) [] [])
       (expressionId fixture.packet 1) fixture.graph.lambdaNode := by
   exact CallableIndexedOwnedOrdinaryLambdaSourceFacts.of_typed
     fixture.runtime.source_runtime.graph.nodeOccurrencesUnique fixture.graph.lambdaFound
-    fixture.graph.lambdaForm (lambda_typed given) fixture.graph.lambdaCoercions
+    fixture.graph.lambdaForm (lambda_typed givenShape) fixture.graph.lambdaCoercions
 
 /-- Execute the finite receipt check over the unchanged compiler fixture.
 The declarative judgments above remain kernel proofs of those exact rows. -/
@@ -3245,25 +3245,25 @@ theorem function_admissible (context : SourceSemantics.Context)
     (binders : TypeParameterBindersWellFormed context) : TypeAdmissible context functionType :=
   .function (.product (.word binders) (.word binders)) (.word binders)
 
-theorem Metadata.binder (given : Metadata fixture) :
+theorem Metadata.binder (givenMetadata : Metadata fixture) :
     BinderWellFormed (runtimeContext fixture.packet) (source fixture.packet.named).owner fixture.graph.binder := by
-  refine ⟨given.owned, ?_, ?_, fun _ => given.requirements⟩
-  · rw [given.scheme]
+  refine ⟨givenMetadata.owned, ?_, ?_, fun _ => givenMetadata.requirements⟩
+  · rw [givenMetadata.scheme]
     exact SchemeWellFormed.monoAdmissible (function_admissible _ SourceCoreChosenOrdinaryAcceptedTyping.initial_binders)
-  · rw [given.scheme]
+  · rw [givenMetadata.scheme]
     intro metavariable member
     cases member
 
 theorem fresh : LocalFresh (runtimeContext fixture.packet) fixture.graph.binder.id := by
   constructor <;> exact List.not_mem_nil
 
-theorem Metadata.extended (given : Metadata fixture) :
+theorem Metadata.extended (givenMetadata : Metadata fixture) :
     BinderExtends (source fixture.packet.named).owner (runtimeContext fixture.packet)
-      fixture.graph.binder (localContext fixture) := .intro given.binder fresh
+      fixture.graph.binder (localContext fixture) := .intro givenMetadata.binder fresh
 
-theorem Metadata.generalizes (given : Metadata fixture) :
+theorem Metadata.generalizes (givenMetadata : Metadata fixture) :
     SchemeGeneralizes (runtimeContext fixture.packet) fixture.graph.binder.scheme := by
-  rw [given.scheme]
+  rw [givenMetadata.scheme]
   rfl
 
 def letFacts : StatementFacts := {
@@ -3271,39 +3271,39 @@ def letFacts : StatementFacts := {
 
 /-- The already proved lambda initializes the real fresh outer binder. -/
 theorem initialized_typed (lambda : SourceCoreChosenOrdinaryAcceptedTyping.Shape fixture)
-    (given : Metadata fixture) :
+    (givenMetadata : Metadata fixture) :
     StatementHasType (source fixture.packet.named) ⟨wordType, 0⟩ (runtimeContext fixture.packet)
       (statementId fixture.packet 0) (localContext fixture) letFacts := by
   apply StatementHasType.letInitialized (lookupStatement?_sound fixture.graph.initializedFound)
     fixture.graph.initializedForm
-  · simpa only [given.scheme, TypeSystem.Scheme.mono, fixture.graph.lambdaType, functionType] using
+  · simpa only [givenMetadata.scheme, TypeSystem.Scheme.mono, fixture.graph.lambdaType, functionType] using
       SourceCoreChosenOrdinaryAcceptedTyping.lambda_typed lambda
-  · rw [given.scheme]; rfl
-  · exact given.generalizes
-  · exact given.extended
-  · exact given.initializedType
+  · rw [givenMetadata.scheme]; rfl
+  · exact givenMetadata.generalizes
+  · exact givenMetadata.extended
+  · exact givenMetadata.initializedType
 
 /-- Both paired local tables hold the same genuine binder, instantiated with
 one empty substitution and its empty requirement spine. -/
-theorem Metadata.reference (given : Metadata fixture) :
+theorem Metadata.reference (givenMetadata : Metadata fixture) :
     ReferenceUseValid (localContext fixture) (.local fixture.graph.binder.id) functionType [] := by
   refine .local (Context.localLookup_withLocal_self _ _ _ _)
     (Context.localSchemeRequirementsLookup_withLocal_self _ _ _ _) ?_
-  refine .intro (LocalSchemeRequirementsWellFormed.empty _ _ given.requirements) ?_ [] ?_ ?_ ?_ List.nodup_nil ?_ ?_
-  · rw [given.scheme]
+  refine .intro (LocalSchemeRequirementsWellFormed.empty _ _ givenMetadata.requirements) ?_ [] ?_ ?_ ?_ List.nodup_nil ?_ ?_
+  · rw [givenMetadata.scheme]
     exact SchemeWellFormed.monoAdmissible (function_admissible _ local_binders)
-  · rw [given.scheme]
+  · rw [givenMetadata.scheme]
     exact ExactSubstitution.empty
   · intro metavariable replacement member
     cases member
-  · rw [given.scheme]
+  · rw [givenMetadata.scheme]
     exact SchemeInstantiates.empty_apply functionType
   · intro id member
     cases member
-  · simp only [instantiateLocalSchemePredicates, given.requirements, List.map_nil]
+  · simp only [instantiateLocalSchemePredicates, givenMetadata.requirements, List.map_nil]
     exact .nil
 
-theorem callee_typed (given : Metadata fixture) :
+theorem callee_typed (givenMetadata : Metadata fixture) :
     ExpressionHasType (source fixture.packet.named) (localContext fixture)
       (expressionId fixture.packet 9) functionType := by
   have admissible := function_admissible (localContext fixture) local_binders
@@ -3312,15 +3312,15 @@ theorem callee_typed (given : Metadata fixture) :
     refine ExpressionHasType.intro (plan := .ordinary []) (lookupExpression?_sound fixture.graph.calleeFound)
       ?_ ?_ admissible ?_ ?_
     · rw [fixture.graph.calleeForm]
-      exact .reference given.reference
-    · simp only [ExpressionNode.rawType, fixture.parentRows.calleeCoercions, given.calleeType]
-    · simpa only [given.calleeType] using admissible
+      exact .reference givenMetadata.reference
+    · simp only [ExpressionNode.rawType, fixture.parentRows.calleeCoercions, givenMetadata.calleeType]
+    · simpa only [givenMetadata.calleeType] using admissible
     · apply ExpressionRequirementPlan.Valid.ordinary
       · intro id member; cases member
-      · rw [given.calleeType, fixture.parentRows.calleeCoercions]; exact .nil _
+      · rw [givenMetadata.calleeType, fixture.parentRows.calleeCoercions]; exact .nil _
       · simp only [fixture.parentRows.calleeRequirements, fixture.parentRows.calleeCoercions]
         rfl
-  simpa only [given.calleeType] using typed
+  simpa only [givenMetadata.calleeType] using typed
 
 private theorem requirements_of_owned {node : ExpressionNode} {requirements : List RequirementId}
     (coercions : node.coercions = [])
@@ -3361,20 +3361,20 @@ private theorem numeric_typed {packet : Packet} {context : SourceSemantics.Conte
         rfl
   simpa only [type] using typed
 
-theorem left_typed (given : Metadata fixture) :
+theorem left_typed (givenMetadata : Metadata fixture) :
     ExpressionHasType (source fixture.packet.named) (localContext fixture) (expressionId fixture.packet 7) wordType :=
   numeric_typed fixture.runtime.rows local_binders fixture.parentRows.leftFound fixture.parentRows.leftForm
-    given.leftType fixture.parentRows.leftCoercions fixture.parentRows.leftOwned
+    givenMetadata.leftType fixture.parentRows.leftCoercions fixture.parentRows.leftOwned
     (numericLiteralValue?_sound rfl) (Or.inr (Or.inl rfl))
 
-theorem right_typed (given : Metadata fixture) :
+theorem right_typed (givenMetadata : Metadata fixture) :
     ExpressionHasType (source fixture.packet.named) (localContext fixture) (expressionId fixture.packet 8) wordType :=
   numeric_typed fixture.runtime.rows local_binders fixture.parentRows.rightFound fixture.parentRows.rightForm
-    given.rightType fixture.parentRows.rightCoercions fixture.parentRows.rightOwned
+    givenMetadata.rightType fixture.parentRows.rightCoercions fixture.parentRows.rightOwned
     (numericLiteralValue?_sound rfl) (Or.inr (Or.inr rfl))
 
 /-- The one physical argument is the actual pair expression. -/
-theorem argument_typed (given : Metadata fixture) :
+theorem argument_typed (givenMetadata : Metadata fixture) :
     ExpressionHasType (source fixture.packet.named) (localContext fixture) (expressionId fixture.packet 6) parameterType := by
   have admissible : TypeAdmissible (localContext fixture) parameterType := .product (.word local_binders) (.word local_binders)
   have typed : ExpressionHasType (source fixture.packet.named) (localContext fixture)
@@ -3382,22 +3382,22 @@ theorem argument_typed (given : Metadata fixture) :
     refine ExpressionHasType.intro (plan := .ordinary []) (lookupExpression?_sound fixture.graph.argumentFound)
       ?_ ?_ admissible ?_ ?_
     · rw [fixture.graph.argumentForm]
-      exact .tuple (.cons (left_typed given) (.cons (right_typed given) (.nil _)))
-    · simp only [ExpressionNode.rawType, fixture.parentRows.argumentCoercions, given.argumentType]
-    · simpa only [given.argumentType] using admissible
+      exact .tuple (.cons (left_typed givenMetadata) (.cons (right_typed givenMetadata) (.nil _)))
+    · simp only [ExpressionNode.rawType, fixture.parentRows.argumentCoercions, givenMetadata.argumentType]
+    · simpa only [givenMetadata.argumentType] using admissible
     · apply ExpressionRequirementPlan.Valid.ordinary
       · intro id member; cases member
-      · rw [given.argumentType, fixture.parentRows.argumentCoercions]; exact .nil _
+      · rw [givenMetadata.argumentType, fixture.parentRows.argumentCoercions]; exact .nil _
       · simp only [fixture.parentRows.argumentRequirements, fixture.parentRows.argumentCoercions]
         rfl
-  simpa only [given.argumentType] using typed
+  simpa only [givenMetadata.argumentType] using typed
 
 theorem indirect_application : IndirectApplicationValid (localContext fixture) indirectMetadata [parameterType] parameterType :=
   .intro rfl rfl rfl (.nil _)
 
 /-- Callee typing, the physical singleton argument and its actual metadata
 construct the raw indirect-call judgment; no Core read is inverted. -/
-theorem parent_typed (given : Metadata fixture) :
+theorem parent_typed (givenMetadata : Metadata fixture) :
     ExpressionHasType (source fixture.packet.named) (localContext fixture) (expressionId fixture.packet 5) wordType := by
   have admissible : TypeAdmissible (localContext fixture) wordType := .word local_binders
   have typed : ExpressionHasType (source fixture.packet.named) (localContext fixture)
@@ -3405,7 +3405,7 @@ theorem parent_typed (given : Metadata fixture) :
     refine ExpressionHasType.intro (plan := .indirectCall []) (lookupExpression?_sound fixture.graph.parentFound)
       ?_ ?_ admissible ?_ ?_
     · rw [fixture.graph.parentForm]
-      exact .indirectCall (callee_typed given) (.cons (argument_typed given) (.nil _)) indirect_application
+      exact .indirectCall (callee_typed givenMetadata) (.cons (argument_typed givenMetadata) (.nil _)) indirect_application
     · simp only [ExpressionNode.rawType, fixture.graph.parentCoercions, fixture.graph.parentType]
     · simpa only [fixture.graph.parentType] using admissible
     · apply ExpressionRequirementPlan.Valid.indirectCall
@@ -3418,45 +3418,45 @@ theorem parent_typed (given : Metadata fixture) :
 def returnFacts : StatementFacts := {
   type := wordType, hasValue := true, sawReturn := true, control := .returned }
 
-theorem returned_typed (given : Metadata fixture) :
+theorem returned_typed (givenMetadata : Metadata fixture) :
     StatementHasType (source fixture.packet.named) ⟨wordType, 0⟩ (localContext fixture)
       (statementId fixture.packet 4) (localContext fixture) returnFacts :=
   .returnValue (lookupStatement?_sound fixture.graph.outerReturnFound) fixture.graph.outerReturnForm
-    (parent_typed given) given.returnedType
+    (parent_typed givenMetadata) givenMetadata.returnedType
 
 def bodyFacts : BodyFacts := .cons letFacts (.singleton returnFacts)
 
-theorem body_typed (lambda : SourceCoreChosenOrdinaryAcceptedTyping.Shape fixture) (given : Metadata fixture) :
+theorem body_typed (lambda : SourceCoreChosenOrdinaryAcceptedTyping.Shape fixture) (givenMetadata : Metadata fixture) :
     StatementsHaveType (source fixture.packet.named) ⟨wordType, 0⟩ (runtimeContext fixture.packet)
       [statementId fixture.packet 0, statementId fixture.packet 4] (localContext fixture) bodyFacts :=
-  .cons (initialized_typed lambda given) (.singleton (returned_typed given))
+  .cons (initialized_typed lambda givenMetadata) (.singleton (returned_typed givenMetadata))
 
 theorem body_completes : BodyCompletes wordType bodyFacts :=
   ⟨rfl, rfl, Or.inl ⟨rfl, rfl⟩⟩
 
 /-- The actual public Header's inferred Source result and body context are
 identified by its retained view and the checked original result field. -/
-theorem Metadata.header_result (given : Metadata fixture)
+theorem Metadata.header_result (givenMetadata : Metadata fixture)
     {header : SourceCoreChosenOrdinaryAcceptedHeader.ActualHeader fixture}
     (atHeader : SourceCoreChosenOrdinaryAcceptedHeader.HeaderAt fixture header) :
     header.function.resultType = wordType := by
   have result : header.function.resultType = fixture.packet.named.specialized.function.inferredBodyType := by
     simpa only [atHeader.named] using header.agreement.result
-  exact result.trans given.resultType
+  exact result.trans givenMetadata.resultType
 
 theorem header_body_typed (lambda : SourceCoreChosenOrdinaryAcceptedTyping.Shape fixture)
-    (given : Metadata fixture) {header : SourceCoreChosenOrdinaryAcceptedHeader.ActualHeader fixture}
+    (givenMetadata : Metadata fixture) {header : SourceCoreChosenOrdinaryAcceptedHeader.ActualHeader fixture}
     (atHeader : SourceCoreChosenOrdinaryAcceptedHeader.HeaderAt fixture header) :
     StatementsHaveType header.function.source ⟨header.function.resultType, 0⟩ header.function.context
       header.function.body (localContext fixture) bodyFacts := by
-  rw [atHeader.source, atHeader.functionContext, atHeader.statements, given.header_result atHeader]
-  exact body_typed lambda given
+  rw [atHeader.source, atHeader.functionContext, atHeader.statements, givenMetadata.header_result atHeader]
+  exact body_typed lambda givenMetadata
 
-theorem header_body_completes (given : Metadata fixture)
+theorem header_body_completes (givenMetadata : Metadata fixture)
     {header : SourceCoreChosenOrdinaryAcceptedHeader.ActualHeader fixture}
     (atHeader : SourceCoreChosenOrdinaryAcceptedHeader.HeaderAt fixture header) :
     BodyCompletes header.function.resultType bodyFacts := by
-  rw [given.header_result atHeader]
+  rw [givenMetadata.header_result atHeader]
   exact body_completes
 
 /-- Finite receipt execution is separate from Source/Core runtime equivalence. -/
@@ -3800,57 +3800,57 @@ def originalCatalog (packet : Packet) : Except String (PLift (OriginalCatalog pa
     else .error "original checked program contains implementation methods"
   else .error "original checked function differs from the retained selected Source"
 
-theorem OriginalCatalog.functions {packet : Packet} (given : OriginalCatalog packet) :
+theorem OriginalCatalog.functions {packet : Packet} (givenCatalog : OriginalCatalog packet) :
     packet.program.functions = [packet.named.specialized.function] :=
-  LawfulBEq.eq_of_beq given.functionsChecked
+  LawfulBEq.eq_of_beq givenCatalog.functionsChecked
 
-theorem OriginalCatalog.methods {packet : Packet} (given : OriginalCatalog packet) :
-    packet.program.methods = [] := List.length_eq_zero_iff.mp given.methodsLength
+theorem OriginalCatalog.methods {packet : Packet} (givenCatalog : OriginalCatalog packet) :
+    packet.program.methods = [] := List.length_eq_zero_iff.mp givenCatalog.methodsLength
 
-theorem OriginalCatalog.compiled_functions {packet : Packet} (given : OriginalCatalog packet) :
+theorem OriginalCatalog.compiled_functions {packet : Packet} (givenCatalog : OriginalCatalog packet) :
     packet.compiled.sourceProgram.functions = [packet.named.specialized.function] := by
   rw [(SourceCoreUnifiedPreparationCertificates.prepare_fields packet.compiledAccepted).1]
-  exact given.functions
+  exact givenCatalog.functions
 
-theorem OriginalCatalog.compiled_methods {packet : Packet} (given : OriginalCatalog packet) :
+theorem OriginalCatalog.compiled_methods {packet : Packet} (givenCatalog : OriginalCatalog packet) :
     packet.compiled.sourceProgram.methods = [] := by
   rw [(SourceCoreUnifiedPreparationCertificates.prepare_fields packet.compiledAccepted).1]
-  exact given.methods
+  exact givenCatalog.methods
 
 /-- Original worklist provenance supplies the actual original signature and
 specialization equation for this same complete checked function. -/
-theorem OriginalCatalog.specialization {packet : Packet} (given : OriginalCatalog packet)
+theorem OriginalCatalog.specialization {packet : Packet} (givenCatalog : OriginalCatalog packet)
     (selected : OriginalSelection packet) :
     ∃ signature : ProgramFunctionSignature, ∃ supplied : TypeSystem.ParameterSubstitution,
       signature ∈ packet.compiled.sourceProgram.signatures.functions ∧
       SourceSpecialization.specializeFunction signature packet.named.specialized.function supplied =
         .ok packet.named.specialized := by
   obtain ⟨request, signature, generic, member, genericMember, _, accepted⟩ := selected.origin packet
-  rw [given.compiled_functions] at genericMember
+  rw [givenCatalog.compiled_functions] at genericMember
   have same := List.mem_singleton.mp genericMember
   subst generic
   exact ⟨signature, request.parameterSubstitution, member, accepted⟩
 
 /-- The actual empty specialization and assumptions identify the original rigid
 scope; source input binders are a separate field. -/
-theorem signature_fields {packet : Packet} (given : Metadata packet)
+theorem signature_fields {packet : Packet} (givenMetadata : Metadata packet)
     {signature : ProgramFunctionSignature} {supplied : TypeSystem.ParameterSubstitution}
     (accepted : SourceSpecialization.specializeFunction signature packet.named.specialized.function supplied =
       .ok packet.named.specialized) :
     signature.scheme.parameters = [] ∧ signature.scheme.predicates = [] := by
   have parameters := SourceSpecialization.specializeFunction_parameterDomain accepted
-  rw [given.substitution, List.map_nil] at parameters
+  rw [givenMetadata.substitution, List.map_nil] at parameters
   have predicates := (CallableCoercionBodyProvenance.specialization_fields accepted).2
-  rw [given.assumptions] at predicates
+  rw [givenMetadata.assumptions] at predicates
   exact ⟨parameters.symm, List.map_eq_nil_iff.mp predicates.symm⟩
 
-theorem original_context {packet : Packet} (given : Metadata packet)
+theorem original_context {packet : Packet} (givenMetadata : Metadata packet)
     {signature : ProgramFunctionSignature} {supplied : TypeSystem.ParameterSubstitution}
     (accepted : SourceSpecialization.specializeFunction signature packet.named.specialized.function supplied =
       .ok packet.named.specialized) :
     checkedBodyContext packet.compiled.sourceProgram.signatures signature packet.named.specialized.function =
       runtimeContext packet := by
-  obtain ⟨parameters, predicates⟩ := signature_fields given accepted
+  obtain ⟨parameters, predicates⟩ := signature_fields givenMetadata accepted
   have identities := RecursiveNamedSpecializationBodyFacts.identities accepted
   have owner : signature.id = (CallableIndexedNamedGeneration.source packet.named).owner :=
     identities.1.trans identities.2.1.symm
@@ -3859,7 +3859,7 @@ theorem original_context {packet : Packet} (given : Metadata packet)
 /-- All original bodies are typed using the retained finite body proof, at the
 original checker's fuel. No global recursive inference theorem is assumed. -/
 theorem statements_typed {fixture : AcceptedFixture} (catalog : OriginalCatalog fixture.packet)
-    (selected : OriginalSelection fixture.packet) (given : Metadata fixture.packet)
+    (selected : OriginalSelection fixture.packet) (givenMetadata : Metadata fixture.packet)
     (lambda : SourceCoreChosenOrdinaryAcceptedTyping.Shape fixture)
     (outer : SourceCoreChosenOrdinaryAcceptedOuterTyping.Metadata fixture) :
     CheckedProgramBodiesHaveStatementTyping fixture.packet.program 1024 := by
@@ -3877,7 +3877,7 @@ theorem statements_typed {fixture : AcceptedFixture} (catalog : OriginalCatalog 
   have headerEq : headerSignature = signature := eq_of_mem_of_nodup_map unique
     headerMember originalMember (header.declaration_eq.symm.trans identities.1.symm)
   subst headerSignature
-  have inputs : fixture.packet.named.specialized.function.typedBody.inputs = [] := given.inputs
+  have inputs : fixture.packet.named.specialized.function.typedBody.inputs = [] := givenMetadata.inputs
   obtain ⟨_, extension⟩ := header.inputs_extend
   have length := extension.length_eq
   rw [inputs, List.length_nil] at length
@@ -3887,7 +3887,7 @@ theorem statements_typed {fixture : AcceptedFixture} (catalog : OriginalCatalog 
   have contextEq : checkedBodyContext fixture.packet.program.signatures signature
       fixture.packet.named.specialized.function = runtimeContext fixture.packet := by
     rw [← programEq]
-    exact original_context given accepted
+    exact original_context givenMetadata accepted
   constructor
   · intro function member candidate candidateMember bodyAccepted
     rw [catalog.functions] at member
@@ -3917,22 +3917,22 @@ theorem statements_typed {fixture : AcceptedFixture} (catalog : OriginalCatalog 
   · exact builtinMethodStatementTyping_vacuous (.inl catalog.methods)
 
 theorem program_well_formed {fixture : AcceptedFixture} (catalog : OriginalCatalog fixture.packet)
-    (selected : OriginalSelection fixture.packet) (given : Metadata fixture.packet)
+    (selected : OriginalSelection fixture.packet) (givenMetadata : Metadata fixture.packet)
     (lambda : SourceCoreChosenOrdinaryAcceptedTyping.Shape fixture)
     (outer : SourceCoreChosenOrdinaryAcceptedOuterTyping.Metadata fixture) :
     ProgramWellFormed (Program.ofChecked fixture.packet.compiled.sourceProgram) := by
   rw [(SourceCoreUnifiedPreparationCertificates.prepare_fields fixture.packet.compiledAccepted).1]
   exact programWellFormed_ofCheckProgram_statements fixture.packet.checked
-    (statements_typed catalog selected given lambda outer)
+    (statements_typed catalog selected givenMetadata lambda outer)
 
 /-- The retained successful stage analysis classifies the same original sole
 function. Empty method membership closes the remaining original catalog. -/
 theorem program_has_stages {fixture : AcceptedFixture} (catalog : OriginalCatalog fixture.packet)
-    (selected : OriginalSelection fixture.packet) (given : Metadata fixture.packet)
+    (selected : OriginalSelection fixture.packet) (givenMetadata : Metadata fixture.packet)
     (lambda : SourceCoreChosenOrdinaryAcceptedTyping.Shape fixture)
     (outer : SourceCoreChosenOrdinaryAcceptedOuterTyping.Metadata fixture) :
     Staging.ProgramHasStages (Program.ofChecked fixture.packet.compiled.sourceProgram) := by
-  refine ⟨program_well_formed catalog selected given lambda outer, ?_, ?_⟩
+  refine ⟨program_well_formed catalog selected givenMetadata lambda outer, ?_, ?_⟩
   · intro definition member
     obtain ⟨function, functionMember, rfl⟩ := List.mem_map.mp member
     rw [catalog.compiled_functions] at functionMember

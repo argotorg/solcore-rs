@@ -884,11 +884,11 @@ private theorem finishOperatorLedger_evolution
     LedgerEvolution state result.state := by
   unfold finishOperatorLedger at success
   by_cases builtinMatch : operand = builtin
-  · simp only [builtinMatch, if_true] at success
+  · simp only [builtinMatch, ite_true] at success
     injection success with resultEq
     subst result
     exact .refl state
-  · simp only [builtinMatch, if_false] at success
+  · simp only [builtinMatch, ite_false] at success
     cases dispatch with
     | function name =>
         cases deferredResult :
@@ -898,7 +898,7 @@ private theorem finishOperatorLedger_evolution
                 hasOpenLiteralOperand builtin operand) with
         | false => simp [deferredResult] at success
         | true =>
-            simp only [deferredResult, if_true] at success
+            simp only [deferredResult, ite_true] at success
             injection success with resultEq
             subst result
             exact .refl state
@@ -917,7 +917,7 @@ private theorem finishOperatorLedger_evolution
                         hasOpenLiteralOperand builtin operand) with
                 | false => simp [deferredResult] at success
                 | true =>
-                    simp only [deferredResult, if_true] at success
+                    simp only [deferredResult, ite_true] at success
                     injection success with resultEq
                     subst result
                     exact .refl state
@@ -1040,7 +1040,7 @@ theorem inferUnaryOperator
             (state.resolve operandType).freeVariables.isEmpty ||
               !hasOpenLiteralOperand) with
       | true =>
-          simp only [hasOpenLiteralOperand, skipResult, if_true, bind,
+          simp only [hasOpenLiteralOperand, skipResult, ite_true, bind,
             Except.bind, pure, Pure.pure, Except.pure] at success
           have tailSuccess : finishUnaryOperatorLedger context operator
               operandType hasOpenLiteralOperand state = .ok result := by
@@ -1051,7 +1051,7 @@ theorem inferUnaryOperator
             tracked
       | false =>
           simp only [hasOpenLiteralOperand, skipResult, Bool.false_eq_true,
-            if_false] at success
+            ite_false] at success
           cases unifyResult : Detail.unify state (state.resolve operandType)
               expectedType with
           | error error =>
@@ -1096,7 +1096,7 @@ theorem inferBinaryOperator
     · exact (LedgerEvolution.trans (.unify unifyResult)
         (LedgerEvolution.trans (.unify expectedResult) tail)).preserve tracked
   unfold Detail.inferBinaryOperator Detail.binaryOperatorTail at success
-  rw [if_neg shift] at success
+  rw [ite_eq_right shift] at success
   simp only [Detail.binaryDefers_of_not_unchecked unchecked] at success
   cases unifyResult : Detail.unify state left right with
   | error error =>
@@ -1120,7 +1120,7 @@ theorem inferBinaryOperator
                 (unifiedState.resolve left).freeVariables.isEmpty ||
                   !hasOpenLiteralOperand) with
           | true =>
-              simp only [hasOpenLiteralOperand, skipResult, if_true, bind,
+              simp only [hasOpenLiteralOperand, skipResult, ite_true, bind,
                 Except.bind, pure, Pure.pure, Except.pure] at success
               have tailSuccess : finishBinaryOperatorLedger context operator
                   left hasOpenLiteralOperand unifiedState = .ok result := by
@@ -1132,7 +1132,7 @@ theorem inferBinaryOperator
                   tracked
           | false =>
               simp only [hasOpenLiteralOperand, skipResult,
-                Bool.false_eq_true, if_false] at success
+                Bool.false_eq_true, ite_false] at success
               cases fittedResult : Detail.unify unifiedState
                   (unifiedState.resolve left) expectedType with
               | error error =>

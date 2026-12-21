@@ -463,7 +463,7 @@ theorem intern_total {checked : Checked} {base : Base checked} {inputs : Inputs 
     obtain ⟨frame, stateAuth⟩ := authentic
     have same := authenticated_key_injective previousAuth stateAuth keySame
     dsimp only
-    rw [if_pos same]
+    rw [ite_eq_left same]
     exact ⟨index, states, rfl, valid, fun _ member => member, same ▸ included⟩
 
 theorem intern_members {states output : List State} {state : State} {position : Nat}
@@ -1244,7 +1244,7 @@ theorem prepareRecipe_total {checked : Checked} {base : Base checked} {inputs : 
               · next actual found =>
                 have equal := Except.ok.inj (found.symm.trans appliedPrepared)
                 subst actual
-                rw [dif_pos stored]
+                rw [dite_eq_left stored]
                 exact ⟨_, rfl⟩
 
 private theorem mapM_total {α β ε : Type} (items : List α) (f : α → Except ε β)

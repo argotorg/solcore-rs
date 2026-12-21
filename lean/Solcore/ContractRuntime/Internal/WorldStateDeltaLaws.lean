@@ -352,7 +352,7 @@ theorem slotChange?_eq_some_iff
   · simp [same]
     intro beforeEq afterEq
     exact beforeEq.symm.trans afterEq
-  · simp only [if_neg same, Option.some.injEq]
+  · simp only [ite_eq_right same, Option.some.injEq]
     constructor
     · intro endpointsEq
       have beforeEq :
@@ -395,7 +395,7 @@ theorem balanceChange?_eq_some_iff
   · simp [same]
     intro beforeEq afterEq
     exact beforeEq.symm.trans afterEq
-  · simp only [if_neg same, Option.some.injEq]
+  · simp only [ite_eq_right same, Option.some.injEq]
     constructor
     · intro endpointsEq
       have beforeEq :
@@ -438,7 +438,7 @@ theorem nonceChange?_eq_some_iff
   · simp [same]
     intro beforeEq afterEq
     exact beforeEq.symm.trans afterEq
-  · simp only [if_neg same, Option.some.injEq]
+  · simp only [ite_eq_right same, Option.some.injEq]
     constructor
     · intro endpointsEq
       have beforeEq :

@@ -592,11 +592,11 @@ theorem install_rows {index : ProtectedStateTransition.Index}
   change ((install saved selected (.stable history)).rows i).authority.ghost = _ at actualGhost
   by_cases same : keys[i.val].frameLocation = keys[selected.val].frameLocation
   · refine ⟨metadata, ?_⟩
-    erw [current, actualGhost, if_pos same, if_pos same]
+    erw [current, actualGhost, ite_eq_left same, ite_eq_left same]
     exact history
   · obtain ⟨oldMetadata, oldHistory⟩ := stable i
     refine ⟨oldMetadata, ?_⟩
-    erw [current, actualGhost, if_neg same, if_neg same]
+    erw [current, actualGhost, ite_eq_right same, ite_eq_right same]
     exact oldHistory
 
 /-- The genuine frame-preserving allocation may have any returned pool with

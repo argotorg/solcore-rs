@@ -94,7 +94,7 @@ private theorem mem_insertVariable_iff
     metavariable ∈ insertVariable variables candidate ↔
       metavariable ∈ variables ∨ metavariable = candidate := by
   by_cases present : candidate ∈ variables
-  · rw [insertVariable, if_pos present]
+  · rw [insertVariable, ite_eq_left present]
     constructor
     · exact Or.inl
     · rintro (member | rfl)

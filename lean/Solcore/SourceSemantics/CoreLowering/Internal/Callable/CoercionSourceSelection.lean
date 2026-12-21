@@ -125,7 +125,7 @@ private theorem validated_requirement {program : CheckedProgram} {caller : Sourc
     have checked : SourceCompilationPlan.validateRuntimeEvidenceSelection program.signatures caller.key 0 [goal] [selected] = .ok () := by
       split at validated <;> try contradiction
       split at validated
-      · simp only [SourceCompilationPlan.validateRuntimeEvidenceSelection, *, if_true]; rfl
+      · simp only [SourceCompilationPlan.validateRuntimeEvidenceSelection, *, ite_true]; rfl
       · cases selected <;> cases validated
     have valid := CallableAuthenticatedCallEvidence.selection_valid checked
     cases valid with
@@ -324,7 +324,7 @@ private theorem filtered_find {α : Type} {entries : List α} {predicate : α �
   induction entries with
   | nil => cases selected
   | cons head tail ih =>
-    cases test : predicate head <;> simp only [List.filter_cons, test, Bool.false_eq_true, if_false, if_true] at selected
+    cases test : predicate head <;> simp only [List.filter_cons, test, Bool.false_eq_true, ite_false, ite_true] at selected
     · simpa only [List.find?_cons, test] using ih selected
     · have same := (List.cons.inj selected).1
       subst value
@@ -662,7 +662,7 @@ theorem collected_lookup (keys : List TypeParameterId) (supplied : ParameterSubs
     by_cases same : key = parameter
     · subst key; simp [ParameterSubstitution.lookup?]
     · have rest := (List.mem_cons.mp member).resolve_left (Ne.symm same)
-      simpa only [List.map_cons, ParameterSubstitution.lookup?, same, if_false] using ih rest
+      simpa only [List.map_cons, ParameterSubstitution.lookup?, same, ite_false] using ih rest
 
 /-- Successful matching retains the checked head equation with the actual
 supplied map, reordered by the rule collector. The metavariable map is not erased. -/
@@ -731,9 +731,9 @@ theorem specialization_lookup {signature : ProgramFunctionSignature} {generic : 
       cases selected
       intro parameter member
       by_cases same : head = parameter
-      · subst parameter; simp only [ParameterSubstitution.lookup?, if_true, found]
+      · subst parameter; simp only [ParameterSubstitution.lookup?, ite_true, found]
       · have restMember := (List.mem_cons.mp member).resolve_left (Ne.symm same)
-        simpa only [ParameterSubstitution.lookup?, same, if_false] using ih tail tailAccepted parameter restMember
+        simpa only [ParameterSubstitution.lookup?, same, ite_false] using ih tail tailAccepted parameter restMember
 
 
   obtain ⟨_, _, accepted⟩ := bind_ok accepted
@@ -867,7 +867,7 @@ private theorem filtered_find {α : Type} {entries : List α} {predicate : α �
   induction entries with
   | nil => cases selected
   | cons head tail ih =>
-    cases test : predicate head <;> simp only [List.filter_cons, test, Bool.false_eq_true, if_false, if_true] at selected
+    cases test : predicate head <;> simp only [List.filter_cons, test, Bool.false_eq_true, ite_false, ite_true] at selected
     · simpa only [List.find?_cons, test] using ih selected
     · have same := (List.cons.inj selected).1
       subst value
@@ -1222,14 +1222,14 @@ def Resolved (program : CheckedProgram) (goals : List ProgramPredicate) (raw : D
 private theorem validate_goals (key : SourceCompilationPlan.Key) (raw : Dictionary) :
     SourceCompilationPlan.validateRuntimeEvidence key (raw.map SourceCompilationPlan.runtimeEvidenceGoal) raw = .ok () := by
   unfold SourceCompilationPlan.validateRuntimeEvidence
-  simp only [List.length_map, if_true]
+  simp only [List.length_map, ite_true]
   generalize indexEq : 0 = index
   clear indexEq
   induction raw generalizing index with
   | nil => rfl
   | cons head tail ih =>
     change (if SourceCompilationPlan.runtimeEvidenceGoal head = SourceCompilationPlan.runtimeEvidenceGoal head then _ else _) = Except.ok ()
-    simpa only [if_true] using ih (index := index + 1)
+    simpa only [ite_true] using ih (index := index + 1)
 
 /-- Invert the real materializer, retaining its fresh header resolver spine and
 the exact three-way concatenation. The discarded validation still supplies the
@@ -1795,7 +1795,7 @@ theorem MethodCertificate.designated {program : CheckedProgram}
         (MethodDictionary.children (evidence receipt.roots.primary)) (environment receipt.roots.methodEvidence) = _
     rw [children, ← receipt.roots.methods]
     rw [MethodDictionary.method?, recipe, ← h, materialized_headers resolved]
-    simp only [← i, ← m, goals, guard, if_true, bind, Option.bind, pure, encoded_rows, own]
+    simp only [← i, ← m, goals, guard, ite_true, bind, Option.bind, pure, encoded_rows, own]
     simp only [environment, List.map_append]
 
 /-- The designated dictionary covers even an independently resolved trait header
