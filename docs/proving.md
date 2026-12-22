@@ -532,6 +532,11 @@ errors, so `sorry` can already stop the build. Suppressing the warning still lea
 on `sorryAx`. Look at the dependency path in the error and use `#print axioms T` to inspect a
 theorem while editing.
 
+From the Lean library in `lean/`, a theorem may depend only on the modules of
+[`kernel-roots.json`](../lean/scripts/kernel-roots.json): a listed file, or a module under a
+listed directory. The library holds these to its own proof rules. A dependency on another of
+its modules, such as one of its tests, fails, and the error names that module.
+
 Replay checks the stored declarations again with kernel checking on. A failure names the
 module and reports the kernel error. Lean skips unsafe and partial declarations during replay.
 The checker refuses a theorem that depends on a declaration marked unsafe or partial in the

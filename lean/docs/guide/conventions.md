@@ -106,6 +106,9 @@ pure move.
     [`scripts/kernel-replay.lean`](../../scripts/kernel-replay.lean) adds them again with checking
     on: `lake env lean --run scripts/kernel-replay.lean -j2 MODULE…`. It is not part of the
     checks above.
+- **Proofs of contracts rest on the listed roots only.** `solcore prove` refuses a theorem that
+  depends on a module of this library outside the files and directories of `kernel-roots.json`,
+  also on one that a listed module imports. What such proofs are meant to use goes under a root.
 - **Warnings are errors.** The package sets `warningAsError`, so an unused variable or a deprecated
   name fails the build.
 - **Front theorems state what the project claims.** Change one only deliberately. When you do,
