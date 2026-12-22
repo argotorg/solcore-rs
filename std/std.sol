@@ -1347,7 +1347,8 @@ function strlen(s: memory<string>) returns (word) {
 // Memory in solidity is bump allocated in a single arena
 // The word stored in memory at index 0x40 is used to store the start of the currently unused memory region
 
-// returns the value stored in memory(0x40)
+// Reading the free pointer does not reserve memory. A recursive call can
+// place a frame there. Use allocate_memory before passing a buffer to a call.
 function get_free_memory() returns (word) {
     return mload(0x40);
 }
@@ -1876,11 +1877,16 @@ impl<ty> ABIAttribs<calldata<ty>> where ty: ABIAttribs {
 // top level encoding function.
 // abi encodes an instance of `ty` and returns a pointer to the result
 function abi_encode<ty>(val: ty) returns (memory<bytes>) where ty: ABIAttribs, ty: ABIEncode {
-    let ret = get_free_memory();
-    let start = ret + 32;
-    let tail = ABIEncode.encodeInto(val, start, 0, start + ABIAttribs.headSize(@ty));
+    // Reserve the length and head before the encoder can allocate or recurse.
+    let head = ABIAttribs.headSize(@ty);
+    let ret = allocate_memory(32);
+    let start = allocate_memory(head);
+    let tail = ABIEncode.encodeInto(val, start, 0, start + head);
     mstore(ret, tail - start);
-    set_free_memory(tail);
+    // Keep any allocations made by the encoder.
+    if (tail > get_free_memory()) {
+        set_free_memory(tail);
+    }
     return memory(ret);
 }
 
