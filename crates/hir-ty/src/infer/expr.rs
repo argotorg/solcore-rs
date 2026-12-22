@@ -35,6 +35,13 @@ impl<'db> InferCtx<'db> {
         check_expected: bool,
     ) -> InferTy<'db> {
         let expr = body.exprs(self.db).get(expr_id);
+        if let Some(ty) = self.inferred_receivers.remove(&(body, expr_id)) {
+            return match expected {
+                Some(expected) if check_expected => self.check_expr_ty(body, expr_id, expected, ty),
+                Some(expected) => self.adjust_closure_to_expected(expected, ty),
+                None => ty,
+            };
+        }
         let mut ty = match &expr.kind {
             ExprKind::Lit(lit) => self.infer_lit(body, expr_id, lit, expected.clone()),
             ExprKind::Ident(name) => {
@@ -709,6 +716,7 @@ impl<'db> InferCtx<'db> {
         args: &[Id<Expr<'db>>],
         expected: Option<InferTy<'db>>,
     ) -> InferTy<'db> {
+        self.settle_interface_method(body, callee_expr);
         let logical_args =
             ufcs_logical_args(self.db, &self.expr_resolutions, body, callee_expr, args);
         let args = logical_args.as_slice();
@@ -744,6 +752,92 @@ impl<'db> InferCtx<'db> {
         } else {
             self.infer_indirect_call(body, call_expr, callee_expr, callee_ty, args, expected)
         }
+    }
+
+    /// Resolves `h.f(..)` deferred by name resolution to the method `f` of the
+    /// interface whose handle `h` is, inferring `h` first.
+    fn settle_interface_method(&mut self, body: FuncBody<'db>, callee_expr: Id<Expr<'db>>) {
+        let Some(hir_nameres::Resolution::MethodDeferred { name, interfaces }) =
+            self.expr_resolutions.get(&(body, callee_expr)).cloned()
+        else {
+            return;
+        };
+        let ExprKind::Field { base, .. } = body.exprs(self.db).get(callee_expr).kind else {
+            return;
+        };
+        let receiver = self.infer_expr(body, base);
+        self.inferred_receivers
+            .insert((body, base), receiver.clone());
+        let resolved = self.normalize_aliases(receiver);
+        let mut resolved = self.engine.resolve(resolved);
+        // Reading a contract field yields its value once storage evidence is
+        // solved; its declared type already says which handle it holds.
+        if matches!(resolved, InferTy::Var(_))
+            && let Some(declared) = self.declared_field_ty(body, base)
+        {
+            resolved = declared;
+        }
+        let class = interfaces
+            .iter()
+            .copied()
+            .find(|class| is_interface_handle(self.db, &resolved, *class));
+        let resolution = match class {
+            Some(class) => hir_nameres::Resolution::ClassMethod { class, name },
+            None => {
+                if !matches!(resolved, InferTy::Error) {
+                    let receiver = match resolved {
+                        InferTy::Var(_) | InferTy::Unknown => None,
+                        ty => Some(self.display_infer_ty(ty)),
+                    };
+                    let interfaces = interfaces
+                        .iter()
+                        .filter_map(|class| class.name(self.db))
+                        .collect();
+                    self.emit_expr_error(
+                        body,
+                        callee_expr,
+                        TypeckDiagnostic::InterfaceMethodReceiver {
+                            span: self.field_label_span(body, callee_expr),
+                            method: name,
+                            receiver,
+                            interfaces,
+                        },
+                    );
+                }
+                hir_nameres::Resolution::Err
+            }
+        };
+        self.expr_resolutions
+            .insert((body, callee_expr), resolution.clone());
+        self.inferred_expr_resolutions
+            .push(hir_nameres::BodyExprResolution {
+                body,
+                expr: callee_expr,
+                resolution,
+            });
+    }
+
+    /// The declared type of a contract field named by `expr`.
+    fn declared_field_ty(
+        &mut self,
+        body: FuncBody<'db>,
+        expr: Id<Expr<'db>>,
+    ) -> Option<InferTy<'db>> {
+        if !matches!(body.exprs(self.db).get(expr).kind, ExprKind::Ident(_)) {
+            return None;
+        }
+        let Some(hir_nameres::Resolution::Field(field)) =
+            self.expr_resolutions.get(&(body, expr)).cloned()
+        else {
+            return None;
+        };
+        let scheme = self.lookup_field_scheme(field)?;
+        let instantiated = self.engine.instantiate_scheme(scheme);
+        if !instantiated.obligations.is_empty() || !instantiated.equality_errors.is_empty() {
+            return None;
+        }
+        let ty = self.normalize_aliases(instantiated.ty);
+        Some(self.engine.resolve(ty))
     }
 
     fn infer_direct_call(
@@ -1942,4 +2036,33 @@ pub(super) fn is_storage_index_word_numeric_shape(
         }
         _ => false,
     }
+}
+
+/// Whether `ty` is `Handle<I$tag>`, the handle type of the interface `class`.
+/// Interface lowering names the tag after the interface, in the same file, with
+/// a `$` that source names cannot contain.
+fn is_interface_handle<'db>(db: &'db dyn Db, ty: &InferTy<'db>, class: DefId<'db>) -> bool {
+    let InferTy::Named {
+        ctor: TyCtor::User(handle),
+        args,
+    } = ty
+    else {
+        return false;
+    };
+    let [
+        InferTy::Named {
+            ctor: TyCtor::User(tag),
+            args: tag_args,
+        },
+    ] = args.as_slice()
+    else {
+        return false;
+    };
+    let Some(class_name) = class.name(db) else {
+        return false;
+    };
+    crate::support::is_canonical_std_module_def_named(db, handle.def, "external", "Handle")
+        && tag_args.is_empty()
+        && tag.def.file(db) == class.file(db)
+        && tag.def.name(db).as_deref() == Some(format!("{class_name}$tag").as_str())
 }

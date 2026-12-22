@@ -213,7 +213,7 @@ private abbrev Reading := ExceptT String MetaM
 private partial def attrOf (ev : Expr) : Reading Attr := do
   let (n, cs) ← implOf ev
   if let some (_, node) := attribsLeaves.find? (·.1 == n) then return .leaf node.getPrefix
-  if n == `Sol.Std.std.«impl#ABIAttribs<$0>» && cs.size == 1 then
+  if n == `Sol.Std.std.«impl#ABIAttribs<$0>#1» && cs.size == 1 then
     let (c, _) ← implOf cs[0]!
     if let some (_, node) := typedefLeaves.find? (·.1 == c) then return .leaf node.getPrefix
   if n == `Sol.Std.std.«impl#ABIAttribs<memory($0)>» && cs.size == 1 then

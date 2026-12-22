@@ -725,11 +725,12 @@ pub fn check_module_types<'db>(db: &'db dyn Db, module: ModuleId<'db>) -> Vec<An
     // diagnostics. Publish only diagnostics newly introduced by the effective
     // module so generated-name failures do not become late specialization
     // errors and source diagnostics are not duplicated at the typeck layer.
-    diagnostics.extend(
-        generated_nameres_diagnostics
-            .into_iter()
-            .map(AnyDiagnostic::Nameres),
-    );
+    let mut generated = generated_nameres_diagnostics
+        .into_iter()
+        .map(AnyDiagnostic::Nameres)
+        .collect::<Vec<_>>();
+    group_dispatch_lookup_diagnostics(db, source_module, &mut generated);
+    diagnostics.extend(generated);
     diagnostics.extend(
         item_type_constructor_arity_diagnostics(db, module, &item_resolutions)
             .into_iter()
@@ -805,4 +806,39 @@ pub fn check_module_types<'db>(db: &'db dyn Db, module: ModuleId<'db>) -> Vec<An
     }
     sort_dedup_query_diagnostics(db, &mut collector.diagnostics);
     collector.diagnostics
+}
+
+/// Groups failed lookups in generated dispatch code by contract. Field
+/// initializers keep their source diagnostics when copied into a constructor.
+fn group_dispatch_lookup_diagnostics<'db>(
+    db: &'db dyn Db,
+    module: Module<'db>,
+    diagnostics: &mut Vec<AnyDiagnostic>,
+) {
+    for item in module.items(db) {
+        let Item::ContractDef(contract) = item else {
+            continue;
+        };
+        let name = contract.name_elem(db);
+        nameres::group_generated_lookup_diagnostics(
+            db,
+            module,
+            diagnostics,
+            &format!("contract `{}`", hir_nameres::ident_text(db, &name)),
+            "std.dispatch",
+            LabelSpan::from_span(db, name.span(db)),
+            |span| {
+                let within = |outer: Span<'db>| {
+                    let outer = outer.resolve_to_absolute(db);
+                    span.file == outer.file && outer.start <= span.start && span.end <= outer.end
+                };
+                within(contract.span(db))
+                    && !contract
+                        .fields(db)
+                        .iter()
+                        .filter_map(|field| field.init())
+                        .any(|init| within(init.span))
+            },
+        );
+    }
 }

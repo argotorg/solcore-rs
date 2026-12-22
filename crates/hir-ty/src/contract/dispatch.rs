@@ -14,10 +14,11 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::{
     abi::{
-        AbiAdtEvidence, AbiParam, AbiSelector, AbiSignature, AbiType, abi_outputs, abi_params,
-        abi_selector, abi_type_contains_user_adt, contract_diag_unsupported_abi_type,
+        AbiAdtEvidence, AbiParam, AbiReprEvidence, AbiSelector, AbiSignature, AbiType, abi_outputs,
+        abi_params, abi_selector, abi_type_contains_user_adt, contract_diag_unsupported_abi_type,
         method_signature_string,
     },
+    conformance::contract_conformance_diagnostics,
     dispatch_abi::{MethodParts, constructor_abi_roots, method_abi_roots},
     helpers::{
         find_contract_by_def, function_type_vars, ident_text, last_position_group_warnings,
@@ -28,12 +29,13 @@ use super::{
     unit_values::{is_unit, product_fields, unit_value_layout},
 };
 use crate::{
-    ClassId, ClauseOrigin, Db, DerivedClauseKind, Pred, PredKind, TraitEnvId, Ty, TyCtor, TyKind,
-    TypeckDiagnostic, UserTyCtorKind,
+    BuiltinTyCtor, ClassId, ClauseOrigin, Db, DerivedClauseKind, Pred, PredKind, TraitEnvId, Ty,
+    TyCtor, TyKind, TypeckDiagnostic, UserTyCtorKind,
     solver::{
         AbiEvidenceRole, Evidence, Solution, canonical_goal, solve_report,
         solver_answer_is_closed_over_goal,
     },
+    support::is_canonical_std_def_named,
 };
 
 fn abi_value_layout<'db>(db: &'db dyn Db, ty: Ty<'db>) -> Ty<'db> {
@@ -200,6 +202,7 @@ pub fn module_contract_diagnostics<'db>(db: &'db dyn Db, module: Module<'db>) ->
                     .iter()
                     .cloned(),
             );
+            diagnostics.extend(contract_conformance_diagnostics(db, module, contract));
             diagnostics
         })
         .filter(|diagnostic| {
@@ -216,8 +219,17 @@ pub fn module_contract_diagnostics<'db>(db: &'db dyn Db, module: Module<'db>) ->
                         | DiagnosticCode::TYPECK_CONTRACT_RUNTIME_MAIN_CONFLICT
                         | DiagnosticCode::TYPECK_CONTRACT_GENERATED_NAME
                         | DiagnosticCode::TYPECK_CONTRACT_FLAT_LAST_GROUP
+                        | DiagnosticCode::TYPECK_INTERFACE_FUNCTION_MISSING
+                        | DiagnosticCode::TYPECK_INTERFACE_SIGNATURE_MISMATCH
+                        | DiagnosticCode::TYPECK_SATISFIES_NOT_INTERFACE
                 )
             )
+        })
+        // A type that failed to resolve was reported where it is written; its
+        // ABI spelling adds nothing.
+        .filter(|diagnostic| {
+            !(diagnostic.code.as_deref() == Some("SC0231")
+                && diagnostic.message.ends_with(": <error>"))
         })
         .collect()
 }
@@ -565,7 +577,10 @@ impl<'db, 'a> ManualAbiEvidence<'db, 'a> {
     }
 }
 
-fn visible_abi_adt_evidence<'db>(db: &'db dyn Db, module: Module<'db>) -> AbiAdtEvidence<'db> {
+pub(super) fn visible_abi_adt_evidence<'db>(
+    db: &'db dyn Db,
+    module: Module<'db>,
+) -> AbiAdtEvidence<'db> {
     let trait_env =
         if let Some(module_id) = module_id_for_source_file(db, module.def_id_value(db).file(db)) {
             crate::trait_env_for_module(db, module_id)
@@ -574,6 +589,9 @@ fn visible_abi_adt_evidence<'db>(db: &'db dyn Db, module: Module<'db>) -> AbiAdt
             crate::trait_env_from_module_resolution(db, module, &resolution)
         };
     let mut manual_generic_adts = FxHashSet::default();
+    let mut repr_class = None;
+    let mut repr_adts = FxHashSet::default();
+    let mut word_adts = FxHashSet::default();
     let mut derived_abi_attribs = FxHashSet::default();
     let mut derived_abi_decodes = FxHashSet::default();
 
@@ -589,11 +607,39 @@ fn visible_abi_adt_evidence<'db>(db: &'db dyn Db, module: Module<'db>) -> AbiAdt
                 let PredKind::InClass {
                     class: ClassId::User(class),
                     main,
-                    ..
+                    args,
                 } = clause.head.kind(db)
                 else {
                     continue;
                 };
+                if is_canonical_std_def_named(db, *class, "Typedef") {
+                    if let TyKind::Named {
+                        ctor: TyCtor::User(user),
+                        ..
+                    } = main.kind(db)
+                        && matches!(
+                            args.as_slice(),
+                            [rep] if matches!(
+                                rep.kind(db),
+                                TyKind::Named { ctor: TyCtor::Builtin(BuiltinTyCtor::Word), args } if args.is_empty()
+                            )
+                        )
+                    {
+                        word_adts.insert(user.def);
+                    }
+                    continue;
+                }
+                if is_canonical_std_def_named(db, *class, "ABIRepr") {
+                    if let TyKind::Named {
+                        ctor: TyCtor::User(user),
+                        ..
+                    } = main.kind(db)
+                    {
+                        repr_class = Some(*class);
+                        repr_adts.insert(user.def);
+                    }
+                    continue;
+                }
                 if AbiClass::from_def(db, *class) != Some(AbiClass::Generic) {
                     continue;
                 }
@@ -617,7 +663,13 @@ fn visible_abi_adt_evidence<'db>(db: &'db dyn Db, module: Module<'db>) -> AbiAdt
         .into_iter()
         .filter(|adt| derived_abi_decodes.contains(adt))
         .collect();
-    AbiAdtEvidence::new(manual_generic_adts, derived_abi_adts)
+    let repr = repr_class.map(|class| AbiReprEvidence {
+        class,
+        adts: repr_adts,
+        word_adts,
+        trait_env,
+    });
+    AbiAdtEvidence::new(manual_generic_adts, derived_abi_adts, repr)
 }
 
 fn contract_runtime_main_diagnostics<'db>(

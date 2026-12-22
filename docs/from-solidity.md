@@ -55,6 +55,7 @@ contract Counter {
 | Runtime entry | A contract function named `main()` supplies the runtime itself. It cannot take arguments or coexist with another public method or a fallback. |
 | ABI | `std.dispatch` routes calls by four-byte selector. `returns (uint256, bool)` gives two outputs. `returns ((uint256, bool))` gives one tuple. A user-defined data type with one constructor maps to a tuple of its fields. Multi-variant types can use Solcore’s `sum(...)` signature. |
 | Nested tuples | The ABI flattens `(A, (B, C))` to `(A, B, C)`. Use `(A, TupleValue<(B, C)>)` to preserve the inner tuple. |
+| Interfaces and external calls | Import `std.external`. `interface IToken { function transfer(to: address, amount: uint256) returns (bool); }` declares another contract’s functions, and `IToken(addr).transfer(to, amount)` calls one. The call sends no value. If it fails, the caller reverts with the same data. `contract C satisfies IToken` checks the public functions of `C` against the interface. |
 | Integer widths | std provides `uint256`. Use `import * from std.unsigned;` for `uint8`, `uint16`, `uint32`, `uint64` and `uint128`. `std.signed` provides signed integers at those widths plus `int256`. |
 | Checked arithmetic | Unconstrained integer arithmetic defaults to std’s `uint256`. For the integer types above, overflow and underflow revert with `Panic(0x11)`. Division or remainder by zero reverts with `Panic(0x12)`. |
 | Wrapping arithmetic | Low-level `word` addition and subtraction wrap modulo 2²⁵⁶. For `unchecked { ... }`, use `import * from std.unchecked.unsigned;` or `import * from std.unchecked.signed;`. Called functions keep their own checks. Division by zero still panics. |
@@ -65,8 +66,7 @@ contract Counter {
 | --- | --- |
 | Inheritance and user-defined modifiers | There is no `contract C is Base` or `modifier` declaration. Put shared logic in functions and call guards explicitly. |
 | Function and field qualifiers | The signature grammar has no `external`, `internal`, `private`, `view` or `pure`. Fields have no `public` qualifier. |
-| Interfaces and typed external calls | There is no `interface` declaration or Solidity-style `IToken(addr).transfer(...)` dispatch. With std’s `raw_call(target, value, payload)`, supply the encoded payload yourself. |
-| `try` / `catch` | Match the pair returned by `raw_call`. It contains a success flag and the return or revert bytes. |
+| `try` / `catch` | Call with std’s `raw_call(target, value, payload)` and supply the encoded payload yourself. Match the pair it returns. It contains a success flag and the return or revert bytes. |
 | Events and `emit` | There is no `event` declaration or `emit Transfer(...)` statement. To log a transfer, store the amount in memory and call `log3` from `std.opcodes` with the event signature topic and two indexed addresses. |
 | Custom errors | There is no `error CapExceeded();` declaration. Use `require(next <= cap, Error(0xa4875a49));` to revert with just the four-byte selector of `CapExceeded()`. |
 | Constants and immutables | There is no file-level `constant` declaration. Fields take neither `constant` nor `immutable`. Use `comptime` for a known calculation. A field set by the constructor remains writable. |

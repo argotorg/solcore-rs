@@ -8,6 +8,7 @@
 
 mod abi;
 mod abi_json;
+mod conformance;
 mod desugar;
 mod dispatch;
 pub(crate) mod dispatch_abi;

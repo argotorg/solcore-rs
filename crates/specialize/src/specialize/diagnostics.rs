@@ -9,6 +9,11 @@ pub struct SpecializeDiagnostic<'db> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpecializeDiagnosticKind<'db> {
+    /// A name that did not resolve. Name resolution reports these in source
+    /// modules; a standard-library module's names are only checked here.
+    UndefinedName {
+        name: String,
+    },
     FreeTypeVariable {
         context: String,
         ty: String,
@@ -161,6 +166,7 @@ impl SpecializeDiagnosticKind<'_> {
 
     pub fn code(&self) -> &'static str {
         match self {
+            Self::UndefinedName { .. } => DiagnosticCode::NAMERES_UNDEFINED_NAME,
             Self::FreeTypeVariable { .. } => DiagnosticCode::SPECIALIZE_FREE_TYPE_VARIABLE,
             Self::InstantiationFuelExhausted { .. } => {
                 DiagnosticCode::SPECIALIZE_INSTANTIATION_FUEL_EXHAUSTED
@@ -200,6 +206,7 @@ impl SpecializeDiagnosticKind<'_> {
 
     fn primary_label(&self) -> &'static str {
         match self {
+            Self::UndefinedName { .. } => "unknown name",
             Self::FreeTypeVariable { .. } => "type must be concrete here",
             Self::InstantiationFuelExhausted { .. } => "specialization limit reached here",
             Self::InstantiationDepthExceeded { .. } => "specialization depth limit reached here",
@@ -257,6 +264,9 @@ impl SpecializeDiagnosticKind<'_> {
                 "help: give the entry point a monomorphic signature or call a polymorphic helper from a monomorphic wrapper"
                     .to_owned(),
             ],
+            Self::UndefinedName { name } => vec![format!(
+                "help: import or define `{name}` in the module that uses it"
+            )],
             Self::FreeTypeVariable { .. } => vec![
                 "this can happen when a constructor or expression leaves a type parameter unresolved"
                     .to_owned(),
@@ -405,6 +415,7 @@ impl SpecializeDiagnosticKind<'_> {
 impl fmt::Display for SpecializeDiagnosticKind<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::UndefinedName { name } => write!(f, "undefined name: {name}"),
             Self::FreeTypeVariable { context, ty } => {
                 if context == "entry specialization" {
                     write!(

@@ -38,7 +38,7 @@ use crate::{
         },
         item::{
             AdtDef, ClassDef, ContractDef, ContractItem, FieldDef, FunctionDef, InstanceDef, Item,
-            Module, TypeAlias,
+            Module, TypeAlias, interface_handle_alias,
         },
         ty::{PredRef, TypeRef, TypeRefKind},
     },
@@ -70,8 +70,9 @@ pub use queries::*;
 use scope::ItemScopeBuilder;
 use type_resolver::TypeResolver;
 use util::{
-    collect_constructor_type_candidates, expr_path, ident_text_str, param_name, path_span, qualify,
-    record_body_fields, record_module_fields, unique_constructor_type_candidate,
+    collect_constructor_type_candidates, expr_path, ident_text_str, in_type_position, param_name,
+    path_span, qualify, record_body_fields, record_module_fields,
+    unique_constructor_type_candidate,
 };
 pub use util::{
     ident_text, is_direct_call_resolution, param_bindings, type_var_bindings,

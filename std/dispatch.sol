@@ -219,6 +219,13 @@ default impl<a, rep> SigString<a> where a: Generic<rep>, rep: SigString {
     }
 }
 
+// A type with an ABI representation `r` is spelled as `r` (see ABIRepr).
+default impl<t, r> SigString<t> where t: ABIRepr<r>, r: SigString {
+    function sigStr(x: Proxy<t>) returns (string) {
+        return SigString.sigStr(@r);
+    }
+}
+
 // Method argument spelling has access to constructor field lists. Variant
 // tag hashing continues to use SigString over the original Generic values.
 trait MethodFields<t> {

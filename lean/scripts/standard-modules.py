@@ -24,6 +24,7 @@ NAMESPACES = {"function": "function", "enum": "type", "struct": "type", "type": 
 
 DECLARATION = re.compile(r"\b(function|enum|struct|type|contract|trait)\s+([A-Za-z_]\w*)")
 ENUM = re.compile(r"\benum\s+([A-Za-z_]\w*)")
+STRUCT = re.compile(r"\bstruct\s+([A-Za-z_]\w*)")
 TRAIT = re.compile(r"\btrait\s+([A-Za-z_]\w*)")
 METHOD = re.compile(r"\bfunction\s+([A-Za-z_]\w*)")
 STATEMENT = re.compile(r"\b(import|export)\b([^;]*);")
@@ -148,6 +149,9 @@ class Module:
                         raise StandardError(f"a constructor this script does not read in {name}: {entry[:40]}")
                     found.append(constructor.group(0))
                 self.constructors[match.group(1)] = found
+        for match in STRUCT.finditer(text):  # a struct's one constructor has the struct's name
+            if depth[match.start()] == 0:
+                self.constructors[match.group(1)] = [match.group(1)]
         self.methods: dict[str, list[str]] = {}
         for match in TRAIT.finditer(text):
             if depth[match.start()] == 0:

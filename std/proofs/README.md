@@ -114,6 +114,11 @@ A mapping passed by its storage reference, `solcore_mapping`'s `Load`, is tested
 token, with a `bool` leaf in its stored `Pausable`, in `tests/proofs/playground-extensions`.
 `Option<address>`'s derived laws, as mapping entries, are tested on mini-nft's MiniNFT in
 `tests/proofs/playground-mini-nft`.
+`External` holds `std.external`'s typed calls: `externalCall` with one `address` argument and a
+`uint256` result when the outside's answer to its CALL (`typedCallReply`) succeeds with at least
+32 bytes, and `externalCallUnit` without arguments when that answer succeeds or when the target
+has no code. A contract that calls an oracle through an interface uses them in
+`tests/proofs/typed-calls`.
 Shifts by an amount type (`solcore_shifts_by`), `Typedef.abs` at a reference type (`solcore_word_abs`),
 `ABITuple` (`solcore_abi_tuple`) and `Eq`/`Ord` on sums and pairs (`solcore_sum_order`, `solcore_pair_eq`)
 are commands a project runs at its own types, as `StdProofsTest/ProjectCommands.lean` does.

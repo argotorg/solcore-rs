@@ -29,9 +29,10 @@ standalone functions and contracts. An implementation method has its
 implementation's ID and its index in that implementation. Missing references and
 malformed declarations are errors. An unsupported form leaves out the affected
 entry with a reason and preserves its allocated identity. A standalone function
-with the name of an adt of its library, such as std's `uint8(w)` beside `uint8`,
-is under that name with `.function` after it (`std:unsigned.uint8.function`, as a
-method is under its impl's name), so the two have constants of their own; a
+with the name of an adt or a trait of its library, such as std's `uint8(w)` beside
+`uint8` or the function that makes an interface's handles beside the interface's
+trait, is under that name with `.function` after it (`std:unsigned.uint8.function`,
+as a method is under its impl's name), so the two have constants of their own; a
 reference finds it by its kind.
 
 The body reader numbers nodes in preorder and records each requirement at the

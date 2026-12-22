@@ -91,6 +91,7 @@ impl DiagnosticCode {
     /// its child modules that the program loads, so a name under the item's
     /// name would name both a member of the item and an item of the module.
     pub const MODULE_ITEM_NAMED_LIKE_CHILD_MODULE: &'static str = "SC0128";
+    pub const NAMERES_GENERATED_CODE_NAMES: &'static str = "SC0129";
 
     pub const TYPECK_MISMATCH: &'static str = "SC0201";
     pub const TYPECK_RECURSIVE_TYPE_OR_UNKNOWN_INSTANCE_METHOD: &'static str = "SC0202";
@@ -126,6 +127,10 @@ impl DiagnosticCode {
     pub const TYPECK_MAPPING_FIELD_INITIALIZER: &'static str = "SC0237";
     pub const TYPECK_CONTRACT_RUNTIME_MAIN_CONFLICT: &'static str = "SC0238";
     pub const TYPECK_CONTRACT_GENERATED_NAME: &'static str = "SC0239";
+    pub const TYPECK_INTERFACE_FUNCTION_MISSING: &'static str = "SC0234";
+    pub const TYPECK_INTERFACE_SIGNATURE_MISMATCH: &'static str = "SC0262";
+    pub const TYPECK_SATISFIES_NOT_INTERFACE: &'static str = "SC0263";
+    pub const TYPECK_INTERFACE_METHOD_RECEIVER: &'static str = "SC0264";
     pub const TYPECK_RUNTIME_TO_COMPTIME_PARAM: &'static str = "SC0240";
     pub const TYPECK_COMPTIME_LET_RUNTIME: &'static str = "SC0241";
     pub const TYPECK_COMPTIME_RETURN_RUNTIME: &'static str = "SC0242";
@@ -302,6 +307,10 @@ impl DiagnosticCode {
             "MODULE_ITEM_NAMED_LIKE_CHILD_MODULE",
             Self::MODULE_ITEM_NAMED_LIKE_CHILD_MODULE,
         ),
+        DiagnosticCodeEntry::new(
+            "NAMERES_GENERATED_CODE_NAMES",
+            Self::NAMERES_GENERATED_CODE_NAMES,
+        ),
         DiagnosticCodeEntry::new("TYPECK_MISMATCH", Self::TYPECK_MISMATCH),
         DiagnosticCodeEntry::new(
             "TYPECK_RECURSIVE_TYPE_OR_UNKNOWN_INSTANCE_METHOD",
@@ -447,6 +456,22 @@ impl DiagnosticCode {
         DiagnosticCodeEntry::new(
             "TYPECK_CONTRACT_GENERATED_NAME",
             Self::TYPECK_CONTRACT_GENERATED_NAME,
+        ),
+        DiagnosticCodeEntry::new(
+            "TYPECK_INTERFACE_FUNCTION_MISSING",
+            Self::TYPECK_INTERFACE_FUNCTION_MISSING,
+        ),
+        DiagnosticCodeEntry::new(
+            "TYPECK_INTERFACE_SIGNATURE_MISMATCH",
+            Self::TYPECK_INTERFACE_SIGNATURE_MISMATCH,
+        ),
+        DiagnosticCodeEntry::new(
+            "TYPECK_SATISFIES_NOT_INTERFACE",
+            Self::TYPECK_SATISFIES_NOT_INTERFACE,
+        ),
+        DiagnosticCodeEntry::new(
+            "TYPECK_INTERFACE_METHOD_RECEIVER",
+            Self::TYPECK_INTERFACE_METHOD_RECEIVER,
         ),
         DiagnosticCodeEntry::new(
             "TYPECK_RUNTIME_TO_COMPTIME_PARAM",

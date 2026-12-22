@@ -124,6 +124,7 @@ import StdProofs.MessageReverts
 import StdProofs.Keccak
 import StdProofs.Calls
 import StdProofs.RawCall
+import StdProofs.External
 import StdProofs.Hashes
 import StdProofs.Eip712
 import StdProofs.Eip7951

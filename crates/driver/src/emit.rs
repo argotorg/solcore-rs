@@ -519,7 +519,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn all_twelve_std_modules_check_without_diagnostics() {
+    fn all_std_modules_check_without_diagnostics() {
         std::thread::Builder::new()
             .stack_size(crate::COMPILER_STACK_SIZE)
             .spawn(|| {
@@ -531,7 +531,10 @@ mod tests {
                 )
                 .unwrap();
                 let db = load_sail_std(&root).unwrap();
-                assert_eq!(db.module_file_snapshot().files(&db).len(), 12);
+                assert_eq!(
+                    db.module_file_snapshot().files(&db).len(),
+                    vfs::STD_FILES.len()
+                );
                 check_sail_std(&db).unwrap();
             })
             .unwrap()

@@ -142,6 +142,18 @@ pub enum TypeckDiagnostic {
         /// Field name.
         field: String,
     },
+    /// `SC0264`: `h.f(..)` names a method of some visible interface, but the
+    /// type of `h` is not the handle of one that declares `f`.
+    InterfaceMethodReceiver {
+        /// Source span for the method name.
+        span: LabelSpan,
+        /// Method name.
+        method: String,
+        /// The receiver's type, or `None` while it is still unknown.
+        receiver: Option<String>,
+        /// The visible interfaces that declare the method.
+        interfaces: Vec<String>,
+    },
     /// `SC0206`: attempted to call a non-function value.
     NonCallable {
         /// Source span for the attempted call.
@@ -848,6 +860,35 @@ impl TypeckDiagnostic {
                     .with_code(DiagnosticCode::TYPECK_UNKNOWN_FIELD)
                     .with_primary_label_span(span.clone(), Some("unknown field"))
                     .with_help("check that the receiver has this field or constructor path")
+            }
+            TypeckDiagnostic::InterfaceMethodReceiver {
+                span,
+                method,
+                receiver,
+                interfaces,
+            } => {
+                let declared = interfaces
+                    .iter()
+                    .map(|interface| format!("`{interface}`"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let diagnostic = match receiver {
+                    Some(receiver) => Diagnostic::error(format!(
+                        "no interface method `{method}` for a receiver of type `{receiver}`"
+                    ))
+                    .with_primary_label_span(span.clone(), Some("not a method of this type"))
+                    .with_help(format!(
+                        "a method call needs a handle of an interface that declares `{method}`; otherwise call it qualified, as `I.{method}(receiver, ..)`"
+                    )),
+                    None => Diagnostic::error(format!(
+                        "cannot tell which interface declares the method `{method}`"
+                    ))
+                    .with_primary_label_span(span.clone(), Some("receiver type is unknown here"))
+                    .with_help("annotate the receiver with its interface type"),
+                };
+                diagnostic
+                    .with_code(DiagnosticCode::TYPECK_INTERFACE_METHOD_RECEIVER)
+                    .with_note(format!("`{method}` is declared by {declared}"))
             }
             TypeckDiagnostic::NonCallable { span, callee } => {
                 Diagnostic::error(format!("non-callable value of type {callee}"))
@@ -2271,6 +2312,7 @@ fn user_type_expected_arity<'db>(
         hir_nameres::DefResolutionKind::Contract => find_contract_arity(db, module, def),
         hir_nameres::DefResolutionKind::Function
         | hir_nameres::DefResolutionKind::Class
+        | hir_nameres::DefResolutionKind::Interface
         | hir_nameres::DefResolutionKind::Instance => None,
     }
 }

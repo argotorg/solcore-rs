@@ -53,6 +53,7 @@ function solcoreMonarchFallback(): Monaco.languages.IMonarchLanguage {
       "let",
       "enum",
       "trait",
+      "interface",
       "impl",
       "where",
       "if",

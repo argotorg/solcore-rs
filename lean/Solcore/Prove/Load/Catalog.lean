@@ -64,12 +64,14 @@ def intrinsicReason : String := "an intrinsic of the compiler, without a body"
 /-- The reason a body that uses such a function is left out. -/
 def intrinsicUseReason : String := "a use of an intrinsic of the compiler that has no body"
 
-/-- The loader's name of a function that has an adt's name: the document's name with
-`.function` after it, as an impl's method is named after its impl. Types and functions are
-apart in the language and in the document, which gives each reference its kind; the loader's
-names and the Lean constants are one namespace, and `function`, a keyword, names no
+/-- The loader's name of a function that has an adt's or a trait's name: the document's name
+with `.function` after it, as an impl's method is named after its impl. A function is apart from
+the types and traits in the language and in the document, which gives each reference its kind
+(a data type and a trait share one namespace, so one module has at most one of a name); the
+loader's names and the Lean constants are one namespace, and `function`, a keyword, names no
 definition. `std:unsigned.uint8`'s function is `std:unsigned.uint8.function`, its constants
-under `Sol.Std.unsigned.uint8.function`. -/
+under `Sol.Std.unsigned.uint8.function`; an interface `I` of the module `m` is a trait and a
+function that makes its handles, `main:m.I` and `main:m.I.function`. -/
 def sharedFunctionName (name : String) : String := name ++ ".function"
 
 /-- What the names of a library and of the library under it stand for. -/
@@ -92,7 +94,7 @@ structure Catalog where
   fieldNames : Std.HashMap String (List String) := {}
   /-- The functions without a body that the compiler gives their meaning by name. -/
   intrinsics : List String := []
-  /-- The functions that have an adt's name, by the document's name: each is under
+  /-- The functions that have an adt's or a trait's name, by the document's name: each is under
   `sharedFunctionName` in the loader's maps. -/
   sharedNames : List String := []
   /-- The definitions without a signature, each with the reason. -/

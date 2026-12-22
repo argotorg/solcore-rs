@@ -37,7 +37,7 @@ elab "solcore_abi_attribs_array " t:term " as " label:ident : command => do
 /-- std's default `ABIAttribs<t>` for `t: Typedef<word>`: one word, static. `typedef` is `t`'s
 `Typedef<t, word>` evidence. -/
 elab "solcore_abi_attribs_word " t:term " using " typedef:term " as " label:ident : command => do
-  abiAttribsNode label (mkIdent `Sol.Std.std.«impl#ABIAttribs<$0>»)
+  abiAttribsNode label (mkIdent `Sol.Std.std.«impl#ABIAttribs<$0>#1»)
     t (← `([$t])) (← `([$typedef])) (← `(Word.ofNatModulo 32)) (← `(true))
 
 /-- `ABITuple<t>`: inline when `t` is static, else one offset word. `L.inner` is `t`'s evidence. -/

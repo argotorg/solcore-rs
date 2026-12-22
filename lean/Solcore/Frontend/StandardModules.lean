@@ -26,6 +26,7 @@ def standardModulePaths : List (List String) :=
     ["std", "dispatch"],
     ["std", "eip712"],
     ["std", "eip7951"],
+    ["std", "external"],
     ["std", "opcodes"],
     ["std", "signed"],
     ["std", "unchecked", "signed"],
@@ -54,12 +55,12 @@ def standardModuleExports :
   (["std"], [
       ("ABIAttribs", .trait), ("ABIDecode", .trait), ("ABIDecoder", .type), ("ABIElement", .type),
       ("ABIElementAttribs", .trait), ("ABIElementEncode", .trait), ("ABIEncode", .trait),
-      ("ABITuple", .type), ("Add", .trait), ("Array", .trait), ("ArrayPush", .trait),
-      ("Assign", .trait), ("BitAnd", .trait), ("BitNot", .trait), ("BitOr", .trait),
-      ("BitXor", .trait), ("Bounded", .trait), ("CalldataWordReader", .type), ("CanStore", .trait),
-      ("CanWrite", .trait), ("ContractStorage", .type), ("Div", .trait), ("DynArray", .type),
-      ("Error", .type), ("Eq", .trait), ("HasWordReader", .trait), ("IndexAccess", .trait),
-      ("LVA", .trait), ("LValueIdxAccess", .trait), ("Length", .trait),
+      ("ABIRepr", .trait), ("ABITuple", .type), ("Add", .trait), ("Array", .trait),
+      ("ArrayPush", .trait), ("Assign", .trait), ("BitAnd", .trait), ("BitNot", .trait),
+      ("BitOr", .trait), ("BitXor", .trait), ("Bounded", .trait), ("CalldataWordReader", .type),
+      ("CanStore", .trait), ("CanWrite", .trait), ("ContractStorage", .type), ("Div", .trait),
+      ("DynArray", .type), ("Error", .type), ("Eq", .trait), ("HasWordReader", .trait),
+      ("IndexAccess", .trait), ("LVA", .trait), ("LValueIdxAccess", .trait), ("Length", .trait),
       ("MemberAccessProxy", .type), ("MemoryEncode", .trait), ("MemoryPointer", .trait),
       ("MemorySize", .trait), ("MemoryType", .trait), ("MemoryWordReader", .type), ("Mod", .trait),
       ("Mul", .trait), ("Num", .trait), ("Ord", .trait), ("Proxy", .type), ("RVA", .trait),
@@ -122,6 +123,10 @@ def standardModuleExports :
       ("eip712Digest", .function), ("eip712DomainSeparator", .function)]),
   (["std", "eip7951"], [
       ("p256verify", .function)]),
+  (["std", "external"], [
+      ("ExternalTuple", .type), ("Handle", .type), ("ToAddress", .trait),
+      ("externalCall", .function), ("externalCallUnit", .function), ("hasCode", .function),
+      ("selectorOf", .function), ("thisAddress", .function), ("toAddress", .function)]),
   (["std", "signed"], [
       ("int8", .type), ("int8", .function), ("int16", .type), ("int16", .function),
       ("int32", .type), ("int32", .function), ("int64", .type), ("int64", .function),
@@ -142,6 +147,8 @@ that module and the item's name there. Any other export is the module's own decl
 name. The Rust compiler's `SC0111` compares exports by these origins. -/
 def standardExportOrigins :
     List (List String × List (String × List String × String)) := [
+  (["std", "external"], [
+      ("ExternalTuple", ["std", "dispatch"], "TupleValue")]),
   (["std", "unchecked", "signed"], [
       ("UncheckedAdd", ["std", "unchecked", "unsigned"], "UncheckedAdd"),
       ("UncheckedSub", ["std", "unchecked", "unsigned"], "UncheckedSub"),
@@ -166,7 +173,9 @@ def standardExportConstructorsByModule :
       ("uint256", ["uint256"])]),
   (["std", "dispatch"], [
       ("Contract", ["Contract"]), ("Fallback", ["Fallback"]), ("Method", ["Method"]),
-      ("TupleValue", ["TupleValue"])])]
+      ("TupleValue", ["TupleValue"])]),
+  (["std", "external"], [
+      ("ExternalTuple", ["TupleValue"]), ("Handle", ["Handle"])])]
 
 /-- Each std module's exported traits that it declares with methods, with the methods' names in
 its order. An import that shows such a trait, by its name, by a wildcard or under a module
@@ -182,8 +191,8 @@ def standardTraitMethodsByModule :
       ("Num", ["maxVal", "toWord", "fromWord", "fromInteger", "add", "sub", "gt"]),
       ("IndexAccess", ["get", "set"]), ("WordReader", ["read", "advance", "copyToMem"]),
       ("HasWordReader", ["getWordReader"]), ("MemoryType", ["loadFromMemory"]),
-      ("ABIAttribs", ["headSize", "isStatic"]), ("ABIEncode", ["encodeInto"]),
-      ("ABIDecode", ["decode"]), ("ABIElementAttribs", ["headSize"]),
+      ("ABIRepr", ["toABI", "fromABI"]), ("ABIAttribs", ["headSize", "isStatic"]),
+      ("ABIEncode", ["encodeInto"]), ("ABIDecode", ["decode"]), ("ABIElementAttribs", ["headSize"]),
       ("ABIElementEncode", ["encodeElement"]), ("StorageSize", ["size"]),
       ("StorageType", ["load", "store"]), ("StorageCopy", ["copySlot"]), ("Length", ["length"]),
       ("Array", ["setLength", "pop"]), ("ArrayPush", ["push"]), ("LVA", ["acc"]), ("RVA", ["acc"]),
@@ -197,6 +206,8 @@ def standardTraitMethodsByModule :
       ("MethodFields", ["methodFields"]), ("MethodElement", ["methodElement"]),
       ("Selector", ["compute"]), ("ExecMethod", ["exec"]), ("RunDispatch", ["go"]),
       ("MethodLevelCallvalueCheck", ["checkCallvalue"]), ("RunContract", ["exec"])]),
+  (["std", "external"], [
+      ("ToAddress", ["toAddress"])]),
   (["std", "unchecked", "unsigned"], [
       ("UncheckedAdd", ["add"]), ("UncheckedSub", ["sub"]), ("UncheckedMul", ["mul"]),
       ("UncheckedDiv", ["div"]), ("UncheckedMod", ["mod"])])]

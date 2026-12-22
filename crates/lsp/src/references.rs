@@ -1613,6 +1613,13 @@ fn target_from_resolution<'db>(resolution: &Resolution<'db>) -> Option<Reference
             class: *class,
             name: name.clone(),
         }),
+        Resolution::MethodDeferred { interfaces, name } => match interfaces.as_slice() {
+            [class] => Some(ReferenceTarget::ClassMethod {
+                class: *class,
+                name: name.clone(),
+            }),
+            _ => None,
+        },
         Resolution::Module(module_ref) => Some(ReferenceTarget::Module(module_ref.clone())),
         Resolution::DotCtorDeferred | Resolution::Builtin(_) | Resolution::Err => None,
     }

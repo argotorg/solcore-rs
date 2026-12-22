@@ -8,7 +8,7 @@ import Solcore.Prove.Project.Entry.Prepare
 `Sol.Std.std.«impl#ABIEncode<ABITuple($0)>».encodeInto`,
 `Sol.Std.dispatch.«impl#ABIEncode<TupleValue($0)>».encodeInto`) composed at pairs, `ABITuple` and
 dispatch's `TupleValue`, over one-word leaves, std's default raw-word encoder
-(`Sol.Std.std.«impl#ABIEncode<$0>».encodeInto` at `word` and `byte`) and `memory<string>` and
+(`Sol.Std.std.«impl#ABIEncode<$0>#1».encodeInto` at `word` and `byte`) and `memory<string>` and
 `memory<bytes>` (`Sol.Std.std.«impl#ABIEncode<memory(string)>».encodeInto`,
 `Sol.Std.std.«impl#ABIEncode<memory(bytes)>».encodeInto`, `Sol.Std.std.encodeIntoFromBytesLike`).
 
@@ -361,18 +361,18 @@ solcore_data MemoryBytesInto.member : TraitEvidence :=
 
 /-! std's default `ABIEncode<t>` for a raw ABI word: at `word` (its identity `Typedef`) and `byte`. -/
 
-solcore_prepare Sol.Std.std.«impl#ABIEncode<$0>».encodeInto.definition as WordInto at [.word]
+solcore_prepare Sol.Std.std.«impl#ABIEncode<$0>#1».encodeInto.definition as WordInto at [.word]
   with evidenceDictionary [implEvidence Sol.Std.std.«impl#RawABIWord<word>».signature [] [],
     implEvidence Sol.Std.std.«impl#Typedef<$0,$0>».signature [.word] []]
 solcore_data WordInto.member : TraitEvidence :=
-  implEvidence Sol.Std.std.«impl#ABIEncode<$0>».signature [.word]
+  implEvidence Sol.Std.std.«impl#ABIEncode<$0>#1».signature [.word]
     [implEvidence Sol.Std.std.«impl#RawABIWord<word>».signature [] [],
       implEvidence Sol.Std.std.«impl#Typedef<$0,$0>».signature [.word] []]
-solcore_prepare Sol.Std.std.«impl#ABIEncode<$0>».encodeInto.definition as ByteInto at [.nominal Sol.Std.std.byte.id []]
+solcore_prepare Sol.Std.std.«impl#ABIEncode<$0>#1».encodeInto.definition as ByteInto at [.nominal Sol.Std.std.byte.id []]
   with evidenceDictionary [implEvidence Sol.Std.std.«impl#RawABIWord<byte>».signature [] [],
     implEvidence Sol.Std.std.«impl#Typedef<byte,word>».signature [] []]
 solcore_data ByteInto.member : TraitEvidence :=
-  implEvidence Sol.Std.std.«impl#ABIEncode<$0>».signature [.nominal Sol.Std.std.byte.id []]
+  implEvidence Sol.Std.std.«impl#ABIEncode<$0>#1».signature [.nominal Sol.Std.std.byte.id []]
     [implEvidence Sol.Std.std.«impl#RawABIWord<byte>».signature [] [],
       implEvidence Sol.Std.std.«impl#Typedef<byte,word>».signature [] []]
 solcore_prepare Sol.Std.std.«impl#Typedef<byte,word>».rep.definition as ByteIntoRep

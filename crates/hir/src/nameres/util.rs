@@ -1,5 +1,22 @@
 use super::*;
 
+/// In a type position, an interface's name denotes its handle type.
+pub(super) fn in_type_position<'db>(
+    db: &'db dyn Db,
+    resolution: Resolution<'db>,
+) -> Resolution<'db> {
+    match resolution {
+        Resolution::Def {
+            def,
+            kind: DefResolutionKind::Interface,
+        } => Resolution::Def {
+            def: interface_handle_alias(db, def),
+            kind: DefResolutionKind::TypeAlias,
+        },
+        resolution => resolution,
+    }
+}
+
 pub(super) fn record_module_fields<'db>(db: &'db dyn Db, module: Module<'db>) {
     if tracing::enabled!(target: "hir::query", Level::DEBUG) {
         record_def_fields(db, module.def_id_value(db));

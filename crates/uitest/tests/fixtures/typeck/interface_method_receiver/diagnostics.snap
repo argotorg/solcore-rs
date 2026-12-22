@@ -1,0 +1,49 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/interface_method_receiver/main.sol
+---
+error[SC0264]: no interface method `transfer` for a receiver of type `uint256`
+  --> /main/main.sol:16:14
+   |
+15 | function notAHandle(x: uint256, to: address) returns (bool) {
+16 |     return x.transfer(to, 1);
+   |              ^^^^^^^^ not a method of this type
+17 | }
+   |
+   = note: `transfer` is declared by `IToken`, `IVault`
+   = help: a method call needs a handle of an interface that declares `transfer`; otherwise call it qualified, as `I.transfer(receiver, ..)`
+---
+
+error[SC0264]: no interface method `transfer` for a receiver of type `t`
+  --> /main/main.sol:22:14
+   |
+21 | function bounded<t>(h: t, to: address) returns (bool) where t: IToken {
+22 |     return h.transfer(to, 1);
+   |              ^^^^^^^^ not a method of this type
+23 | }
+   |
+   = note: `transfer` is declared by `IToken`, `IVault`
+   = help: a method call needs a handle of an interface that declares `transfer`; otherwise call it qualified, as `I.transfer(receiver, ..)`
+---
+
+error[SC0264]: cannot tell which interface declares the method `transfer`
+  --> /main/main.sol:28:18
+   |
+27 |     let send = lam (h) -> bool {
+28 |         return h.transfer(a, 1);
+   |                  ^^^^^^^^ receiver type is unknown here
+29 |     };
+   |
+   = note: `transfer` is declared by `IToken`, `IVault`
+   = help: annotate the receiver with its interface type
+---
+
+error[SC0101]: undefined name: approve
+  --> /main/main.sol:35:14
+   |
+34 | function undeclared(h: IToken) returns (bool) {
+35 |     return h.approve(h, 1);
+   |              ^^^^^^^ unknown name
+36 | }
+   |

@@ -1,0 +1,36 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/parse/interface_function_rejected/main.sol
+---
+error[SC0001]: an interface function cannot have the name of its interface
+ --> /main/main.sol:5:14
+  |
+4 | interface IToken {
+5 |     function IToken() returns (bool);
+  |              ^^^^^^
+6 |     function generic<t>(x: t) returns (bool);
+  |
+  = note: while parsing interface declaration
+---
+
+error[SC0001]: an interface function cannot be generic
+ --> /main/main.sol:6:22
+  |
+5 |     function IToken() returns (bool);
+6 |     function generic<t>(x: t) returns (bool);
+  |                      ^
+7 |     function fixed(comptime x: word) returns (bool);
+  |
+  = note: while parsing interface declaration
+---
+
+error[SC0001]: an interface function cannot have comptime parameters
+ --> /main/main.sol:7:20
+  |
+6 |     function generic<t>(x: t) returns (bool);
+7 |     function fixed(comptime x: word) returns (bool);
+  |                    ^^^^^^^^
+8 | }
+  |
+  = note: while parsing interface declaration
