@@ -1,0 +1,13 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/nameres/match_guard_unbound_name/main.sol
+---
+error[SC0101]: undefined name: missing
+ --> /main/main.sol:6:22
+  |
+5 |     match (x) {
+6 |         case y when (missing) {
+  |                      ^^^^^^^ unknown name
+7 |             return y;
+  |

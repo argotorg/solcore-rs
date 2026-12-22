@@ -343,6 +343,9 @@ fn needs_space(
         return false;
     }
     if right == &Token::LParen {
+        if layout.guard_keywords.contains(&previous.range.start) {
+            return true;
+        }
         return !matches!(left, Token::Ident(name) if !matches!(*name, "returns" | "while"))
             && !matches!(
                 left,

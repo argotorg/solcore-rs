@@ -35,6 +35,7 @@ struct MatchRow<'db> {
     span: Span<'db>,
     pats: Vec<MatrixPat>,
     bindings: Vec<(String, Occurrence)>,
+    guard: Option<MonoExpr<'db>>,
     body: Vec<MonoStmt<'db>>,
 }
 
@@ -53,7 +54,9 @@ enum MatrixPat {
 enum DecisionTree<'db> {
     Leaf {
         bindings: Vec<(String, Occurrence)>,
+        guard: Option<MonoExpr<'db>>,
         body: Vec<MonoStmt<'db>>,
+        otherwise: Option<Box<DecisionTree<'db>>>,
     },
     Fail {
         span: Span<'db>,
@@ -130,7 +133,9 @@ impl<'db> MatchMatrix<'db> {
         let row = self.rows.into_iter().next().expect("row exists");
         DecisionTree::Leaf {
             bindings: row.bindings,
+            guard: row.guard,
             body: row.body,
+            otherwise: None,
         }
     }
 
@@ -140,6 +145,7 @@ impl<'db> MatchMatrix<'db> {
             span: _,
             pats,
             mut bindings,
+            guard,
             body,
         } = row;
         for (pat, column) in pats.into_iter().zip(self.columns) {
@@ -147,7 +153,20 @@ impl<'db> MatchMatrix<'db> {
                 bindings.push((name, column.occurrence));
             }
         }
-        DecisionTree::Leaf { bindings, body }
+        DecisionTree::Leaf {
+            bindings,
+            guard,
+            body,
+            otherwise: None,
+        }
+    }
+
+    fn first_row_has_guard(&self) -> bool {
+        self.rows.first().is_some_and(|row| row.guard.is_some())
+    }
+
+    fn without_first_row(&self) -> Self {
+        MatchMatrix::new(self.columns.clone(), self.rows[1..].to_vec())
     }
 
     fn into_selected_state(mut self) -> MatrixState<'db> {
@@ -257,6 +276,7 @@ impl<'db> Emitter<'db> {
                         .map(|pat| matrix_pat(self.db, pat))
                         .collect(),
                     bindings: Vec::new(),
+                    guard: arm.guard.clone(),
                     body: arm.body.clone(),
                 })
             })
@@ -289,11 +309,19 @@ impl<'db> Emitter<'db> {
             self.push(span, EmitDiagnosticKind::NonExhaustiveMatch);
             return DecisionTree::Fail { span };
         }
-        if matrix.columns_is_empty() {
-            return matrix.into_first_leaf();
-        }
-        if matrix.first_row_is_var_like() {
-            return matrix.into_var_like_leaf();
+        if matrix.columns_is_empty() || matrix.first_row_is_var_like() {
+            let rest = matrix
+                .first_row_has_guard()
+                .then(|| matrix.without_first_row());
+            let mut leaf = if matrix.columns_is_empty() {
+                matrix.into_first_leaf()
+            } else {
+                matrix.into_var_like_leaf()
+            };
+            if let (Some(rest), DecisionTree::Leaf { otherwise, .. }) = (rest, &mut leaf) {
+                *otherwise = Some(Box::new(self.compile_match_matrix(span, rest)));
+            }
+            return leaf;
         }
 
         let state = matrix.into_selected_state();
@@ -593,57 +621,66 @@ impl<'db> Emitter<'db> {
         tree: &DecisionTree<'db>,
     ) -> Vec<Stmt<'db>> {
         match tree {
-            DecisionTree::Leaf { bindings, body } => self.with_scope(|this| {
-                let mut materialized = Vec::new();
-                let mut captured = Vec::new();
-                // Pattern bindings are simultaneous: every initializer must
-                // read the scrutinees before any source name is shadowed.
-                for (name, occurrence) in bindings {
-                    if let Some(expr) = occurrences.get(occurrence).cloned() {
-                        let temp = this.fresh_temp("match_bind");
-                        materialized.push(Stmt {
+            DecisionTree::Leaf {
+                bindings,
+                guard,
+                body,
+                otherwise,
+            } => {
+                let Some(guard) = guard else {
+                    return self.with_scope(|this| {
+                        let mut materialized = this.leaf_bindings(span, occurrences, bindings);
+                        materialized.extend(this.emit_stmts(body));
+                        // The arm's binders and locals belong to this lexical scope,
+                        // including when a product match needs no runtime switch.
+                        vec![Stmt {
                             span,
-                            kind: StmtKind::Let {
-                                name: temp.clone().into(),
-                                ty: expr.ty.clone(),
-                            },
-                        });
-                        materialized.push(Stmt {
-                            span,
-                            kind: StmtKind::Assign {
-                                lhs: Expr::var(span, temp.clone(), expr.ty.clone()),
-                                rhs: expr.clone(),
-                            },
-                        });
-                        captured.push((name, Expr::var(span, temp, expr.ty)));
-                    }
-                }
-                for (name, rhs) in captured {
-                    materialized.push(Stmt {
-                        span,
-                        kind: StmtKind::Let {
-                            name: name.clone().into(),
-                            ty: rhs.ty.clone(),
-                        },
+                            kind: StmtKind::Block(materialized),
+                        }]
                     });
-                    let lhs = Expr::var(span, name.clone(), rhs.ty.clone());
+                };
+                let target = self.hull_ty(guard.ty.ty(), guard.span);
+                let flag = self.fresh_temp("match_guard");
+                let flag_var = Expr::var(span, flag.clone(), target.clone());
+                let test = self.with_scope(|this| {
+                    let mut materialized = this.leaf_bindings(span, occurrences, bindings);
+                    let rhs = this.emit_expr(guard);
                     materialized.push(Stmt {
                         span,
                         kind: StmtKind::Assign {
-                            lhs: lhs.clone(),
+                            lhs: flag_var.clone(),
                             rhs,
                         },
                     });
-                    this.bind_expr(name.clone(), lhs);
-                }
-                materialized.extend(this.emit_stmts(body));
-                // The arm's binders and locals belong to this lexical scope,
-                // including when a product match needs no runtime switch.
-                vec![Stmt {
-                    span,
-                    kind: StmtKind::Block(materialized),
-                }]
-            }),
+                    materialized
+                });
+                let on_true = self.with_scope(|this| {
+                    let mut materialized = this.leaf_bindings(span, occurrences, bindings);
+                    materialized.extend(this.emit_stmts(body));
+                    vec![Stmt {
+                        span,
+                        kind: StmtKind::Block(materialized),
+                    }]
+                });
+                let on_false = match otherwise {
+                    Some(otherwise) => self.tree_to_body(span, occurrences, otherwise),
+                    None => Vec::new(),
+                };
+                vec![
+                    Stmt {
+                        span,
+                        kind: StmtKind::Let {
+                            name: flag.into(),
+                            ty: target.clone(),
+                        },
+                    },
+                    Stmt {
+                        span,
+                        kind: StmtKind::Block(test),
+                    },
+                    self.bool_switch(span, target, flag_var, on_true, on_false),
+                ]
+            }
             DecisionTree::Fail { span } => vec![Stmt {
                 span: *span,
                 kind: StmtKind::Revert("non-exhaustive match".to_owned()),
@@ -699,6 +736,85 @@ impl<'db> Emitter<'db> {
                 );
                 vec![stmt]
             }
+        }
+    }
+
+    fn leaf_bindings(
+        &mut self,
+        span: Span<'db>,
+        occurrences: &BTreeMap<Occurrence, Expr<'db>>,
+        bindings: &[(String, Occurrence)],
+    ) -> Vec<Stmt<'db>> {
+        let mut materialized = Vec::new();
+        let mut captured = Vec::new();
+        // Pattern bindings are simultaneous: every initializer must
+        // read the scrutinees before any source name is shadowed.
+        for (name, occurrence) in bindings {
+            if let Some(expr) = occurrences.get(occurrence).cloned() {
+                let temp = self.fresh_temp("match_bind");
+                materialized.push(Stmt {
+                    span,
+                    kind: StmtKind::Let {
+                        name: temp.clone().into(),
+                        ty: expr.ty.clone(),
+                    },
+                });
+                materialized.push(Stmt {
+                    span,
+                    kind: StmtKind::Assign {
+                        lhs: Expr::var(span, temp.clone(), expr.ty.clone()),
+                        rhs: expr.clone(),
+                    },
+                });
+                captured.push((name, Expr::var(span, temp, expr.ty)));
+            }
+        }
+        for (name, rhs) in captured {
+            materialized.push(Stmt {
+                span,
+                kind: StmtKind::Let {
+                    name: name.clone().into(),
+                    ty: rhs.ty.clone(),
+                },
+            });
+            let lhs = Expr::var(span, name.clone(), rhs.ty.clone());
+            materialized.push(Stmt {
+                span,
+                kind: StmtKind::Assign {
+                    lhs: lhs.clone(),
+                    rhs,
+                },
+            });
+            self.bind_expr(name.clone(), lhs);
+        }
+        materialized
+    }
+
+    fn bool_switch(
+        &mut self,
+        span: Span<'db>,
+        target: Ty<'db>,
+        scrutinee: Expr<'db>,
+        on_true: Vec<Stmt<'db>>,
+        on_false: Vec<Stmt<'db>>,
+    ) -> Stmt<'db> {
+        let alt = |this: &mut Self, con, body| Alt {
+            span,
+            pat: Pat {
+                span,
+                kind: PatKind::Con(con),
+            },
+            binder: this.fresh_alt().into(),
+            body,
+        };
+        let alts = vec![alt(self, Con::Inr, on_true), alt(self, Con::Inl, on_false)];
+        Stmt {
+            span,
+            kind: StmtKind::Match {
+                target,
+                scrutinee,
+                alts,
+            },
         }
     }
 

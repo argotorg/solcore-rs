@@ -353,6 +353,9 @@ impl<'db> Visitor<'db> for ScopeFinder<'_, 'db> {
                     self.visit_expr(scrutinee);
                 }
                 for arm in arms {
+                    if let Some(guard) = &arm.guard {
+                        self.visit_expr(guard);
+                    }
                     if self.if_stmt_spans.contains(&stmt.span) {
                         self.stmts(&arm.body);
                     } else {
