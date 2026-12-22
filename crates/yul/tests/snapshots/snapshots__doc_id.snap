@@ -1,6 +1,6 @@
 ---
 source: crates/yul/tests/snapshots.rs
-expression: "render_source(\"doc_id\",\nr#\"\nimport * from std;\nimport * from std.dispatch;\n\ncontract IdDoc {\n  function id(x : uint256) public returns (uint256) {\n    return x;\n  }\n}\n\"#,)"
+expression: "render_source(\"doc_id\",\nr#\"\npragma solcore;\nimport * from std;\nimport * from std.dispatch;\n\ncontract IdDoc {\n  function id(x : uint256) public returns (uint256) {\n    return x;\n  }\n}\n\"#,)"
 ---
 object "IdDocDeploy" {
   code {
@@ -102,10 +102,10 @@ object "IdDocDeploy" {
       }
       function usr$Typedef_rep_d6e4e5fa6$memory_dda73d3aeLbytes_dc4f6af34J_word(src$x_31) -> gen$result_32 {
         {
-          let src$$match_bind15_33
-          src$$match_bind15_33 := src$x_31
+          let src$$match_bind19_33
+          src$$match_bind19_33 := src$x_31
           let src$w_34
-          src$w_34 := src$$match_bind15_33
+          src$w_34 := src$$match_bind19_33
           gen$result_32 := src$w_34
           leave
         }
@@ -122,30 +122,30 @@ object "IdDocDeploy" {
       }
       function usr$Typedef_rep_d87df7559$uint256_d2edb4603_word(src$x_39) -> gen$result_40 {
         {
-          let src$$match_bind19_41
-          src$$match_bind19_41 := src$x_39
+          let src$$match_bind23_41
+          src$$match_bind23_41 := src$x_39
           let src$w_42
-          src$w_42 := src$$match_bind19_41
+          src$w_42 := src$$match_bind23_41
           gen$result_40 := src$w_42
           leave
         }
       }
       function usr$Typedef_rep_df279797b$calldata_d8debf069Lbytes_dc4f6af34J_word(src$x_43) -> gen$result_44 {
         {
-          let src$$match_bind16_45
-          src$$match_bind16_45 := src$x_43
+          let src$$match_bind20_45
+          src$$match_bind20_45 := src$x_43
           let src$w_46
-          src$w_46 := src$$match_bind16_45
+          src$w_46 := src$$match_bind20_45
           gen$result_44 := src$w_46
           leave
         }
       }
       function usr$WordReader_advance_dbba4aaa0_pcb6af4462cd5d163$ABIDecoder_da57c46d1Luint256_d2edb4603_CalldataWordReader_d3137e4ffJ(src$decoder_47, src$offset_48) -> gen$result_49 {
         {
-          let src$$match_bind17_50
-          src$$match_bind17_50 := src$decoder_47
+          let src$$match_bind21_50
+          src$$match_bind21_50 := src$decoder_47
           let src$ptr_51
-          src$ptr_51 := src$$match_bind17_50
+          src$ptr_51 := src$$match_bind21_50
           let _v18
           _v18 := usr$WordReader_advance_ddbeacc0b$CalldataWordReader_d3137e4ff(src$ptr_51, src$offset_48)
           gen$result_49 := _v18
@@ -154,10 +154,10 @@ object "IdDocDeploy" {
       }
       function usr$WordReader_advance_ddbeacc0b$CalldataWordReader_d3137e4ff(src$reader_52, src$offset_53) -> gen$result_54 {
         {
-          let src$$match_bind20_55
-          src$$match_bind20_55 := src$reader_52
+          let src$$match_bind24_55
+          src$$match_bind24_55 := src$reader_52
           let src$ptr_56
-          src$ptr_56 := src$$match_bind20_55
+          src$ptr_56 := src$$match_bind24_55
           let _v19
           _v19 := usr$opcodes_calldatasize_dee48adc5()
           usr$std_checkReaderRange_d0e2d0f8d(src$ptr_56, _v19, src$offset_53)
@@ -169,10 +169,10 @@ object "IdDocDeploy" {
       }
       function usr$WordReader_read_dad71a7e5_pcb6af4462cd5d163$ABIDecoder_da57c46d1Luint256_d2edb4603_CalldataWordReader_d3137e4ffJ(src$decoder_57) -> gen$result_58 {
         {
-          let src$$match_bind18_59
-          src$$match_bind18_59 := src$decoder_57
+          let src$$match_bind22_59
+          src$$match_bind22_59 := src$decoder_57
           let src$ptr_60
-          src$ptr_60 := src$$match_bind18_59
+          src$ptr_60 := src$$match_bind22_59
           let _v21
           _v21 := usr$WordReader_read_df18f24f1$CalldataWordReader_d3137e4ff(src$ptr_60)
           gen$result_58 := _v21
@@ -181,10 +181,10 @@ object "IdDocDeploy" {
       }
       function usr$WordReader_read_df18f24f1$CalldataWordReader_d3137e4ff(src$reader_61) -> gen$result_62 {
         {
-          let src$$match_bind21_63
-          src$$match_bind21_63 := src$reader_61
+          let src$$match_bind25_63
+          src$$match_bind25_63 := src$reader_61
           let src$ptr_64
-          src$ptr_64 := src$$match_bind21_63
+          src$ptr_64 := src$$match_bind25_63
           let _v22
           _v22 := usr$opcodes_calldatasize_dee48adc5()
           usr$std_checkReaderRange_d0e2d0f8d(src$ptr_64, _v22, 32)
@@ -361,71 +361,113 @@ object "IdDocDeploy" {
         leave
       }
       function usr$std_abi_encode_d3b55212b_pf53eab52cb3ebeea$uint256_d2edb4603(src$val_96) -> gen$result_97 {
-        let src$ret_98
+        let src$head_98
+        src$head_98 := 32
+        let src$ret_99
         let _v54
-        _v54 := usr$std_get_free_memory_d1dc44c02()
-        src$ret_98 := _v54
-        let src$start_99
+        _v54 := usr$std_allocate_memory_deb134420(32)
+        src$ret_99 := _v54
+        let src$start_100
         let _v55
-        _v55 := usr$Add_add_d2e932f0d$word(src$ret_98, 32)
-        src$start_99 := _v55
-        let src$tail_100
+        _v55 := usr$std_allocate_memory_deb134420(32)
+        src$start_100 := _v55
+        let src$tail_101
         let _v56
-        _v56 := usr$Add_add_d2e932f0d$word(src$start_99, 32)
+        _v56 := usr$Add_add_d2e932f0d$word(src$start_100, 32)
         let _v57
-        _v57 := usr$ABIEncode_encodeInto_dd2f16529$uint256_d2edb4603(src$val_96, src$start_99, 0, _v56)
-        src$tail_100 := _v57
+        _v57 := usr$ABIEncode_encodeInto_dd2f16529$uint256_d2edb4603(src$val_96, src$start_100, 0, _v56)
+        src$tail_101 := _v57
         let _v58
-        _v58 := usr$Sub_sub_dd601c728$word(src$tail_100, src$start_99)
-        usr$opcodes_mstore_d7415bc7e(src$ret_98, _v58)
-        usr$std_set_free_memory_d65c817cd(src$tail_100)
-        gen$result_97 := src$ret_98
-        leave
-      }
-      function usr$std_checkReaderRange_d0e2d0f8d(src$ptr_101, src$end_102, src$count_103) {
+        _v58 := usr$Sub_sub_dd601c728$word(src$tail_101, src$start_100)
+        usr$opcodes_mstore_d7415bc7e(src$ret_99, _v58)
         let _v59
-        _v59 := usr$std_le_d7eb3f6cb_p439084375fd2eeab$word(src$ptr_101, src$end_102)
-        usr$std_require_d22809541(_v59, false, 140739926, 911)
+        _v59 := usr$std_get_free_memory_d1dc44c02()
         let _v60
-        _v60 := usr$Sub_sub_dd601c728$word(src$end_102, src$ptr_101)
+        _v60 := usr$Ord_gt_dbce4d001_p439084375fd2eeab$word(src$tail_101, _v59)
+        switch _v60
+          case true {
+            {
+              usr$std_set_free_memory_d65c817cd(src$tail_101)
+            }
+          }
+          case false {
+          }
+        gen$result_97 := src$ret_99
+        leave
+      }
+      function usr$std_allocate_memory_deb134420(src$size_102) -> gen$result_103 {
+        let src$ptr_104
         let _v61
-        _v61 := usr$std_le_d7eb3f6cb_p439084375fd2eeab$word(src$count_103, _v60)
-        usr$std_require_d22809541(_v61, false, 140739926, 911)
-      }
-      function usr$std_ge_df0bec9f4_p819c474d78f08983$word(src$x_104, src$y_105) -> _v62 {
+        _v61 := usr$std_get_free_memory_d1dc44c02()
+        src$ptr_104 := _v61
+        let src$end_105
+        let _v62
+        _v62 := usr$Add_add_d2e932f0d$word(src$ptr_104, src$size_102)
+        src$end_105 := _v62
         let _v63
-        _v63 := usr$std_le_d7eb3f6cb_p819c474d78f08983$word(src$y_105, src$x_104)
-        _v62 := _v63
+        _v63 := usr$std_lt_d7cc16867_p439084375fd2eeab$word(src$end_105, src$ptr_104)
+        switch _v63
+          case true {
+            {
+              usr$std_panic_df7688511(65)
+            }
+          }
+          case false {
+          }
+        usr$std_set_free_memory_d65c817cd(src$end_105)
+        gen$result_103 := src$ptr_104
         leave
       }
-      function usr$std_get_free_memory_d1dc44c02() -> gen$result_106 {
+      function usr$std_checkReaderRange_d0e2d0f8d(src$ptr_106, src$end_107, src$count_108) {
         let _v64
-        _v64 := usr$opcodes_mload_d8413229c(64)
-        gen$result_106 := _v64
-        leave
-      }
-      function usr$std_le_d7eb3f6cb_p439084375fd2eeab$word(src$x_107, src$y_108) -> _v65 {
+        _v64 := usr$std_le_d7eb3f6cb_p439084375fd2eeab$word(src$ptr_106, src$end_107)
+        usr$std_require_d22809541(_v64, false, 140739926, 911)
+        let _v65
+        _v65 := usr$Sub_sub_dd601c728$word(src$end_107, src$ptr_106)
         let _v66
-        _v66 := usr$Ord_gt_dbce4d001_p439084375fd2eeab$word(src$x_107, src$y_108)
-        let _v67
-        _v67 := usr$std_not_dd1ce4f4b(_v66)
-        _v65 := _v67
+        _v66 := usr$std_le_d7eb3f6cb_p439084375fd2eeab$word(src$count_108, _v65)
+        usr$std_require_d22809541(_v66, false, 140739926, 911)
+      }
+      function usr$std_ge_df0bec9f4_p819c474d78f08983$word(src$x_109, src$y_110) -> _v67 {
+        let _v68
+        _v68 := usr$std_le_d7eb3f6cb_p819c474d78f08983$word(src$y_110, src$x_109)
+        _v67 := _v68
         leave
       }
-      function usr$std_le_d7eb3f6cb_p819c474d78f08983$word(src$x_109, src$y_110) -> _v68 {
+      function usr$std_get_free_memory_d1dc44c02() -> gen$result_111 {
         let _v69
-        _v69 := usr$Ord_gt_dbce4d001_p819c474d78f08983$word(src$x_109, src$y_110)
-        let _v70
-        _v70 := usr$std_not_dd1ce4f4b(_v69)
-        _v68 := _v70
+        _v69 := usr$opcodes_mload_d8413229c(64)
+        gen$result_111 := _v69
         leave
       }
-      function usr$std_not_dd1ce4f4b(_v71) -> _v72 {
-        switch _v71
+      function usr$std_le_d7eb3f6cb_p439084375fd2eeab$word(src$x_112, src$y_113) -> _v70 {
+        let _v71
+        _v71 := usr$Ord_gt_dbce4d001_p439084375fd2eeab$word(src$x_112, src$y_113)
+        let _v72
+        _v72 := usr$std_not_dd1ce4f4b(_v71)
+        _v70 := _v72
+        leave
+      }
+      function usr$std_le_d7eb3f6cb_p819c474d78f08983$word(src$x_114, src$y_115) -> _v73 {
+        let _v74
+        _v74 := usr$Ord_gt_dbce4d001_p819c474d78f08983$word(src$x_114, src$y_115)
+        let _v75
+        _v75 := usr$std_not_dd1ce4f4b(_v74)
+        _v73 := _v75
+        leave
+      }
+      function usr$std_lt_d7cc16867_p439084375fd2eeab$word(src$x_116, src$y_117) -> _v76 {
+        let _v77
+        _v77 := usr$Ord_gt_dbce4d001_p439084375fd2eeab$word(src$y_117, src$x_116)
+        _v76 := _v77
+        leave
+      }
+      function usr$std_not_dd1ce4f4b(_v78) -> _v79 {
+        switch _v78
           case false {
             /* false */
             {
-              _v72 := true
+              _v79 := true
               leave
             }
           }
@@ -433,39 +475,44 @@ object "IdDocDeploy" {
             {
               /* true */
               {
-                _v72 := false
+                _v79 := false
                 leave
               }
             }
           }
       }
-      function usr$std_require_d22809541(_v73, _v74, _v75, _v76) {
-        let _v77
-        _v77 := usr$std_not_dd1ce4f4b(_v73)
-        switch _v77
+      function usr$std_panic_df7688511(src$code_118) {
+        usr$opcodes_mstore_d7415bc7e(0, 35408467139433450592217433187231851964531694900788300625387963629091585785856)
+        usr$opcodes_mstore_d7415bc7e(4, src$code_118)
+        usr$opcodes_revert__df9f680cd(0, 36)
+      }
+      function usr$std_require_d22809541(_v80, _v81, _v82, _v83) {
+        let _v84
+        _v84 := usr$std_not_dd1ce4f4b(_v80)
+        switch _v84
           case true {
             {
-              usr$std_revertWithError_d94ee902a(_v74, _v75, _v76)
+              usr$std_revertWithError_d94ee902a(_v81, _v82, _v83)
             }
           }
           case false {
           }
       }
-      function usr$std_revertWithError_d94ee902a(_v78, _v79, _v80) {
-        switch _v78
+      function usr$std_revertWithError_d94ee902a(_v85, _v86, _v87) {
+        switch _v85
           case false {
             /* Error */
             {
-              let src$$match_bind6_111
-              src$$match_bind6_111 := _v79
-              let src$selector_112
-              src$selector_112 := src$$match_bind6_111
-              usr$opcodes_mstore_d7415bc7e(0, src$selector_112)
+              let src$$match_bind6_119
+              src$$match_bind6_119 := _v86
+              let src$selector_120
+              src$selector_120 := src$$match_bind6_119
+              usr$opcodes_mstore_d7415bc7e(0, src$selector_120)
               usr$opcodes_revert__df9f680cd(28, 4)
             }
           }
           case true {
-            switch _v79
+            switch _v86
               case false {
                 /* Empty */
                 {
@@ -476,26 +523,26 @@ object "IdDocDeploy" {
                 {
                   /* Msg */
                   {
-                    let src$$match_bind9_113
-                    src$$match_bind9_113 := _v80
-                    let src$msg_114
-                    src$msg_114 := src$$match_bind9_113
-                    let src$msg__115
-                    let _v81
-                    _v81 := usr$Typedef_rep_d6e4e5fa6$memory_dda73d3aeLstring_d2d06d9f7J_word(src$msg_114)
-                    src$msg__115 := _v81
-                    let _v82
-                    _v82 := usr$Add_add_d2e932f0d$word(src$msg__115, 32)
-                    let _v83
-                    _v83 := usr$opcodes_mload_d8413229c(src$msg__115)
-                    usr$opcodes_revert__df9f680cd(_v82, _v83)
+                    let src$$match_bind9_121
+                    src$$match_bind9_121 := _v87
+                    let src$msg_122
+                    src$msg_122 := src$$match_bind9_121
+                    let src$msg__123
+                    let _v88
+                    _v88 := usr$Typedef_rep_d6e4e5fa6$memory_dda73d3aeLstring_d2d06d9f7J_word(src$msg_122)
+                    src$msg__123 := _v88
+                    let _v89
+                    _v89 := usr$Add_add_d2e932f0d$word(src$msg__123, 32)
+                    let _v90
+                    _v90 := usr$opcodes_mload_d8413229c(src$msg__123)
+                    usr$opcodes_revert__df9f680cd(_v89, _v90)
                   }
                 }
               }
           }
       }
-      function usr$std_set_free_memory_d65c817cd(src$loc_116) {
-        usr$opcodes_mstore_d7415bc7e(64, src$loc_116)
+      function usr$std_set_free_memory_d65c817cd(src$loc_124) {
+        usr$opcodes_mstore_d7415bc7e(64, src$loc_124)
       }
       usr$doc_id_IdDoc_main_d45c46589()
     }

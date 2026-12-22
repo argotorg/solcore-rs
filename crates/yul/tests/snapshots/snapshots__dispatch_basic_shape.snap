@@ -1,6 +1,6 @@
 ---
 source: crates/yul/tests/snapshots.rs
-expression: "render_source(\"dispatch_basic_shape\",\nr#\"\nimport * from std;\nimport * from std.dispatch;\n\ncontract DispatchBasicShape {\n  function id(x : uint256) public returns (uint256) {\n    return x;\n  }\n\n  function answer() public returns (uint256) {\n    return uint256(42);\n  }\n}\n\"#,)"
+expression: "render_source(\"dispatch_basic_shape\",\nr#\"\npragma solcore;\nimport * from std;\nimport * from std.dispatch;\n\ncontract DispatchBasicShape {\n  function id(x : uint256) public returns (uint256) {\n    return x;\n  }\n\n  function answer() public returns (uint256) {\n    return uint256(42);\n  }\n}\n\"#,)"
 ---
 object "DispatchBasicShapeDeploy" {
   code {
@@ -105,10 +105,10 @@ object "DispatchBasicShapeDeploy" {
       }
       function usr$Typedef_rep_d6e4e5fa6$memory_dda73d3aeLbytes_dc4f6af34J_word(src$x_33) -> gen$result_34 {
         {
-          let src$$match_bind18_35
-          src$$match_bind18_35 := src$x_33
+          let src$$match_bind22_35
+          src$$match_bind22_35 := src$x_33
           let src$w_36
-          src$w_36 := src$$match_bind18_35
+          src$w_36 := src$$match_bind22_35
           gen$result_34 := src$w_36
           leave
         }
@@ -125,30 +125,30 @@ object "DispatchBasicShapeDeploy" {
       }
       function usr$Typedef_rep_d87df7559$uint256_d2edb4603_word(src$x_41) -> gen$result_42 {
         {
-          let src$$match_bind22_43
-          src$$match_bind22_43 := src$x_41
+          let src$$match_bind26_43
+          src$$match_bind26_43 := src$x_41
           let src$w_44
-          src$w_44 := src$$match_bind22_43
+          src$w_44 := src$$match_bind26_43
           gen$result_42 := src$w_44
           leave
         }
       }
       function usr$Typedef_rep_df279797b$calldata_d8debf069Lbytes_dc4f6af34J_word(src$x_45) -> gen$result_46 {
         {
-          let src$$match_bind19_47
-          src$$match_bind19_47 := src$x_45
+          let src$$match_bind23_47
+          src$$match_bind23_47 := src$x_45
           let src$w_48
-          src$w_48 := src$$match_bind19_47
+          src$w_48 := src$$match_bind23_47
           gen$result_46 := src$w_48
           leave
         }
       }
       function usr$WordReader_advance_dbba4aaa0_pcb6af4462cd5d163$ABIDecoder_da57c46d1Luint256_d2edb4603_CalldataWordReader_d3137e4ffJ(src$decoder_49, src$offset_50) -> gen$result_51 {
         {
-          let src$$match_bind20_52
-          src$$match_bind20_52 := src$decoder_49
+          let src$$match_bind24_52
+          src$$match_bind24_52 := src$decoder_49
           let src$ptr_53
-          src$ptr_53 := src$$match_bind20_52
+          src$ptr_53 := src$$match_bind24_52
           let _v18
           _v18 := usr$WordReader_advance_ddbeacc0b$CalldataWordReader_d3137e4ff(src$ptr_53, src$offset_50)
           gen$result_51 := _v18
@@ -157,10 +157,10 @@ object "DispatchBasicShapeDeploy" {
       }
       function usr$WordReader_advance_ddbeacc0b$CalldataWordReader_d3137e4ff(src$reader_54, src$offset_55) -> gen$result_56 {
         {
-          let src$$match_bind23_57
-          src$$match_bind23_57 := src$reader_54
+          let src$$match_bind27_57
+          src$$match_bind27_57 := src$reader_54
           let src$ptr_58
-          src$ptr_58 := src$$match_bind23_57
+          src$ptr_58 := src$$match_bind27_57
           let _v19
           _v19 := usr$opcodes_calldatasize_dee48adc5()
           usr$std_checkReaderRange_d0e2d0f8d(src$ptr_58, _v19, src$offset_55)
@@ -172,10 +172,10 @@ object "DispatchBasicShapeDeploy" {
       }
       function usr$WordReader_read_dad71a7e5_pcb6af4462cd5d163$ABIDecoder_da57c46d1Luint256_d2edb4603_CalldataWordReader_d3137e4ffJ(src$decoder_59) -> gen$result_60 {
         {
-          let src$$match_bind21_61
-          src$$match_bind21_61 := src$decoder_59
+          let src$$match_bind25_61
+          src$$match_bind25_61 := src$decoder_59
           let src$ptr_62
-          src$ptr_62 := src$$match_bind21_61
+          src$ptr_62 := src$$match_bind25_61
           let _v21
           _v21 := usr$WordReader_read_df18f24f1$CalldataWordReader_d3137e4ff(src$ptr_62)
           gen$result_60 := _v21
@@ -184,10 +184,10 @@ object "DispatchBasicShapeDeploy" {
       }
       function usr$WordReader_read_df18f24f1$CalldataWordReader_d3137e4ff(src$reader_63) -> gen$result_64 {
         {
-          let src$$match_bind24_65
-          src$$match_bind24_65 := src$reader_63
+          let src$$match_bind28_65
+          src$$match_bind28_65 := src$reader_63
           let src$ptr_66
-          src$ptr_66 := src$$match_bind24_65
+          src$ptr_66 := src$$match_bind28_65
           let _v22
           _v22 := usr$opcodes_calldatasize_dee48adc5()
           usr$std_checkReaderRange_d0e2d0f8d(src$ptr_66, _v22, 32)
@@ -440,71 +440,113 @@ object "DispatchBasicShapeDeploy" {
         leave
       }
       function usr$std_abi_encode_d3b55212b_pf53eab52cb3ebeea$uint256_d2edb4603(src$val_105) -> gen$result_106 {
-        let src$ret_107
+        let src$head_107
+        src$head_107 := 32
+        let src$ret_108
         let _v71
-        _v71 := usr$std_get_free_memory_d1dc44c02()
-        src$ret_107 := _v71
-        let src$start_108
+        _v71 := usr$std_allocate_memory_deb134420(32)
+        src$ret_108 := _v71
+        let src$start_109
         let _v72
-        _v72 := usr$Add_add_d2e932f0d$word(src$ret_107, 32)
-        src$start_108 := _v72
-        let src$tail_109
+        _v72 := usr$std_allocate_memory_deb134420(32)
+        src$start_109 := _v72
+        let src$tail_110
         let _v73
-        _v73 := usr$Add_add_d2e932f0d$word(src$start_108, 32)
+        _v73 := usr$Add_add_d2e932f0d$word(src$start_109, 32)
         let _v74
-        _v74 := usr$ABIEncode_encodeInto_dd2f16529$uint256_d2edb4603(src$val_105, src$start_108, 0, _v73)
-        src$tail_109 := _v74
+        _v74 := usr$ABIEncode_encodeInto_dd2f16529$uint256_d2edb4603(src$val_105, src$start_109, 0, _v73)
+        src$tail_110 := _v74
         let _v75
-        _v75 := usr$Sub_sub_dd601c728$word(src$tail_109, src$start_108)
-        usr$opcodes_mstore_d7415bc7e(src$ret_107, _v75)
-        usr$std_set_free_memory_d65c817cd(src$tail_109)
-        gen$result_106 := src$ret_107
-        leave
-      }
-      function usr$std_checkReaderRange_d0e2d0f8d(src$ptr_110, src$end_111, src$count_112) {
+        _v75 := usr$Sub_sub_dd601c728$word(src$tail_110, src$start_109)
+        usr$opcodes_mstore_d7415bc7e(src$ret_108, _v75)
         let _v76
-        _v76 := usr$std_le_d7eb3f6cb_p439084375fd2eeab$word(src$ptr_110, src$end_111)
-        usr$std_require_d22809541(_v76, false, 140739926, 911)
+        _v76 := usr$std_get_free_memory_d1dc44c02()
         let _v77
-        _v77 := usr$Sub_sub_dd601c728$word(src$end_111, src$ptr_110)
+        _v77 := usr$Ord_gt_dbce4d001_p439084375fd2eeab$word(src$tail_110, _v76)
+        switch _v77
+          case true {
+            {
+              usr$std_set_free_memory_d65c817cd(src$tail_110)
+            }
+          }
+          case false {
+          }
+        gen$result_106 := src$ret_108
+        leave
+      }
+      function usr$std_allocate_memory_deb134420(src$size_111) -> gen$result_112 {
+        let src$ptr_113
         let _v78
-        _v78 := usr$std_le_d7eb3f6cb_p439084375fd2eeab$word(src$count_112, _v77)
-        usr$std_require_d22809541(_v78, false, 140739926, 911)
-      }
-      function usr$std_ge_df0bec9f4_p819c474d78f08983$word(src$x_113, src$y_114) -> _v79 {
+        _v78 := usr$std_get_free_memory_d1dc44c02()
+        src$ptr_113 := _v78
+        let src$end_114
+        let _v79
+        _v79 := usr$Add_add_d2e932f0d$word(src$ptr_113, src$size_111)
+        src$end_114 := _v79
         let _v80
-        _v80 := usr$std_le_d7eb3f6cb_p819c474d78f08983$word(src$y_114, src$x_113)
-        _v79 := _v80
+        _v80 := usr$std_lt_d7cc16867_p439084375fd2eeab$word(src$end_114, src$ptr_113)
+        switch _v80
+          case true {
+            {
+              usr$std_panic_df7688511(65)
+            }
+          }
+          case false {
+          }
+        usr$std_set_free_memory_d65c817cd(src$end_114)
+        gen$result_112 := src$ptr_113
         leave
       }
-      function usr$std_get_free_memory_d1dc44c02() -> gen$result_115 {
+      function usr$std_checkReaderRange_d0e2d0f8d(src$ptr_115, src$end_116, src$count_117) {
         let _v81
-        _v81 := usr$opcodes_mload_d8413229c(64)
-        gen$result_115 := _v81
-        leave
-      }
-      function usr$std_le_d7eb3f6cb_p439084375fd2eeab$word(src$x_116, src$y_117) -> _v82 {
+        _v81 := usr$std_le_d7eb3f6cb_p439084375fd2eeab$word(src$ptr_115, src$end_116)
+        usr$std_require_d22809541(_v81, false, 140739926, 911)
+        let _v82
+        _v82 := usr$Sub_sub_dd601c728$word(src$end_116, src$ptr_115)
         let _v83
-        _v83 := usr$Ord_gt_dbce4d001_p439084375fd2eeab$word(src$x_116, src$y_117)
-        let _v84
-        _v84 := usr$std_not_dd1ce4f4b(_v83)
-        _v82 := _v84
+        _v83 := usr$std_le_d7eb3f6cb_p439084375fd2eeab$word(src$count_117, _v82)
+        usr$std_require_d22809541(_v83, false, 140739926, 911)
+      }
+      function usr$std_ge_df0bec9f4_p819c474d78f08983$word(src$x_118, src$y_119) -> _v84 {
+        let _v85
+        _v85 := usr$std_le_d7eb3f6cb_p819c474d78f08983$word(src$y_119, src$x_118)
+        _v84 := _v85
         leave
       }
-      function usr$std_le_d7eb3f6cb_p819c474d78f08983$word(src$x_118, src$y_119) -> _v85 {
+      function usr$std_get_free_memory_d1dc44c02() -> gen$result_120 {
         let _v86
-        _v86 := usr$Ord_gt_dbce4d001_p819c474d78f08983$word(src$x_118, src$y_119)
-        let _v87
-        _v87 := usr$std_not_dd1ce4f4b(_v86)
-        _v85 := _v87
+        _v86 := usr$opcodes_mload_d8413229c(64)
+        gen$result_120 := _v86
         leave
       }
-      function usr$std_not_dd1ce4f4b(_v88) -> _v89 {
-        switch _v88
+      function usr$std_le_d7eb3f6cb_p439084375fd2eeab$word(src$x_121, src$y_122) -> _v87 {
+        let _v88
+        _v88 := usr$Ord_gt_dbce4d001_p439084375fd2eeab$word(src$x_121, src$y_122)
+        let _v89
+        _v89 := usr$std_not_dd1ce4f4b(_v88)
+        _v87 := _v89
+        leave
+      }
+      function usr$std_le_d7eb3f6cb_p819c474d78f08983$word(src$x_123, src$y_124) -> _v90 {
+        let _v91
+        _v91 := usr$Ord_gt_dbce4d001_p819c474d78f08983$word(src$x_123, src$y_124)
+        let _v92
+        _v92 := usr$std_not_dd1ce4f4b(_v91)
+        _v90 := _v92
+        leave
+      }
+      function usr$std_lt_d7cc16867_p439084375fd2eeab$word(src$x_125, src$y_126) -> _v93 {
+        let _v94
+        _v94 := usr$Ord_gt_dbce4d001_p439084375fd2eeab$word(src$y_126, src$x_125)
+        _v93 := _v94
+        leave
+      }
+      function usr$std_not_dd1ce4f4b(_v95) -> _v96 {
+        switch _v95
           case false {
             /* false */
             {
-              _v89 := true
+              _v96 := true
               leave
             }
           }
@@ -512,39 +554,44 @@ object "DispatchBasicShapeDeploy" {
             {
               /* true */
               {
-                _v89 := false
+                _v96 := false
                 leave
               }
             }
           }
       }
-      function usr$std_require_d22809541(_v90, _v91, _v92, _v93) {
-        let _v94
-        _v94 := usr$std_not_dd1ce4f4b(_v90)
-        switch _v94
+      function usr$std_panic_df7688511(src$code_127) {
+        usr$opcodes_mstore_d7415bc7e(0, 35408467139433450592217433187231851964531694900788300625387963629091585785856)
+        usr$opcodes_mstore_d7415bc7e(4, src$code_127)
+        usr$opcodes_revert__df9f680cd(0, 36)
+      }
+      function usr$std_require_d22809541(_v97, _v98, _v99, _v100) {
+        let _v101
+        _v101 := usr$std_not_dd1ce4f4b(_v97)
+        switch _v101
           case true {
             {
-              usr$std_revertWithError_d94ee902a(_v91, _v92, _v93)
+              usr$std_revertWithError_d94ee902a(_v98, _v99, _v100)
             }
           }
           case false {
           }
       }
-      function usr$std_revertWithError_d94ee902a(_v95, _v96, _v97) {
-        switch _v95
+      function usr$std_revertWithError_d94ee902a(_v102, _v103, _v104) {
+        switch _v102
           case false {
             /* Error */
             {
-              let src$$match_bind9_120
-              src$$match_bind9_120 := _v96
-              let src$selector_121
-              src$selector_121 := src$$match_bind9_120
-              usr$opcodes_mstore_d7415bc7e(0, src$selector_121)
+              let src$$match_bind9_128
+              src$$match_bind9_128 := _v103
+              let src$selector_129
+              src$selector_129 := src$$match_bind9_128
+              usr$opcodes_mstore_d7415bc7e(0, src$selector_129)
               usr$opcodes_revert__df9f680cd(28, 4)
             }
           }
           case true {
-            switch _v96
+            switch _v103
               case false {
                 /* Empty */
                 {
@@ -555,26 +602,26 @@ object "DispatchBasicShapeDeploy" {
                 {
                   /* Msg */
                   {
-                    let src$$match_bind12_122
-                    src$$match_bind12_122 := _v97
-                    let src$msg_123
-                    src$msg_123 := src$$match_bind12_122
-                    let src$msg__124
-                    let _v98
-                    _v98 := usr$Typedef_rep_d6e4e5fa6$memory_dda73d3aeLstring_d2d06d9f7J_word(src$msg_123)
-                    src$msg__124 := _v98
-                    let _v99
-                    _v99 := usr$Add_add_d2e932f0d$word(src$msg__124, 32)
-                    let _v100
-                    _v100 := usr$opcodes_mload_d8413229c(src$msg__124)
-                    usr$opcodes_revert__df9f680cd(_v99, _v100)
+                    let src$$match_bind12_130
+                    src$$match_bind12_130 := _v104
+                    let src$msg_131
+                    src$msg_131 := src$$match_bind12_130
+                    let src$msg__132
+                    let _v105
+                    _v105 := usr$Typedef_rep_d6e4e5fa6$memory_dda73d3aeLstring_d2d06d9f7J_word(src$msg_131)
+                    src$msg__132 := _v105
+                    let _v106
+                    _v106 := usr$Add_add_d2e932f0d$word(src$msg__132, 32)
+                    let _v107
+                    _v107 := usr$opcodes_mload_d8413229c(src$msg__132)
+                    usr$opcodes_revert__df9f680cd(_v106, _v107)
                   }
                 }
               }
           }
       }
-      function usr$std_set_free_memory_d65c817cd(src$loc_125) {
-        usr$opcodes_mstore_d7415bc7e(64, src$loc_125)
+      function usr$std_set_free_memory_d65c817cd(src$loc_133) {
+        usr$opcodes_mstore_d7415bc7e(64, src$loc_133)
       }
       usr$dispatch_basic_shape_DispatchBasicShape_main_d302fef00()
     }
