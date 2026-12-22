@@ -107,7 +107,7 @@ pure move.
     built, unless an option switched that off.
     [`scripts/kernel-replay.lean`](../../scripts/kernel-replay.lean) adds them again with checking
     on: `lake env lean --run scripts/kernel-replay.lean -j2 MODULE…`. It is not part of the
-    checks above. `Solcore.Test.ProofPolicy` fails it on purpose.
+    checks above.
 - **Warnings are errors.** The package sets `warningAsError`, so an unused variable or a deprecated
   name fails the build.
 - **Front theorems state what the project claims.** Change one only deliberately. When you do,

@@ -8,8 +8,7 @@ Each module's own declarations are added again, with the kernel's checking on, t
 its imports give, so a declaration that an option let past the kernel when the module was built
 fails here. `leanchecker` takes module name prefixes and replays every `.olean` the search path
 holds under them, also those of modules that no longer have a source; this takes the names as
-given. `Solcore.Test.ProofPolicy` holds a theorem added with checking off, so it fails here on
-purpose. -/
+given. -/
 
 open Lean
 
