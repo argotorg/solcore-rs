@@ -61,7 +61,7 @@ def Opcode.run (op : Opcode) (args : List Word) (s : State) : Result :=
   | .returndatasize, [] => .next (some (Evm.returndatasize s)) s
   | .selfbalance, [] => .next (some (Evm.selfbalance s)) s
   | .timestamp, [] => .next (some (Evm.timestamp s)) s
-  | .msize, [] => .next (some (Evm.msize s)) s
+  | .msize, [] => Evm.msize s
   | .sload, [a] => .next (some (Evm.sload a s)) s
   | .tload, [a] => .next (some (Evm.tload a s)) s
   | .mload, [a] => Evm.mload a s
@@ -100,6 +100,12 @@ def Opcode.run (op : Opcode) (args : List Word) (s : State) : Result :=
   | .loadimmutable, [_] => .refused .loadimmutable .objectLayoutUnavailable
   | .linkersymbol, [_] => .refused .linkersymbol .objectLayoutUnavailable
   | _, _ => .refused op (.wrongArity op.arity args.length)
+
+@[simp] theorem Opcode.run_memoryguard (size : Word) (s : State) : Opcode.memoryguard.run [size] s =
+    .next (some (Evm.memoryguard size s)) s := rfl
+
+@[simp] theorem Opcode.run_msize (s : State) : Opcode.msize.run [] s =
+    .next (some (s.outside.msizeAt s.outside.cursor)) { s with outside := s.outside.advance } := rfl
 
 @[simp] theorem Opcode.run_gas (s : State) : Opcode.gas.run [] s =
     .next (some (s.outside.gasAt s.outside.cursor)) { s with outside := s.outside.advance } := rfl

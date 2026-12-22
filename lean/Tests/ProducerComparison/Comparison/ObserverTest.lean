@@ -17,6 +17,13 @@ def checkObserver : Except String Unit := do
     memory := [(36, 41), (200, 77)], storage := [(w 200, w 42)]
     calls := [{success := true, bytes := [1, 2]}, {bytes := [3]}], gas := [w 82] }
   let (s, support) ← init.prepare
+  let sized ← terminal (msize s)
+  let sizeInfo ← observeState s sized support
+  unless (← sizeInfo.getObjValAs? Nat "outsideCursor") == 1 do throw "msize cursor"
+  unless (observeState s {s with outside.memoryGuard := w 160} support).isOk == false do
+    throw "changed memory guard accepted"
+  unless (observeState s {s with outside.msizeAt := fun _ => w 64} support).isOk == false do
+    throw "changed msize answers accepted"
   let restored := sstore (w 200) (s.storage (w 200)) (sstore (w 200) (w 5) s)
   let unchanged ← observeState s restored support
   unless (← unchanged.getObjVal? "storage") == Json.mkObj [] do throw "restored storage differs"

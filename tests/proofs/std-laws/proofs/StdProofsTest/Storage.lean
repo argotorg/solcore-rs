@@ -75,8 +75,7 @@ example {p : Program} (ext : Sol.Std.program.Extends p) (d s : Word) (h : Heap) 
 #print axioms ArrayAddress.CopySlot.law
 #print axioms ArrayBytes32.Store.law
 
--- `xs = ys` from a memory array of `uint256` at 128 (the free memory pointer's start): `xs`'s length
--- becomes `ys`'s length word, then the words.
+-- `xs = ys` copies the length and words of a `uint256` array at memory offset 128 into storage.
 example {p : Program} (ext : Sol.Std.program.Extends p) (d : Word) (h : Heap)
     (fits : 128 + 32 * (1 + (Evm.readWord h.evm.memory 128).val) ≤ Core.wordModulus) :
     CallOutcome (applyFunction p ArrayUint.Lit.instantiation ArrayUint.Lit.evidence

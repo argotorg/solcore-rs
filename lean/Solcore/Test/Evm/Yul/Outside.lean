@@ -1,6 +1,6 @@
 import Solcore.Evm.Yul
 
-/-! Three contract-style proofs at the opcode/child boundary. -/
+/-! Yul blocks that read the frame's outside answers. -/
 
 set_option autoImplicit false
 
@@ -14,6 +14,12 @@ private abbrev lit (w : Word) : Expr := .lit (.word w)
 private abbrev z := Word.zero
 private abbrev w32 := Word.ofNatModulo 32
 private abbrev op (o : Opcode) (args : List Expr) := Expr.call (.opcode o) (.ofList args)
+
+theorem memory_answers (src : Source) (s : State) (size : Word) :
+    Block.run 0 (.ofList [.assign [.source 0] (op .memoryguard [lit size]),
+      .assign [.source 1] (op .msize [])]) src s =
+    .done (update (update src 0 (some (memoryguard size s))) 1 (some (s.outside.msizeAt s.outside.cursor)))
+      { s with outside := s.outside.advance } := rfl
 
 def copyArgs (g dst : Word) : CallArgs := ⟨.staticcall, g, dst, z, z, z, z, w32⟩
 

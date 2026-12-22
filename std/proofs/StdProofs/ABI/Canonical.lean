@@ -892,25 +892,29 @@ theorem canon_element_nested {read : DecodeRead} {fits : Evm.State → Word → 
   refine ⟨f, by rw [r]; simp only [Arg.value, Arg.ptrAfter], ?_⟩
   exact (Arg.holds_nested n z elem bs _ _).1 post.2.2.2
 
-/-! At entry the free pointer is 128: what `solcore_entry` needs of a dynamic row's decoding there. -/
+/-! Room for a dynamic row's decoding and output at every permitted entry pointer. -/
 
 theorem entry_above (s : Evm.State) : 96 ≤ (freePtr (entryMemory s)).val := by
-  rw [entryMemory_freePtr]; decide
+  rw [entryMemory_freePtr]
+  exact entryPtr_above s
 
-theorem entry_room_lt {a : Arg} (s : Evm.State) (room : 128 + a.alloc < wordModulus) :
+theorem entry_room_lt {a : Arg} (s : Evm.State) (room : entryPtrMax + a.alloc < wordModulus) :
     (freePtr (entryMemory s)).val + a.alloc < wordModulus := by
-  rw [entryMemory_freePtr, wordVal (by decide)]; exact room
+  rw [entryMemory_freePtr]
+  exact Nat.lt_of_le_of_lt (Nat.add_le_add_right (entryPtr_upper s) a.alloc) room
 
 theorem entry_room {a : Arg} (s : Evm.State) {size : Nat} (pos : 0 < size)
-    (room : 128 + a.alloc + size ≤ wordModulus) : (freePtr (entryMemory s)).val + a.alloc < wordModulus :=
-  entry_room_lt s (by omega)
+    (room : entryPtrMax + a.alloc + size ≤ wordModulus) : (freePtr (entryMemory s)).val + a.alloc < wordModulus :=
+  entry_room_lt s (by unfold wordModulus at room ⊢; omega)
 
 theorem entry_space {a : Arg} {s c post : Evm.State} {size : Nat}
     (fp : (freePtr c).val = (freePtr (entryMemory s)).val + a.alloc) (same : freePtr post = freePtr c)
-    (room : 128 + a.alloc + size ≤ wordModulus) : OutputSpace size post := by
-  rw [entryMemory_freePtr, wordVal (by decide)] at fp
+    (room : entryPtrMax + a.alloc + size ≤ wordModulus) : OutputSpace size post := by
   unfold OutputSpace
-  rw [same, fp]
+  rw [same, fp, entryMemory_freePtr]
+  have lo := entryPtr_lower s
+  have hi := entryPtr_upper s
+  unfold wordModulus at room ⊢
   omega
 
 end Solcore.Prove.StdLaws

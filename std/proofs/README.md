@@ -72,6 +72,11 @@ the RETURN of the unit encoding.
 payable check and the default fallback, the selector word of calldata, and the ordered dispatch
 with its entry certificate.
 
+`entryMemory s` stores the backend's `memoryguard(128)` at byte 64. The free pointer ranges
+from 128 through `entryPtrMax` (`128 + 2^32`), so the room premise for dynamic arguments uses
+that upper bound. Like `gas_op`, `msize_op` reads the backend's answer and advances the outside
+cursor. A theorem over arbitrary frames covers every such choice under its premises.
+
 The ABI family begins with `ABI` (`isStatic` at `bool` and `memory<bool>`). `ABI/Heads`,
 `ABI/Guards`, `ABI/MemoryGuard`, `ABI/CheckedCall` and `ABI/Reader` hold the static heads, the
 guards before a callback (call value, reader range; a selector's revert is `Conversion`'s

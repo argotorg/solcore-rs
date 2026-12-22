@@ -1,4 +1,5 @@
 import StdProofs.Opcodes.Memory
+import StdProofs.Opcodes.Env
 import Solcore.Evm.OutsideLaws
 
 /-! The calls, creates and halts of `std.opcodes` over the EVM's outside model, by `solcore_opcode`.
@@ -26,9 +27,6 @@ solcore_prepare Sol.Std.opcodes.selfdestruct.definition as OpSelfdestruct
 
 /-- The most init code CREATE and CREATE2 take, EIP-3860's 49152 bytes. -/
 abbrev maxInitcodeSize : Nat := 49152
-
-/-- A state whose outside cursor moved to the next answer. -/
-def advanced (s : Evm.State) : Evm.State := { s with outside := s.outside.advance }
 
 /-- The word of a step that continues with one, zero otherwise. -/
 def stepWord : Evm.Result → Word

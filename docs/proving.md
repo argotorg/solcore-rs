@@ -412,9 +412,14 @@ example (amount : Word) (s : Evm.State) (apart : depositSlot (Evm.caller s) ≠ 
   deposit_entry amount s apart fits capped room wire zero
 ```
 
-`wire` says the calldata is the selector of `deposit(uint256)` and the argument; `zero` that the
-call sends no value (the method is not payable). `entryMemory s` is the state after the runtime
-set the free memory pointer. A revert result gives an `EntryRevertsExact` theorem the same way.
+`wire` says the calldata is the selector of `deposit(uint256)` and the argument. `zero` says the
+call sends no value because the method is nonpayable. A revert result gives an `EntryRevertsExact`
+theorem the same way.
+
+In `entryMemory s` the runtime has stored `entryPtr s`, the result of `memoryguard(128)`, at byte 64.
+The backend can choose any pointer from 128 through `entryPtrMax` (`128 + 2^32`). It also supplies
+each answer to `msize()` and `gas()`. A theorem over arbitrary `s` holds for every choice that
+satisfies its premises.
 
 The output's encoding needs room in memory, so the entry needs to know the method leaves the
 free memory pointer. For a final state you defined, state it and tag it:
@@ -453,9 +458,9 @@ is encoded at the codec's `Codec.Output`: the entry theorem's bytes and final st
 `Codec.Output.bytes x s` and `Codec.Output.final x s` at the method's result `x`, and it takes the
 room the encoding needs, `Codec.Output.Space x s`, as the premise `outputSpace`. A method that
 returns a tuple reaches dispatch through the compiler's adapter, which wraps it in a `TupleValue`;
-`solcore_dispatch_adapter` lifts the method's theorem to the adapter. A method premise on the initial state
-that a lemma tagged `solcore_entry_premise` proves at the entry state (`entryMemory_freePtr` gives
-`freePtr s = 128` there, for a method that allocates) is no premise of the entry theorem.
+`solcore_dispatch_adapter` lifts the method's theorem to the adapter. A lemma tagged
+`solcore_entry_premise` can prove a method's memory premise at `entryMemory s` using
+`entryMemory_freePtr` and the bounds on `entryPtr s`. The entry theorem then omits that premise.
 
 ## 10. Loops
 

@@ -138,6 +138,9 @@ inductive Answer where
 
 structure Outside where
   cursor : Nat := 0
+  /-- The backend's start of free memory for this frame. -/
+  memoryGuard : Word := Word.zero
+  msizeAt : Nat → Word := fun _ => Word.zero
   gasAt : Nat → Word := fun _ => Word.zero
   callAt : Nat → CallQuestion → Answer := fun _ _ => .failure []
   createAt : Nat → CreateQuestion → Answer := fun _ _ => .failure []
@@ -147,7 +150,8 @@ def Outside.advance (o : Outside) : Outside := { o with cursor := o.cursor + 1 }
 @[simp] theorem Outside.advance_cursor (o : Outside) : o.advance.cursor = o.cursor + 1 := rfl
 
 /-- The state of one call frame. `storage` and `transient` are the running account's.
-`memory` is by byte offset and `memorySize` is what `msize` reads, in bytes. -/
+`memory` is by byte offset. `memorySize` tracks the extent of the model's memory accesses
+in bytes. The backend supplies `msize` through `outside`. -/
 structure State where
   storage : Word → Word := fun _ => Word.zero
   transient : Word → Word := fun _ => Word.zero

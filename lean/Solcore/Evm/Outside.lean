@@ -1,7 +1,7 @@
 import Solcore.Evm.Memory
 
-/-! The boundary of a mutable parent frame. Questions expose the child's entry
-context and world. Only the transport and commit functions update the parent. -/
+/-! The backend chooses the frame's memory guard. Reads of `msize` and `gas` share
+the cursor with child requests. Each request exposes the child's entry context and world. -/
 
 set_option autoImplicit false
 
@@ -62,6 +62,15 @@ def Answer.bytes : Answer → Bytes
   | .failure b | .success b _ => b
 
 attribute [simp] Answer.word.eq_1 Answer.word.eq_2 Answer.bytes.eq_1 Answer.bytes.eq_2
+
+/-- The backend may reserve up to 4 GiB above `size`. The frame uses the same choice at
+every cursor position. -/
+def memoryguard (size : Word) (s : State) : Word :=
+  let g := s.outside.memoryGuard
+  if size.val ≤ g.val ∧ g.val ≤ size.val + 2 ^ 32 then g else size
+
+def msize (s : State) : Result :=
+  .next (some (s.outside.msizeAt s.outside.cursor)) { s with outside := s.outside.advance }
 
 def gas (s : State) : Result :=
   .next (some (s.outside.gasAt s.outside.cursor)) { s with outside := s.outside.advance }
