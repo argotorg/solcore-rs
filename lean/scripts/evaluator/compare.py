@@ -23,7 +23,9 @@ def execute(name, case):
         std = ROOT.parent / "crates/driver/tests/fixtures/sail/std.sail.json"
     args = [RUNNER, std, directory / "main.sail.json", case["contract"]]
     calls = case["calls"]
-    inputs = [json.dumps(dict(c["input"], slots=[], code=case["code"], address=case["address"]))+"\n" for c in calls]
+    # A call the record could not give the evaluator's replies for is not run.
+    replayed = [c for c in calls if "unreplayed" not in c]
+    inputs = [json.dumps(dict(c["input"], slots=[], code=case["code"], address=case["address"]))+"\n" for c in replayed]
 
     def invoke(lines, seconds):
         proc = subprocess.run(args, input="".join(lines), capture_output=True, text=True, timeout=seconds)
@@ -44,7 +46,12 @@ def execute(name, case):
             except subprocess.TimeoutExpired:
                 observed.append({"unavailable": "runtime call exceeded 30 seconds"})
     differences = []
-    for index, (call, actual) in enumerate(zip(calls, observed), 1):
+    answers = iter(observed)
+    for index, call in enumerate(calls, 1):
+        if "unreplayed" in call:
+            differences.append(dict(step=index, label=call["label"], unavailable=call["unreplayed"]))
+            continue
+        actual = next(answers)
         expected = dict(call["compiled"], hostUsed=len(call["input"].get("host", [])))
         # Both sides enumerate their own complete sparse map. The evaluator does
         # not receive the keys accessed by the compiled runtime.
@@ -113,7 +120,7 @@ def main():
     parser.add_argument("--fixture", help="check a single e2e fixture")
     args = parser.parse_args()
     record = json.loads(gzip.decompress(args.record.read_bytes()))
-    if record["format"] != 1:
+    if record["format"] != 2:
         raise ValueError("unknown compiled record format")
     wanted = record["inventory"]
     cases = record["cases"]

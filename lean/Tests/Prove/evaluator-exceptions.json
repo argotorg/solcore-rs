@@ -314,6 +314,18 @@
       ]
     }
   },
+  "external-calls": {
+    "unavailable": {
+      "a child writes state; a child journal is required for replay": [
+        2
+      ],
+      "nested child calls require a child journal for replay": [
+        4,
+        5,
+        7
+      ]
+    }
+  },
   "inferred-local-lambdas": {
     "leftOut": [
       {
@@ -386,6 +398,20 @@
         7,
         8,
         9
+      ]
+    }
+  },
+  "interface-tuples": {
+    "unavailable": {
+      "a child writes state; a child journal is required for replay": [
+        1
+      ]
+    }
+  },
+  "interfaces": {
+    "unavailable": {
+      "a child writes state; a child journal is required for replay": [
+        2
       ]
     }
   },

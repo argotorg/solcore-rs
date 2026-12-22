@@ -28,6 +28,7 @@ and review differences before replacing the tracked record or its exception list
 Each call starts from the compiled deployment and preceding committed transactions.
 Ordinary directive calls and extra probes are read-only simulations. GAS samples and
 immediate child replies matched by kind, target, value and calldata are environment inputs; child execution, gas
-accounting and deployment semantics are outside the comparison. The recorder rejects
-a child that would require a storage or log journal. Agreement is specific to the
-sampled calls and this backend.
+accounting and deployment semantics are outside the comparison. A call whose child would
+require a storage or log journal, or calls again, is recorded with the reason under
+`unreplayed`: the evaluator does not run it and the comparison counts it as unavailable.
+Agreement is specific to the sampled calls and this backend.
