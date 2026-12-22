@@ -79,11 +79,9 @@ pure move.
 ## Proof rules
 
 - **No `sorry`, `admit`, new axioms or native evaluation in the protected modules.**
-  [`scripts/check-kernel.mjs`](../../scripts/check-kernel.mjs) checks them: every file under
-  `Solcore/Abi`, `Solcore/Core`, `Solcore/Util`, `Solcore/ContractRuntime`, `Solcore/Resolved`,
-  `Solcore/SourceSemantics`, `Solcore/Synthesis/Source/ScalarMeaning`, `Solcore/TypeSystem`,
-  `Solcore/Frontend`, `Solcore/Syntax`, `Solcore/Workspace`, `Solcore/Evm` and `Solcore/Prove`,
-  the umbrellas beside them, and every project module these import. A missing one is an error.
+  [`scripts/check-kernel.mjs`](../../scripts/check-kernel.mjs) checks the files and directories
+  listed in [`kernel-roots.json`](../../scripts/kernel-roots.json) and every project module they
+  import. A missing one is an error.
   - **The source.** It rejects any line that contains one of these as a whole word: `sorry`,
     `admit`, `axiom`, `partial`, `unsafe`, `noncomputable`, `extern`, `implemented_by`,
     `native_decide`, `ofReduceBool`, `trustCompiler`, `sorryAx`, `skipKernelTC`, and `+native`.
