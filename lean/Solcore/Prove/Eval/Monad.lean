@@ -268,7 +268,7 @@ theorem outcome_pure {α : Type} (value : α) (heap : Heap) :
 
 theorem outcome_bind {α β : Type} (action : EvalM α) (next : α → EvalM β) (heap : Heap) :
     (action >>= next).outcome heap =
-      match action.outcome heap with
+      match (motive := _ → Option (Except Stop β × Heap)) action.outcome heap with
       | some (.ok value, middle) => (next value).outcome middle
       | some (.error stop, middle) => some (.error stop, middle)
       | none => none := by
@@ -281,7 +281,7 @@ theorem outcome_bind {α β : Type} (action : EvalM α) (next : α → EvalM β)
 
 theorem outcome_map {α β : Type} (function : α → β) (action : EvalM α) (heap : Heap) :
     (function <$> action).outcome heap =
-      match action.outcome heap with
+      match (motive := _ → Option (Except Stop β × Heap)) action.outcome heap with
       | some (.ok value, middle) => some (.ok (function value), middle)
       | some (.error stop, middle) => some (.error stop, middle)
       | none => none := by

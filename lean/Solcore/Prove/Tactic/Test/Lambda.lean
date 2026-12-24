@@ -83,7 +83,8 @@ theorem apply1_closure (fn : Closure) (x : Word) (h : Heap) :
 /-- `run0` falls through, so it returns unit whatever unit value the closure returns. -/
 theorem run0_closure (fn : Closure) (h : Heap) :
     (applyFunction p Run0.instantiation [] [.closure fn]).outcome h =
-      match (closureStep evalFunctionStatements p fn []).outcome
+      match (motive := _ → Option (Except Stop Value × Heap))
+          (closureStep evalFunctionStatements p fn []).outcome
           ⟨h.cells ++ [cell (.function .unit .unit) (.closure fn),
             cell (.function .unit .unit) (.closure fn), cell .unit .unit], h.evm⟩ with
       | some (.ok _, k) => some (.ok .unit, k)
