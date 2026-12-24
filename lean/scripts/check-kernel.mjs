@@ -1,5 +1,5 @@
-// The proof policy of the protected modules: the roots below and every module of the project
-// they import. Two checks:
+// The proof policy of the protected modules: the roots in kernel-roots.json and every module of
+// the project they import. Two checks:
 //   1. the source of each protected file has none of the forbidden words or forms;
 //   2. `scripts/kernel-policy.lean` checks the built modules: every constant they declare
 //      reaches no assumption beyond Lean's three, and every theorem reaches no project constant
@@ -16,27 +16,11 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
 const root = join(fileURLToPath(new URL("..", import.meta.url)));
-const kernelRoots = [
-  "Solcore/Abi",
-  "Solcore/Abi.lean",
-  "Solcore/Core",
-  "Solcore/Util",
-  "Solcore/ContractRuntime",
-  "Solcore/Resolved",
-  "Solcore/Resolved.lean",
-  "Solcore/SourceSemantics",
-  "Solcore/SourceSemantics.lean",
-  "Solcore/Synthesis/Source/ScalarMeaning",
-  "Solcore/TypeSystem",
-  "Solcore/TypeSystem.lean",
-  "Solcore/Frontend",
-  "Solcore/Frontend.lean",
-  "Solcore/Syntax",
-  "Solcore/Workspace",
-  "Solcore/Workspace.lean",
-  "Solcore/Evm",
-  "Solcore/Prove",
-];
+const kernelRoots = JSON.parse(readFileSync(new URL("kernel-roots.json", import.meta.url), "utf8"));
+if (!Array.isArray(kernelRoots) || !kernelRoots.length ||
+    !kernelRoots.every((path) => typeof path === "string" && path.length > 0)) {
+  throw new Error("kernel-roots.json must list one or more protected paths");
+}
 // Library roots of the project; an import of another root is Lean's toolchain.
 const projectLibraries = ["Solcore", "Tests", "SolStd", "SolcoreSource", "SolcoreSourceChecked",
   "SolcoreSourcePublished"];

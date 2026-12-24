@@ -98,6 +98,13 @@ It rejects dependencies marked unsafe or partial by the kernel. An unused axiom 
 fresh name is allowed. An opaque logical definition can still have a different executable
 implementation. The check gives no guarantee about that implementation.
 
+A theorem may depend on this library only in the modules of
+[`kernel-roots.json`](../../scripts/kernel-roots.json). For each constant outside the listed
+project modules, the checker looks at the module that declares it. If that module's root is
+`Solcore`, `SolcoreSource` or `Tests`, it must be a listed file or lie under a listed directory.
+A module that `scripts/check-kernel.mjs` covers only because a listed one imports it is refused
+too. The error names the module and shows the path from the theorem.
+
 Replay checks the module's declarations against its built imports with kernel checking on.
 It skips unsafe and partial declarations, but the script checks all names for clashes with
 imports. Only two theorems with matching signatures can share a name. When replay reuses
