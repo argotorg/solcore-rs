@@ -256,9 +256,11 @@ a stronger premise that implies that one.
 
 It splits on `require`, comparisons and checked arithmetic, as in the Vault's methods, and on a
 `bool` parameter. It refuses a run that stops anywhere else (a loop, a call with no law, a
-`match` over another value) with the term it stopped at. The search is bounded by 64 steps on
-one path, by `solcore.outcomes.maxSteps` steps over all paths (128 unless set) and by
-`maxHeartbeats`. A method of the size of the ERC20 example's `transferFrom` is not derived; its
+`match` over another value) with the term it stopped at. The search allows 64 steps on one path
+and `solcore.outcomes.maxSteps` steps over all paths (128 unless set). The command checks
+`maxHeartbeats` during the search and while building the declarations. Each bound fails with a
+message. Heartbeats count allocations, so these bounds do not limit elapsed time.
+A method of the size of the ERC20 example's `transferFrom` is not derived; its
 theorems are written by hand, as that example's `Main/Transfer.lean` does.
 A parameter of a type other than `word`, `bool`, `uint256` and `address` needs a form
 (`solcore_parameter_form T => f`). The commands are in `Tactic/Paths.lean`,
