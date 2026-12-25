@@ -34,7 +34,7 @@ contract Counter {
 | Keccak hashing | For Solidity’s `keccak256`, use `keccak256_(data)` on bytes in memory or `keccakLit("abc")` on a string literal at compile time. |
 | Mappings | Declare `balances: mapping(address => uint256);`. Read and write `balances[who]`. Mappings can nest. |
 | Structs | Write `struct Point { x: uint256; y: uint256; }`. Build a value with `Point(a, b)` and access its fields with `p.x` and `p.y`. |
-| Reverting | Use `require(cond, "message")` or `revertWithError("message")` from std. The revert data is the message bytes, without Solidity’s `Error(string)` envelope. |
+| Reverting | Use `require(cond, "message")` or `revertWithError("message")` from std. The revert data is the message bytes, without Solidity’s `Error(string)` envelope. For `require(cond)` without a message, write `if (!cond) { revertEmpty(); }`. That revert has no data. |
 | Inline assembly | Use `assembly { ... }` for Yul. For example, `let value: word;` can receive the result of `value := callvalue()` inside the block. |
 
 ## What differs
@@ -54,6 +54,7 @@ contract Counter {
 | Visibility | With generated dispatch, `public` exposes a contract function. Omit it for a helper. Write a getter explicitly, as in `read()`. Use `export` to control which names other modules can import. |
 | Runtime entry | A contract function named `main()` supplies the runtime itself. It cannot take arguments or coexist with another public method or a fallback. |
 | ABI | `std.dispatch` routes calls by four-byte selector. `returns (uint256, bool)` gives two outputs. `returns ((uint256, bool))` gives one tuple. A user-defined data type with one constructor maps to a tuple of its fields. Multi-variant types can use Solcore’s `sum(...)` signature. |
+| Rejected calls | std reverts with a four-byte error where Solidity reverts without data: `NonPayableReceivedValue()` for value sent to a method without `payable`, `ABIInputTruncated()` for calldata shorter than the arguments, `DirtyHigherBitsForAddress()` for an `address` argument that does not fit in 160 bits, and `NoSelectorMatchedWithoutFallback()` for an unknown selector in a contract without `fallback()`. Reading an `address` field whose stored word does not fit in 160 bits reverts with `DirtyHigherBitsForAddress()` too. |
 | Nested tuples | The ABI flattens `(A, (B, C))` to `(A, B, C)`. Use `(A, TupleValue<(B, C)>)` to preserve the inner tuple. |
 | Interfaces and external calls | Import `std.external`. `interface IToken { function transfer(to: address, amount: uint256) returns (bool); }` declares another contract’s functions, and `IToken(addr).transfer(to, amount)` calls one. The call sends no value. If it fails, the caller reverts with the same data. `contract C satisfies IToken` checks the public functions of `C` against the interface. |
 | Integer widths | std provides `uint256`. Use `import * from std.unsigned;` for `uint8`, `uint16`, `uint32`, `uint64` and `uint128`. `std.signed` provides signed integers at those widths plus `int256`. |
