@@ -210,8 +210,10 @@ class NativeTests(unittest.TestCase):
     """Run native packaging with stand-ins for the compiler and Lake."""
 
     LOADERS = ("proofs/.solcore/Sol/Main.lean", "proofs/.solcore/StdProofs/.solcore/SolStd/Std.lean")
-    MODULES = {"lean": ["Solcore/Prove/Project/Load"],
-               "std/proofs": ["StdProofs", "StdProofs/Law", "SolStd/Std"]}
+    STD_MODULES = {"lean": ["Solcore/Prove/Project/Load"],
+                   "std/proofs": ["StdProofs", "StdProofs/Law", "SolStd/Std"]}
+    EXTRA_MODULES = ["Solcore/Abi/StaticWord", "Solcore/Core/Host"]
+    MODULES = dict(STD_MODULES, lean=STD_MODULES["lean"] + EXTRA_MODULES)
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -232,6 +234,9 @@ class NativeTests(unittest.TestCase):
             "lean/Tests/Example/lake-manifest.json": '{"packages": [{"dir": "../.."}]}\n',
             "lean/lakefile.lean": "import Lake\n",
             "lean/Solcore.lean": "import Lean\n",
+            "lean/Solcore/Abi/StaticWord.lean": "import Solcore.Core.Host\n",
+            "lean/Solcore/Core/Host.lean": "",
+            "lean/Solcore/Prove/Project/Load.lean": "",
             "lean/scripts/check-project-proofs.lean": "import Lean.Replay\n",
         }.items():
             (self.root / name).parent.mkdir(parents=True, exist_ok=True)
@@ -243,6 +248,7 @@ class NativeTests(unittest.TestCase):
         self.env = {"CARGO_TARGET_DIR": str(work / "target"), "SOLCORE_STD": str(work / "elsewhere")}
         self.commands = []
         self.lake_version = "Lake version 5.0.0-src+abc1234 (Lean version 4.37.0)"
+        self.no_build_status = 0
         self.project_stdout = "✔ [10/12] Built Sol.Main (1.5s)\n"
         self.project_stderr = "✔ [12/12] Built Main (1.2s)\nsolcore prove: built 1 proof file\n"
         self.project_status = 0
@@ -274,21 +280,25 @@ class NativeTests(unittest.TestCase):
             "depHash": "c4d65ca4a9bc677a",
         }
 
-    def fake_builds(self):
+    def fake_module(self, name, module):
         imported = self.payload / "lean/.lake/build/lib/lean/Solcore/Prove/Load.olean"
-        for name, modules in self.MODULES.items():
+        build = self.payload / name / ".lake/build"
+        for path, contents in self.module_files(module).items():
+            file = build / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(contents)
+        source = f".solcore/{module}" if module == "SolStd/Std" else module
+        trace = self.module_trace(f"{self.payload}/{name}/{source}.lean")
+        (build / f"lib/lean/{module}.trace").write_text(json.dumps(trace))
+        release.write_json(build / f"ir/{module}.setup.json",
+                           {"importArts": {"Solcore.Prove.Load": [[str(imported)]]}})
+
+    def fake_builds(self):
+        for name, modules in self.STD_MODULES.items():
             package = self.payload / name
             lake = package / ".lake"
             for module in modules:
-                for path, contents in self.module_files(module).items():
-                    file = lake / "build" / path
-                    file.parent.mkdir(parents=True, exist_ok=True)
-                    file.write_text(contents)
-                source = f".solcore/{module}" if module == "SolStd/Std" else module
-                trace = self.module_trace(f"{self.payload}/{name}/{source}.lean")
-                (lake / f"build/lib/lean/{module}.trace").write_text(json.dumps(trace))
-                release.write_json(lake / f"build/ir/{module}.setup.json",
-                                   {"importArts": {"Solcore.Prove.Load": [[str(imported)]]}})
+                self.fake_module(name, module)
             (lake / "config").mkdir()
             (lake / "config/lakefile.olean").write_text(str(self.payload))
             (lake / "package-overrides.json").write_text(str(self.payload))
@@ -316,12 +326,27 @@ class NativeTests(unittest.TestCase):
         elif command[1:] == ["prove"] and cwd == self.payload / "std":
             self.fake_builds()
             out = "✔ [1/2] Built Solcore.Prove.Project.Load\n✔ [2/2] Built StdProofs\n"
+        elif command[:3] == ["lake", "build", "--no-build"]:
+            lake = cwd / ".lake"
+            self.assertEqual([p.name for p in lake.iterdir()], ["build"])
+            self.assertFalse(list((lake / "build").rglob("*.setup.json")))
+            trace = release.read_json(lake / "build/lib/lean/Solcore/Abi/StaticWord.trace")
+            self.assertEqual(trace["log"], [])
+            (lake / "config").mkdir()
+            (lake / "config/lakefile.olean").write_text(str(self.payload))
+            (cwd / "lake-manifest.json").write_text(str(self.payload))
+            status = self.no_build_status
+        elif command[:2] == ["lake", "build"]:
+            self.assertTrue((cwd / ".lake/config").is_dir())
+            for module in self.EXTRA_MODULES:
+                self.fake_module("lean", module)
         elif command[1:] == ["prove"]:
             self.assertEqual((cwd / "solcore.toml").read_text(), '[package]\nname = "example"\n')
             self.assertFalse((self.payload / "std/proofs/.solcore").exists())
             self.assertFalse((self.payload / "std/proofs/lake-manifest.json").exists())
             for name, modules in self.MODULES.items():
                 build = self.payload / name / ".lake/build"
+                self.assertEqual([p.name for p in build.parent.iterdir()], ["build"])
                 self.assertFalse(list(build.rglob("*.setup.json")))
                 for module in modules:
                     trace = release.read_json(build / f"lib/lean/{module}.trace")
@@ -356,7 +381,7 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(set(info), {*self.metadata, "target", "rustc", "e2e", "lean_toolchain",
                                     "built_lean_modules", "built_std_proof_files"})
         self.assertEqual(info["lean_toolchain"], "leanprover/lean4:v4.37.0")
-        self.assertEqual(info["built_lean_modules"], 1)
+        self.assertEqual(info["built_lean_modules"], len(self.MODULES["lean"]))
         self.assertEqual(info["built_std_proof_files"], 3)
         extracted = self.root.parent / "extracted"
         release.unpack(archive, extracted)
@@ -480,15 +505,30 @@ class NativeTests(unittest.TestCase):
         self.assertFalse((self.payload / "release.json").exists())
         self.assertFalse(list(self.output.iterdir()))
 
-    def test_proves_std_then_the_template_outside_the_checkout(self):
+    def test_proving_targets_include_root_files_and_exclude_test_components(self):
+        for name in ("Abi.lean", "Evm/TestCase.lean", "Evm/Tests.lean", "Prove/Project/Test/Load.lean"):
+            path = self.root / "lean/Solcore" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        self.assertEqual(release.proving_targets(self.root), [
+            "+Solcore.Abi", "+Solcore.Abi.StaticWord", "+Solcore.Evm.TestCase", "+Solcore.Prove.Project.Load"])
+
+    def test_missing_proving_sources_reject_an_empty_target_list(self):
+        with self.assertRaisesRegex(release.ReleaseError, "No proving modules"):
+            release.proving_targets(self.payload)
+
+    def test_builds_std_and_checks_the_proving_modules_before_the_template(self):
         self.build()
         self.assertEqual(self.commands[1][:2], (["lake", "--version"], self.root / "std/proofs"))
         self.assertEqual(self.commands[2][0][:2], ["cargo", "build"])
-        [(std, std_root, std_env), (create, parent, create_env), (command, cwd, env)] = [
-            entry for entry in self.commands if entry[0][1] in ("new", "prove")]
+        [(std, std_root, std_env), build, check, (create, parent, create_env), (command, cwd, env)] = [
+            entry for entry in self.commands if entry[0][1] in ("new", "prove") or entry[0][:2] == ["lake", "build"]]
         compiler = str(self.payload / "solcore")
         self.assertEqual(std, [compiler, "prove"])
         self.assertEqual(std_root, self.payload / "std")
+        targets = ["+Solcore.Abi.StaticWord", "+Solcore.Prove.Project.Load"]
+        self.assertEqual(build, (["lake", "build", *targets], self.payload / "lean", std_env))
+        self.assertEqual(check, (["lake", "build", "--no-build", *targets], self.payload / "lean", std_env))
         self.assertEqual(create, [compiler, "new", str(cwd)])
         self.assertEqual(parent, cwd.parent)
         self.assertEqual(command, [compiler, "prove"])
@@ -496,6 +536,13 @@ class NativeTests(unittest.TestCase):
         for process_env in (std_env, create_env, env):
             self.assertNotIn("SOLCORE_STD", process_env)
             self.assertEqual(process_env["LAKE_NO_CACHE"], "true")
+
+    def test_stale_proving_module_stops_packaging(self):
+        self.no_build_status = 3
+        with self.assertRaisesRegex(release.ReleaseError, "lake build --no-build"):
+            self.build()
+        self.assertFalse((self.payload / "release.json").exists())
+        self.assertFalse(list(self.output.iterdir()))
 
     def test_missing_ir_is_an_incomplete_build(self):
         self.fake_builds()

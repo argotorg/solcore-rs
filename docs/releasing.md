@@ -130,10 +130,12 @@ python3 scripts/release.py prepare --output target/releases/primary
 
 The command runs formatting, Clippy, workspace tests including native LSP
 protocol tests, and documentation checks. It builds native release executables
-with `--locked` and runs `solcore prove` in the archive's std. Outside the checkout
-it runs `solcore new` and `solcore prove`. Packaging fails if the project rebuilds
-the Lean library or std's proofs. Allow about 25 extra minutes for the native
-build and about 750 MiB more per archive.
+with `--locked` and runs `solcore prove` in the archive's std. In the archive's
+`lean/` it builds every library module under `Solcore.Abi`, `Solcore.Evm` and
+`Solcore.Prove` that is not a test. Outside the checkout it runs `solcore new` and
+`solcore prove`. Packaging fails if Lake would rebuild one of those modules from the
+files that ship, or if the project rebuilds the Lean library or std's proofs. Allow
+about 40 extra minutes for the native build and about 800 MiB more per archive.
 
 The command also installs locked npm dependencies, tests and
 builds both WASM workers, runs browser execution tests, validates a Cloudflare
@@ -151,7 +153,8 @@ part of the portable host build command.
 Each native archive includes `solcore`, `solcore-fmt`, the compatibility commands
 `solcore-driver`/`solcore-lsp`, std, the Lean library in `lean/`, license, README and provenance.
 Keep `std/` and `lean/` next to the executable, including `std/proofs/.lake/build`
-and `lean/.lake/build`. The archive omits Lake's setup files. The build traces
+and `lean/.lake/build`: they hold std's proofs and the library modules the command
+builds, with their imports. The archive omits Lake's setup files. The build traces
 contain no log and name sources under `/solcore`. One built file,
 `std/proofs/.lake/build/lib/lean/SolStd/Std.olean`, holds the path of the
 directory where the archive was built. The file `release.json` records the source `commit`,

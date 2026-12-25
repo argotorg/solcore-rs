@@ -236,6 +236,34 @@ def build_std_proofs(payload, suffix, env):
     run(payload / ("solcore" + suffix), "prove", cwd=payload / "std", env=env)
 
 
+def proving_targets(payload):
+    """List the library modules under the roots a proof project imports from, tests aside, as Lake targets."""
+    lean = payload / "lean"
+    targets = []
+    for name in ("Abi", "Evm", "Prove"):
+        root = lean / "Solcore" / name
+        for path in (root.with_suffix(".lean"), *root.rglob("*.lean")):
+            parts = path.relative_to(lean).with_suffix("").parts
+            if path.is_file() and not {"Test", "Tests"}.intersection(parts):
+                targets.append("+" + ".".join(parts))
+    # Without targets Lake builds the whole library.
+    require(targets, f"No proving modules found in {lean}")
+    return sorted(targets)
+
+
+def build_proving_modules(payload, targets, env):
+    """Build the modules and their imports in the archive layout."""
+    run("lake", "build", *targets, cwd=payload / "lean", env=env)
+
+
+def check_proving_modules(payload, targets, env):
+    """Stop if Lake would rebuild one of the modules from the cleaned build."""
+    try:
+        run("lake", "build", "--no-build", *targets, cwd=payload / "lean", env=env)
+    except subprocess.CalledProcessError as error:
+        raise ReleaseError("lake build --no-build failed: Lake would rebuild a library module of the archive") from error
+
+
 def check_proof_output(output):
     for module in re.findall(r"\bBuilt[ \t]+([\w.]+)", output):
         if module.partition(".")[0] in {"Solcore", "SolcoreSource", "StdProofs", "SolStd"}:
@@ -371,9 +399,14 @@ def build_native(root, output, metadata, epoch, env, e2e):
     run(payload / ("solcore-fmt" + suffix), "--version", cwd=smoke, env=smoke_env)
     run(payload / ("solcore" + suffix), "lsp", "--version", cwd=smoke, env=smoke_env)
     build_std_proofs(payload, suffix, smoke_env)
+    targets = proving_targets(payload)
+    build_proving_modules(payload, targets, smoke_env)
+    clean_proof_outputs(root, payload)
+    remove_proof_paths(payload)
+    # Each check starts from the build files that ship; a Lake run leaves its configuration in the payload.
+    check_proving_modules(payload, targets, smoke_env)
     clean_proof_outputs(root, payload)
     # Prove the template against the same build files that ship in the archive.
-    remove_proof_paths(payload)
     check_proof_project(payload, suffix, smoke_env)
     clean_proof_outputs(root, payload)
     # Stop if proving the template wrote the payload path back into either build.
