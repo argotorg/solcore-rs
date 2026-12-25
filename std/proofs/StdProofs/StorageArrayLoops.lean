@@ -10,8 +10,8 @@ import Solcore.Prove.Tactic.Loop
 (`CanWrite<storage(array($0))>.write`, and `CanStore.store` and `StorageCopy<array($0)>.copySlot`,
 which call it) and the assignment of a memory array to a storage array (`storeArrayLit`).
 
-`a = b` copies `b` into `a`: nothing when they are the same array; else `a`'s length becomes `b`'s
-(`setLength`, `resizeState`) and a `for` loop copies each element with the element's `copySlot`.
+`a = b` does nothing when the arrays are the same. Otherwise it stores `b`'s length at `a`'s slot
+(`setLength`, `resizeState`), then a `for` loop copies each element with the element's `copySlot`.
 The loop is named by `solcore_loop` and has a law of its own, proved by `evalLoop_induction` as
 `Clear.lean` does: from any cells holding the two arrays, the length and `i = 0`, it copies the
 elements in order (`copyElems`). A read of the source after earlier writes reads what they wrote,

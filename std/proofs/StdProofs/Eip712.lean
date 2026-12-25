@@ -2,7 +2,8 @@ import StdProofs.Calls
 
 /-! `std.eip712`: `eip712DomainSeparator` hashes the domain's type hash and its four fields, five
 words laid out above the free pointer, and `eip712Digest` hashes `0x19 0x01`, the domain separator
-and the struct hash, written over each other from the free pointer. Neither moves the free pointer. -/
+and the struct hash, written over each other from the free pointer. Neither moves the free pointer
+when it is at least 96. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval UnitABI
@@ -49,8 +50,8 @@ local notation "w64" => Word.ofNatModulo 64
 local notation "w96" => Word.ofNatModulo 96
 local notation "w128" => Word.ofNatModulo 128
 
-/-- Five words at the free pointer, after `get_free_memory` read it: the layout of
-`eip712DomainSeparator`'s and `p256verify`'s input. -/
+/-- Five words at the free pointer after `get_free_memory` reads it, for `eip712DomainSeparator`
+and for `p256verify` before it clears the scratch word at 0. -/
 def fiveWords (a b c d e : Word) (s : Evm.State) : Evm.State :=
   storeAt (storeAt (storeAt (storeAt (storeAt (grow s 96) (freePtr s).val a) ((freePtr s).add w32).val b)
     ((freePtr s).add w64).val c) ((freePtr s).add w96).val d) ((freePtr s).add w128).val e
@@ -64,8 +65,7 @@ def domainSeparator (name version chainId contract : Word) : Word :=
   Evm.hashBytes (Evm.wordBytes eip712DomainTypeHash ++ Evm.wordBytes name ++ Evm.wordBytes version ++
     Evm.wordBytes chainId ++ Evm.wordBytes contract)
 
-/-- The state `eip712DomainSeparator` leaves: its five words above the free pointer, which it does
-not move. -/
+/-- The state `eip712DomainSeparator` leaves: its five words from the old free pointer. -/
 def domainState (name version chainId contract : Word) (s : Evm.State) : Evm.State :=
   grow (fiveWords eip712DomainTypeHash name version chainId contract s) ((freePtr s).val + 160)
 
@@ -137,7 +137,7 @@ def digestPrefix : Word := Word.ofNatModulo (0x1901 * 2 ^ 240)
 def eip712DigestOf (separator structHash : Word) : Word :=
   Evm.hashBytes ([0x19, 0x01] ++ Evm.wordBytes separator ++ Evm.wordBytes structHash)
 
-/-- The three writes of `eip712Digest` above the free pointer, which it does not move. -/
+/-- The three writes of `eip712Digest` from the old free pointer. -/
 def digestWrites (separator structHash : Word) (s : Evm.State) : Evm.State :=
   storeAt (storeAt (storeAt (grow s 96) (freePtr s).val digestPrefix) ((freePtr s).add (Word.ofNatModulo 2)).val
     separator) ((freePtr s).add (Word.ofNatModulo 34)).val structHash

@@ -3,9 +3,9 @@ import Sol.Main
 
 /-! `tests/e2e/abi-encode-types`, the module `abi_encode_types` of `Sol.Main` (its contract
 `AbiEncodeTypes`): `abi_encode` of a `uint256`, a `bool` and an `address`, each a `memory<bytes>`
-at the free pointer holding the one word. `encPair` (`abi_encode` of a pair), `encStr` (a
-`memory<string>` from a literal) and `encArr` (a `DynArray` literal and its encoder) are not proved
-here. -/
+at the old free pointer. `wordEncoded` writes the word, then the length, then the new free pointer.
+`encPair` (`abi_encode` of a pair), `encStr` (a `memory<string>` from a literal) and `encArr` (a
+`DynArray` literal and its encoder) are not proved here. -/
 namespace Solcore.Prove.E2ETest.AbiEncodeTypes
 open StdLaws SourceSemantics Dynamic Eval UnitABI
 open Core (Word wordModulus)

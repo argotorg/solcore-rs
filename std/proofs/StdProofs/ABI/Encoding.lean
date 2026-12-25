@@ -184,7 +184,7 @@ elab_rules : command
     solcore_run $label:ident [$(field label `value):ident, $(field label `run):ident]))
 
 /-- `ABITuple<t>` over the encode node `a` of `t` and the tuple's attribs node: static content in
-place, dynamic content behind an offset word at `tail`. -/
+place, or an offset written at the head, then dynamic content encoded at `tail`. -/
 elab "solcore_abi_encode_tuple " a:ident " from " attribs:ident " as " label:ident : command => do
   nodeAttrs label attribs
   let st ← staticOf a
@@ -270,9 +270,9 @@ elab "solcore_abi_encode_tuple_value " a:ident " using " tuple:ident " from " at
         (.ok (.word ($(field label `run) x base off tail h.evm).1)) ($(field label `run) x base off tail h.evm).2 := by
     $proof:tactic))
 
-/-! `memory<string>` and `memory<bytes>`: `encodeIntoFromBytesLike` writes the offset word at the
-head, copies the length word and the bytes to `tail` with MCOPY, and zeroes the padding up to a
-multiple of 32 with `zeroize_memory`'s CALLDATACOPY from past calldata's end. -/
+/-! `memory<string>` and `memory<bytes>`: `encodeIntoFromBytesLike` reads the length, writes the
+offset word at the head, then copies `length + 32` bytes, a sum in word arithmetic, from the source
+to `tail` with MCOPY. `zeroize_memory` fills the padding by CALLDATACOPY from `calldatasize`. -/
 
 /-- `round_up_to_mul_of_32`: `(v + 31) & ~31`. -/
 def roundUp32 (v : Word) : Word := (v.add (Word.ofNatModulo 31)).bitAnd (Word.ofNatModulo 31).bitNot
@@ -305,7 +305,8 @@ theorem bytesLikeMcopy_law (a b c : Word) (h : Heap) (fits : max a.val b.val + c
   rw [nextState_of step]
   solcore_opcode OpMcopy fuel 0 [step]
 
-/-- `zeroize_memory d n`: CALLDATACOPY of `n` bytes from calldata's end, which reads zeros. -/
+/-- `zeroize_memory d n`: CALLDATACOPY of `n` bytes from `calldatasize`, which reads zeros when
+calldata is shorter than `2^256` bytes. -/
 theorem bytesLikeZero_law (d n : Word) (h : Heap) (fits : d.val + n.val ≤ wordModulus) :
     CallOutcome (applyFunction p ZeroizeMemory.instantiation [] [.word d, .word n]) h
       (.ok .unit) (nextState (Evm.calldatacopy d (Evm.calldatasize h.evm) n h.evm) h.evm) := by

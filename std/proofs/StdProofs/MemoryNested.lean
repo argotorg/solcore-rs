@@ -3,7 +3,7 @@ import StdProofs.Clear
 import Solcore.Prove.Tactic.Loop
 
 /-! `newNestedArray<t>(n)`: a new `memory(DynArray(memory(t)))` of `n` elements, each the pointer
-`0x60` (the empty array). `newArrayP` allocates the array, zeroed, with its length word; a `for`
+`0x60`. `newArrayP` allocates the array, zeroed, with its length word; a `for`
 loop then writes `0x60` into each element.
 
 The loop has a law of its own, proved by `evalLoop_induction` (as `Clear.lean`'s): from any cells

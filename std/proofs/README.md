@@ -135,8 +135,8 @@ types, tested in `tests/proofs/std-laws`' `StdProofsTest/Dispatch.lean`.
 `ABI/MemoryReader`'s `solcore_abi_memory_reader` and `solcore_abi_memory_word_decode` decode at std's `MemoryWordReader`, used in `WidthsMemory` at `uint8` to `uint128` and `int8` to `int256`, and `solcore_signed_shifts` gives the signed shifts at the amounts `uint8` to `uint128`.
 `StorageArrays` and `StorageBytes` hold storage arrays of one-slot elements, mappings' reads, short storage strings and bytes and `memref` at `uint256`, tested in `StdProofsTest/Storage.lean`, and `solcore_storage_generic_fns` gives `storeGeneric` and `loadGeneric` at a data type, tested on LightSwitch's `Switch` in `tests/proofs/playground-derived`.
 ABI encoding composes at pairs, `ABITuple` and `TupleValue` in `ABI/Encoding`, where a node's `run`
-gives the heads written in place, the offset word and the tail with its length word and zeroed
-padding; the calldata readers' copies and array heads are in `ABI/Readers`.
+gives the writes in order, including the offset write, copy and padding for a bytes-like value.
+The calldata readers' copies and array heads are in `ABI/Readers`.
 `ABIGeneric` holds ABIGeneric's sum codecs, `encodeVariant`, `abiSumReader` and `Generic`'s ABI defaults, and `TupleValue`'s ABI impls, as commands whose laws take their callees' laws as premises, tested in `StdProofsTest/ABIGeneric.lean`.
 Every decode node states its outcome in one form (`ABI/Decode`): `L.read s ptr off`, the value or the
 revert and the state after, and `L.reads`, its law under `L.fits`; a static node also keeps its
@@ -152,10 +152,10 @@ over `solcore_abi_element_pair`, `solcore_abi_decode_element_pair` and
 `ABI/Decoding` too, and `TupleValue` over its `ABITuple` in `ABIGeneric`
 (`solcore_abi_decode_tuple_value`), tested in `StdProofsTest/DecodeRead.lean`.
 `ABI/Canonical` states the canonical ABI encoding of words, bytes-like values, pairs and tuples
-(`Arg`, `canonicalCall`) and proves that each decode node reads it back (`Canon`): the values, in
-memory from the free pointer (`HoldsBytes`). A row with a bytes-like argument takes such calldata
-(`Entry/Codec`), and its entry theorem takes the bytes; its method takes a pointer and the premise
-that memory holds the bytes there.
+(`Arg`, `canonicalCall`) and proves that the corresponding decode nodes read it back under `Canon`'s
+premises, with bytes-like values in memory from the free pointer (`HoldsBytes`). A row with a
+bytes-like argument takes such calldata (`Entry/Codec`), and its entry theorem takes the bytes;
+its method takes a pointer and the premise that memory holds the bytes there.
 `ABI/Arrays` proves `memory<uint256[]>`'s `encodeInto` and `decode`, two `for` loops, by their loops' own laws (`solcore_loop`), tested in `StdProofsTest/ABIArrays.lean`.
 Calldata arrays' decode and reads by index (`solcore_calldata_array`, `solcore_calldata_dynarray`) and slices
 (`solcore_slices`) are commands a project runs at its own element and base types, as `StdProofsTest/CalldataArrays.lean`

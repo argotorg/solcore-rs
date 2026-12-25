@@ -99,9 +99,9 @@ end
 /-- The state `concat(x, y)` leaves for `x = memory_ref(px, lx)` and the `memory<bytes>` `y` at `o`,
 whose length word is `L`: `32 + lx + L` bytes allocated at the free pointer, the length `lx + L`
 stored there, then `lx` bytes copied from `px` and `L` bytes from `o + 32`, each read after the
-writes before it. The copies are `x`'s and `y`'s bytes when their sources lie apart from the output,
-which starts at the free pointer; `concatRefBytes_law` does not ask that, and in the typed calls
-both sources lie below the free pointer. -/
+writes before it. The copies are `x`'s and `y`'s bytes when their sources lie apart from the output
+and the free-pointer word at 64. `concatRefBytes_law` does not ask that; the premises of
+`callOrRevertAddress_returns` and `callOrRevertUnit_returns` give it. -/
 def concatRefBytesState (px lx o : Word) (s : Evm.State) : Evm.State :=
   let L := Evm.readWord s.memory o.val
   copyState (grow (copyState (storeAt (allocState true (((Word.ofNatModulo 32).add lx).add L) (grow s (o.val + 32)))
@@ -112,8 +112,8 @@ section
 variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
 include ext
 
-/-- `concat(memory_ref(px, lx), y)` of the `memory<bytes>` `y` at `o`, which lies below the free
-pointer and above the scratch words. -/
+/-- `concat(memory_ref(px, lx), y)` of the `memory<bytes>` `y` at `o`, whose length word lies below
+the free pointer and above the scratch words. -/
 theorem concatRefBytes_law (px lx o : Word) (h : Heap) (low : 96 ≤ o.val)
     (below : o.val + 32 ≤ (freePtr h.evm).val) (src : px.val + lx.val ≤ wordModulus)
     (ok : (freePtr h.evm).val + 32 + lx.val + (Evm.readWord h.evm.memory o.val).val < wordModulus) :
@@ -173,8 +173,8 @@ def selectorBufferState (sel : Word) (s : Evm.State) : Evm.State :=
 def typedEncodeFrom (sel : Word) (s : Evm.State) : Evm.State :=
   grow (selectorBufferState sel s) ((freePtr s).val + 32)
 
-/-- The state before the CALL, for the arguments' encoding `run`: the selector's four bytes and the
-encoding `concat`ed at the free pointer after the encoding. -/
+/-- The state before the CALL, for the arguments' encoding `run`: after `run`, `concat` copies four
+bytes from the selector's buffer, then the bytes from the arguments' buffer. -/
 def typedPayloadState (run : Evm.State → Word × Evm.State) (sel : Word) (s : Evm.State) : Evm.State :=
   concatRefBytesState ((freePtr s).add (Word.ofNatModulo 32)) (Word.ofNatModulo 4)
     (freePtr (typedEncodeFrom sel s)) (run (typedEncodeFrom sel s)).2
@@ -205,7 +205,7 @@ theorem add32_sub (a : Word) : (a.add (Word.ofNatModulo 32)).sub a = Word.ofNatM
   rw [Nat.add_mod_mod, show wordModulus - a.val + (a.val + 32) = wordModulus + 32 by have := a.isLt; omega]
   rfl
 
-/-- `freePtr` after the selector's buffer: 64 bytes up. -/
+/-- `freePtr` after the selector's buffer: the old pointer plus 64 in word arithmetic. -/
 theorem freePtr_selectorBufferState (sel : Word) (s : Evm.State) (low : 96 ≤ (freePtr s).val) :
     freePtr (selectorBufferState sel s) = (freePtr s).add (Word.ofNatModulo 64) := by
   unfold selectorBufferState
@@ -217,7 +217,7 @@ theorem lengthWord_selectorBufferState (sel : Word) (s : Evm.State) :
   simp only [selectorBufferState, storeAt]
   rw [Evm.readWord_writeWord_disjoint _ _ _ _ (by omega), Evm.readWord_writeWord]
 
-/-- `concat`'s buffer: the free pointer moves past it. -/
+/-- `concat` adds the buffer size to the free pointer in word arithmetic. -/
 theorem freePtr_concatRefBytesState (px lx o : Word) (s : Evm.State) (low : 96 ≤ (freePtr s).val) :
     freePtr (concatRefBytesState px lx o s) =
       (freePtr s).add (((Word.ofNatModulo 32).add lx).add (Evm.readWord s.memory o.val)) := by
@@ -235,7 +235,7 @@ theorem lengthWord_concatRefBytesState (px lx o : Word) (s : Evm.State) :
   rw [readWord_copyState_disjoint _ _ _ _ _ (by omega)]
   exact Evm.readWord_writeWord _ _ _
 
-/-- One address's encoding: the free pointer moves 64 bytes up. -/
+/-- Encoding one address adds 64 to the free pointer in word arithmetic. -/
 theorem freePtr_typedArgsAddress (a : Word) (s : Evm.State) :
     freePtr (TypedArgsAddress.run a s).2 = ((freePtr s).add (Word.ofNatModulo 32)).add (Word.ofNatModulo 32) := by
   simp only [TypedArgsAddress.run, resultRun]
@@ -264,8 +264,8 @@ def typedCallState (run : Evm.State → Word × Evm.State) (target sel : Word) (
 
 /-! ### The payload, for any encoding of the arguments
 
-`run` encodes the arguments from the state after the selector's buffer: it leaves their bytes at
-that state's free pointer, `n` long, and moves the free pointer `k` bytes on. -/
+`run` starts after the selector's buffer. `writes` gives the length word `n` at that state's free
+pointer and `moves` gives the new free pointer `k` bytes on. -/
 
 theorem payloadLength_of (run : Evm.State → Word × Evm.State) (sel : Word) (s : Evm.State) (n : Nat)
     (writes : Evm.readWord (run (typedEncodeFrom sel s)).2.memory (freePtr (typedEncodeFrom sel s)).val =
@@ -314,7 +314,8 @@ theorem writes_address (a sel : Word) (s : Evm.State) (low : 96 ≤ (freePtr s).
   have e := freePtr_typedEncodeFrom_val sel s low (by omega)
   exact lengthWord_typedArgsAddress _ _ (by rw [e]; omega)
 
-/-- `abi_encode(())` as a run: no bytes, the length word 0 at the free pointer. -/
+/-- `abi_encode(())` as a run: it writes length 0 at the old free pointer, then the new pointer
+at 64. -/
 def unitRun (s : Evm.State) : Word × Evm.State := (freePtr s, unitEncoded s)
 
 theorem moves_unit (sel : Word) (s : Evm.State) (low : 96 ≤ (freePtr s).val)
@@ -607,7 +608,7 @@ theorem encodeAddress_step (a sel : Word) (s : Evm.State) (low : 96 ≤ (freePtr
   · show (((freePtr (typedEncodeFrom sel s)).add (Word.ofNatModulo 32)).add Word.zero).val + 32 ≤ wordModulus
     rw [Word.add_zero, add_val _ 32 (by rw [ev]; omega), ev]; all_goals omega
 
-/-- `concat` of the selector's four bytes and the arguments' encoding `run`, which leaves `n` bytes
+/-- `concat` copies from the selector and argument buffers after `run` leaves the length word `n`
 and moves the free pointer `k` bytes on. -/
 theorem concat_step (run : Evm.State → Word × Evm.State) (sel : Word) (s : Evm.State) (k n : Nat)
     (low : 96 ≤ (freePtr s).val) (room : (freePtr s).val + 64 + k + 36 + n < wordModulus) (big : 32 ≤ k)

@@ -352,8 +352,8 @@ abbrev innerHead (f g : Word) : Word := (Word.ofNatModulo 32).add (if f > g then
 def staticSumState (s : Evm.State) (base off tag width total : Word) : Evm.State :=
   zeroFill (storeAt s (base.add off).val tag) ((base.add off).add (usedHead width)).val (total.sub (usedHead width)).val
 
-/-- The state before a dynamic sum's branch is encoded: the offset at the head, the tag at `tail`,
-then the unused body words zeroed. -/
+/-- The state before a dynamic sum's branch is encoded: the offset at the head, then the tag at
+`tail`, then the unused body words zeroed. -/
 def dynamicSumState (s : Evm.State) (base off tail tag width inner : Word) : Evm.State :=
   zeroFill (storeAt (storeAt s (base.add off).val (tail.sub base)) tail.val tag)
     (tail.add (usedHead width)).val (inner.sub (usedHead width)).val

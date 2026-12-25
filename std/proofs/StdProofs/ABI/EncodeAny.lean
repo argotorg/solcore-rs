@@ -13,7 +13,7 @@ at `ret` and the new free pointer `tail`, and returns `memory(ret)`.
 - `L.run x s`: the tail and the state after encoding `x` from `s`, and `L.fits x s`, the premise
   under which every write lands (the length word, and `E.fits` at `start`);
 - `L.law`: `abi_encode`'s outcome, `memory(ret)` in `L.run`'s state;
-- `L.bytes x s` and `L.final x s`: what RETURN of the buffer outputs, and its state;
+- `L.bytes x s` and `L.final x s`: RETURN's output and state under `L.Space x s`;
 - `L.buffer`: the `BufferOutput` of `L.encoder` at `E.value x`, under `L.Space x s` (the free
   pointer above the scratch words, `L.fits`, and the output range below `2^256`).
 
@@ -44,8 +44,7 @@ theorem frameOutput_fits (o n : Word) (s : Evm.State) (fits : o.val + n.val ≤ 
   · simp [zero, fits]
 
 /-- `abi_encode`'s tail and state, for a node's `run` at a value and its head width: the node
-encodes at `start = ret + 32`, then the length `tail - start` goes to `ret` and `tail` to the free
-pointer. -/
+encodes at `start = ret + 32`. `abi_encode` stores `tail - start` at `ret`, then `tail` at 64. -/
 def resultRun (run : Word → Word → Word → Evm.State → Word × Evm.State) (width : Word)
     (s : Evm.State) : Word × Evm.State :=
   let ret := freePtr s
@@ -53,18 +52,18 @@ def resultRun (run : Word → Word → Word → Evm.State → Word × Evm.State)
   let r := run start Word.zero (start.add width) (grow s 96)
   (r.1, storeAt (storeAt r.2 ret.val (r.1.sub start)) 64 r.1)
 
-/-- The buffer's length: the tail less `start`. -/
+/-- The length written at `ret`: the tail less `start`. -/
 def resultLength (run : Word → Word → Word → Evm.State → Word × Evm.State) (width : Word)
     (s : Evm.State) : Word :=
   (resultRun run width s).1.sub ((freePtr s).add w32)
 
-/-- What RETURN of the buffer outputs. -/
+/-- What RETURN of the buffer outputs under the bounds of `buffer_of_result`. -/
 def resultBytes (run : Word → Word → Word → Evm.State → Word × Evm.State) (width : Word)
     (s : Evm.State) : Evm.Bytes :=
   Evm.readBytes (grow (resultRun run width s).2 ((freePtr s).val + 32)).memory
     ((freePtr s).add w32).val (resultLength run width s).val
 
-/-- The state RETURN of the buffer leaves. -/
+/-- The state RETURN of the buffer leaves under the bounds of `buffer_of_result`. -/
 def resultFinal (run : Word → Word → Word → Evm.State → Word × Evm.State) (width : Word)
     (s : Evm.State) : Evm.State :=
   returnState ((freePtr s).add w32) (resultLength run width s) (grow (resultRun run width s).2 ((freePtr s).val + 32))
@@ -113,7 +112,7 @@ elab "solcore_abi_encode_result " enc:ident " as " label:ident : command => do
       (((freePtr h.evm).add (Word.ofNatModulo 32)).add $(field E `width)) ⟨cells, grow h.evm 96⟩ fe
     have store (h' : Heap) (v : Word) := mstore_law ext (freePtr h.evm) v h' fl
     solcore_run $label:ident [storageRef, $(field label `run):ident, resultRun]))
-  -- What RETURN of the buffer gives: its bytes and its state.
+  -- RETURN's bytes and state under the generated `Space` premise.
   elabCommand (← `(def $(field label `length) (x : $(field E `Val)) (s : Evm.State) : Word :=
     resultLength ($(field E `run) x) $(field E `width) s))
   elabCommand (← `(def $(field label `bytes) (x : $(field E `Val)) (s : Evm.State) : Evm.Bytes :=

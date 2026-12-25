@@ -67,8 +67,8 @@ theorem arraySize_val (n : Word) (short : n < arrayLimit) : (arraySize n).val = 
 past `arrayLimit` or the end wraps, which panic with `0x41`. -/
 def arrayResult (short fits : Bool) (v : Value) : Except Stop Value :=
   if short && fits then .ok v else .error (.fault (.halted (.revert (panicBytes allocationCode))))
-/-- The state `allocateDynamicArray(_, n)` leaves: the length word at the old free pointer; the
-elements are not written. -/
+/-- On success `allocateDynamicArray(_, n)` stores the new free pointer at 64, then the length
+at the old free pointer. -/
 def dynArrayState (short fits : Bool) (n : Word) (s : Evm.State) : Evm.State :=
   if short then (if fits then storeAt (allocState true (arraySize n) s) (freePtr s).val n
     else panicState allocationCode (grow s 96)) else panicState allocationCode s
@@ -123,8 +123,9 @@ def memArrayRead (prep load : Ident) (ty enc : Term) (pair : Bool) : CommandElab
         solcore_run $prep:ident [inside, indexResult, indexState, room]
       · solcore_run $prep:ident [inside, indexResult, indexState, room]))
 
-/-- The law of an allocation by length: `allocateDynamicArray(prx, n)` writes the length word at the
-free pointer and leaves the elements unwritten; `newArrayP(prx, n)` (`zeroed`) first zeroes them.
+/-- The law of an allocation by length: `allocateDynamicArray(prx, n)` stores the new free pointer
+at 64, then the length at the old free pointer. `newArrayP(prx, n)` (`zeroed`) zeroes the allocation
+between the two writes.
 A length at or past `arrayLimit`, or an end that wraps, panics with `0x41`. -/
 def memArrayAlloc (prep : Ident) (ty : Term) (zeroed : Bool) : CommandElabM Unit := do
   let length ← if zeroed then `(uintValue n) else `(.word n)

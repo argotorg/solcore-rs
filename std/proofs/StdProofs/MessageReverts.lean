@@ -4,8 +4,8 @@ import StdProofs.UnitDispatch
 /-! The reverts of a string message: `revertWithError(Error.Msg(ptr))` reverts with the raw bytes
 of the string memory holds at `ptr` (not Solidity's `Error(string)` encoding), and so does
 `require(false, Error.Msg(ptr))`; `revertWithError(Error.Empty)` reverts with no data. After
-`Error` from a string, memory holds the message at the pointer the allocation returned
-(`holdsString_stringAllocation`). -/
+`Error` from a string, memory holds the message at the returned pointer under the bounds of
+`holdsString_stringAllocation`. -/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval
