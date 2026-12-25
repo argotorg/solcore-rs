@@ -58,8 +58,11 @@ abbrev hi : Evm.Bytes := [104, 105]
 noncomputable abbrev sevenHi (ptr : Word) : Value :=
   .product (uintValue (Word.ofNatModulo 7)) (storageRef Sol.Std.std.memory.id (.constructor (.builtin .string)) ptr)
 
--- At entry the free pointer is 128: the premise `guard` of the methods that allocate.
-attribute [solcore_entry_premise] entryMemory_freePtr
+/-- The length and padded bytes of `"hi"` fit at every entry pointer. -/
+@[solcore_entry_premise] theorem entry_hi_space (s : Evm.State) : FreeMemory (entryMemory s) 64 := by
+  refine ⟨entry_above s, ?_⟩
+  rw [entryMemory_freePtr]
+  exact Nat.lt_of_le_of_lt (Nat.add_le_add_right (entryPtr_upper s) 64) (by decide)
 
 /-- `arr`'s elements as `ABI/Canonical`'s arguments: each `(n, bs)` a dynamic tuple. -/
 noncomputable abbrev arrElems (xs : List (Word × Evm.Bytes)) : List Arg :=
@@ -318,10 +321,10 @@ theorem staticAdapter_call (h : Heap) :
     fun cells => staticResult_call ext ⟨cells, h.evm⟩
 
 omit ext in
-/-- With the free pointer at 128, `"hi"` is allocated there. -/
-theorem hi_alloc (s : Evm.State) (guard : freePtr s = Word.ofNatModulo 128) :
+/-- Allocating `"hi"` takes two words at the free pointer. -/
+theorem hi_alloc (s : Evm.State) (guard : FreeMemory s 64) :
     Evm.StringMemory.allocWord hi s = .next (some (freePtr s)) (stringAllocation hi (freePtr s) s) :=
-  allocWord_eq_stringAllocation hi s (freePtr s) rfl (by rw [guard]; decide) (by rw [guard]; decide)
+  allocWord_eq_stringAllocation hi s (freePtr s) rfl guard.above guard.fits
 
 /-- `twoResults` and `oneResult` allocate `"hi"` and return `(7, "hi")`, for any allocation. (Stated at
 the allocator's step: the kernel, comparing `stringAllocation` at the literal, did not finish.) -/
@@ -340,25 +343,25 @@ theorem oneResult_of_alloc (h : Heap) (ptr : Word) (t : Evm.State)
     CallOutcome (invokeBody p (OneResult.body p) [] []) h (.ok (sevenHi ptr)) t := by
   solcore_run OneResult [uint_constructed, storageRef]
 
-theorem twoResults_returns (s : Evm.State) (guard : freePtr s = Word.ofNatModulo 128) :
+theorem twoResults_returns (s : Evm.State) (guard : FreeMemory s 64) :
     Returns p (TwoResults.body p) [] [] s (sevenHi (freePtr s)) (stringAllocation hi (freePtr s) s) := by
   apply returns_of_outcome
   intro h start
   subst start
   exact ⟨_, twoResults_of_alloc ext h _ _ (hi_alloc h.evm guard), rfl⟩
 
-theorem twoResults_frame (h : Heap) (guard : freePtr h.evm = Word.ofNatModulo 128) :
+theorem twoResults_frame (h : Heap) (guard : FreeMemory h.evm 64) :
     CallOutcome (applyFunction p TwoResults.instantiation [] []) h (.ok (sevenHi (freePtr h.evm)))
       (stringAllocation hi (freePtr h.evm) h.evm) :=
   twoResults_global ext h _ _ (hi_alloc h.evm guard)
 
 /-- `oneResult`'s adapter returns `TupleValue((7, "hi"))`. -/
-theorem oneAdapter_returns (s : Evm.State) (guard : freePtr s = Word.ofNatModulo 128) :
+theorem oneAdapter_returns (s : Evm.State) (guard : FreeMemory s 64) :
     Returns p (OneAdapter.body p) OneAdapter.evidence [] s (tupleValue uintStringTy (sevenHi (freePtr s)))
       (stringAllocation hi (freePtr s) s) :=
   OneAdapter.returns ext s _ _ fun cells => oneResult_of_alloc ext ⟨cells, s⟩ _ _ (hi_alloc s guard)
 
-theorem oneAdapter_call (h : Heap) (guard : freePtr h.evm = Word.ofNatModulo 128) :
+theorem oneAdapter_call (h : Heap) (guard : FreeMemory h.evm 64) :
     CallOutcome (applyFunction p OneAdapter.instantiation OneAdapter.evidence []) h
       (.ok (tupleValue uintStringTy (sevenHi (freePtr h.evm)))) (stringAllocation hi (freePtr h.evm) h.evm) :=
   OneAdapter.call ext h (.ok (sevenHi (freePtr h.evm))) _
@@ -570,7 +573,7 @@ solcore_entry Wire["oneResult"] using oneAdapter_returns as oneResult_entry
 /-! The rows with a `memory<string>` argument: the calldata is the canonical encoding of the
 arguments (`canonicalCall`), and each method runs from the state decoding leaves, its string
 the bytes `bs` there (`HoldsBytes`). The entry theorems take `bs`, the calldata's size and the room
-decoding and the result need from the free pointer, 128 at entry. -/
+decoding and the result need from the largest entry pointer. -/
 solcore_entry_frame flat_returns_bytes using flat_call
 solcore_entry Wire["flat"] using flat_returns_bytes as flat_entry
 solcore_entry_frame gAdapter_returns using gAdapter_call
@@ -604,7 +607,7 @@ example (a : Word) (bs : Evm.Bytes) (s : Evm.State) (ok : AddFits a (Word.ofNatM
     (wire : s.call.calldata = canonicalCall Wire.Methods.flat.word
       (.pair (.uint a) (.bytesLike (.constructor (.builtin .string)) bs)))
     (zero : Evm.callvalue s = Word.zero) (short : s.call.calldata.length < wordModulus)
-    (room : 128 + (32 + 32 * Evm.StringMemory.slots bs) + 64 ≤ wordModulus) :
+    (room : entryPtrMax + (32 + 32 * Evm.StringMemory.slots bs) + 64 ≤ wordModulus) :
     EntryOutputs main (Wire.Runtime.body main) [] [] s (Evm.wordBytes (a.add (Word.ofNatModulo bs.length)))
       (wordEncoded (grow (Wire.Methods.flat.Codec.Decode.read (entryMemory s) (Word.ofNatModulo 4) Word.zero).2
         ((freePtr (entryMemory s)).val + 32)) (a.add (Word.ofNatModulo bs.length))) :=

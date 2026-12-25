@@ -1,6 +1,6 @@
 import StdProofs.ABI.Wire
 import StdProofs.ABI.DoExec
-import StdProofs.ABI.Output
+import StdProofs.ABI.Compose
 import StdProofsTest.CodecRows
 
 /-! std's flat argument decoders, the truncated and dirty-address reverts, the nonpayable check and
@@ -81,31 +81,41 @@ example (s : Evm.State) (cells : List Cell) (paid : Evm.callvalue s ≠ Word.zer
   have bytes : selectorBytes nonpayableSelector = [0xb5,0x98,0x8e,0xa3] := by decide +kernel
   simpa only [selectorFault, bytes] using nonpayable_revert ext .unit ⟨cells,s⟩ paid
 
-private def entered (s : Evm.State) := UnitABI.storeAt s 64 (Word.ofNatModulo 128)
 omit ext in
-private theorem entered_free (s : Evm.State) : freePtr (entered s) = Word.ofNatModulo 128 := Evm.readWord_writeWord ..
+example (s : Evm.State) :
+    freePtr (entryMemory { s with outside.memoryGuard := Word.ofNatModulo 448 }) = Word.ofNatModulo 448 := by
+  rewrite [entryMemory_freePtr]
+  rfl
+
+omit ext in
+example : freePtr (entryMemory {}) = Word.ofNatModulo 128 := by
+  rewrite [entryMemory_freePtr]
+  rfl
 
 theorem output_true (s : Evm.State) (cells : List Cell) :
     CallOutcome (encodeAndReturn p (applyFunction p EncodeBool.instantiation EncodeBool.evidence [.bool true]))
-      ⟨cells, entered s⟩ (.error (.fault (.halted (.output (Evm.wordBytes (Word.ofNatModulo 1))))))
-      (wordEncoded (entered s) (Word.ofNatModulo 1)) := by
-  have room : (freePtr (entered s)).val + 64 ≤ wordModulus := by rw [entered_free]; decide
-  have above : 96 ≤ (freePtr (entered s)).val := by rw [entered_free]; decide
+      ⟨cells, entryMemory s⟩ (.error (.fault (.halted (.output (Evm.wordBytes (Word.ofNatModulo 1))))))
+      (wordEncoded (entryMemory s) (Word.ofNatModulo 1)) := by
+  have space : OutputSpace 64 (entryMemory s) := OutputSpace.of_guard (entryMemory_freePtr s) (.inr rfl)
   simpa only [show flagWord true = Word.ofNatModulo 1 by rfl,
-    wordDispatchEnd_output (entered s) (Word.ofNatModulo 1) above room] using boolDispatchEnd ext true ⟨cells,entered s⟩
+    wordDispatchEnd_output (entryMemory s) (Word.ofNatModulo 1) space.1 space.2] using
+    boolDispatchEnd ext true ⟨cells,entryMemory s⟩
 
 theorem output_unit (s : Evm.State) (cells : List Cell) :
     CallOutcome (encodeAndReturn p (applyFunction p EncodeUnit.instantiation EncodeUnit.evidence [.unit]))
-      ⟨cells,entered s⟩ (.error (.fault (.halted (.output [])))) (unitEncoded (entered s)) := by
-  have room : (freePtr (entered s)).val + 32 ≤ wordModulus := by rw [entered_free]; decide
-  have above : 96 ≤ (freePtr (entered s)).val := by rw [entered_free]; decide
-  simpa only [unitDispatchEnd_output (entered s) above room] using encodeAndReturn_unit ext ⟨cells,entered s⟩
+      ⟨cells,entryMemory s⟩ (.error (.fault (.halted (.output [])))) (unitEncoded (entryMemory s)) := by
+  have space : OutputSpace 32 (entryMemory s) := OutputSpace.of_guard (entryMemory_freePtr s) (.inl rfl)
+  simpa only [unitDispatchEnd_output (entryMemory s) space.1 space.2] using
+    encodeAndReturn_unit ext ⟨cells,entryMemory s⟩
 
 omit ext in
-example (s : Evm.State) (i : Nat) (outside : i < 64 ∨ (96 ≤ i ∧ i < 128) ∨ 192 ≤ i) :
-    (wordEncoded (entered s) (Word.ofNatModulo 1)).memory i = s.memory i := by
-  rw [wordEncoded_outside (entered s) (Word.ofNatModulo 1) i (by omega) (by rw [entered_free]; change i < 128 ∨ 192 ≤ i; omega)]
-  simp [entered, UnitABI.storeAt, Evm.writeWord, Evm.writeBytes, show ¬ (64 ≤ i ∧ i < 96) by omega]
+example (s : Evm.State) (i : Nat) (header : i < 64 ∨ 96 ≤ i)
+    (buffer : i < (entryPtr s).val ∨ (entryPtr s).val + 64 ≤ i) :
+    (wordEncoded (entryMemory s) (Word.ofNatModulo 1)).memory i = s.memory i := by
+  rw [wordEncoded_outside (entryMemory s) (Word.ofNatModulo 1) i header (by rw [entryMemory_freePtr]; exact buffer)]
+  change Evm.writeBytes s.memory 64 (Evm.wordBytes (entryPtr s)) i = s.memory i
+  unfold Evm.writeBytes
+  rw [dite_eq_right (by rw [Evm.wordBytes_length]; omega)]
 
 -- A wrapped payload write can succeed before the length write fails.
 omit ext in

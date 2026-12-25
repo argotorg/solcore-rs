@@ -121,18 +121,36 @@ private def storage : IO Unit := do
       ("tload", 4, 19), ("tload", 5, 20)] do
     discard <| checkWord name [key] expected s
 
+private def backendMemory : IO Unit := do
+  let upper : Int := 128 + 2 ^ 32
+  let guards : List (Int × Int) := [(127, 128), (128, 128), (161, 161), (upper, upper), (upper + 1, 128)]
+  for (g, expected) in guards do
+    let t ← checkWord "memoryguard" [128] expected { outside := { cursor := 3, memoryGuard := w g } }
+    require (t.outside.cursor == 3) "memoryguard consumed an answer"
+  let s : State := {
+    memorySize := 96
+    outside := {
+      cursor := 3
+      msizeAt := fun i => Word.ofNatModulo (32 * (i + 1))
+      gasAt := fun i => Word.ofNatModulo (100 - i) } }
+  let t ← checkWord "msize" [] 128 s
+  require (t.outside.cursor == 4 && t.memorySize == 96) "msize changed the wrong field"
+  let t ← checkWord "gas" [] 96 t
+  let t ← checkWord "msize" [] 192 t
+  require (t.outside.cursor == 6) "msize and gas must share the cursor"
+
 private def memory : IO Unit := do
   let s ← write "mcopy" [-1, -1, 0] frame
   let s ← checkWord "keccak256" [-1, 0] emptyHash s
-  discard <| checkWord "msize" [] 0 s
+  require (s.memorySize == 0) "empty ranges grew memory"
   let s ← write "mstore" [1, 0xEF * 2 ^ 248 + 0x42] s
-  discard <| checkWord "msize" [] 64 s
+  require (s.memorySize == 64) "unaligned store extent"
   let s ← checkWord "mload" [1] (0xEF * 2 ^ 248 + 0x42) s
   require (s.memory 1 == 0xEF && s.memory 32 == 0x42) "unaligned big-endian word"
   let s ← write "mstore8" [31, 0x1ab] s
   discard <| checkWord "mload" [1] (0xEF * 2 ^ 248 + 0xab42) s
   let s ← checkWord "mload" [65] 0 s
-  discard <| checkWord "msize" [] 128 s
+  require (s.memorySize == 128) "unaligned load extent"
 
   let s ← write "codecopy" [0, 0, 4] frame
   let right ← write "mcopy" [1, 0, 3] s
@@ -140,7 +158,7 @@ private def memory : IO Unit := do
   require (readBytes right.memory 0 4 == [1, 1, 2, 3]) "overlap to the right"
   require (readBytes left.memory 0 4 == [2, 3, 4, 4]) "overlap to the left"
   let fromHigh ← write "mcopy" [0, 64, 1] s
-  discard <| checkWord "msize" [] 96 fromHigh
+  require (fromHigh.memorySize == 96) "copy source extent"
   let copies : List (String × List Int × Bytes) := [
       ("calldatacopy", [], [0x34, 0, 0]), ("codecopy", [], [2, 3, 4]),
       ("extcodecopy", [2 ^ 160 + 7], [98, 99, 0])]
@@ -156,7 +174,7 @@ private def memory : IO Unit := do
 
 private def boundaries : IO Unit := do
   let s ← write "returndatacopy" [-1, 3, 0] frame
-  discard <| checkWord "msize" [] 0 s
+  require (s.memorySize == 0) "empty return data copy grew memory"
   for (name, args, returnsWord) in [
       ("returndatacopy", [64, 4, 0], false), ("returndatacopy", [64, 2, 2], false),
       ("returndatacopy", [-1, 0, 2], false), ("mload", [-31], true),
@@ -167,7 +185,6 @@ private def boundaries : IO Unit := do
     require (t.memorySize == 0 && t.logs.isEmpty) s!"{name} modified state before checking bounds"
   let t ← write "mstore8" [-1, 0xff] s
   require (t.memorySize == 2 ^ 256 && t.memory (2 ^ 256 - 1) == 0xff) "last addressable byte"
-  discard <| checkWord "msize" [] 0 t
   discard <| checkWord "mload" [-32] 0xff t
 
 private def logsAndHalts : IO Unit := do
@@ -203,6 +220,7 @@ def run : IO Unit := do
   words
   environment
   storage
+  backendMemory
   memory
   boundaries
   logsAndHalts

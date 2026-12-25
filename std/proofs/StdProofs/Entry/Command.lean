@@ -13,7 +13,7 @@ A row with a bytes-like argument (`Entry/Codec`'s dynamic rows) takes canonical 
 `canonicalCall sel a`, and its method runs at the state decoding leaves: each pointer the method
 takes is the one decoding gives, and its premise that memory holds the bytes there
 (`HoldsBytes`) is the codec's `holds<k>`. The entry theorem takes the bytes, the calldata's size
-(`short`) and the room the decoded values need from the free pointer, 128 at entry (`room`). -/
+(`short`) and the room the decoded values need from the largest entry pointer (`room`). -/
 
 register_label_attr solcore_entry_premise
 register_simp_attr solcore_entry_memory
@@ -169,7 +169,10 @@ private def provePremise (type : Expr) : TermElabM (Option Expr) := do
     let rest ← Elab.Tactic.run goal.mvarId! <| Elab.Tactic.withoutRecover do
       evalTactic (← `(tactic| first
         | solve_by_elim using $premises:ident
-        | (simp only [entryMemory_freePtr]; decide)))
+        | (simp only [entryMemory_freePtr]
+           first
+           | exact entryPtr_above _
+           | exact entryPtr_room _ (n := 32) (by decide))))
     if rest.isEmpty then return some (← instantiateMVars goal)
   catch e => if e.isInterrupt then throw e
   checkpoint.restore
@@ -276,15 +279,17 @@ private def frameAt (frame : Expr) (binders values : Array Expr) (initial : Expr
 /-- Expose room as an entry premise only when the callback state does not already prove it.
 `solve_by_elim` sees only the labelled premises: with the method's own hypotheses it unfolds a
 final state built of storage writes until the heartbeat limit. -/
-private def proveRoom (type : Expr) : TermElabM (Option Expr) := do
+private def proveRoom (type initial : Expr) : TermElabM (Option Expr) := do
   let memory := mkIdent `solcore_entry_memory
   let premises := mkIdent `solcore_entry_premise
+  let start ← exprToSyntax initial
   let goal ← mkFreshExprSyntheticOpaqueMVar type
   let checkpoint ← saveState
   try
     let rest ← Elab.Tactic.run goal.mvarId! <| Elab.Tactic.withoutRecover do
       evalTactic (← `(tactic| first
-        | exact OutputSpace.of_guard (by simp only [freePtr_sstore, freePtr_hashMemory, entryMemory_freePtr, $memory:ident]) (by decide)
+        | exact OutputSpace.of_guard (initial := $start)
+            (by simp only [freePtr_sstore, freePtr_hashMemory, entryMemory_freePtr, $memory:ident]) (by decide)
         | with_reducible assumption
         | solve_by_elim only using $premises:ident))
     if rest.isEmpty then return some (← instantiateMVars goal)
@@ -420,8 +425,8 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
     if let some d := dyn then
       let modulus := Lean.mkConst ``Core.wordModulus
       inputs := inputs.push (`short, ← mkAppM ``LT.lt #[← mkAppM ``List.length #[cd], modulus])
-      -- The room the decoded values need from 128, and a word result's output after them.
-      let used ← mkAppM ``HAdd.hAdd #[mkNatLit 128, mkApp (Lean.mkConst `Solcore.Prove.StdLaws.Arg.alloc) d.arg]
+      -- Allow room for decoding and a word result even at the largest entry pointer.
+      let used ← mkAppM ``HAdd.hAdd #[Lean.mkConst ``entryPtrMax, mkApp (Lean.mkConst `Solcore.Prove.StdLaws.Arg.alloc) d.arg]
       inputs := inputs.push (`room, ← if ret == `node then mkAppM ``LT.lt #[used, modulus]
         else mkAppM ``LE.le #[← mkAppM ``HAdd.hAdd #[used, mkNatLit (if ret == `unit then 32 else 64)], modulus])
       for x in xs do
@@ -461,7 +466,7 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
         | some x => mkApp2 (Lean.mkConst (output ++ `Space)) x (entered post)
         | none => mkApp2 (Lean.mkConst ``OutputSpace) (toExpr (if ret == `unit then 32 else 64 : Nat)) (entered post)
       -- An encode node's room depends on the value it encodes: the entry theorem takes it.
-      room ← if node.isSome || dynSpace then pure none else proveRoom space
+      room ← if node.isSome || dynSpace then pure none else proveRoom space s
       if room.isNone && !dynSpace then
         inputs := inputs.push (`outputSpace, space)
       if room.isNone && node.isNone && !dynSpace then
@@ -580,7 +585,7 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
           exact framedDispatch ($dResolve _ (by solcore_extension)) (fun a b => (composed a b).framed) _ _)) target
       synthesizeSyntheticMVarsNoPostponing
       -- A method premise `atGuard` proved at the entry state, unused by the proof, is no premise of
-      -- the entry theorem: over the transaction's state it may not even hold (`freePtr s = 128`).
+      -- the entry theorem. The transaction's initial memory need not satisfy it.
       let pr ← instantiateMVars pr
       -- A dynamic row's pointers and the premises replaced at the decoded state are no binders.
       let replaced := (dyn.map fun d => d.ptrs.map (·.1) ++ d.holds.map (·.1)).getD #[] ++ proved.map (·.1) ++ extra

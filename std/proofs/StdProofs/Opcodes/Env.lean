@@ -1,7 +1,7 @@
 import StdProofs.Opcodes.Pure
 
-/-! The environment wrappers of `std.opcodes`, by `solcore_opcode`: `caller` and `address` to `msize`
-read the EVM model's state (the block, the call, the accounts, the return data and active memory);
+/-! The environment wrappers of `std.opcodes` read the block, call, accounts and return data.
+Like `gas`, `msize` reads the backend's answer at the outside cursor and advances it.
 `pop` does nothing, `stop` halts the frame and `invalid` halts it with `invalid`. `callvalue`,
 `calldataload` and `calldatasize` read the call (`callvalue_law`, `calldataload_law`,
 `calldataSize_law`). -/
@@ -37,6 +37,9 @@ solcore_prepare Sol.Std.opcodes.stop.definition as OpStop
 solcore_prepare Sol.Std.opcodes.callvalue.definition as OpCallvalue
 solcore_prepare Sol.Std.opcodes.calldataload.definition as OpCalldataload
 solcore_prepare Sol.Std.opcodes.calldatasize.definition as OpCalldatasize
+
+/-- The frame after consuming one outside answer. -/
+def advanced (s : Evm.State) : Evm.State := { s with outside := s.outside.advance }
 
 section
 variable {p : SourceSemantics.Program} (ext : Sol.Std.program.Extends p)
@@ -149,8 +152,8 @@ include ext
 
 @[solcore_law] theorem msize_op (h : Heap) :
     CallOutcome (applyFunction p OpMsize.instantiation [] []) h
-      (.ok (.word (Evm.msize h.evm))) h.evm := by
-  solcore_opcode OpMsize fuel 0 [Evm.msize]
+      (.ok (.word (h.evm.outside.msizeAt h.evm.outside.cursor))) (advanced h.evm) := by
+  solcore_opcode OpMsize fuel 0 [advanced]
 
 @[solcore_law] theorem pop_op (a : Word) (h : Heap) :
     CallOutcome (applyFunction p OpPop.instantiation [] [.word a]) h (.ok .unit) h.evm := by
