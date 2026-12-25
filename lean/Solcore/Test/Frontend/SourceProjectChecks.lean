@@ -409,6 +409,30 @@ function main() returns (word) { return Val.val(B.B()); }"⟩,
 
 run_cmd if let .error e := printedHeads then throwError "{e}"
 
+/-- A function that has a trait's name is published under `.function`, as the loader names it,
+also when the function is selected without the trait. -/
+private def traitSharedName : Except String Unit := do
+  let raw : Workspace.RawWorkspace := ⟨"main.sol", [
+    ⟨"main.sol", "pragma solcore;
+trait Get<t> { function get(x: t) returns (word); }
+impl Get<word> { function get(x: word) returns (word) { return x; } }
+function Get(w: word) returns (word) { return w; }
+function main() returns (word) { return Get(1); }"⟩], []⟩
+  let loaded ← (loadProgram raw).mapError reprStr
+  let sigs ← (buildProgramSignatures loaded.environment).mapError reprStr
+  let names ← Prove.Load.NativeNames.publicNames sigs fun _ => true
+  let shown := names.declarations.toList.map (·.1)
+  unless shown == ["main:main.Get", "main:main.impl#Get<word>", "main:main.Get.function",
+      "main:main.main"] do
+    throw s!"public names {shown}"
+  let some f := sigs.functions.find? (·.name == "Get") | throw "no function Get"
+  let alone ← Prove.Load.NativeNames.publicNames sigs (· == f.id)
+  let shownAlone := alone.declarations.toList.map (·.1)
+  unless shownAlone == ["main:main.Get.function"] do
+    throw s!"public names of the function alone {shownAlone}"
+
+run_cmd if let .error e := traitSharedName then throwError "{e}"
+
 private def routes : Except String Unit := do
   let pragma := "pragma solcore;\n import * from std;\n "
   bothWays "pragma solcore;

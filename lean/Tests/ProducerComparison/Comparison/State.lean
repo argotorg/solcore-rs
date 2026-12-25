@@ -228,7 +228,9 @@ def observeState (s t : State) (host : HostSupport := {}) : Except String Json :
   let b := t.block
   unless sameObject b.blockhash s.block.blockhash && sameObject b.blobhash s.block.blobhash do
     throw "cannot certify block hash functions"
-  unless sameObject t.outside.gasAt s.outside.gasAt && sameObject t.outside.callAt s.outside.callAt &&
+  unless t.outside.memoryGuard == s.outside.memoryGuard do throw "memory guard differs"
+  unless sameObject t.outside.gasAt s.outside.gasAt && sameObject t.outside.msizeAt s.outside.msizeAt &&
+      sameObject t.outside.callAt s.outside.callAt &&
       sameObject t.outside.createAt s.outside.createAt do throw "cannot certify outside answer functions"
   return json% {storage:$(storage), transient:$(transient), memory:$(bytes), memorySize:$(t.memorySize),
     accounts:$(accountDelta), otherSlots:$(Json.mkObj other), logs:$(t.logs), returndata:$(t.returndata),

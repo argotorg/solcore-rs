@@ -2345,6 +2345,7 @@ impl<'a, 'db> BodyWriter<'a, 'db> {
             hir_nameres::Resolution::Module(_) => refuse("a module as a value"),
             hir_nameres::Resolution::DotCtorDeferred => refuse("a constructor not chosen"),
             hir_nameres::Resolution::Builtin(_) => refuse("a builtin type or trait as a value"),
+            hir_nameres::Resolution::MethodDeferred { .. } => refuse("a method not chosen"),
             hir_nameres::Resolution::Err => refuse("a name that is not resolved"),
             hir_nameres::Resolution::Local(_) | hir_nameres::Resolution::Param(_) => {
                 refuse("a local that is not bound")

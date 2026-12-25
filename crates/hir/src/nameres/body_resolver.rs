@@ -446,7 +446,7 @@ impl<'db, 'a> BodyResolver<'db, 'a> {
                 let resolution = if let Some(qualifier) = qualifier {
                     let qualifier_text = ident_text_str(self.db, qualifier);
                     let qualified = qualify(qualifier_text, ident_text_str(self.db, name));
-                    self.lookup_type(&qualified).unwrap_or_else(|| {
+                    self.lookup_type_entry(&qualified).unwrap_or_else(|| {
                         if self
                             .imports
                             .has_incomplete_module_qualifier(self.db, qualifier_text)
@@ -460,13 +460,14 @@ impl<'db, 'a> BodyResolver<'db, 'a> {
                     })
                 } else {
                     let name_text = ident_text_str(self.db, name);
-                    self.lookup_type(name_text).unwrap_or_else(|| {
+                    self.lookup_type_entry(name_text).unwrap_or_else(|| {
                         self.map
                             .diagnostics
                             .push(self.undefined_type_ctor_diag(name_text, name.span(self.db)));
                         Resolution::Err
                     })
                 };
+                let resolution = in_type_position(self.db, resolution);
                 self.map.types.push(TypeResolution { ty, resolution });
             }
             TypeRefKind::Fn { params, ret } => {
@@ -634,6 +635,7 @@ impl<'db, 'a> BodyResolver<'db, 'a> {
         let method = ident_text_str(self.db, field);
         let resolution = self
             .lookup_unique_visible_class_method(method)
+            .or_else(|| self.interface_method_deferred(method))
             .unwrap_or_else(|| {
                 let function = match self.lookup_qualified_term(method) {
                     Some(Resolution::Def {
@@ -746,6 +748,7 @@ impl<'db, 'a> BodyResolver<'db, 'a> {
                     kind: DefResolutionKind::Adt
                         | DefResolutionKind::Contract
                         | DefResolutionKind::Class
+                        | DefResolutionKind::Interface
                         | DefResolutionKind::TypeAlias,
                     ..
                 } | Resolution::Builtin(BuiltinKind::Type(_) | BuiltinKind::Class(_))
@@ -1030,6 +1033,54 @@ impl<'db, 'a> BodyResolver<'db, 'a> {
         unique
     }
 
+    /// Defers `h.name(..)` to type checking when visible interfaces declare
+    /// `name`: the type of `h` then picks the interface whose handle it is.
+    fn interface_method_deferred(&self, name: &str) -> Option<Resolution<'db>> {
+        let local = self
+            .scope
+            .terms
+            .iter()
+            .map(|entry| (entry.name.clone(), entry.resolution.clone()));
+        let imported = self
+            .imports
+            .candidate_names(self.db, Namespace::Term)
+            .into_iter()
+            .filter_map(|candidate| {
+                self.imports
+                    .imported(self.db, Namespace::Term, &candidate)
+                    .map(|resolution| (candidate, resolution))
+            });
+        let mut interfaces = Vec::new();
+        for (path, resolution) in local.chain(imported) {
+            let Resolution::ClassMethod {
+                class,
+                name: method_name,
+            } = resolution
+            else {
+                continue;
+            };
+            let Some((qualifier, _)) = path.rsplit_once('.') else {
+                continue;
+            };
+            if method_name != name || interfaces.contains(&class) {
+                continue;
+            }
+            if matches!(
+                self.lookup_type_entry(qualifier),
+                Some(Resolution::Def {
+                    def,
+                    kind: DefResolutionKind::Interface,
+                }) if def == class
+            ) {
+                interfaces.push(class);
+            }
+        }
+        (!interfaces.is_empty()).then(|| Resolution::MethodDeferred {
+            name: name.to_owned(),
+            interfaces,
+        })
+    }
+
     fn lookup_ctor(&self, name: &str) -> Option<Resolution<'db>> {
         match self.lookup_qualified_term(name) {
             Some(res @ Resolution::Ctor { .. })
@@ -1056,7 +1107,23 @@ impl<'db, 'a> BodyResolver<'db, 'a> {
             .and_then(|contract| contract.field_resolution(name))
     }
 
+    /// Resolves a type-namespace name in an expression. An interface's name
+    /// there denotes its class, as in the qualified call `I.f(h)`.
     fn lookup_type(&self, name: &str) -> Option<Resolution<'db>> {
+        self.lookup_type_entry(name)
+            .map(|resolution| match resolution {
+                Resolution::Def {
+                    def,
+                    kind: DefResolutionKind::Interface,
+                } => Resolution::Def {
+                    def,
+                    kind: DefResolutionKind::Class,
+                },
+                resolution => resolution,
+            })
+    }
+
+    fn lookup_type_entry(&self, name: &str) -> Option<Resolution<'db>> {
         self.type_vars
             .iter()
             .rev()

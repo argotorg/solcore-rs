@@ -454,6 +454,7 @@ fn collect_module_diagnostics<'db>(
                 BodyDiagnosticPolicy::from_parse_errors(has_parse_errors),
                 &mut diagnostics,
             );
+            group_interface_lookup_diagnostics(db, hir_module, &mut diagnostics);
         }
     }
 

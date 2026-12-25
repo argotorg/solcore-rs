@@ -23,6 +23,12 @@ example (h : Heap) :
     CallOutcome (applyFunction p OpTimestamp.instantiation [] []) h (.ok (.word h.evm.block.timestamp)) h.evm :=
   timestamp_op ext h
 
+/-- `msize()` consumes the answer at the frame's outside cursor. -/
+example (h : Heap) :
+    CallOutcome (applyFunction p OpMsize.instantiation [] []) h
+      (.ok (.word (h.evm.outside.msizeAt h.evm.outside.cursor))) { h.evm with outside := h.evm.outside.advance } :=
+  msize_op ext h
+
 /-- `mstore8(0, v)` stores `v`'s low byte at 0 and makes the first word active. -/
 example (v : Word) (h : Heap) :
     CallOutcome (applyFunction p OpMstore8.instantiation [] [.word Word.zero, .word v]) h (.ok .unit)

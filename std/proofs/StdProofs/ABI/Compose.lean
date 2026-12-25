@@ -1,4 +1,5 @@
 import StdProofs.ABI.Output
+import StdProofs.ABI.MemoryGuard
 import StdProofs.Base.Runs
 import Solcore.Prove.Tactic.Callback
 
@@ -14,9 +15,12 @@ local notation "memBytes" => storageRef Sol.Std.std.memory.id (TypeSystem.Ty.con
 def OutputSpace (size : Nat) (s : Evm.State) : Prop :=
   96 ≤ (freePtr s).val ∧ (freePtr s).val + size ≤ wordModulus
 
-theorem OutputSpace.of_guard {s : Evm.State} (guard : freePtr s = Word.ofNatModulo 128)
+theorem OutputSpace.of_guard {s initial : Evm.State} (guard : freePtr s = entryPtr initial)
     {size : Nat} (width : size = 32 ∨ size = 64) : OutputSpace size s := by
-  rcases width with rfl | rfl <;> unfold OutputSpace <;> rw [guard] <;> decide
+  unfold OutputSpace
+  rw [guard]
+  refine ⟨entryPtr_above initial, entryPtr_room initial ?_⟩
+  rcases width with rfl | rfl <;> decide
 
 /-- The encoder produces a bytes buffer in the state `mid`. Reading its length and executing RETURN
 yields these bytes and the state `final`, which is `mid` when the buffer lies within memory's extent. -/

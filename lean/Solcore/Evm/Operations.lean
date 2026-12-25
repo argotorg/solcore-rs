@@ -65,8 +65,6 @@ def xor (left right : Word) (_ : State) : Word := Word.bitXor left right
 
 def pop (_ : Word) (s : State) : State := s
 
-def memoryguard (value : Word) (_ : State) : Word := value
-
 def balance (target : Word) (s : State) : Word := (s.accounts (address160 target)).balance
 
 def address (s : State) : Word := s.self
@@ -78,8 +76,6 @@ def origin (s : State) : Word := address160 s.call.origin
 def coinbase (s : State) : Word := address160 s.block.coinbase
 
 def selfbalance (s : State) : Word := balance s.call.address s
-
-def msize (s : State) : Word := Word.ofNatModulo s.memorySize
 
 def codesize (s : State) : Word := Word.ofNatModulo s.call.code.length
 

@@ -107,6 +107,7 @@ impl<'db, 'a> TypeResolver<'db, 'a> {
             }
             Item::ContractDef(def) => {
                 self.contract = Some(def.def_id_value(self.db));
+                self.contract_satisfies(def);
                 self.with_item_type_vars(
                     def.def_id_value(self.db),
                     0,
@@ -188,6 +189,35 @@ impl<'db, 'a> TypeResolver<'db, 'a> {
         self.map.preds.push(PredResolution { pred, resolution });
     }
 
+    /// Resolves the interfaces of a `satisfies` clause, keeping a class that
+    /// is not an interface so that the conformance check can report it.
+    fn contract_satisfies(&mut self, contract: ContractDef<'db>) {
+        for (index, interface) in contract.satisfies(self.db).iter().enumerate() {
+            let name = ident_text_str(self.db, interface);
+            let resolution = match self.lookup_type(name) {
+                Some(
+                    resolution @ Resolution::Def {
+                        kind: DefResolutionKind::Interface | DefResolutionKind::Class,
+                        ..
+                    },
+                ) => resolution,
+                _ => self.lookup_class(name).unwrap_or_else(|| {
+                    self.map.diagnostics.push(undefined_class(
+                        self.db,
+                        name,
+                        interface.span(self.db),
+                    ));
+                    Resolution::Err
+                }),
+            };
+            self.map.satisfies.push(ContractSatisfiesResolution {
+                contract: contract.def_id_value(self.db),
+                index: index as u32,
+                resolution,
+            });
+        }
+    }
+
     fn adt_derives(&mut self, adt: AdtDef<'db>) {
         for (index, target) in adt.derives(self.db).iter().enumerate() {
             let name = ident_text_str(self.db, target);
@@ -242,6 +272,7 @@ impl<'db, 'a> TypeResolver<'db, 'a> {
                         Resolution::Err
                     })
                 };
+                let resolution = in_type_position(self.db, resolution);
                 self.map.types.push(TypeResolution { ty, resolution });
             }
             TypeRefKind::Fn { params, ret } => {
@@ -339,13 +370,14 @@ impl<'db, 'a> TypeResolver<'db, 'a> {
 
     fn lookup_class(&self, name: &str) -> Option<Resolution<'db>> {
         match self.lookup_type(name) {
-            Some(
-                res @ Resolution::Def {
-                    kind: DefResolutionKind::Class,
-                    ..
-                },
-            )
-            | Some(res @ Resolution::Builtin(BuiltinKind::Class(_)))
+            Some(Resolution::Def {
+                def,
+                kind: DefResolutionKind::Class | DefResolutionKind::Interface,
+            }) => Some(Resolution::Def {
+                def,
+                kind: DefResolutionKind::Class,
+            }),
+            Some(res @ Resolution::Builtin(BuiltinKind::Class(_)))
             | Some(res @ Resolution::Err) => Some(res),
             Some(_) | None => None,
         }

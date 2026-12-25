@@ -1,6 +1,6 @@
 import Solcore.Evm.Outside
 
-/-! Opcode equations and frame laws for child execution. `run_valid` reduces
+/-! Bounds on the memory guard and frame laws for child execution. `run_valid` reduces
 a call directly to its result word and its parent state `after`. -/
 
 set_option autoImplicit false
@@ -8,6 +8,26 @@ set_option autoImplicit false
 namespace Solcore.Evm
 
 open Solcore.Core (Word wordModulus)
+
+theorem memoryguard_eq (size : Word) (s : State)
+    (valid : size.val ≤ s.outside.memoryGuard.val ∧ s.outside.memoryGuard.val ≤ size.val + 2 ^ 32) :
+    memoryguard size s = s.outside.memoryGuard := ite_eq_left valid
+
+theorem memoryguard_fallback (size : Word) (s : State)
+    (invalid : ¬ (size.val ≤ s.outside.memoryGuard.val ∧ s.outside.memoryGuard.val ≤ size.val + 2 ^ 32)) :
+    memoryguard size s = size := ite_eq_right invalid
+
+theorem memoryguard_lower (size : Word) (s : State) : size.val ≤ (memoryguard size s).val := by
+  simp only [memoryguard]
+  split <;> omega
+
+theorem memoryguard_upper (size : Word) (s : State) : (memoryguard size s).val ≤ size.val + 2 ^ 32 := by
+  simp only [memoryguard]
+  split <;> omega
+
+theorem memoryguard_congr (size : Word) {s t : State} (same : s.outside.memoryGuard = t.outside.memoryGuard) :
+    memoryguard size s = memoryguard size t := by
+  simp only [memoryguard, same]
 
 theorem Accounts.transfer?_funded (a : Accounts) (src dst v : Word) (nz : v ≠ Word.zero)
     (different : src ≠ dst) (funds : v ≤ (a src).balance)

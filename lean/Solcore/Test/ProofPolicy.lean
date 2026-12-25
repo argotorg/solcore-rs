@@ -30,14 +30,23 @@ theorem plain : 2 + 2 = 4 := rfl
 theorem classical (p : Prop) : p ∨ ¬ p := Classical.em p
 #solcore_check_axioms classical
 
--- A theorem of `False` added while the kernel's checking is off, and one that uses it.
-set_option debug.skipKernelTC true in
-run_cmd liftCoreM <| addDecl (.thmDecl {
-  name := `Solcore.Test.ProofPolicy.unchecked, levelParams := [], type := mkConst ``False,
-  value := mkConst ``True.intro })
-theorem viaUnchecked : False := unchecked
-#solcore_policy_refuses viaUnchecked
-#solcore_policy_refuses unchecked
+/-- Elaborate the commands, then restore the environment: the module stores none of their
+declarations. -/
+local elab "#without_modifying_env " "{" cmds:command+ "}" : command =>
+  withoutModifyingEnv do
+    for cmd in cmds do elabCommand cmd
+
+-- A theorem of `False` added while the kernel's checking is off, and one that uses it. Neither
+-- stays in the module, which every proof project can import.
+#without_modifying_env {
+  set_option debug.skipKernelTC true in
+  run_cmd liftCoreM <| addDecl (.thmDecl {
+    name := `Solcore.Test.ProofPolicy.unchecked, levelParams := [], type := mkConst ``False,
+    value := mkConst ``True.intro })
+  theorem viaUnchecked : False := unchecked
+  #solcore_policy_refuses viaUnchecked
+  #solcore_policy_refuses unchecked
+}
 
 -- The placeholder of a missing proof, with its warning switched off.
 set_option warn.sorry false in

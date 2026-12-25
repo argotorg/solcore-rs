@@ -145,7 +145,8 @@ theorem evalForm_stringPrim (frame : Frame) (owned : List RequirementId) (op : S
 /-- Common outcome equation, including inputs outside the primitive's domain. -/
 theorem applyStringPrim_outcome (op : StringPrim) (values : List Value) (h : Heap) :
     (applyStringPrim op values).outcome h =
-      match Dynamic.StringPrim.run? op values h with
+      match (motive := _ → Option (Except Stop Value × Heap))
+          Dynamic.StringPrim.run? op values h with
       | some (.value value after) => some (.ok value, after)
       | some (.fault reason after) => some (.error (.fault reason), after)
       | none => some (.error (.refused (.failed "string primitive domain")), h) := by
@@ -172,7 +173,8 @@ theorem applyStringPrim_keccakWord (word : Core.Word) :
 /-- Supply the allocator result from a concrete execution or from `StringMemory.allocationLayout`. -/
 theorem applyStringPrim_allocWord (bytes : Evm.Bytes) (h : Heap) :
     (applyStringPrim .allocWord [.string bytes]).outcome h =
-      match Evm.StringMemory.allocWord bytes h.evm with
+      match (motive := _ → Option (Except Stop Value × Heap))
+          Evm.StringMemory.allocWord bytes h.evm with
       | .next (some p) state => some (.ok (.word p), {h with evm := state})
       | .halt why state => some (.error (.fault (.halted why)), {h with evm := state})
       | _ => some (.error (.refused (.failed "string primitive domain")), h) := by

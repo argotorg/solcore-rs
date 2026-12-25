@@ -1,17 +1,21 @@
 # Solcore standard library
 
-The twelve `.sol` files in this directory (including `unchecked/`) are the standard library for the Rust
-compiler. Format them with `solcore-fmt`. Parser, frontend, specialization, and
+The `.sol` files here and in `unchecked/` make up std for the Rust compiler.
+Format them with `solcore-fmt`. Parser, frontend, specialization, and
 backend tests read these same sources directly.
 
 ## Maintenance policy
 
-Maintain the library alongside the Rust compiler. Update and format each
-changed source. Cover language and ABI changes with focused frontend,
+Maintain std alongside the Rust compiler. Format each source you edit.
+Cover language and ABI changes with focused frontend,
 specialization, and backend regressions.
 
 ABI metadata support alone does not make a type externally dispatchable. Keep
 ABI JSON, selector spelling, calldata decoding, and result encoding aligned.
+
+Check each std source as an entry module. Imports skip some checks of std
+bodies. The Rust test `standard_library_sources_pass_normal_frontend_checks`
+checks each top-level source this way.
 
 ## Public arguments and results
 
@@ -182,6 +186,50 @@ Errors use Solidity's panic codes:
 
 Regressions:
 `tests/e2e/{array-syntax,mem-array,array-slice,calldata-slice,memory-array-abi,user-collection-index,allocator-bounds,memory-allocation-bounds}`.
+
+## ABI representations
+
+An impl of `ABIRepr<t, r>` gives `t` the ABI spelling of `r` in public
+signatures and constructors. The default encoder calls `toABI`. The default
+decoder checks the input with the decoder for `r` before calling `fromABI`,
+which can revert. The Rust compiler reports SC0231 if a derived Generic
+layout or a user type's `Typedef<word>` layout competes with the representation.
+Use `pragma no-generic-instance-for` to exclude a type from Generic derivation.
+
+See `tests/e2e/abi-repr`, `tests/e2e/abi-repr-constructor-bounds` and
+`typeck/abi_repr_conflicts` in the UI tests.
+
+## External calls
+
+Import `std.external` to declare an interface. For `interface I { ... }`,
+`I(a)` builds a handle to the address `a`. The type `I` stands for
+`Handle<I$tag>`. The tag distinguishes interfaces, and the ABI represents
+the handle as an address. `toAddress` returns the address of a handle.
+
+A call `I.f(h, x)` uses the interface trait. When several interfaces declare
+`f`, the type of the handle selects the method in `h.f(x)`. If the receiver
+cannot select an interface, the Rust compiler reports SC0264. Use the
+qualified form for a generic receiver with an interface bound.
+
+`contract C satisfies I` checks public function names and ABI parameter and
+result types. Parameter names may differ. The clause emits no code.
+
+An interface function writes its results as a public function does:
+`returns (a, b)` is two results and `returns ((a, b))` is one tuple.
+
+`externalCall(target, "name", args, @ret)` sends zero value and decodes the
+reply as `ret`. A failed call propagates the revert data. An empty reply
+cannot supply a required word and causes `ABIInputTruncated()`.
+`externalCallUnit` checks for code first and reverts with empty data if
+there is none. It ignores the reply on success. `selectorOf("name", @args)`
+computes the selector at compile time. `args` is the parameter, a tuple of
+the parameters, or `()`. A parameter that is itself a tuple is passed as a
+`TupleValue`, which `std.external` exports as `ExternalTuple`. The calls
+generated for an interface do this.
+
+See `tests/e2e/external-calls`, `tests/e2e/interfaces`,
+`tests/e2e/interface-handles`, `tests/e2e/interface-methods` and
+`tests/e2e/interface-tuples`.
 
 ## Verification
 

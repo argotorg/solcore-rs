@@ -53,6 +53,11 @@ reached only through the [CoreLowering umbrella](../../Solcore/SourceSemantics/C
 [Dynamic](../../Solcore/SourceSemantics/Dynamic.lean) is the umbrella. Faults are positive evidence,
 not the complement of success.
 
+The frame's `outside.memoryGuard` supplies the backend's free pointer. `memoryguard(size)` uses it
+from `size` through `size + 2^32` inclusive and returns `size` otherwise. At entry, `size` is 128.
+Both `msize()` and `gas()` read a backend answer at the shared outside cursor and advance it.
+A theorem over arbitrary frames holds for every choice consistent with its premises.
+
 | File | Holds |
 | --- | --- |
 | [Value](../../Solcore/SourceSemantics/Dynamic/Value.lean) | `Dynamic.Value`, `Dynamic.Closure`, `Dynamic.SemanticFault`, whose `halted` holds how an assembly block or a string memory primitive ended the call frame (`Evm.Halt`), `Dynamic.ControlOutcome` |

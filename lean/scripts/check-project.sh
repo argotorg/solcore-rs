@@ -164,6 +164,11 @@ run_cmd Elab.Command.liftCoreM <| addDecl (.thmDecl {
 
 theorem viaUnchecked : False := unchecked
 LEAN
+cat >"$proofs/Refused/Outside.lean" <<'LEAN'
+import Solcore.Test.ProofPolicy
+
+theorem viaTest : 2 + 2 = 4 := Solcore.Test.ProofPolicy.plain
+LEAN
 (cd "$proofs" && lake --no-cache --no-ansi build Refused)
 expect_refusal 'an unfinished proof' 'disallowed axiom sorryAx: unfinished -> sorryAx' \
     Refused/Unfinished.lean
@@ -173,6 +178,9 @@ expect_refusal 'a proof by compiled evaluation' 'disallowed axiom compiled._nati
     Refused/Compiled.lean
 expect_refusal 'a proof the kernel did not check' \
     "kernel replay failed: while replaying declaration 'unchecked'" Refused/Unchecked.lean
+expect_refusal 'a dependency outside the protected roots' \
+    'dependency on a library module outside the protected roots (Solcore.Test.ProofPolicy): viaTest -> Solcore.Test.ProofPolicy.plain' \
+    Refused/Outside.lean
 
 # An unadmitted body still builds and imports. Replay the diagnosis from the
 # compiled module, including when the matching source lives at a different root.

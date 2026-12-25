@@ -464,11 +464,12 @@ pub(super) fn lower_adt<'db>(
     )
 }
 
-fn lower_func_sig<'db>(
+pub(super) fn lower_func_sig<'db>(
     db: &'db dyn Db,
     anchor: AnchorId<'db>,
     base_start: usize,
     parsed: ParsedFuncSig<'_>,
+    interface: bool,
 ) -> function::FuncSig<'db> {
     let type_vars = parsed
         .type_vars
@@ -506,7 +507,7 @@ fn lower_func_sig<'db>(
     let params = SpannedElem::new(params, params_span);
 
     let ret = parsed.ret.map(|ret_ty| {
-        if parsed.public.is_some()
+        if (parsed.public.is_some() || interface)
             && let ParsedTyKind::Tuple { elems } = ret_ty.kind
         {
             let span = span_from_absolute(anchor, ret_ty.span, base_start);
@@ -571,7 +572,7 @@ pub(super) fn lower_class<'db, 'src>(
         .into_iter()
         .map(|method| {
             (
-                lower_func_sig(ctx.db, anchor, span.start, method.sig),
+                lower_func_sig(ctx.db, anchor, span.start, method.sig, false),
                 lower_source_comments(method.leading_comments),
             )
         })
@@ -588,6 +589,7 @@ pub(super) fn lower_class<'db, 'src>(
         head,
         methods,
         method_comments,
+        None,
     )
 }
 
@@ -647,7 +649,7 @@ pub(super) fn lower_function<'db>(
     let func_def = ctx.alloc_def_with_location(DefKind::Function, Some(func_name), span.start);
 
     let func_anchor = AnchorId::def(ctx.db, func_def);
-    let lowered_sig = lower_func_sig(ctx.db, func_anchor, span.start, sig);
+    let lowered_sig = lower_func_sig(ctx.db, func_anchor, span.start, sig, false);
     let func_span = span_from_absolute(func_anchor, span, span.start);
 
     let body_def = ctx.with_owner(func_def, |ctx| {
@@ -825,13 +827,17 @@ fn lower_field<'db>(
 
 pub(super) fn lower_contract<'db>(
     ctx: &mut LoweringCtx<'db, '_>,
-    span: LexSpan,
-    leading_comments: Vec<ParsedSourceComment<'_>>,
+    meta: ParsedItemMeta<'_>,
     name: SpannedStr<'_>,
     ty_params: Vec<SpannedStr<'_>>,
+    satisfies: Vec<SpannedStr<'_>>,
     fields: Vec<ParsedFieldDef<'_>>,
     items: Vec<ParsedContractItem<'_>>,
 ) -> item::ContractDef<'db> {
+    let ParsedItemMeta {
+        span,
+        leading_comments,
+    } = meta;
     let contract_def = ctx.alloc_def_with_location(DefKind::Contract, Some(name.0), span.start);
 
     let anchor = AnchorId::def(ctx.db, contract_def);
@@ -839,6 +845,10 @@ pub(super) fn lower_contract<'db>(
     let ty_params = ty_params
         .into_iter()
         .map(|param| lower_spanned_ident(ctx.db, anchor, span.start, param))
+        .collect::<Vec<_>>();
+    let satisfies = satisfies
+        .into_iter()
+        .map(|interface| lower_spanned_ident(ctx.db, anchor, span.start, interface))
         .collect::<Vec<_>>();
     let (fields, field_comments, items) = ctx.with_owner(contract_def, |ctx| {
         let (fields, field_comments) = fields
@@ -867,5 +877,6 @@ pub(super) fn lower_contract<'db>(
         fields,
         field_comments,
         items,
+        satisfies,
     )
 }

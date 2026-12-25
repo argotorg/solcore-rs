@@ -156,6 +156,11 @@ fn attach_leading_comments<'src>(
                 leading_comments,
                 ..
             }
+            | ParsedTopItem::Interface {
+                span,
+                leading_comments,
+                ..
+            }
             | ParsedTopItem::Instance {
                 span,
                 leading_comments,
@@ -182,7 +187,7 @@ fn attach_leading_comments<'src>(
             ParsedTopItem::Adt { ctors, .. } => {
                 attach_adt_constructor_comments(source, comments, ctors);
             }
-            ParsedTopItem::Class { methods, .. } => {
+            ParsedTopItem::Class { methods, .. } | ParsedTopItem::Interface { methods, .. } => {
                 for method in methods {
                     method.leading_comments =
                         comments_directly_before(source, comments, method.sig.span.start);
@@ -1430,6 +1435,91 @@ function useTypes(
             );
         }
         // syntax-migration: preserve-literals-end
+    }
+
+    #[test]
+    fn interfaces_parse_function_signatures_without_receivers() {
+        let source = r#"
+interface IToken {
+  function transfer(to: address, amount: uint256) returns (bool);
+  function touch(x: uint256);
+}
+"#;
+        let parsed = parse_supported_items(source);
+        assert!(parsed.errors.is_empty(), "errors: {:#?}", parsed.errors);
+        let [ParsedTopItem::Interface { name, methods, .. }] = parsed.output.as_slice() else {
+            panic!("expected one interface: {:#?}", parsed.output);
+        };
+        assert_eq!(name.0, "IToken");
+        assert_eq!(methods.len(), 2);
+        assert_eq!(methods[0].sig.params.len(), 2);
+        // `interface` stays an ordinary identifier outside item position.
+        let parsed = parse_supported_items(
+            "function interface(interface: word) returns (word) { return interface; }",
+        );
+        assert!(parsed.errors.is_empty(), "errors: {:#?}", parsed.errors);
+    }
+
+    #[test]
+    fn contracts_list_the_interfaces_they_implement() {
+        let source = "contract C<a> satisfies IToken, IOther { function satisfies() public returns (word) { return 0; } }";
+        let parsed = parse_supported_items(source);
+        assert!(parsed.errors.is_empty(), "errors: {:#?}", parsed.errors);
+        let [
+            ParsedTopItem::Contract {
+                satisfies,
+                ty_params,
+                ..
+            },
+        ] = parsed.output.as_slice()
+        else {
+            panic!("expected one contract: {:#?}", parsed.output);
+        };
+        assert_eq!(ty_params.len(), 1);
+        assert_eq!(
+            satisfies.iter().map(|name| name.0).collect::<Vec<_>>(),
+            ["IToken", "IOther"]
+        );
+        let parsed = parse_supported_items("contract C satisfies { }");
+        assert!(
+            !parsed.errors.is_empty(),
+            "an empty clause must be rejected"
+        );
+    }
+
+    #[test]
+    fn interface_functions_reject_what_an_entry_point_cannot_have() {
+        for (source, message) in [
+            (
+                "interface I { function I() returns (bool); }",
+                "the name of its interface",
+            ),
+            (
+                "interface I { function f<t>(x: t) returns (bool); }",
+                "cannot be generic",
+            ),
+            (
+                "interface I { function f(comptime x: word) returns (bool); }",
+                "comptime parameters",
+            ),
+            (
+                "interface I { function f(x) returns (bool); }",
+                "requires an explicit type",
+            ),
+        ] {
+            let parsed = parse_supported_items(source);
+            assert!(
+                parsed
+                    .errors
+                    .iter()
+                    .any(|error| error.message.contains(message)),
+                "{source}: {:#?}",
+                parsed.errors
+            );
+        }
+        let parsed =
+            parse_supported_items("interface I { function f() returns (bool) { return true; } }");
+        assert!(!parsed.errors.is_empty(), "a body must be rejected");
     }
 
     #[test]

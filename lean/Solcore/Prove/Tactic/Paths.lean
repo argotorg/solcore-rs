@@ -34,11 +34,12 @@ A parameter of type `T` is written `form x` with the form registered for `T`
 `solcore_outcomes?` also prints the number of paths the run finds, the steps it took and each
 path's declarations.
 
-The search is bounded by 64 steps on one path, by `solcore.outcomes.maxSteps` steps over all
-paths (128 unless set), and by the command's `maxHeartbeats`; each bound fails with a message
-that names it. The tutorial Vault's methods are derived; the ERC20 example's `transferFrom` is
-not, and its results are written by hand. No worked example reaches the split at a read after a
-write.
+The search allows 64 steps on one path and `solcore.outcomes.maxSteps` steps over all paths
+(128 unless set). The command checks `maxHeartbeats` during the search and while building the
+declarations. Each bound fails with a message that names it. Heartbeats count allocations, so
+these bounds do not limit elapsed time. The tutorial Vault's methods are derived. The ERC20
+example's `transferFrom` is not, and its results are written by hand. No worked example reaches
+the split at a read after a write.
 -/
 
 namespace Solcore.Prove.Tactic
@@ -109,19 +110,23 @@ def listExpr (α : Expr) : List Expr → Expr
   | [] => mkApp (mkConst ``List.nil [Level.zero]) α
   | x :: xs => mkApp3 (mkConst ``List.cons [Level.zero]) α x (listExpr α xs)
 
-/-- A proof that the `i`-th of `items` is a member of the list of `items`. -/
-def memberProof (α : Expr) : List Expr → Nat → Option Expr
-  | [], _ => none
-  | x :: rest, 0 => some (mkApp3 (mkConst ``List.Mem.head [Level.zero]) α x (listExpr α rest))
-  | x :: rest, i + 1 => do
-    let target ← rest[i]?
-    let inner ← memberProof α rest i
-    return mkApp5 (mkConst ``List.Mem.tail [Level.zero]) α target x (listExpr α rest) inner
+/-- The `i`-th item and its membership proof. Reuse the tails of the list made by `listExpr`
+so that all the proofs share the list in the premise. -/
+def memberProof (α : Expr) : Nat → Expr → MetaM (Expr × Expr)
+  | 0, .app (.app _ x) rest => return (x, mkApp3 (mkConst ``List.Mem.head [Level.zero]) α x rest)
+  | i + 1, .app (.app _ x) rest => do
+    Core.checkSystem "solcore_outcomes"
+    let (target, inner) ← memberProof α i rest
+    return (target, mkApp5 (mkConst ``List.Mem.tail [Level.zero]) α target x rest inner)
+  | _, _ => throwError "solcore_outcomes: an entry is not listed"
 
-def hashed? (hash e : Expr) : Option (Expr × Expr) :=
-  if e.getAppFn == hash && e.getAppNumArgs == 2 then some (e.appFn!.appArg!, e.appArg!) else none
+def hashed? (hash e : Expr) : Option (Expr × Expr) := do
+  let .app (.app f b) k := e | none
+  guard (!f.isApp && f == hash)
+  return (b, k)
 
-def mentions (hash e : Expr) : Bool := (e.find? (·.getAppFn == hash)).isSome
+-- A head is itself a subterm. Looking for it directly avoids walking every application spine.
+def mentions (hash e : Expr) : Bool := !hash.isApp && hash.occurs e
 
 /-- `decide prop` reduces to `true`, for a closed `prop`. -/
 def holds (prop : Expr) : MetaM Bool := do
@@ -262,15 +267,17 @@ def firstRewritten? (e : Expr) (test : Expr → MetaM Bool) : MetaM (Option Expr
   let skip ← IO.mkRef (∅ : Std.HashSet Expr)
   e.forEach' fun t => do
     if (← found.get).isSome || (← skip.get).contains t then return false
-    if t.isAppOf ``freshCells || t.isAppOf ``Bind.bind || t.isAppOf ``Functor.map then return false
-    if let some f := t.getAppFn.constName? then
+    Core.checkSystem "solcore_outcomes"
+    let fn := t.getAppFn
+    if let some f := fn.constName? then
+      if f == ``freshCells || f == ``Bind.bind || f == ``Functor.map then return false
       let args := t.getAppArgs
       if let some info ← getMatcherInfo? f then
         if h : info.getMotivePos < args.size then skip.modify (·.insert args[info.getMotivePos])
         for i in [info.getFirstAltPos:info.getFirstAltPos + info.numAlts] do
           if h : i < args.size then skip.modify (·.insert args[i])
       else
-        let params := (← getFunInfoNArgs t.getAppFn args.size).paramInfo
+        let params := (← getFunInfoNArgs fn args.size).paramInfo
         for i in [:params.size] do
           if h : i < args.size then
             if params[i]!.isInstImplicit || params[i]!.isProp then skip.modify (·.insert args[i])
@@ -280,6 +287,25 @@ def firstRewritten? (e : Expr) (test : Expr → MetaM Bool) : MetaM (Option Expr
     return true
   found.get
 
+/-- Conditions can share subterms with one another. Keep the answers for one fixed predicate
+across all its queries, and check the command's budget as the cache grows. -/
+private def mkFVarTest (p : FVarId → Bool) : MetaM (Expr → MetaM Bool) := do
+  let cache ← IO.mkRef (∅ : Std.HashMap Meta.Sym.ExprPtr Bool)
+  let rec visit (e : Expr) : MetaM Bool := do
+    if !e.hasFVar then return false
+    let key : Meta.Sym.ExprPtr := ⟨e⟩
+    if let some answer := (← cache.get).get? key then return answer
+    Core.checkSystem "solcore_outcomes"
+    let answer ← match e with
+      | .fvar x => pure (p x)
+      | .app f a | .lam _ f a _ | .forallE _ f a _ => visit f <||> visit a
+      | .letE _ t v b _ => visit t <||> visit v <||> visit b
+      | .mdata _ b | .proj _ _ b => visit b
+      | _ => pure false
+    cache.modify (·.insert key answer)
+    return answer
+  return visit
+
 /-- Where the run stopped: a mapping read first; else a definition that branches, applied to a
 `bool` literal (a condition the path already decided), to unfold; else the first `if` or
 `decide` (outermost, before its arguments) whose condition reads the state or a parameter. -/
@@ -287,27 +313,40 @@ def decision? (s : Setup) (done : Array Name) (e : Expr) : MetaM (Option Decisio
   if let some sep := s.sep? then
     if let some t ← firstRewritten? e (fun t => pure (aliasRead? sep.hash t).isSome) then
       return (aliasRead? sep.hash t).map (.alias · t)
+  let done := Std.HashSet.ofArray done
   let decided (u : Expr) : MetaM Bool := do
     unless u.getAppArgs.any (fun a => a.isConstOf ``Bool.true || a.isConstOf ``Bool.false) do
       return false
     let some f := u.getAppFn.constName? | return false
     return !done.contains f && (← branches f)
   if let some u ← firstRewritten? e decided then return some (.unfold u.getAppFn.constName!)
-  let reads (c : Expr) := c.hasAnyFVar s.vars.contains
-  let some t ← firstRewritten? e (fun t => pure <|
-      (t.isAppOfArity ``ite 5 || t.isAppOfArity ``dite 5) && reads t.getAppArgs[1]! ||
-        t.isAppOfArity ``Decidable.decide 2 && reads t.getAppArgs[0]!) |
+  let reads ← mkFVarTest (Std.HashSet.ofArray s.vars).contains
+  let condition (t : Expr) : MetaM Bool := do
+    if t.isAppOfArity ``ite 5 || t.isAppOfArity ``dite 5 then return ← reads t.getAppArgs[1]!
+    if t.isAppOfArity ``Decidable.decide 2 then return ← reads t.getAppArgs[0]!
+    return false
+  let some t ← firstRewritten? e condition |
     -- A `match` over a `bool` parameter: split on its value.
+    let used ← IO.mkRef (∅ : Std.HashSet FVarId)
+    e.forEach' fun u => do
+      if !u.hasFVar then return false
+      Core.checkSystem "solcore_outcomes"
+      if let .fvar x := u then used.modify (·.insert x)
+      return true
     for x in s.vars do
-      if e.containsFVar x && (← x.getType).isConstOf ``Bool then
+      if (← used.get).contains x && (← x.getType).isConstOf ``Bool then
         return some (.prop (← mkEq (mkFVar x) (mkConst ``Bool.true)) #[])
     return none
   if t.isAppOfArity ``Decidable.decide 2 then
     let heads ← IO.mkRef (#[] : Array Name)
+    let seen ← IO.mkRef (∅ : Std.HashSet Name)
     e.forEach' fun u => do
-      if u.isApp && u.getAppArgs.any (· == t) then
+      Core.checkSystem "solcore_outcomes"
+      -- The walk visits the function before the argument, including every shorter application.
+      if u.isApp && u.appArg! == t then
         if let some f := u.getAppFn.constName? then
-          if !(← heads.get).contains f && (← branches f) then heads.modify (·.push f)
+          unless ← seen.modifyGet (·.containsThenInsert f) do
+            if ← branches f then heads.modify (·.push f)
       return true
     let p := t.getAppArgs[0]!
     return some (.prop (p.not?.getD p) (← heads.get))
@@ -331,7 +370,27 @@ def isEvmOf (h t : Expr) : Bool :=
 def isCellsOf (h t : Expr) : Bool :=
   t.isAppOfArity ``Heap.cells 1 && t.appArg! == h || (match t with | .proj ``Heap 0 x => x == h | _ => false)
 
-def atState (h s e : Expr) : Expr := e.replace fun t => if isEvmOf h t then some s else none
+/-- Only open terms can match a heap projection or a stand-in. Cache by identity so that
+rewriting a shared proof preserves its sharing, including the function part of applications. -/
+private def replaceOpen (e : Expr) (f? : Expr → Option Expr) : CoreM Expr :=
+  (visit e).run
+where
+  visit (t : Expr) : MonadCacheT Meta.Sym.ExprPtr Expr CoreM Expr :=
+    if !t.hasFVar then pure t else
+    checkCache (Meta.Sym.ExprPtr.mk t) fun _ => do
+      Core.checkSystem "solcore_outcomes"
+      if let some r := f? t then return r
+      match t with
+      | .app f a => return t.updateApp! (← visit f) (← visit a)
+      | .lam _ d b _ => return t.updateLambdaE! (← visit d) (← visit b)
+      | .forallE _ d b _ => return t.updateForallE! (← visit d) (← visit b)
+      | .letE _ d v b _ => return t.updateLetE! (← visit d) (← visit v) (← visit b)
+      | .mdata _ b => return t.updateMData! (← visit b)
+      | .proj _ _ b => return t.updateProj! (← visit b)
+      | _ => return t
+
+def atState (h s e : Expr) : CoreM Expr :=
+  replaceOpen e fun t => if isEvmOf h t then some s else none
 
 /-- The bytes a fault reverts with (`revertData?`), read off the fault's term. -/
 def revertBytes? (reason : Expr) : MetaM (Option Expr) := do
@@ -367,28 +426,34 @@ structure Target where
 def tradeStandIns (sep : Sep) (apart entries : Expr) (pairs : Array (Expr × Expr))
     (uses : Array Use) (proof : Expr) : MetaM Expr := do
   let n := mkNatLit sep.fields
-  let items := (pairs.map fun (b, k) => pairOf b k).toList
+  let mut members : Std.HashMap (Expr × Expr) Expr := {}
+  for pr in pairs do
+    let (_, m) ← memberProof pairType members.size entries
+    members := members.insert pr m
   let member (b k : Expr) : MetaM Expr := do
-    let some i := pairs.findIdx? (· == (b, k)) | throwError "solcore_outcomes: an entry is not listed"
-    let some m := memberProof pairType items i | throwError "solcore_outcomes: an entry is not listed"
+    let some m := members.get? (b, k) | throwError "solcore_outcomes: an entry is not listed"
     return m
-  let mut table : Array (Expr × Expr) := #[]
+  -- A difference proof can use earlier facts. Keep the first proof for each application.
+  let mut table : ExprMap Expr := {}
   for u in uses do
-    let swap (e : Expr) := e.replace fun t => table.findSome? fun (a, real) => if t == a then some real else none
+    Core.checkSystem "solcore_outcomes"
     match u with
     | .field app b k x =>
       let below ← mkDecideProof (← mkLt (← mkAppM ``Fin.val #[x]) n)
-      table := table.push (app, mkAppN (mkConst ``EntriesApart.ne_field)
+      table := table.insertIfNew app (mkAppN (mkConst ``EntriesApart.ne_field)
         #[sep.hash, n, entries, apart, b, k, x, ← member b k, below])
     | .entries app b₁ k₁ b₂ k₂ differ =>
-      table := table.push (app, mkAppN (mkConst ``EntriesApart.ne)
-        #[sep.hash, n, entries, apart, b₁, k₁, b₂, k₂, ← member b₁ k₁, ← member b₂ k₂, swap differ])
-  let proof := proof.replace fun t => table.findSome? fun (a, real) => if t == a then some real else none
-  if proof.containsFVar sep.onField.fvarId! || proof.containsFVar sep.onEntries.fvarId! then
+      let differ ← replaceOpen differ table.get?
+      table := table.insertIfNew app (mkAppN (mkConst ``EntriesApart.ne)
+        #[sep.hash, n, entries, apart, b₁, k₁, b₂, k₂, ← member b₁ k₁, ← member b₂ k₂, differ])
+  let proof ← replaceOpen proof table.get?
+  let usesStandIn ← mkFVarTest fun x => x == sep.onField.fvarId! || x == sep.onEntries.fvarId!
+  if ← usesStandIn proof then
     throwError "solcore_outcomes: a slot fact of the run is not from the premise"
   return proof
 
 def leafTerms (sep? : Option Sep) (tgt : Target) (path : Path) (e prf : Expr) : TacticM Leaf := do
+  Core.checkSystem "solcore_outcomes"
   let h := tgt.h
   let some (r, cells, state) := leaf? h e | throwError "solcore_outcomes: a path ends in{indentExpr e}"
   let cellList ← mkAppM ``List #[mkConst ``Cell]
@@ -407,9 +472,13 @@ def leafTerms (sep? : Option Sep) (tgt : Target) (path : Path) (e prf : Expr) : 
     return r.appArg!.appArg!
   unless returns || reason?.isSome do throwError "solcore_outcomes: a path ends in{indentExpr r}"
   let mut pairs : Array (Expr × Expr) := #[]
+  let mut seen : Std.HashSet (Expr × Expr) := {}
   for u in path.uses do
+    Core.checkSystem "solcore_outcomes"
     for pr in u.pairs do
-      unless pairs.contains pr do pairs := pairs.push pr
+      let (listed, seen') := seen.containsThenInsert pr
+      seen := seen'
+      unless listed do pairs := pairs.push pr
   let entries := listExpr pairType (pairs.map fun (b, k) => pairOf b k).toList
   let finish (apart? : Option Expr) : TacticM Leaf := do
     let proof ← match sep?, apart? with
@@ -419,11 +488,18 @@ def leafTerms (sep? : Option Sep) (tgt : Target) (path : Path) (e prf : Expr) : 
     let paramTypes ← tgt.params.mapM fun x => inferType x
     let fType ← mkArrow (mkConst ``Evm.State) (← paramTypes.foldrM (fun t acc => mkArrow t acc) (mkConst ``Evm.State))
     withLocalDeclD `s (mkConst ``Evm.State) fun s => withLocalDeclD `F fType fun F => do
-      for t in #[r, state] do
-        if (atState h s t).containsFVar h.fvarId! then
+      let readsHeap ← mkFVarTest (· == h.fvarId!)
+      let checked (t : Expr) : MetaM Expr := do
+        let value ← atState h s t
+        if ← readsHeap value then
           throwError "solcore_outcomes: a path's outcome reads the caller's cells{indentExpr t}"
-      let stateAt (st : Expr) := if returns then mkAppN F (#[st] ++ tgt.params) else atState h st state
-      let lawState := stateAt (mkApp (mkConst ``Heap.evm) h)
+        return value
+      let result ← checked r
+      let finalState ← checked state
+      let stateAt (st : Expr) := mkAppN F (#[st] ++ tgt.params)
+      let initial := mkApp (mkConst ``Heap.evm) h
+      let lawState ← if returns then pure (stateAt initial) else atState h initial state
+      Core.checkSystem "solcore_outcomes"
       let outcome ← mkAppM ``EvalM.outcome #[tgt.call, h]
       let motive ← withLocalDeclD `fresh cellList fun c => do
         let heap := mkApp2 (mkConst ``Heap.mk) (← mkAppM ``HAppend.hAppend #[mkApp (mkConst ``Heap.cells) h, c]) lawState
@@ -434,28 +510,31 @@ def leafTerms (sep? : Option Sep) (tgt : Target) (path : Path) (e prf : Expr) : 
         (mkAppN (mkConst ``CallOutcome) #[mkConst ``Value, tgt.call, h, r, lawState])
       let lawValue ← mkLambdaFVars lawBinders
         (mkAppN (mkConst ``callOutcome_of_append) #[mkConst ``Value, tgt.call, h, r, lawState, witness])
+      Core.checkSystem "solcore_outcomes"
       let body ← match reason? with
         | none => pure (mkAppN (mkConst ``Returns)
-            #[tgt.p, tgt.body, tgt.dict, tgt.args, s, atState h s r.appArg!, stateAt s])
+            #[tgt.p, tgt.body, tgt.dict, tgt.args, s, result.appArg!, stateAt s])
         | some reason =>
           let bytes ← revertBytes? reason
           let some bytes := bytes |
             throwError "solcore_outcomes: a path faults with no revert bytes{indentExpr reason}"
-          pure (mkAppN (mkConst ``Reverts) #[tgt.p, tgt.body, tgt.dict, tgt.args, s, atState h s bytes])
-      let inner := atState h s (← mkForallFVars premises body)
-      if inner.containsFVar h.fvarId! then
+          pure (mkAppN (mkConst ``Reverts) #[tgt.p, tgt.body, tgt.dict, tgt.args, s, ← atState h s bytes])
+      let inner ← atState h s (← mkForallFVars premises body)
+      if ← readsHeap inner then
         throwError "solcore_outcomes: a path's condition reads the caller's cells{indentExpr inner}"
       let resultType ← mkForallFVars (#[tgt.p, tgt.ext] ++ tgt.params ++ #[s]) inner
       let close (e : Expr) : MetaM Expr := if returns then mkLambdaFVars #[F] e else pure e
-      let finalFn? ← if returns then some <$> mkLambdaFVars (#[s] ++ tgt.params) (atState h s state)
+      let finalFn? ← if returns then some <$> mkLambdaFVars (#[s] ++ tgt.params) finalState
         else pure none
       return { returns, finalFn?, lawType := ← close lawType, lawValue := ← close lawValue,
                resultType := ← close resultType }
-  match sep? with
-  | some sep =>
-    if pairs.isEmpty then finish none
-    else withLocalDeclD `apart (mkApp (mkConst sep.premise) entries) fun apart => finish (some apart)
-  | none => finish none
+  let leaf ← match sep? with
+    | some sep =>
+      if pairs.isEmpty then finish none
+      else withLocalDeclD `apart (mkApp (mkConst sep.premise) entries) fun apart => finish (some apart)
+    | none => finish none
+  Core.checkSystem "solcore_outcomes"
+  return leaf
 
 /-- The two sides of a split, the failing one first: `¬p` (`≠` for an equation, `x = false` for
 a `bool` `x = true`) and `p`. An equation between a parameter and a term over the state holds
@@ -620,6 +699,7 @@ def outcomes (alias : Ident) (premise? : Option Name) (facts : Array (TSyntax ``
   let mut reverted := 0
   let mut added := #[]
   for leaf in all do
+    Core.checkSystem "solcore_outcomes"
     let (final?, base) ← if leaf.returns then do
         returned := returned + 1
         let suffix := if returning == 1 then "" else s!"_{returned}"
@@ -639,6 +719,7 @@ def outcomes (alias : Ident) (premise? : Option Name) (facts : Array (TSyntax ``
     let lawType ← instantiateMVars (atFinal leaf.lawType)
     let lawValue ← instantiateMVars (atFinal leaf.lawValue)
     addDecl (.thmDecl { name := law, levelParams := [], type := lawType, value := lawValue })
+    Core.checkSystem "solcore_outcomes"
     added := added.push law
     let result := A ++ base
     let type ← instantiateMVars (atFinal leaf.resultType)
@@ -650,6 +731,7 @@ def outcomes (alias : Ident) (premise? : Option Name) (facts : Array (TSyntax ``
     if value.hasMVar then throwError "solcore_outcomes: {result} is not proved from {law}"
     addDecl (.thmDecl { name := result, levelParams := [], type, value })
     added := added.push result
+  Core.checkSystem "solcore_outcomes"
   if print then
     let summary := m!"{all.size} paths in {← steps.get} steps"
     logInfo (MessageData.joinSep (summary :: added.toList.map fun n => MessageData.signature n) "\n")

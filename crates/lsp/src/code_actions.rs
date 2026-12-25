@@ -141,6 +141,9 @@ fn auto_import_suggestions<'db>(
     current_module: nameres::ModuleId<'db>,
     diagnostic: &vfs::Diagnostic,
 ) -> Vec<DiagnosticSuggestion> {
+    if diagnostic.code.as_deref() == Some(hir::diag::DiagnosticCode::NAMERES_GENERATED_CODE_NAMES) {
+        return generated_code_import_suggestions(db, current_module, diagnostic);
+    }
     let Some(missing) = missing_import_for_diagnostic(db, current_module, diagnostic) else {
         return Vec::new();
     };
@@ -241,6 +244,72 @@ fn auto_import_suggestions<'db>(
         }
     }
 
+    planned_suggestions(db, file, diagnostic, planned)
+}
+
+/// Imports for the names that generated code needs (SC0129): each std module
+/// the diagnostic's help imports, or, when the module already imports one of
+/// them selectively, each missing name.
+fn generated_code_import_suggestions<'db>(
+    db: &'db vfs::AnalysisHost,
+    current_module: nameres::ModuleId<'db>,
+    diagnostic: &vfs::Diagnostic,
+) -> Vec<DiagnosticSuggestion> {
+    let Some(file) = db.module_file(current_module) else {
+        return Vec::new();
+    };
+    let Some(source) = file.content(db).as_deref() else {
+        return Vec::new();
+    };
+    let parsed = parser::parse_file_to_hir(db, file);
+    let modules = diagnostic
+        .helps
+        .iter()
+        .flat_map(|help| help.split("`import * from ").skip(1))
+        .filter_map(|rest| rest.split_once(";`").map(|(module, _)| module.to_owned()));
+    let mut planned = Vec::new();
+    let mut selective = false;
+    for module in modules {
+        match plan_wildcard_import_edit(db, source, parsed, &module) {
+            Some(edit) => planned.push(PlannedImport {
+                title: format!("Import all from `{module}`"),
+                edit,
+            }),
+            None => selective = true,
+        }
+    }
+    if selective {
+        let names = diagnostic
+            .notes
+            .iter()
+            .filter_map(|note| note.strip_prefix("not in scope: "))
+            .flat_map(|names| names.split(", "))
+            .filter_map(|name| name.strip_prefix('`')?.strip_suffix('`'));
+        for name in names {
+            for namespace in [
+                nameres::Namespace::Term,
+                nameres::Namespace::Type,
+                nameres::Namespace::Class,
+            ] {
+                extend_symbol_imports(
+                    db,
+                    source,
+                    parsed,
+                    nameres::auto_import_candidates(db, current_module, name, namespace),
+                    &mut planned,
+                );
+            }
+        }
+    }
+    planned_suggestions(db, file, diagnostic, planned)
+}
+
+fn planned_suggestions(
+    db: &vfs::AnalysisHost,
+    file: hir::input::SourceFile,
+    diagnostic: &vfs::Diagnostic,
+    planned: Vec<PlannedImport>,
+) -> Vec<DiagnosticSuggestion> {
     let machine_applicable = planned.len() == 1 && diagnostic.suggestions.is_empty();
     let file_url = file.url(db).as_str().to_owned();
     planned
@@ -1248,8 +1317,10 @@ mod tests {
         );
     }
 
+    // Names that only a contract's generated dispatch uses are reported once
+    // (SC0129); the fix imports the module that provides them.
     #[test]
-    fn generated_dispatch_missing_type_and_trait_have_auto_import_candidates() {
+    fn generated_dispatch_names_offer_a_wildcard_import() {
         let source = r#"pragma solcore;
 import * from std;
 import {address as address_} from std.opcodes;
@@ -1260,28 +1331,22 @@ contract C {
 }
 "#;
         let (world, uri) = world_with_main(source);
-
-        for (code, expected_title) in [
-            (
-                hir::diag::DiagnosticCode::NAMERES_UNDEFINED_TYPE_CONSTRUCTOR,
-                "Import `NonPayable` from `std.dispatch`",
-            ),
-            (
-                hir::diag::DiagnosticCode::NAMERES_UNDEFINED_CLASS,
-                "Import `SigString` from `std.dispatch`",
-            ),
-        ] {
-            let diagnostic = diagnostic_with_code(&world, &uri, code);
-            let actions = handle_code_action(&world, &uri, diagnostic.range, &context(diagnostic))
-                .expect("code actions");
-            let action = action(&actions);
-            assert_eq!(action.title, expected_title);
-            assert_eq!(action.is_preferred, Some(true));
-        }
+        let diagnostic = diagnostic_with_code(
+            &world,
+            &uri,
+            hir::diag::DiagnosticCode::NAMERES_GENERATED_CODE_NAMES,
+        );
+        let actions = handle_code_action(&world, &uri, diagnostic.range, &context(diagnostic))
+            .expect("code actions");
+        let action = action(&actions);
+        assert_eq!(action.title, "Import all from `std.dispatch`");
+        assert_eq!(action.is_preferred, Some(true));
     }
 
+    // A selective import of `std.dispatch` is extended with the missing names
+    // rather than rewritten into a mixed name/wildcard selector.
     #[test]
-    fn generated_dispatch_missing_terms_have_auto_import_candidates() {
+    fn generated_dispatch_names_extend_a_selective_import() {
         let source = r#"pragma solcore;
 import * from std;
 import {address as address_} from std.opcodes;
@@ -1293,75 +1358,32 @@ contract C {
 }
 "#;
         let (world, uri) = world_with_main(source);
-        let diagnostics = compute_diagnostics(&world, &uri)
-            .into_iter()
-            .filter(|diagnostic| {
-                diagnostic.code
-                    == Some(NumberOrString::String(
-                        hir::diag::DiagnosticCode::NAMERES_UNDEFINED_NAME.to_owned(),
-                    ))
+        let diagnostic = diagnostic_with_code(
+            &world,
+            &uri,
+            hir::diag::DiagnosticCode::NAMERES_GENERATED_CODE_NAMES,
+        );
+        let actions = handle_code_action(&world, &uri, diagnostic.range, &context(diagnostic))
+            .expect("code actions");
+        let titles = actions
+            .iter()
+            .filter_map(|action| match action {
+                CodeActionOrCommand::CodeAction(action) => Some(action.title.as_str()),
+                CodeActionOrCommand::Command(_) => None,
             })
             .collect::<Vec<_>>();
         assert!(
-            !diagnostics.is_empty(),
-            "expected generated term diagnostics"
+            !titles.contains(&"Import all from `std.dispatch`"),
+            "{titles:#?}"
         );
-
-        for message in [
-            "undefined name: Contract",
-            "undefined name: Fallback",
-            "undefined name: Method",
+        for expected in [
+            "Import `Contract` from `std.dispatch`",
+            "Import `RunContract` from `std.dispatch`",
+            "Import `fallback_default_implementation` from `std.dispatch`",
         ] {
-            let diagnostic = diagnostics
-                .iter()
-                .find(|diagnostic| diagnostic.message.starts_with(message))
-                .unwrap_or_else(|| panic!("missing diagnostic `{message}`"))
-                .clone();
-            let actions =
-                handle_code_action(&world, &uri, diagnostic.range, &context(diagnostic.clone()))
-                    .expect("code actions");
             assert!(
-                actions.iter().all(|action| !matches!(
-                    action,
-                    CodeActionOrCommand::CodeAction(action)
-                        if action.title == "Import all from `std.dispatch`"
-                )),
-                "a selective import must not be rewritten into a mixed name/wildcard selector: {actions:#?}"
-            );
-        }
-
-        for (message, expected_title) in [
-            (
-                "undefined name: RunContract",
-                "Import `RunContract` from `std.dispatch`",
-            ),
-            (
-                "undefined name: fallback_default_implementation",
-                "Import `fallback_default_implementation` from `std.dispatch`",
-            ),
-        ] {
-            let diagnostic = diagnostics
-                .iter()
-                .find(|diagnostic| diagnostic.message.starts_with(message))
-                .unwrap_or_else(|| {
-                    panic!(
-                        "missing diagnostic `{message}` in {:?}",
-                        diagnostics
-                            .iter()
-                            .map(|diagnostic| diagnostic.message.as_str())
-                            .collect::<Vec<_>>()
-                    )
-                })
-                .clone();
-            let actions =
-                handle_code_action(&world, &uri, diagnostic.range, &context(diagnostic.clone()))
-                    .expect("code actions");
-            assert!(
-                actions.iter().any(|action| matches!(
-                    action,
-                    CodeActionOrCommand::CodeAction(action) if action.title == expected_title
-                )),
-                "missing `{expected_title}` for {message}: {actions:#?}"
+                titles.contains(&expected),
+                "missing `{expected}`: {titles:#?}"
             );
         }
     }

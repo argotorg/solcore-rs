@@ -149,6 +149,7 @@ fn top_item_span(item: &ParsedTopItem<'_>) -> LexSpan {
         | ParsedTopItem::TypeAlias { span, .. }
         | ParsedTopItem::Adt { span, .. }
         | ParsedTopItem::Class { span, .. }
+        | ParsedTopItem::Interface { span, .. }
         | ParsedTopItem::Instance { span, .. }
         | ParsedTopItem::Contract { span, .. }
         | ParsedTopItem::Function { span, .. }

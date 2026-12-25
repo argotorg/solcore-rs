@@ -79,11 +79,9 @@ pure move.
 ## Proof rules
 
 - **No `sorry`, `admit`, new axioms or native evaluation in the protected modules.**
-  [`scripts/check-kernel.mjs`](../../scripts/check-kernel.mjs) checks them: every file under
-  `Solcore/Abi`, `Solcore/Core`, `Solcore/Util`, `Solcore/ContractRuntime`, `Solcore/Resolved`,
-  `Solcore/SourceSemantics`, `Solcore/Synthesis/Source/ScalarMeaning`, `Solcore/TypeSystem`,
-  `Solcore/Frontend`, `Solcore/Syntax`, `Solcore/Workspace`, `Solcore/Evm` and `Solcore/Prove`,
-  the umbrellas beside them, and every project module these import. A missing one is an error.
+  [`scripts/check-kernel.mjs`](../../scripts/check-kernel.mjs) checks the files and directories
+  listed in [`kernel-roots.json`](../../scripts/kernel-roots.json) and every project module they
+  import. A missing one is an error.
   - **The source.** It rejects any line that contains one of these as a whole word: `sorry`,
     `admit`, `axiom`, `partial`, `unsafe`, `noncomputable`, `extern`, `implemented_by`,
     `native_decide`, `ofReduceBool`, `trustCompiler`, `sorryAx`, `skipKernelTC`, and `+native`.
@@ -107,7 +105,10 @@ pure move.
     built, unless an option switched that off.
     [`scripts/kernel-replay.lean`](../../scripts/kernel-replay.lean) adds them again with checking
     on: `lake env lean --run scripts/kernel-replay.lean -j2 MODULE…`. It is not part of the
-    checks above. `Solcore.Test.ProofPolicy` fails it on purpose.
+    checks above.
+- **Proofs of contracts rest on the listed roots only.** `solcore prove` refuses a theorem that
+  depends on a module of this library outside the files and directories of `kernel-roots.json`,
+  also on one that a listed module imports. What such proofs are meant to use goes under a root.
 - **Warnings are errors.** The package sets `warningAsError`, so an unused variable or a deprecated
   name fails the build.
 - **Front theorems state what the project claims.** Change one only deliberately. When you do,

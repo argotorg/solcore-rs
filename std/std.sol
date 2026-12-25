@@ -10,7 +10,9 @@ import { add, sub, mul, div, mod, sdiv, smod, addmod as addmod_, mulmod as mulmo
 import std.ABIGeneric;
 import std.StorageGeneric;
 
-pragma no-patterson-condition ABIAttribs, ABIEncode, Num, Array, ArrayPush, Eq, Ord;
+pragma no-patterson-condition ABIAttribs, ABIEncode, ABIDecode, Num, Array, ArrayPush, Eq, Ord;
+// The ABIRepr bridges reach a `t`'s ABI through its representation `r`.
+pragma no-bounded-variable-condition ABIAttribs, ABIEncode, ABIDecode;
 pragma no-coverage-condition ABIDecode, MemoryType, Array, ArrayPush, RValueIdxAccess, Shl, Shr;
 // An impl for `ABIDecoder<t, reader>` or `storage<t>` counts as an impl for
 // `t`: it may be defined next to `t`, and defaults never decide it while `t`
@@ -25,6 +27,7 @@ export {
     ABIElementAttribs,
     ABIElementEncode,
     ABIEncode,
+    ABIRepr,
     ABITuple(*),
     Add,
     Array,
@@ -1715,6 +1718,44 @@ impl<t> Typedef<ABITuple<t>, t> {
     }
 }
 
+// --- ABI Representation ---
+
+// A type that the external ABI spells, encodes and decodes as another type `r`.
+// Public signatures may then use `t`: the ABI sees an `r`, decoding checks it
+// with `r`'s own decoder before `fromABI` sees it, and encoding encodes
+// `toABI(x)`. A type has at most one representation.
+trait ABIRepr<t, r> {
+    function toABI(x: t) returns (r);
+    function fromABI(x: r) returns (t);
+}
+
+default impl<t, r> ABIAttribs<t> where t: ABIRepr<r>, r: ABIAttribs {
+    function headSize(ty: Proxy<t>) returns (word) {
+        return ABIAttribs.headSize(@r);
+    }
+    function isStatic(ty: Proxy<t>) returns (bool) {
+        return ABIAttribs.isStatic(@r);
+    }
+}
+
+default impl<t, r> ABIEncode<t> where t: ABIRepr<r>, r: ABIEncode {
+    function encodeInto(x: t, basePtr: word, offset: word, tail: word) returns (word) {
+        return ABIEncode.encodeInto(ABIRepr.toABI(x), basePtr, offset, tail);
+    }
+}
+
+default impl<t, r, reader> ABIDecode<ABIDecoder<t, reader>, t> where t: ABIRepr<r>, reader: WordReader, ABIDecoder<r, reader>: ABIDecode<r> {
+    function decode(ptr: ABIDecoder<t, reader>, currentHeadOffset: word) returns (t) {
+        match (ptr) {
+            case ABIDecoder(rdr) {
+                let repr: ABIDecoder<r, reader> = ABIDecoder(rdr);
+                let x: r = ABIDecode.decode(repr, currentHeadOffset);
+                return ABIRepr.fromABI(x);
+            }
+        }
+    }
+}
+
 // --- ABI Metadata ---
 
 // Statically knowable ABI related metadata about `self`
@@ -1727,7 +1768,7 @@ trait ABIAttribs<self> {
 
 // The single-word fallback covers word-represented types. Generic types get
 // their layout from their representation (std.ABIGeneric), so this fallback
-// must not also apply to them.
+// must not also apply to them, nor to types with an ABIRepr representation.
 default impl<t> ABIAttribs<t> where t: Typedef<word> {
     function headSize(ty: Proxy<t>) returns (word) {
         return 32;

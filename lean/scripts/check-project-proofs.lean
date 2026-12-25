@@ -63,14 +63,33 @@ def resolveModule (olean : FilePath) : IO (Name × FilePath) := do
     | throw <| IO.userError s!"no module on Lean's search path resolves to '{olean}'"
   return resolved
 
+/-- The roots of the library's protected modules, the list `check-kernel.mjs` reads, as a test on
+module names: a file names one module, a directory every module below it. -/
+def readKernelRoots : IO (Name → Bool) := do
+  let .ok (.arr entries) := Json.parse (include_str "kernel-roots.json")
+    | throw <| IO.userError "cannot read kernel-roots.json: expected a JSON array of paths"
+  if entries.isEmpty then throw <| IO.userError "kernel-roots.json lists no protected roots"
+  let mut files : NameSet := {}
+  let mut dirs : Array Name := #[]
+  for entry in entries do
+    let .str path := entry | throw <| IO.userError "expected a path in kernel-roots.json"
+    let parts := (path.dropSuffix ".lean").copy.splitOn "/"
+    if parts.any (·.isEmpty) then
+      throw <| IO.userError s!"invalid path '{path}' in kernel-roots.json"
+    let name := parts.foldl Name.mkStr Name.anonymous
+    if path.endsWith ".lean" then files := files.insert name else dirs := dirs.push name
+  return fun mod => files.contains mod || dirs.any (·.isPrefixOf mod.getPrefix)
+
 structure Project where
   modules : Array (Name × String)
   names : NameSet
   libDirs : Array FilePath
+  underProtectedRoot : Name → Bool
 
 /-- The caller passes every project .lean file in the proof directory, including generated
 loaders and files nothing imports, and has already built each one by its path. -/
 def targets (paths : List String) : IO Project := do
+  let underProtectedRoot ← readKernelRoots
   let lines ← withSource "<unresolved>" (", ".intercalate paths) do
     -- Under `lean --run` the executable itself supplies the fallback sysroot.
     let sysroot ← match ← IO.getEnv "LEAN_SYSROOT" with
@@ -91,14 +110,17 @@ def targets (paths : List String) : IO Project := do
     modules := modules.push (name, path)
     names := names.insert name
     unless libDirs.contains dir do libDirs := libDirs.push dir
-  return { modules, names, libDirs }
+  return { modules, names, libDirs, underProtectedRoot }
 
 abbrev Constants := Std.HashMap Name ConstantInfo
 
+def sourceOf? (env : Environment) (n : Name) : Option EffectiveImport := do
+  let idx ← env.getModuleIdxFor? n
+  env.header.modules[idx.toNat]?
+
 /-- A name alone would also match a project axiom with that spelling in a `prelude` file. -/
 def allowed (env : Environment) (projects : NameSet) (n : Name) : Bool := Id.run do
-  let some idx := env.getModuleIdxFor? n | return false
-  let some src := env.header.modules[idx.toNat]? | return false
+  let some src := sourceOf? env n | return false
   if projects.contains src.module then return false
   return (src.module == `Init.Core && n == ``propext) ||
     (src.module == `Init.Prelude && (n == ``Classical.choice || n == ``Quot.sound))
@@ -115,7 +137,7 @@ def route (parents : Std.HashMap Name Name) (n : Name) : String := Id.run do
 
 /-- Share the walk across this module's theorems. Always inspect the actual local bodies
 even when Lean merges duplicate theorem names during import. -/
-def checkDependencies (env : Environment) (projects : NameSet) (own : Constants)
+def checkDependencies (env : Environment) (project : Project) (own : Constants)
     (roots : Array Name) : IO Unit := do
   let mut parents : Std.HashMap Name Name := {}
   let mut pending := roots
@@ -126,9 +148,19 @@ def checkDependencies (env : Environment) (projects : NameSet) (own : Constants)
     pending := pending.pop
     let some info := own[n]? <|> kernel.find? n
       | throw <| IO.userError s!"unresolved dependency: {route parents n}"
+    -- The library's proof rules are certain only under its protected roots: another of its
+    -- modules may store a declaration that the kernel never checked.
+    unless own.contains n do
+      let some src := sourceOf? env n
+        | throw <| IO.userError s!"unresolved dependency: {route parents n}"
+      let mod := src.module
+      if mod.getRoot ∈ [`Solcore, `SolcoreSource, `Tests] && !project.names.contains mod &&
+          !project.underProtectedRoot mod then
+        throw <| IO.userError s!"dependency on a library module outside the protected roots \
+          ({mod}): {route parents n}"
     if let .axiomInfo _ := info then
       -- A local axiom cannot acquire the origin of an imported namesake.
-      if own.contains n || !allowed env projects n then
+      if own.contains n || !allowed env project.names n then
         throw <| IO.userError s!"disallowed axiom {n}: {route parents n}"
     if info.isUnsafe || info.isPartial then
       throw <| IO.userError s!"unsafe or partial dependency: {route parents n}"
@@ -172,13 +204,13 @@ the base to be the last environment and no other live references to imported obj
     -- replay can skip declarations or reuse existing constants.
     if let some prev := kernel.find? n then
       unless info.isTheorem && prev.isTheorem do
-        let some src := (base.getModuleIdxFor? n).bind (fun idx => base.header.modules[idx.toNat]?)
+        let some src := sourceOf? base n
           | throw <| IO.userError s!"inconsistent declaration {n}"
         throw <| IO.userError
           s!"import {mod} failed, environment already contains '{n}' from {src.module}"
     own := own.insert n info
     if let .thmInfo _ := info then roots := roots.push n
-  checkDependencies base project.names own roots
+  checkDependencies base project own roots
   try replay base own
   catch err => throw <| IO.userError s!"kernel replay failed: {err}"
   return roots.size

@@ -2,8 +2,9 @@
 # Check std's proofs, the std-laws, entry-codecs, playground-token, playground-derived,
 # playground-bonus-done, playground-bonus, playground-demo-hooks, playground-vaults, playground-reentrancy,
 # playground-extensions and playground-mini-nft tests, the two ERC20 example projects, the tutorial's
-# example project, the outcomes and std-e2e tests from clean copies. Check a project from `solcore new`.
-# Each body of std must have a law in std's proofs or be listed in `scripts/std-coverage.txt`.
+# example project, the outcomes and std-e2e tests and the typed-calls test from clean copies. Check a
+# project from `solcore new`. Each body of std must have a law in std's proofs or be listed in
+# `scripts/std-coverage.txt`.
 #
 # Usage: scripts/check-proofs.sh [--clean] [solcore]
 # Use this tree's std and Lean library. --clean requires a clean worktree.
@@ -766,4 +767,27 @@ check_project erc20-public Surface
 check_project erc20 Fallback
 check_tutorial
 check_std_e2e
+# The method theorems of a contract that calls an oracle through an interface, over std's laws of a
+# typed call.
+check_typed_calls() (
+    echo 'Checking tests/proofs/typed-calls'
+    project="$root/tests/proofs/typed-calls"
+    scratch="$work/typed-calls"
+    generated="$scratch/proofs/.solcore"
+    log="$scratch/prove.log"
+
+    export_clean "$project" "$scratch"
+    seed_copy "$generated/StdProofs"
+    TIMEFORMAT='clean solcore prove in tests/proofs/typed-calls: %3R s'
+    time { prove || unexpected 'typed-calls project failed'; }
+    check_std_copy
+    test -s "$scratch/proofs/.lake/build/lib/lean/Sol/Main.olean"
+    local test count=0
+    for test in "$project"/proofs/TypedCallsTest/*.lean; do
+        test -s "$scratch/proofs/.lake/build/lib/lean/TypedCallsTest/$(basename -- "$test" .lean).olean"
+        count=$((count + 1))
+    done
+    echo "the typed-calls project and its $count tests built"
+)
+check_typed_calls
 echo "all proof checks passed in $((SECONDS - start)) s"

@@ -15,7 +15,7 @@ Use `elan` with the toolchain in [`std/proofs/lean-toolchain`](../std/proofs/lea
 3. For each method, prove a **law** (its outcome from any heap) with `solcore_run`. A loop
    gets a law of its own (`solcore_loop`).
 4. Project each law to a **result** (`Returns` or `Reverts`) with `solcore_project`.
-5. State invariants over the results' final states.
+5. Prove an invariant by chaining calls through the storage each one leaves.
 6. Lift results to **entry theorems** about a whole transaction with `solcore_entry`.
 7. Run `solcore prove` again to check the finished proofs (section 11).
 
@@ -258,9 +258,11 @@ a stronger premise that implies that one.
 
 It splits on `require`, comparisons and checked arithmetic, as in the Vault's methods, and on a
 `bool` parameter. It refuses a run that stops anywhere else (a loop, a call with no law, a
-`match` over another value) with the term it stopped at. The search is bounded by 64 steps on
-one path, by `solcore.outcomes.maxSteps` steps over all paths (128 unless set) and by
-`maxHeartbeats`. A method of the size of the ERC20 example's `transferFrom` is not derived; its
+`match` over another value) with the term it stopped at. The search allows 64 steps on one path
+and `solcore.outcomes.maxSteps` steps over all paths (128 unless set). The command checks
+`maxHeartbeats` during the search and while building the declarations. Each bound fails with a
+message. Heartbeats count allocations, so these bounds do not limit elapsed time.
+A method of the size of the ERC20 example's `transferFrom` is not derived; its
 theorems are written by hand, as that example's `Main/Transfer.lean` does.
 A parameter of a type other than `word`, `bool`, `uint256` and `address` needs a form
 (`solcore_parameter_form T => f`). The commands are in `Tactic/Paths.lean`,
@@ -340,28 +342,34 @@ away (`compile-time`), those no program can call (`unreachable`), and those not 
 
 ## 8. An invariant
 
-`Capped s` says the total is at most the cap. A step is a successful `deposit` or `withdraw`, as
-the two result theorems state it, and `Reachable start s` chains steps:
+If Bob deposits after Alice, his call starts with the storage she left. In `Step s s'`, only
+storage must match between `s` and the entry state `e`, so the caller, calldata, value, memory
+and block may all change (`Step.deposit_with_call`).
 
 ```lean
 /-- The total held is at most the cap. -/
 def Capped (s : Evm.State) : Prop := totalOf s ≤ capOf s
+
+/-- The caller's deposit slot differs from the cap slot. -/
+abbrev DepositNotCap (s : Evm.State) : Prop := depositSlot (Evm.caller s) ≠ capSlot
+
+/-- One successful `deposit` or `withdraw` by any caller, entered at `e` with the storage of `s`. -/
+inductive Step : Evm.State → Evm.State → Prop
+  | deposit (s e : Evm.State) (amount : Word) (same : e.storage = s.storage)
+      (notCap : DepositNotCap e) (apart : depositSlot (Evm.caller e) ≠ totalSlot)
+      (fits : AddFits (totalOf e) amount) (capped : (totalOf e).add amount ≤ capOf e)
+      (room : AddFits (depositOf e (Evm.caller e)) amount) :
+      Step s (afterDeposit e (Evm.caller e) amount)
+  | withdraw (s e : Evm.State) (amount : Word) (same : e.storage = s.storage)
+      (notCap : DepositNotCap e) (apart : depositSlot (Evm.caller e) ≠ totalSlot)
+      (covered : amount ≤ depositOf e (Evm.caller e)) (fits : SubFits (totalOf e) amount) :
+      Step s (afterWithdraw e (Evm.caller e) amount)
 ```
 
-```lean
-/-- The invariant: from a capped state, successful deposits and withdrawals keep the vault
-capped, as long as no deposit's slot is the cap's. -/
-theorem capped_reachable {start s : Evm.State} (init : Capped start) (reach : Reachable start s)
-    (apart : ∀ t, Reachable start t → DepositNotCap t) : Capped s := by
-  induction reach with
-  | start => exact init
-  | step before step inv =>
-    cases step with
-    | deposit amount _ _ capped _ => exact deposit_keeps _ amount (apart _ before) capped
-    | withdraw amount _ _ fits => exact withdraw_keeps _ amount (apart _ before) inv fits
-```
-
-Each case is a lemma about the final state's definition, proved by rewriting storage reads:
+`Step.runs` gives a `Returns` for the method body from `e` to `s'`. On each call, the caller's
+deposit slot must differ from the total and cap slots. In `deposit_keeps`, `Ne.symm apart`
+lets `storage_other` read the cap past the write to the caller's deposit.
+Prefer `rw` with named lemmas here to a `simp` with many facts: a reader can follow each read.
 
 ```lean
 theorem deposit_keeps (s : Evm.State) (amount : Word) (apart : DepositNotCap s)
@@ -372,8 +380,29 @@ theorem deposit_keeps (s : Evm.State) (amount : Word) (apart : DepositNotCap s)
   exact capped
 ```
 
-`Step.runs` ties the steps to the contract: each step is a `Returns` of `deposit` or `withdraw`.
-Prefer `rw` with named lemmas here to a `simp` with many facts: a reader can follow each read.
+`Reachable` chains these calls. Deposits check the sum against the cap, and withdrawals cannot
+increase the total. Since `Capped` reads only storage, the previous bound holds at `e` when
+`withdraw_keeps` needs it.
+
+```lean
+/-- The cap bound depends only on storage. -/
+theorem Capped.of_storage_eq {s e : Evm.State} (same : e.storage = s.storage) (inv : Capped s) :
+    Capped e := by
+  unfold Capped totalOf capOf
+  rw [same]
+  exact inv
+
+/-- A vault that starts capped stays capped through successful steps by any caller. -/
+theorem capped_reachable {start s : Evm.State} (init : Capped start) (reach : Reachable start s) :
+    Capped s := by
+  induction reach with
+  | start => exact init
+  | step _ step inv =>
+    cases step with
+    | deposit e amount _ notCap _ _ capped _ => exact deposit_keeps e amount notCap capped
+    | withdraw e amount same notCap _ _ fits =>
+      exact withdraw_keeps e amount notCap (Capped.of_storage_eq same inv) fits
+```
 
 ## 9. An entry theorem
 
@@ -414,9 +443,14 @@ example (amount : Word) (s : Evm.State) (apart : depositSlot (Evm.caller s) ≠ 
   deposit_entry amount s apart fits capped room wire zero
 ```
 
-`wire` says the calldata is the selector of `deposit(uint256)` and the argument; `zero` that the
-call sends no value (the method is not payable). `entryMemory s` is the state after the runtime
-set the free memory pointer. A revert result gives an `EntryRevertsExact` theorem the same way.
+`wire` says the calldata is the selector of `deposit(uint256)` and the argument. `zero` says the
+call sends no value because the method is nonpayable. A revert result gives an `EntryRevertsExact`
+theorem the same way.
+
+In `entryMemory s` the runtime has stored `entryPtr s`, the result of `memoryguard(128)`, at byte 64.
+The backend can choose any pointer from 128 through `entryPtrMax` (`128 + 2^32`). It also supplies
+each answer to `msize()` and `gas()`. A theorem over arbitrary `s` holds for every choice that
+satisfies its premises.
 
 The output's encoding needs room in memory, so the entry needs to know the method leaves the
 free memory pointer. For a final state you defined, state it and tag it:
@@ -455,9 +489,9 @@ is encoded at the codec's `Codec.Output`: the entry theorem's bytes and final st
 `Codec.Output.bytes x s` and `Codec.Output.final x s` at the method's result `x`, and it takes the
 room the encoding needs, `Codec.Output.Space x s`, as the premise `outputSpace`. A method that
 returns a tuple reaches dispatch through the compiler's adapter, which wraps it in a `TupleValue`;
-`solcore_dispatch_adapter` lifts the method's theorem to the adapter. A method premise on the initial state
-that a lemma tagged `solcore_entry_premise` proves at the entry state (`entryMemory_freePtr` gives
-`freePtr s = 128` there, for a method that allocates) is no premise of the entry theorem.
+`solcore_dispatch_adapter` lifts the method's theorem to the adapter. A lemma tagged
+`solcore_entry_premise` can prove a method's memory premise at `entryMemory s` using
+`entryMemory_freePtr` and the bounds on `entryPtr s`. The entry theorem then omits that premise.
 
 ## 10. Loops
 
@@ -534,6 +568,11 @@ errors, so `sorry` can already stop the build. Suppressing the warning still lea
 on `sorryAx`. Look at the dependency path in the error and use `#print axioms T` to inspect a
 theorem while editing.
 
+From the Lean library in `lean/`, a theorem may depend only on the modules of
+[`kernel-roots.json`](../lean/scripts/kernel-roots.json): a listed file, or a module under a
+listed directory. The library holds these to its own proof rules. A dependency on another of
+its modules, such as one of its tests, fails, and the error names that module.
+
 Replay checks the stored declarations again with kernel checking on. A failure names the
 module and reports the kernel error. Lean skips unsafe and partial declarations during replay.
 The checker refuses a theorem that depends on a declaration marked unsafe or partial in the
@@ -570,3 +609,50 @@ around an EVM opcode by running its assembly with `n` steps of Yul fuel (`Tactic
 for a call the caller has reached, such as a callee passed as a value (`Tactic/Callback.lean`).
 `prior` says the caller's cells extend the witness's. It gives the call's result `r`, the heap `k`
 after it, the equation `eqn` and the witness's postcondition `post`.
+
+## 13. A call to another contract
+
+An interface declares the methods of another contract, and `I(a)` makes a handle to the contract
+at `a`. A call through a handle is std's `externalCall` (or `externalCallUnit`, for a method
+without a result), in `std.external`.
+
+```text
+interface IOracle { function price(asset: address) returns (uint256); function poke(); }
+...
+return IOracle(oracle).price(asset) * amount;
+```
+
+The loader names the interface's pieces after it: the trait `Sol.Main.<module>.IOracle`, the
+function that makes handles `Sol.Main.<module>.IOracle.function` (a function named as a trait or a
+data type has `.function` after the name), and each method that calls,
+`Sol.Main.<module>.«impl#IOracle<Handle(IOracle$tag)>».price`.
+
+The Lean library does not know the callee's code. A CALL asks the state's outside, and its answer
+is the callee's result: `.failure bytes`, or `.success bytes effects`. A law about a method that
+makes a CALL takes the answer as a premise and says what the method does with it. For a `uint256`
+result it also asks for a reply of at least a word (`externalCallAddressUint_returns` in
+`StdProofs/External.lean`):
+
+```lean
+    (word : 32 ≤ bs.length)
+    (answer : typedCallReply (TypedArgsAddress.run a) target (typedSelector name FieldsAddress.bytes) h.evm =
+      .success bs e) :
+```
+
+std's proofs state three laws. `externalCallAddressUint_returns`: a call with one `address`
+argument whose answer succeeds with at least 32 bytes gives the word of the reply's first 32.
+`externalCallUnit_returns`: a call without arguments to a target with code returns when its answer
+succeeds. `externalCallUnit_noCode`: the same call to a target without code reverts with empty
+data before any CALL. No law covers a failed answer, which `callOrRevert` passes on as its revert
+with the answer's bytes, or a successful reply shorter than 32 bytes for a `uint256` result, whose
+decoding reverts with std's `ABIInputTruncated()`. The two `…_returns` laws come from theorems
+`…_of` that state the body over its callees' outcomes, with every state left abstract;
+`externalCallUnit_noCode` runs the body to its revert.
+
+The project [`tests/proofs/typed-calls`](../tests/proofs/typed-calls) proves a contract's methods
+with these laws (`TypedCallsTest/Consumer.lean`). A theorem about a method that makes a CALL takes
+the law at its own program, `(p := p) (by solcore_extension)`, and unfolds the method's name bytes
+in it as in the run; `poke_noCode` takes `externalCallUnit_noCode` the same way. The handle's
+address comes from std's `toAddress` at `Handle<IOracle$tag>`, with the evidence of its impl, and
+from that impl's `toAddress` at `IOracle$tag`. Both are prepared `in Sol.Main.program`, the program
+that declares the tag type.

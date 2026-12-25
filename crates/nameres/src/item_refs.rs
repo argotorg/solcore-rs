@@ -550,10 +550,18 @@ pub(super) fn resolution_for_item_ref<'db>(
                 kind,
             }
         }),
-        Namespace::Class => Some(hir_nameres::Resolution::Def {
-            def: item_ref.origin.def_id,
-            kind: hir_nameres::DefResolutionKind::Class,
-        }),
+        Namespace::Class => {
+            let interface = find_origin_class(db, item_ref.origin.module, item_ref.origin.def_id)
+                .is_some_and(|class| class.interface_kw(db).is_some());
+            Some(hir_nameres::Resolution::Def {
+                def: item_ref.origin.def_id,
+                kind: if interface {
+                    hir_nameres::DefResolutionKind::Interface
+                } else {
+                    hir_nameres::DefResolutionKind::Class
+                },
+            })
+        }
     }
 }
 

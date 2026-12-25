@@ -41,3 +41,24 @@ std.impl#Sub<integer>.sub
 std.impl#CanStore<storage(mapping($0,$1)),storage(mapping($0,$1))>.store	the compiler refuses every instance its `where` needs (SC0246): `CanWrite`, `storage` and `mapping` are std's and std has none; assigning a mapping is a type error
 
 ## open
+dispatch.impl#SigString<$0>#1.sigStr
+external.impl#ABIAttribs<Handle($0)>.headSize
+external.impl#ABIAttribs<Handle($0)>.isStatic
+external.impl#ABIRepr<Handle($0),address>.fromABI
+external.impl#ABIRepr<Handle($0),address>.toABI
+external.impl#CanStore<storage(Handle($0)),Handle($0)>.load
+external.impl#CanStore<storage(Handle($0)),Handle($0)>.store
+external.impl#CanWrite<storage(Handle($0)),Handle($0)>.write
+external.impl#Eq<Handle($0)>.eq
+external.impl#StorageCopy<Handle($0)>.copySlot
+external.impl#StorageSize<Handle($0)>.size
+external.impl#StorageType<Handle($0)>.load
+external.impl#StorageType<Handle($0)>.store
+external.impl#ToAddress<Handle($0)>.toAddress
+external.impl#Typedef<Handle($0),word>.abs
+external.impl#Typedef<Handle($0),word>.rep
+external.toAddress
+std.impl#ABIAttribs<$0>.headSize
+std.impl#ABIAttribs<$0>.isStatic
+std.impl#ABIDecode<ABIDecoder($0,$2),$0>.decode
+std.impl#ABIEncode<$0>.encodeInto

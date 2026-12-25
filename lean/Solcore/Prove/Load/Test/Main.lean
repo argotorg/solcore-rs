@@ -10,4 +10,4 @@ The Rust compiler's SAIL document for the ERC20 contract, library `main`, loads 
 
 solcore_load_project Sol.Main from
   "../../../../../crates/driver/tests/fixtures/sail/128minierc20.sail.json"
-  hash "32f1f88e2a534af453c669096a89c390c5cdb4c11b1c65de8781872fc0f93b64"
+  hash "52258621f78195b04950f5e03a2edbdeb3857910e9fbaf5daee86f58002e5572"

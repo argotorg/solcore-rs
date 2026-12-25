@@ -311,11 +311,16 @@ impl<'db> ItemScopeBuilder<'db> {
             "trait methods",
             &mut self.diagnostics,
         );
+        let kind = if def.interface_kw(self.db).is_some() {
+            DefResolutionKind::Interface
+        } else {
+            DefResolutionKind::Class
+        };
         self.add_type(
             class_name,
             Resolution::Def {
                 def: def.def_id_value(self.db),
-                kind: DefResolutionKind::Class,
+                kind,
             },
             None,
         );

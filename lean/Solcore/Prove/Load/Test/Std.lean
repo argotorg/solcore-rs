@@ -5,6 +5,6 @@ import Solcore.Prove.Load.Admission
 tests compare with the Rust compiler's output. A project's std comes from `std/proofs`. -/
 
 solcore_load Sol.Std from "../../../../../crates/driver/tests/fixtures/sail/std.sail.json"
-  hash "68ed0b2f3e3d0fec930592f22a09354600498c84aa26ed7109a4ddf3dad7547c"
+  hash "a08ab89bc2b177813829b79e53faea4534d950999f35ca839e83c7c2c0c640da"
 
 solcore_certify Sol.Std

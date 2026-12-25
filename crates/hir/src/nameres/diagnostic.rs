@@ -161,6 +161,17 @@ pub enum NameresDiagnostic {
 }
 
 impl NameresDiagnostic {
+    /// The name and span of a failed lookup of a term, type constructor, or
+    /// trait.
+    pub fn undefined_name(&self) -> Option<(&str, &LabelSpan)> {
+        match self {
+            Self::UndefinedName { name, span, .. }
+            | Self::UndefinedTypeConstructor { name, span, .. }
+            | Self::UndefinedClass { name, span } => Some((name, span)),
+            _ => None,
+        }
+    }
+
     /// Lowers this typed diagnostic to the generic rendering surface.
     pub fn lower(&self, _db: &dyn Db) -> Diagnostic {
         match self {

@@ -48,6 +48,7 @@ use tracing::{Level, field};
 mod auto_import;
 mod diagnostics;
 mod env;
+mod generated;
 mod graph;
 mod hidden;
 mod instances;
@@ -77,6 +78,8 @@ use diagnostics::{
 };
 use env::module_has_parse_errors;
 pub use env::{module_env, module_env_for_hir_module, module_import_surface, resolve_module_full};
+pub use generated::group_generated_lookup_diagnostics;
+use generated::group_interface_lookup_diagnostics;
 pub use graph::{module_graph, module_imports, reachable_modules, resolve_reachable_full};
 use hidden::{SurfaceWithHiddenConstructors, hidden_constructor_facts};
 pub use instances::{

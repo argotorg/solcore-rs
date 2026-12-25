@@ -120,12 +120,18 @@ impl<'db> BodyIndex<'db> {
                 .or_insert_with(|| entry.resolution.clone());
         }
         // Name resolution defers a leading-dot constructor (`.A`) until the
-        // expected type is known; inference records the constructor it chose.
+        // expected type is known, and a method call on an interface handle
+        // until the receiver's type is; inference records what it chose.
         // Complete those entries so `.A` lowers to the same canonical
-        // constructor as `E.A`, which static matching compares by name.
+        // constructor as `E.A`, which static matching compares by name, and
+        // `h.f(..)` to the call `I.f(h, ..)`.
         for entry in &result.inferred_expr_resolutions {
             if let Some(current) = index.expr_resolutions.get_mut(&(entry.body, entry.expr))
-                && matches!(current, hir_nameres::Resolution::DotCtorDeferred)
+                && matches!(
+                    current,
+                    hir_nameres::Resolution::DotCtorDeferred
+                        | hir_nameres::Resolution::MethodDeferred { .. }
+                )
             {
                 *current = entry.resolution.clone();
             }
@@ -557,6 +563,13 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
             ty = closed;
         }
         ty = self.normalize_body_ty(ty);
+        if let Some(name) = self.unresolved_name(expr_id) {
+            self.driver.diagnostics.push(SpecializeDiagnostic {
+                kind: SpecializeDiagnosticKind::UndefinedName { name },
+                span: Some(expr.span),
+            });
+            return None;
+        }
         let mono_ty = self.driver.mono_ty(ty, "expression", expr.span)?;
         if let Some(evidence) = self
             .index
@@ -1476,6 +1489,27 @@ impl<'a, 'db> BodyCtx<'a, 'db> {
             ExprKind::TypeAnnot { expr, .. } => self.is_storage_index_expr(*expr),
             _ => false,
         }
+    }
+
+    /// The name heading `expr`, or the callee of the call `expr`, when name
+    /// resolution failed for it. Source modules with such names stop at their
+    /// name-resolution errors; std modules are not checked until here.
+    fn unresolved_name(&self, expr: Id<Expr<'db>>) -> Option<String> {
+        let exprs = self.body.exprs(self.driver.db);
+        let head = match &exprs.get(expr).kind {
+            ExprKind::Call { callee, .. } => *callee,
+            _ => expr,
+        };
+        let name = match &exprs.get(head).kind {
+            ExprKind::Ident(name) => name,
+            ExprKind::Field { field, .. } => field,
+            _ => return None,
+        };
+        matches!(
+            self.expr_resolution(head),
+            Some(hir_nameres::Resolution::Err)
+        )
+        .then(|| (*name.atom()).text(self.driver.db).to_owned())
     }
 
     pub(super) fn expr_resolution(

@@ -23,6 +23,10 @@ GAS = "0x1312d00"
 BASE = ROOT / "Tests/Prove/evaluator-record.json.gz"
 
 
+class NoReplay(Exception):
+    """A call whose child calls cannot be handed to the evaluator as replies."""
+
+
 class Rpc:
     """One node's JSON-RPC. The connection is kept between calls, so that receipt polling does not
     use up the local ports; it is opened again when the node closed it."""
@@ -145,10 +149,10 @@ def host_events(trace, simple):
         children = list(tree.get("calls", []))
         # The child is an outside input. Refuse to invent a journal for a stateful child.
         if any(child.get("calls") for child in children):
-            raise ValueError("nested child calls require a child journal for replay")
+            raise NoReplay("nested child calls require a child journal for replay")
         if any(op["depth"] > 1 and (op["op"] in {"SSTORE","TSTORE","CREATE","CREATE2","SELFDESTRUCT"} or
                                     op["op"].startswith("LOG")) for op in simple["structLogs"]):
-            raise ValueError("a child writes state; a child journal is required for replay")
+            raise NoReplay("a child writes state; a child journal is required for replay")
     events = []
     for step in root:
         op = step["op"]
@@ -212,7 +216,11 @@ def capture(rpc, case):
             block_id = initial_block
         simple = trace(trace_opts)
         status, data = trace_outcome(simple)
-        events_in = host_events(trace, simple)
+        # The node's outcome of such a call is kept; the comparison counts the call as unavailable.
+        try:
+            events_in, unreplayed = host_events(trace, simple), None
+        except NoReplay as refusal:
+            events_in, unreplayed = [], str(refusal)
         check_expected(label, kind, expected, status, data)
         success = status in ("output", "stop")
         if commit:
@@ -255,7 +263,10 @@ def capture(rpc, case):
                  "chainid": quantity(rpc("eth_chainId")), "storage": [[k,v] for k,v in initial.items() if v],
                  "slots": slots, "host": events_in}
         outcome = {"status": status, "data": data, "logs": events, "balance": balance_after, "storage": [[k,final[k]] for k in slots]}
-        result["calls"].append({"mode": mode, "label": label, "input": frame, "compiled": outcome})
+        call = {"mode": mode, "label": label, "input": frame, "compiled": outcome}
+        if unreplayed:
+            call["unreplayed"] = unreplayed
+        result["calls"].append(call)
     return result
 
 
@@ -291,7 +302,7 @@ def main():
 
 
 def compiled_record(inputs, table):
-    record = {"format": 1, "inventory": table, "cases": {}}
+    record = {"format": 2, "inventory": table, "cases": {}}
     whole = [s for s in inputs if "writerError" not in table[s.parent.name] and not table[s.parent.name]["refused"]]
 
     def observe(source):

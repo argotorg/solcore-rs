@@ -252,25 +252,7 @@ fn specialize_src_with_std_and_db_options(
     (db, file, output)
 }
 
-fn specialize_src_with_fake_calldata_array_std(
-    src: &str,
-) -> (&'static TestDb, SpecializeOutput<'static>) {
-    let db = Box::leak(Box::new(TestDb::default()));
-    let main_root = PathBuf::from("/main");
-    let std_root = PathBuf::from("/std");
-    db.module_tree = Some(ModuleTree::new(
-        db,
-        main_root.clone(),
-        std_root.clone(),
-        BTreeMap::new(),
-    ));
-
-    let std_path = std_root.join("std.sol");
-    let main_path = main_root.join("main.sol");
-    let std_file = source_file_at_path(
-        db,
-        &std_path,
-        r#"
+const FAKE_CALLDATA_ARRAY_STD: &str = r#"
 pragma solcore;
 export { calldata(*), array(*), uint256(*), Encoded(*), Decoded(*), Typedef, RValueIdxAccess };
 
@@ -306,8 +288,32 @@ impl<i> RValueIdxAccess<(calldata<array<Encoded>>, i),Decoded> where i: Typedef<
     return Decoded(value);
   }
 }
-"#,
-    );
+"#;
+
+fn specialize_src_with_fake_calldata_array_std(
+    src: &str,
+) -> (&'static TestDb, SpecializeOutput<'static>) {
+    specialize_src_with_fake_std(FAKE_CALLDATA_ARRAY_STD, src)
+}
+
+/// Specializes `src` against a std whose only module, `std`, is `std_src`.
+fn specialize_src_with_fake_std(
+    std_src: &str,
+    src: &str,
+) -> (&'static TestDb, SpecializeOutput<'static>) {
+    let db = Box::leak(Box::new(TestDb::default()));
+    let main_root = PathBuf::from("/main");
+    let std_root = PathBuf::from("/std");
+    db.module_tree = Some(ModuleTree::new(
+        db,
+        main_root.clone(),
+        std_root.clone(),
+        BTreeMap::new(),
+    ));
+
+    let std_path = std_root.join("std.sol");
+    let main_path = main_root.join("main.sol");
+    let std_file = source_file_at_path(db, &std_path, std_src);
     let main_file = source_file_at_path(db, &main_path, src);
     let std_key =
         module_key_for_path(LibraryId::Std, &std_root, &std_path).expect("std module key");
@@ -1651,6 +1657,160 @@ contract TupleSelector {
         !stmts_have_number_literal(&selector.body, "2335799844"),
         "{selector:?}"
     );
+}
+
+fn assert_interface_selector<'a, 'db>(
+    output: &'a SpecializeOutput<'db>,
+    method: &str,
+    caller_prefix: &str,
+    selector: u32,
+) -> (&'a solcore_specialize::MonoFunction<'db>, &'a MonoExpr<'db>) {
+    use solcore_test_utils::e2e::Word256;
+
+    let find = |prefix: &str, marker: &str| {
+        output
+            .module
+            .items
+            .iter()
+            .find_map(|item| match item {
+                MonoItem::Function(f) if f.name.starts_with(prefix) && f.name.contains(marker) => {
+                    Some(f)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("missing {prefix} for {method}"))
+    };
+    let marker = format!("DispatchNameTy_C_{method}_");
+    let dispatch = find("dispatch_selector_matches", &marker);
+    assert!(
+        stmts_have_number_literal(&dispatch.body, &selector.to_string()),
+        "{method} expects {selector:#010x}"
+    );
+
+    let caller = find(caller_prefix, "");
+    let args = caller
+        .body
+        .iter()
+        .find_map(|stmt| {
+            let expr = match &stmt.kind {
+                MonoStmtKind::Let { init: Some(e), .. } | MonoStmtKind::Expr(e) => e,
+                _ => return None,
+            };
+            match &expr.kind {
+                MonoExprKind::Call { callee, args, .. }
+                    if callee.name.starts_with("external_callOrRevert") =>
+                {
+                    Some(args)
+                }
+                _ => None,
+            }
+        })
+        .expect("callOrRevert");
+    // callOrRevert takes the selector in the high four bytes of a word.
+    let word = constant_value_number(&args[1]).expect("constant selector");
+    let mut expected = [0; 32];
+    expected[..4].copy_from_slice(&selector.to_be_bytes());
+    assert_eq!(
+        word.parse::<Word256>().unwrap(),
+        Word256::from_be_bytes(expected),
+        "{method}"
+    );
+    (caller, &args[2])
+}
+
+#[test]
+fn interface_and_dispatch_use_the_same_tuple_fields() {
+    let cases: &[(&[&str], u32)] = &[
+        (&["(uint256, uint256)"], 0xd4362978),
+        (&["Point", "uint256"], 0x54821385),
+        (&["uint256", "Point"], 0x592f944c),
+        (&["uint256", "Point", "uint256"], 0x45a53ae2),
+        (&["(Point, uint256)"], 0xaac8bcd6),
+        (&["(uint256, Point)"], 0xa55a6cbc),
+        (&["(uint256, TupleValue<Point>)"], 0x79eff802),
+        (&["(uint256, memory<bytes>)"], 0x4c94990d),
+        (&["(uint256, memory<string>)"], 0xc260125c),
+        (&["(uint256, uint256[])"], 0x37b39203),
+        (&["(Text, uint256)"], 0x76491c1c),
+        (&["Text", "uint256"], 0x42cf9ee3),
+        (&["uint256", "Text"], 0x784d65e1),
+        (&["uint256", "Text", "uint256"], 0xa7278387),
+        (&["Point", "Text"], 0xcdb56854),
+        (&["(uint256, ())"], 0x14029f6f),
+        (&["TupleValue<(uint256, ())>"], 0x14029f6f),
+        (&["uint256", "uint256"], 0x13d1aa2e),
+    ];
+    for &(types, selector) in cases {
+        let names = (0..types.len())
+            .map(|i| format!("x{i}"))
+            .collect::<Vec<_>>();
+        let params = names
+            .iter()
+            .zip(types)
+            .map(|(x, ty)| format!("{x}: {ty}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let args = names.join(", ");
+        let results = types.join(", ");
+        let source = format!(
+            r#"
+pragma solcore;
+import * from std;
+import * from std.dispatch;
+import * from std.external;
+type Point = (uint256, uint256);
+type Text = (uint256, memory<string>);
+interface I {{ function f({params}) returns ({results}); }}
+contract C satisfies I {{
+    function f({params}) public returns ({results}) {{ return ({args}); }}
+    function g({params}) public returns ({results}) {{ return I(thisAddress()).f({args}); }}
+}}
+"#
+        );
+        let output = specialize_src_with_std(&source);
+        assert!(
+            output.diagnostics.is_empty(),
+            "{source}\n{:?}",
+            output.diagnostics
+        );
+        let (caller, arguments) =
+            assert_interface_selector(&output, "f", "external_externalCall_", selector);
+        // The echo method decodes and returns the same list of ABI values.
+        assert_eq!(caller.ret, arguments.ty, "{params}");
+    }
+}
+
+#[test]
+fn interface_tuple_selectors_distinguish_parameters_from_results() {
+    let output = specialize_src_with_std(
+        r#"
+pragma solcore;
+import * from std;
+import * from std.dispatch;
+import * from std.external;
+interface I {
+    function f(p: (uint256, uint256));
+    function get() returns ((uint256, memory<string>));
+}
+contract C satisfies I {
+    function f(p: (uint256, uint256)) public {}
+    function get() public returns ((uint256, memory<string>)) { return (uint256(3), "abc"); }
+    function g() public returns ((uint256, memory<string>)) {
+        let h = I(thisAddress());
+        h.f((1, 2));
+        return h.get();
+    }
+}
+"#,
+    );
+    assert!(output.diagnostics.is_empty(), "{:?}", output.diagnostics);
+    for (method, caller, selector) in [
+        ("f", "external_externalCallUnit", 0xd4362978),
+        ("get", "external_externalCall_", 0x6d4ce63c),
+    ] {
+        let (function, _) = assert_interface_selector(&output, method, caller, selector);
+        assert!(function.name.contains("TupleValue"), "{method}");
+    }
 }
 
 #[test]
@@ -6789,3 +6949,50 @@ fn contract_field_calls_use_definition_module_evidence() {
 
 #[path = "support/audit_fixtures.rs"]
 mod audit_fixtures;
+
+// Name resolution does not publish a std module's diagnostics, so a name that
+// fails to resolve there is first noticed by specialization. It reports the
+// name, not the missing type that follows from it.
+#[test]
+fn undefined_std_name_is_reported_as_undefined() {
+    let (_, output) = specialize_src_with_fake_std(
+        r#"
+pragma solcore;
+export { probe };
+
+function ignore<t>(x: t) returns (word) {
+  let v: word;
+  assembly { v := sload(0) }
+  return v;
+}
+
+function probe() returns (word) {
+  return ignore(missing(@word));
+}
+"#,
+        r#"
+pragma solcore;
+import * from std;
+
+function main() returns (word) {
+  return probe();
+}
+"#,
+    );
+    assert!(
+        output.diagnostics.iter().any(|diagnostic| matches!(
+            &diagnostic.kind,
+            SpecializeDiagnosticKind::UndefinedName { name } if name == "missing"
+        )),
+        "{:#?}",
+        output.diagnostics
+    );
+    assert!(
+        !output.diagnostics.iter().any(|diagnostic| matches!(
+            diagnostic.kind,
+            SpecializeDiagnosticKind::FreeTypeVariable { .. }
+        )),
+        "{:#?}",
+        output.diagnostics
+    );
+}

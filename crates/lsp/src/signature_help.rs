@@ -301,6 +301,7 @@ fn callable_signature<'db>(
         | Resolution::Field(_)
         | Resolution::Module(_)
         | Resolution::DotCtorDeferred
+        | Resolution::MethodDeferred { .. }
         | Resolution::Err => None,
     }
 }

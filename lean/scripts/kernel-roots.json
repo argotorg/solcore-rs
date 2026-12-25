@@ -1,0 +1,21 @@
+[
+  "Solcore/Abi",
+  "Solcore/Abi.lean",
+  "Solcore/Core",
+  "Solcore/Util",
+  "Solcore/ContractRuntime",
+  "Solcore/Resolved",
+  "Solcore/Resolved.lean",
+  "Solcore/SourceSemantics",
+  "Solcore/SourceSemantics.lean",
+  "Solcore/Synthesis/Source/ScalarMeaning",
+  "Solcore/TypeSystem",
+  "Solcore/TypeSystem.lean",
+  "Solcore/Frontend",
+  "Solcore/Frontend.lean",
+  "Solcore/Syntax",
+  "Solcore/Workspace",
+  "Solcore/Workspace.lean",
+  "Solcore/Evm",
+  "Solcore/Prove"
+]

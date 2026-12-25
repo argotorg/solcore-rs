@@ -745,6 +745,7 @@ fn user_type_ctor<'db>(
         hir_nameres::DefResolutionKind::Contract => UserTyCtorKind::Contract,
         hir_nameres::DefResolutionKind::Function
         | hir_nameres::DefResolutionKind::Class
+        | hir_nameres::DefResolutionKind::Interface
         | hir_nameres::DefResolutionKind::Instance => return None,
     };
     Some(TyCtor::User(UserTyCtor { def, kind }))

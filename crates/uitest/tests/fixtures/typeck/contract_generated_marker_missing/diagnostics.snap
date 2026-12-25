@@ -3,14 +3,16 @@ source: crates/test-utils/src/lib.rs
 expression: rendered
 input_file: crates/uitest/tests/fixtures/typeck/contract_generated_marker_missing/main.sol
 ---
-error[SC0103]: undefined type constructor: TupleValue
- --> /main/main.sol:6:5
+error[SC0129]: the code generated for contract `Pair` uses names that are not in scope
+ --> /main/main.sol:5:10
   |
+4 |
 5 | contract Pair {
+  |          ^^^^ its generated code needs these names
 6 |     function f(x: (uint256, uint256)) public {}
-  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ undefined type constructor
-7 | }
   |
+  = note: not in scope: `TupleValue`
+  = help: add `import * from std.dispatch;`
 ---
 
 error[SC0224]: cannot resolve shorthand constructor `.TupleValue`: cannot resolve without expected constructor type

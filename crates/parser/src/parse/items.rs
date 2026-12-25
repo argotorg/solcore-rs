@@ -147,6 +147,7 @@ struct ParsedFuncModifiers {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FunctionContext {
     Module,
+    Interface,
     Contract,
 }
 
@@ -313,16 +314,19 @@ where
         .then(ret)
         .then(where_clause_parser())
         .map_with(
-            |(((((name, (type_vars, _)), (params, params_span)), modifiers), ret), preds), e| {
+            move |(((((name, (type_vars, _)), (params, params_span)), modifiers), ret), preds),
+                  e| {
                 let ret = ret.unwrap_or_else(|| ParsedTy {
                     span: e.span(),
                     kind: ParsedTyKind::Tuple { elems: Vec::new() },
                 });
-                // The outer list determines the public ABI output arity. Other
-                // signatures only need the native result type.
+                // The outer list determines the ABI output arity of a public function and of
+                // an interface function. Other signatures only need the native result type.
                 let ret = match ret.kind {
                     ParsedTyKind::Tuple { elems }
-                        if modifiers.public.is_none() && elems.len() == 1 =>
+                        if modifiers.public.is_none()
+                            && context != FunctionContext::Interface
+                            && elems.len() == 1 =>
                     {
                         elems.into_iter().next().expect("one result")
                     }
@@ -839,11 +843,13 @@ where
         .boxed()
 }
 
-fn method_sig_parser<'src, I>() -> impl Parser<'src, I, ParsedClassMethod<'src>, ParserErr<'src>>
+fn method_sig_parser<'src, I>(
+    context: FunctionContext,
+) -> impl Parser<'src, I, ParsedClassMethod<'src>, ParserErr<'src>>
 where
     I: ValueInput<'src, Token = Token<'src>, Span = LexSpan>,
 {
-    signature_parser(FunctionContext::Module)
+    signature_parser(context)
         .then_ignore(just(Token::Semi))
         .map(|sig| ParsedClassMethod {
             leading_comments: Vec::new(),
@@ -856,7 +862,7 @@ fn class_parser<'src, I>() -> impl Parser<'src, I, ParsedTopItem<'src>, ParserEr
 where
     I: ValueInput<'src, Token = Token<'src>, Span = LexSpan>,
 {
-    let methods = method_sig_parser()
+    let methods = method_sig_parser(FunctionContext::Module)
         .repeated()
         .collect::<Vec<_>>()
         .delimited_by(just(Token::LBrace), just(Token::RBrace))
@@ -893,6 +899,79 @@ where
         .labelled("trait declaration")
         .as_context()
         .boxed()
+}
+
+fn interface_parser<'src, I>() -> impl Parser<'src, I, ParsedTopItem<'src>, ParserErr<'src>>
+where
+    I: ValueInput<'src, Token = Token<'src>, Span = LexSpan>,
+{
+    let methods = method_sig_parser(FunctionContext::Interface)
+        .repeated()
+        .collect::<Vec<_>>()
+        .delimited_by(just(Token::LBrace), just(Token::RBrace))
+        .boxed();
+
+    interface_kw_parser()
+        .then(ident_parser())
+        .then(methods)
+        .validate(|((kw, name), methods), e, emitter| {
+            for method in &methods {
+                check_interface_function(name, &method.sig, emitter);
+            }
+            ParsedTopItem::Interface {
+                span: e.span(),
+                leading_comments: Vec::new(),
+                kw,
+                name,
+                methods,
+            }
+        })
+        .labelled("interface declaration")
+        .as_context()
+        .boxed()
+}
+
+/// An interface function describes an external entry point, so it has a fixed
+/// signature: no type parameters, constraints or comptime parameters. The
+/// signature parser already requires a type for every parameter.
+fn check_interface_function<'src>(
+    interface: SpannedStr<'src>,
+    sig: &ParsedFuncSig<'src>,
+    emitter: &mut chumsky::input::Emitter<Rich<'src, Token<'src>, LexSpan>>,
+) {
+    if sig.name.0 == interface.0 {
+        emitter.emit(Rich::custom(
+            sig.name.1,
+            "an interface function cannot have the name of its interface",
+        ));
+    }
+    if let Some(var) = sig.type_vars.first() {
+        emitter.emit(Rich::custom(
+            var.1,
+            "an interface function cannot be generic",
+        ));
+    } else if !sig.preds.is_empty() {
+        emitter.emit(Rich::custom(
+            sig.span,
+            "an interface function cannot have constraints",
+        ));
+    }
+    for param in &sig.params {
+        if let ParsedFuncParam::Typed {
+            comptime: Some(span),
+            ..
+        }
+        | ParsedFuncParam::Untyped {
+            comptime: Some(span),
+            ..
+        } = param
+        {
+            emitter.emit(Rich::custom(
+                *span,
+                "an interface function cannot have comptime parameters",
+            ));
+        }
+    }
 }
 
 fn instance_parser<'src, I>() -> impl Parser<'src, I, ParsedTopItem<'src>, ParserErr<'src>>
@@ -1112,11 +1191,23 @@ where
         .boxed();
     let body = members.delimited_by(just(Token::LBrace), just(Token::RBrace));
 
+    let satisfies = satisfies_kw_parser()
+        .ignore_then(
+            ident_parser()
+                .separated_by(just(Token::Comma))
+                .at_least(1)
+                .collect::<Vec<_>>(),
+        )
+        .or_not()
+        .map(Option::unwrap_or_default)
+        .boxed();
+
     just(Token::Contract)
         .ignore_then(ident_parser())
         .then(optional_generic_params_parser())
+        .then(satisfies)
         .then(body)
-        .map_with(|((name, (ty_params, _)), members), e| {
+        .map_with(|(((name, (ty_params, _)), satisfies), members), e| {
             let mut fields = Vec::new();
             let mut items = Vec::new();
             for member in members {
@@ -1130,6 +1221,7 @@ where
                 leading_comments: Vec::new(),
                 name,
                 ty_params,
+                satisfies,
                 fields,
                 items,
             }
@@ -1165,6 +1257,7 @@ where
         type_alias_parser(),
         adt_parser(),
         class_parser(),
+        interface_parser(),
         instance_parser(),
         contract_parser(),
         function_parser(),
@@ -1197,6 +1290,7 @@ where
                         | ParsedTopItem::TypeAlias { span, .. }
                         | ParsedTopItem::Adt { span, .. }
                         | ParsedTopItem::Class { span, .. }
+                        | ParsedTopItem::Interface { span, .. }
                         | ParsedTopItem::Instance { span, .. }
                         | ParsedTopItem::Contract { span, .. }
                         | ParsedTopItem::Function { span, .. }

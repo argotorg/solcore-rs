@@ -1,4 +1,5 @@
 import StdProofs.ABI.Guards
+import StdProofs.ABI.MemoryGuard
 import StdProofs.Panic
 import StdProofs.Base.Runs
 import StdProofs.Invoke
@@ -13,8 +14,8 @@ namespace Solcore.Prove.StdLaws.Entry
 open Frontend SourceInference SourceSemantics Dynamic Eval
 open Core (Word)
 
-/-- The state after the runtime's memory guard: the free pointer is 128. -/
-def enter (s : Evm.State) : Evm.State := UnitABI.storeAt s 64 (Word.ofNatModulo 128)
+/-- The state after the runtime stores the backend's free pointer. -/
+def enter (s : Evm.State) : Evm.State := entryMemory s
 
 /-- The revert data of std's nonpayable check, `selectorBytes nonpayableSelector`
 (`nonpayableSelector_bytes`). -/
