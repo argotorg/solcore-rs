@@ -220,7 +220,9 @@ premise, a slot fact with a hashed side comes from a hypothesis or the premise, 
 and `decide` compares only slots with no hash in them; with none, the run's discharger takes it. -/
 def simpPath (s : Setup) (path : Path) (e : Expr) : TacticM (Simp.Result × Array Use) := do
   let mut extra : SimpTheorems := {}
-  for c in path.conds do extra ← extra.add (.fvar c.fvarId!) #[] c
+  for c in path.conds do
+    extra ← extra.add (.fvar c.fvarId!) #[] c
+    extra ← addFoldedFact extra (.fvar c.fvarId!) #[] c false s.ctx.indexConfig
   for n in path.unfolds do extra ← extra.addDeclToUnfold n
   let ctx := s.ctx.setSimpTheorems (s.ctx.simpTheorems.push extra)
   let used ← IO.mkRef #[]

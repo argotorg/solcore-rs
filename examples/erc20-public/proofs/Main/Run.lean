@@ -85,7 +85,7 @@ include ext
 private theorem init_framed (h : Heap) :
     CallOutcome (applyFunction p Init.instantiation [] []) h (.ok .unit) (initialized h.evm) := by
   have clean : AddressClean (Word.ofNatModulo 0x0123456789abcdef) := by decide
-  solcore_run Init [initialized, address_constructed, uint_constructed, guardedResult, guardedState, AddressClean, clean]
+  solcore_run Init [initialized, address_constructed, uint_constructed, guardedResult, guardedState, clean]
 
 -- Keep each intermediate EVM state abstract while stepping the caller.
 private theorem run_calls (s start minted funded moved : Evm.State)

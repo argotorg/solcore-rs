@@ -197,28 +197,78 @@ private def addRespelled (thms : SimpTheorems) (origin : Origin) (levelParams : 
   let some type ← respelled? (← inferType proof) | return thms
   thms.add origin levelParams (← mkExpectedTypeHint proof type) (inv := inv) (post := post)
 
+/-- `simp` reduces a fact's statement, and each part it reaches under `∀` and `∧`, before it reads
+the part's form. A part that is an equation, a negation, a conjunction or a `∀` only once a
+reducible definition unfolds gives rules about the unfolded form, and the part as written stays
+undecided in a goal. For each such part `P` this adds the rule `P = True`. -/
+def addFoldedFact (thms : SimpTheorems) (origin : Origin) (levelParams : Array Name)
+    (proof : Expr) (post : Bool) (config : Meta.ConfigWithKey) : MetaM SimpTheorems := do
+  let mut thms := thms
+  for rule in ← parts 64 proof (← inferType proof) do
+    thms ← thms.add origin levelParams rule (post := post) (config := config)
+  return thms
+where
+  /-- The proofs of `P = True`, each under the binders above its `P`, for the parts within the
+  given depth of `∀` and `∧`. -/
+  parts : Nat → Expr → Expr → MetaM (Array Expr)
+    | 0, _, _ => return #[]
+    | depth + 1, proof, type => do
+      let type := (← instantiateMVars type).consumeMData
+      let unfolded ← whnfR type
+      let taken := unfolded.isForall || unfolded.eqOrIff?.isSome || unfolded.not?.isSome ||
+        unfolded.and?.isSome
+      -- `≠` unfolds too, and `simp`'s rule for it speaks of the equation as written.
+      let here := if unfolded != type && taken && type.ne?.isNone then
+        #[mkApp2 (mkConst ``eq_true) type proof] else #[]
+      if unfolded.isForall then
+        forallTelescope unfolded fun xs body => do
+          return here ++ (← (← parts depth (proof.beta xs) body).mapM (mkLambdaFVars xs ·))
+      else if let some (left, right) := unfolded.and? then
+        return here ++ (← parts depth (.proj ``And 0 proof) left) ++
+          (← parts depth (.proj ``And 1 proof) right)
+      else
+        return here
+
 /-- The `simp` context of `stx` with the `solcore_law` laws and the theorems of the arguments
-`respell` restated by `addRespelled`. -/
-def respelledContext (stx : Syntax) (respell : Array Syntax) : TacticM MkSimpContextResult := do
+`facts` restated by `addRespelled`, and with the folded rules of those arguments
+(`addFoldedFact`). -/
+def respelledContext (stx : Syntax) (facts : Array Syntax) : TacticM MkSimpContextResult := do
   let r ← mkSimpContext stx (eraseLocal := false)
   let mut extra : SimpTheorems := {}
   if let some ext ← getSimpExtension? `solcore_law then
     for origin in (← ext.getTheorems).lemmaNames.toList do
       let .decl n post inv := origin | continue
-      let info ← getConstInfo n
-      let proof := mkConst n (info.levelParams.map mkLevelParam)
-      extra ← addRespelled extra origin info.levelParams.toArray proof post inv
+      let (levels, proof) ← declProof n
+      extra ← addRespelled extra origin levels proof post inv
   for (arg, result) in r.simpArgs do
-    unless respell.contains arg do continue
-    for thm in result.simpTheorems do
+    unless facts.contains arg do continue
+    let thms := result.simpTheorems
+    let some first := thms[0]? | continue
+    -- A fact used in reverse (`←`) gets no folded rule.
+    if arg[1].isNone then
+      -- Unless the fact is marked `↑`, the folded rule runs before the fact can rewrite its
+      -- arguments.
+      let post := arg[0][0].getKind == ``Parser.Tactic.simpPost
+      if let .decl n .. := first.origin then
+        let (levels, proof) ← declProof n
+        extra ← addFoldedFact extra first.origin levels proof post r.ctx.indexConfig
+      else if let some h ← Term.isLocalIdent? (Parser.Term.dropParens arg[2]) then
+        extra ← addFoldedFact extra first.origin #[] h post r.ctx.indexConfig
+      else
+        for thm in thms do
+          extra ← addFoldedFact extra thm.origin thm.levelParams thm.proof post r.ctx.indexConfig
+    for thm in thms do
       -- A global theorem's proof is its constant with no universe levels.
       if let .const n [] := thm.proof then
-        let info ← getConstInfo n
-        let proof := mkConst n (info.levelParams.map mkLevelParam)
-        extra ← addRespelled extra thm.origin info.levelParams.toArray proof thm.post
+        let (levels, proof) ← declProof n
+        extra ← addRespelled extra thm.origin levels proof thm.post
       else
         extra ← addRespelled extra thm.origin thm.levelParams thm.proof thm.post
   return { r with ctx := r.ctx.setSimpTheorems (r.ctx.simpTheorems.push extra) }
+where
+  declProof (n : Name) : CoreM (Array Name × Expr) := do
+    let info ← getConstInfo n
+    return (info.levelParams.toArray, mkConst n (info.levelParams.map mkLevelParam))
 
 /-- Discharge a law's premise about a callee run on a heap that is open in its cells,
 `∀ cells, CallOutcome call ⟨cells, σ⟩ (.ok v) σ'`, whose value `v` and state `σ'` the law's

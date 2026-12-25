@@ -32,6 +32,9 @@ solcore_prepare Sol.TestRun.run.callReadTag.definition as CallReadTag
 solcore_prepare Sol.TestRun.run.readHolder.definition as ReadHolder
 solcore_prepare Sol.TestRun.run.callReadHolder.definition as CallReadHolder
 
+abbrev Clean (x : Word) : Prop := x.shiftRight (Word.ofNatModulo 160) = Word.zero
+theorem clean_of_zero (x : Word) (zero : x = Word.zero) : Clean x := by subst zero; decide
+
 section
 variable {p : Program} (ext : Sol.TestRun.program.Extends p)
 include ext
@@ -51,6 +54,40 @@ theorem outer_law (x : Word) (h : Heap) :
     CallOutcome (applyFunction p Outer.instantiation [] [.word x]) h
       (.ok (.word (Evm.eq x x h.evm))) h.evm := by
   solcore_run Outer [middle_of ext, inner_law ext]
+
+/-! A fact decides the folded condition in a callee's law and retains its equation. -/
+
+section
+variable (x : Word) (h : Heap)
+  (inner : ∀ k : Heap, CallOutcome (applyFunction p Inner.instantiation [] [.word x]) k
+    (if Clean x then .ok (.word x) else .ok (.word Word.zero)) k.evm)
+include inner
+
+example (clean : Clean x) :
+    CallOutcome (applyFunction p Middle.instantiation [] [.word x]) h (.ok (.word x)) h.evm := by
+  solcore_run Middle [clean]
+
+example (dirty : ¬ Clean x) :
+    CallOutcome (applyFunction p Middle.instantiation [] [.word x]) h (.ok (.word Word.zero)) h.evm := by
+  solcore_run Middle [dirty]
+
+end
+
+example (x y : Word) (both : Clean x ∧ Clean y) :
+    decide (Clean x) = true ∧ x.shiftRight (Word.ofNatModulo 160) = Word.zero := by
+  solcore_step Inner in p [both.1]
+
+/-! Each part of a fact under `∧` and `∀` decides its folded condition too. -/
+
+example (x y : Word) (both : Clean x ∧ Clean y) :
+    decide (Clean x) = true ∧ decide (Clean y) = true := by
+  solcore_step Inner in p [both]
+
+example (x : Word) (all : ∀ w : Word, Clean w) : decide (Clean x) = true := by
+  solcore_step Inner in p [all]
+
+example (x : Word) (zero : x = Word.zero) : decide (Clean x) = true := by
+  solcore_step Inner in p [clean_of_zero]
 
 theorem readTag_law (w : Word) (h : Heap) :
     CallOutcome (applyFunction p ReadTag.instantiation []
