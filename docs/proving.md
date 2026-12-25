@@ -450,6 +450,21 @@ The backend can choose any pointer from 128 through `entryPtrMax` (`128 + 2^32`)
 each answer to `msize()` and `gas()`. A theorem over arbitrary `s` holds for every choice that
 satisfies its premises.
 
+The final state is the method's final state inside the entry's own steps: the memory guard before
+the method and the encoding of the result after it (`unitEncoded` for `()`, `wordEncoded` for one
+word). Neither writes storage, as `storage_entryMemory`, `storage_unitEncoded` and
+`storage_wordEncoded` say. A fact about a field after the call unfolds the field and the method's
+final state and rewrites with them:
+
+```lean
+/-- The total in that final state is the old total plus `amount`: the memory guard and the
+result's encoding leave storage as it is. -/
+example (amount : Word) (s : Evm.State) :
+    totalOf (unitEncoded (afterDeposit (entryMemory s) (Evm.caller s) amount)) =
+      (totalOf s).add amount := by
+  simp only [totalOf, storage_unitEncoded, afterDeposit, storage_same, storage_entryMemory]
+```
+
 The output's encoding needs room in memory, so the entry needs to know the method leaves the
 free memory pointer. For a final state you defined, state it and tag it:
 

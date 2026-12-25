@@ -28,6 +28,10 @@ theorem entryPtr_room (s : Evm.State) {n : Nat} (room : entryPtrMax + n ≤ word
 /-- State after the runtime's mstore(0x40, memoryguard(128)). -/
 def entryMemory (s : Evm.State) : Evm.State := UnitABI.storeAt s 64 (entryPtr s)
 
+/-- Setting the free pointer at entry leaves storage unchanged. -/
+theorem storage_entryMemory (s : Evm.State) : (entryMemory s).storage = s.storage :=
+  storage_storeAt s 64 (entryPtr s)
+
 theorem entryMemory_step (s : Evm.State) :
     Evm.mstore (Word.ofNatModulo 64) (Evm.memoryguard (Word.ofNatModulo 128) s) s = .next none (entryMemory s) := rfl
 
