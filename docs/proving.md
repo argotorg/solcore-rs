@@ -4,7 +4,7 @@ This tutorial proves properties of a small contract, from the source to a theore
 transaction. Its example is the project [`examples/tutorial`](../examples/tutorial), which
 `scripts/check-proofs.sh` builds, so every Lean excerpt below is checked code.
 
-Build `solcore` and [the Lean library in `lean/`](../lean/) before starting.
+Use a release archive or build `solcore` and [the Lean library in `lean/`](../lean/).
 Use `elan` with the toolchain in [`std/proofs/lean-toolchain`](../std/proofs/lean-toolchain).
 
 ## 1. The workflow
@@ -26,7 +26,8 @@ The tutorial uses existing laws for std's functions from [`std/proofs`](../std/p
 
 ## 2. The project
 
-Copy [`examples/template`](../examples/template) to start. The tutorial's project has this layout:
+Run `solcore new my-project` to create a project from [`examples/template`](../examples/template),
+or run `solcore init` in an existing directory. The tutorial's project has this layout:
 
 ```text
 examples/tutorial/
@@ -47,12 +48,16 @@ the [std](../std/) directory it compiles with, even for a project outside this r
 It sets `SOLCORE_LEAN` for each Lake process and prints the absolute path before building.
 
 Lake records the dependency in `proofs/lake-manifest.json`. If that file retains an old path,
-remove the generated manifest and rerun `solcore prove`. For direct Lake commands in a copied
-project, pass the path printed by `solcore prove` as `SOLCORE_LEAN`.
+remove the generated manifest and rerun `solcore prove`. For direct Lake commands outside this
+repository, pass the path printed by `solcore prove` as `SOLCORE_LEAN`.
 
 `solcore prove` compiles `src/main.sol`, writes `proofs/.solcore/Sol/main.sail.json` and its
 loader `proofs/.solcore/Sol/Main.lean`, copies std's proofs to `proofs/.solcore/StdProofs/`, and
-runs `lake build` in `proofs/`. The first build compiles std's proofs and takes a while.
+runs `lake build` in `proofs/`. A native archive supplies std's proofs and the library modules
+under `Solcore.Abi`, `Solcore.Evm` and `Solcore.Prove` other than tests, built with their imports.
+When a project imports another library module, Lake builds it in the installed `lean/.lake` on
+first use, so that directory must be writable then.
+From a clean source checkout, the first build takes about twenty minutes.
 During editing you can run `lake build` in `proofs/` for the default targets. Run `solcore prove`
 after a contract change and whenever you want the full check. `solcore prove --no-build` writes
 the files without running Lake or the proof check.

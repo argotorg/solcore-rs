@@ -13,6 +13,7 @@ mod manifest;
 mod modules;
 mod paths;
 mod pipeline;
+mod project;
 mod prove;
 mod sail_objects;
 mod standard_json;

@@ -24,6 +24,8 @@ fn prove_refreshes_generated_files_without_rewriting_unchanged_files() {
     let generated = proofs.join(".solcore");
     let sol = generated.join("Sol");
     let std_sol = generated.join("StdProofs/.solcore/SolStd");
+    // Keep the file count independent of a local build of std.
+    fs::create_dir_all(generated.join("StdProofs/.lake/build")).unwrap();
 
     // Start in a subdirectory and use the driver's default std resolution.
     let output = run(prove(&proofs).arg("--no-build"));
@@ -346,6 +348,14 @@ fn prove_preserves_the_existing_frontend_diagnostic_and_writes_nothing_on_error(
     assert!(!root.join("proofs/.solcore").exists());
 }
 
+fn missing_lake() -> String {
+    format!(
+        "could not find `lake` on PATH\n\
+         Install elan. It installs `{}` from `lean-toolchain`, including Lake.\n",
+        LEAN_TOOLCHAIN.trim()
+    )
+}
+
 #[test]
 fn prove_reports_missing_lakefile_and_lake_after_generation() {
     let project = project();
@@ -368,7 +378,7 @@ fn prove_reports_missing_lakefile_and_lake_after_generation() {
     fs::write(proofs.join("lakefile.toml"), LAKEFILE).unwrap();
     let output = run(prove(root).env("PATH", &bin));
     assert_eq!(output.status.code(), Some(1));
-    assert!(stderr(&output).contains("could not find `lake` on PATH"));
+    assert!(stderr(&output).ends_with(&missing_lake()), "{output:?}");
 }
 
 #[cfg(unix)]
@@ -565,10 +575,7 @@ fn prove_fails_if_lake_cannot_start_the_checker() {
     assert_eq!(output.status.code(), Some(1));
     let error = stderr(&output);
     assert!(error.contains("solcore prove: built "), "{error}");
-    assert!(
-        error.ends_with("could not find `lake` on PATH\n"),
-        "{error}"
-    );
+    assert!(error.ends_with(&missing_lake()), "{error}");
     assert!(!error.contains("solcore prove: checked"), "{error}");
     assert_eq!(lake.calls().len(), 2);
 }
@@ -874,7 +881,7 @@ fn prove_copies_std_proofs_into_a_project_and_checks_its_toolchain() {
         ("StdProofs/Law.lean", "theorem law : True := trivial\n"),
     ];
     let left_out = [
-        (".lake/build/trace", "built"),
+        (".lake/lakefile.olean", "configuration"),
         (".solcore/SolStd/Std.lean", "stale"),
         ("lake-manifest.json", "{}"),
     ];
@@ -930,11 +937,23 @@ fn prove_copies_std_proofs_into_a_project_and_checks_its_toolchain() {
         read_json(std_sol.join("std.sail.json"))["hash"],
     );
 
+    let build = source.join(".lake/build");
+    write_file(&build.join("trace"), "std's build");
     let output = invoke();
     assert_success(&output);
     assert_eq!(
         stderr(&output),
-        "solcore prove: 0 files written\nsolcore prove: nothing was checked (--no-build)\n"
+        format!(
+            "solcore prove: 0 files written\n\
+             solcore prove: copied std's built proofs from `{}`\n\
+             solcore prove: nothing was checked (--no-build)\n",
+            build.display()
+        )
+    );
+    assert_names(&copy.join(".lake"), &["build"]);
+    assert_eq!(
+        fs::read_to_string(copy.join(".lake/build/trace")).unwrap(),
+        "std's build"
     );
 
     // The copy's build stays; a file that is not in std's proofs leaves, and so does a loader
@@ -982,6 +1001,111 @@ fn prove_copies_std_proofs_into_a_project_and_checks_its_toolchain() {
         error.contains(&format!("has no proofs directory `{}`", source.display())),
         "{error}"
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn prove_takes_stds_build_once_from_a_read_only_tree() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let project = project();
+    let root = project.path();
+    let lake = FakeLake::new(root);
+    let source = lake.std.join("proofs/.lake/build");
+    let copy = root.join("proofs/.solcore/StdProofs/.lake");
+    let files = [
+        ("lib/lean/StdProofs.olean", "module"),
+        ("lib/lean/StdProofs.trace", "trace"),
+        ("ir/StdProofs.c", "generated C"),
+    ];
+    for (name, contents) in files {
+        write_file(&source.join(name), contents);
+    }
+    write_file(&copy.join(".solcore-build/interrupted"), "partial");
+    let mut dirs = vec![lake.std.clone()];
+    let mut paths = Vec::new();
+    while let Some(dir) = dirs.pop() {
+        for entry in fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else {
+                fs::set_permissions(path, fs::Permissions::from_mode(0o444)).unwrap();
+            }
+        }
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o555)).unwrap();
+        paths.push(dir);
+    }
+    let output = run(&mut lake.prove(root));
+    for dir in paths {
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    assert_success(&output);
+    let message = format!(
+        "solcore prove: copied std's built proofs from `{}`",
+        source.display()
+    );
+    assert_eq!(
+        stderr(&output)
+            .lines()
+            .filter(|&line| line == message)
+            .count(),
+        1
+    );
+    assert_names(&copy, &["build"]);
+    assert_names(&copy.join("build"), &["ir", "lib"]);
+    assert_names(&source, &["ir", "lib"]);
+    assert_names(&lake.std.join("proofs/.lake"), &["build"]);
+    for (name, contents) in files {
+        assert_eq!(
+            fs::read_to_string(copy.join("build").join(name)).unwrap(),
+            contents
+        );
+        assert_eq!(fs::read_to_string(source.join(name)).unwrap(), contents);
+    }
+
+    let trace = copy.join("build/lib/lean/StdProofs.trace");
+    fs::write(&trace, "project").unwrap();
+    fs::remove_file(copy.join("build/ir/StdProofs.c")).unwrap();
+    write_file(&copy.join(".solcore-build/interrupted"), "partial");
+    let output = run(&mut lake.prove(root));
+    assert_success(&output);
+    assert!(!stderr(&output).contains("std's built proofs"));
+    assert_names(&copy, &["build"]);
+    assert_names(&copy.join("build/ir"), &[]);
+    assert_eq!(fs::read_to_string(trace).unwrap(), "project");
+    assert_eq!(
+        fs::read_to_string(source.join("lib/lean/StdProofs.trace")).unwrap(),
+        "trace"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn prove_discards_a_partial_std_build_and_still_runs_lake() {
+    let project = project();
+    let root = project.path();
+    let lake = FakeLake::new(root);
+    let source = lake.std.join("proofs/.lake/build");
+    let copy = root.join("proofs/.solcore/StdProofs/.lake");
+    write_file(&source.join("ir/StdProofs.c"), "first");
+    fs::create_dir(source.join("lib")).unwrap();
+    std::os::unix::fs::symlink("../ir/StdProofs.c", source.join("lib/link")).unwrap();
+    let output = run(&mut lake.prove(root));
+    assert_success(&output);
+    let error = stderr(&output);
+    let warning = format!(
+        "could not copy std's built proofs from `{}`",
+        source.display()
+    );
+    assert_eq!(
+        error.lines().filter(|line| line.contains(&warning)).count(),
+        1
+    );
+    assert!(error.contains("Lake can build them from source."));
+    assert!(error.contains("solcore prove: checked"));
+    assert_names(&copy, &[]);
+    assert_names(&source, &["ir", "lib"]);
 }
 
 #[test]

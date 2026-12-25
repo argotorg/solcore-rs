@@ -1,15 +1,16 @@
-# Proof project template
+# Solcore proof project
 
-1. Copy this directory to start a project. The tutorial [`docs/proving.md`](../../docs/proving.md)
-   walks through one.
-2. Build [the Lean library in `lean/`](../../lean/) beside [std](../../std/).
-   Match `proofs/lean-toolchain` to `std/proofs/lean-toolchain`.
+1. Start a project with `solcore new my-project` or run `solcore init` in an existing directory.
+2. Use Lean and Lake at the version in `proofs/lean-toolchain`.
+   Keep the Lean library in `lean/` beside std.
 3. Run `solcore prove` from the project root.
 
 `solcore prove` writes the project's loaders to `proofs/.solcore/Sol/`, copies the compiler's
 `std/proofs` to `proofs/.solcore/StdProofs/` (std's loader `SolStd.Std` and std's laws), and
-runs `lake build`. The first build of `StdProofs` takes a while. For direct `lake build` in a
-copied project's `proofs/`, pass the absolute path printed by `solcore prove` as `SOLCORE_LEAN`.
+runs `lake build`. With a native archive and the pinned toolchain installed, the first check
+usually takes well under a minute. From a clean source checkout, allow about twenty minutes
+to build the Lean library and std's proofs. For direct `lake build` in
+`proofs/`, pass the absolute path printed by `solcore prove` as `SOLCORE_LEAN`.
 If `proofs/lake-manifest.json` names a different path, remove it and rerun `solcore prove`.
 
 Run `solcore prove` again for the full check. It replays the project's
