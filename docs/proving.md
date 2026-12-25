@@ -15,7 +15,7 @@ Use `elan` with the toolchain in [`std/proofs/lean-toolchain`](../std/proofs/lea
 3. For each method, prove a **law** (its outcome from any heap) with `solcore_run`. A loop
    gets a law of its own (`solcore_loop`).
 4. Project each law to a **result** (`Returns` or `Reverts`) with `solcore_project`.
-5. State invariants over the results' final states.
+5. Prove an invariant by chaining calls through the storage each one leaves.
 6. Lift results to **entry theorems** about a whole transaction with `solcore_entry`.
 7. Run `solcore prove` again to check the finished proofs (section 11).
 
@@ -340,28 +340,34 @@ away (`compile-time`), those no program can call (`unreachable`), and those not 
 
 ## 8. An invariant
 
-`Capped s` says the total is at most the cap. A step is a successful `deposit` or `withdraw`, as
-the two result theorems state it, and `Reachable start s` chains steps:
+If Bob deposits after Alice, his call starts with the storage she left. In `Step s s'`, only
+storage must match between `s` and the entry state `e`, so the caller, calldata, value, memory
+and block may all change (`Step.deposit_with_call`).
 
 ```lean
 /-- The total held is at most the cap. -/
 def Capped (s : Evm.State) : Prop := totalOf s ≤ capOf s
+
+/-- The caller's deposit slot differs from the cap slot. -/
+abbrev DepositNotCap (s : Evm.State) : Prop := depositSlot (Evm.caller s) ≠ capSlot
+
+/-- One successful `deposit` or `withdraw` by any caller, entered at `e` with the storage of `s`. -/
+inductive Step : Evm.State → Evm.State → Prop
+  | deposit (s e : Evm.State) (amount : Word) (same : e.storage = s.storage)
+      (notCap : DepositNotCap e) (apart : depositSlot (Evm.caller e) ≠ totalSlot)
+      (fits : AddFits (totalOf e) amount) (capped : (totalOf e).add amount ≤ capOf e)
+      (room : AddFits (depositOf e (Evm.caller e)) amount) :
+      Step s (afterDeposit e (Evm.caller e) amount)
+  | withdraw (s e : Evm.State) (amount : Word) (same : e.storage = s.storage)
+      (notCap : DepositNotCap e) (apart : depositSlot (Evm.caller e) ≠ totalSlot)
+      (covered : amount ≤ depositOf e (Evm.caller e)) (fits : SubFits (totalOf e) amount) :
+      Step s (afterWithdraw e (Evm.caller e) amount)
 ```
 
-```lean
-/-- The invariant: from a capped state, successful deposits and withdrawals keep the vault
-capped, as long as no deposit's slot is the cap's. -/
-theorem capped_reachable {start s : Evm.State} (init : Capped start) (reach : Reachable start s)
-    (apart : ∀ t, Reachable start t → DepositNotCap t) : Capped s := by
-  induction reach with
-  | start => exact init
-  | step before step inv =>
-    cases step with
-    | deposit amount _ _ capped _ => exact deposit_keeps _ amount (apart _ before) capped
-    | withdraw amount _ _ fits => exact withdraw_keeps _ amount (apart _ before) inv fits
-```
-
-Each case is a lemma about the final state's definition, proved by rewriting storage reads:
+`Step.runs` gives a `Returns` for the method body from `e` to `s'`. On each call, the caller's
+deposit slot must differ from the total and cap slots. In `deposit_keeps`, `Ne.symm apart`
+lets `storage_other` read the cap past the write to the caller's deposit.
+Prefer `rw` with named lemmas here to a `simp` with many facts: a reader can follow each read.
 
 ```lean
 theorem deposit_keeps (s : Evm.State) (amount : Word) (apart : DepositNotCap s)
@@ -372,8 +378,29 @@ theorem deposit_keeps (s : Evm.State) (amount : Word) (apart : DepositNotCap s)
   exact capped
 ```
 
-`Step.runs` ties the steps to the contract: each step is a `Returns` of `deposit` or `withdraw`.
-Prefer `rw` with named lemmas here to a `simp` with many facts: a reader can follow each read.
+`Reachable` chains these calls. Deposits check the sum against the cap, and withdrawals cannot
+increase the total. Since `Capped` reads only storage, the previous bound holds at `e` when
+`withdraw_keeps` needs it.
+
+```lean
+/-- The cap bound depends only on storage. -/
+theorem Capped.of_storage_eq {s e : Evm.State} (same : e.storage = s.storage) (inv : Capped s) :
+    Capped e := by
+  unfold Capped totalOf capOf
+  rw [same]
+  exact inv
+
+/-- A vault that starts capped stays capped through successful steps by any caller. -/
+theorem capped_reachable {start s : Evm.State} (init : Capped start) (reach : Reachable start s) :
+    Capped s := by
+  induction reach with
+  | start => exact init
+  | step _ step inv =>
+    cases step with
+    | deposit e amount _ notCap _ _ capped _ => exact deposit_keeps e amount notCap capped
+    | withdraw e amount same notCap _ _ fits =>
+      exact withdraw_keeps e amount notCap (Capped.of_storage_eq same inv) fits
+```
 
 ## 9. An entry theorem
 

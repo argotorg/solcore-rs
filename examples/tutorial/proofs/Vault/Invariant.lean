@@ -1,9 +1,8 @@
 import Vault.Methods
 
-/-! An invariant over two methods: the total held never passes the cap. `deposit` checks the new
-total against the cap before it writes it, and `withdraw` only lowers the total, so every state
-reached from a capped state by successful deposits and withdrawals is capped. A step is a method
-theorem's final state under that theorem's premises. -/
+/-! A vault that starts capped stays capped through successful deposits and withdrawals.
+Each call may come from any caller and starts with the storage the previous call left.
+On each call the caller's deposit slot must differ from the total and cap slots. -/
 
 open Solcore Solcore.Prove
 
@@ -14,38 +13,48 @@ open Core (Word)
 /-- The total held is at most the cap. -/
 def Capped (s : Evm.State) : Prop := totalOf s ≤ capOf s
 
-/-- One successful call of `deposit` or `withdraw`: the premises and final state of
-`deposit_returns` or `withdraw_returns`. -/
+/-- The caller's deposit slot differs from the cap slot. -/
+abbrev DepositNotCap (s : Evm.State) : Prop := depositSlot (Evm.caller s) ≠ capSlot
+
+/-- One successful `deposit` or `withdraw` by any caller, entered at `e` with the storage of `s`. -/
 inductive Step : Evm.State → Evm.State → Prop
-  | deposit (s : Evm.State) (amount : Word) (apart : depositSlot (Evm.caller s) ≠ totalSlot)
-      (fits : AddFits (totalOf s) amount) (capped : (totalOf s).add amount ≤ capOf s)
-      (room : AddFits (depositOf s (Evm.caller s)) amount) :
-      Step s (afterDeposit s (Evm.caller s) amount)
-  | withdraw (s : Evm.State) (amount : Word) (apart : depositSlot (Evm.caller s) ≠ totalSlot)
-      (covered : amount ≤ depositOf s (Evm.caller s)) (fits : SubFits (totalOf s) amount) :
-      Step s (afterWithdraw s (Evm.caller s) amount)
+  | deposit (s e : Evm.State) (amount : Word) (same : e.storage = s.storage)
+      (notCap : DepositNotCap e) (apart : depositSlot (Evm.caller e) ≠ totalSlot)
+      (fits : AddFits (totalOf e) amount) (capped : (totalOf e).add amount ≤ capOf e)
+      (room : AddFits (depositOf e (Evm.caller e)) amount) :
+      Step s (afterDeposit e (Evm.caller e) amount)
+  | withdraw (s e : Evm.State) (amount : Word) (same : e.storage = s.storage)
+      (notCap : DepositNotCap e) (apart : depositSlot (Evm.caller e) ≠ totalSlot)
+      (covered : amount ≤ depositOf e (Evm.caller e)) (fits : SubFits (totalOf e) amount) :
+      Step s (afterWithdraw e (Evm.caller e) amount)
+
+/-- A successful deposit with any call record `c` is a step from `s`, even if the caller changes. -/
+theorem Step.deposit_with_call (s : Evm.State) (c : Evm.Call) (amount : Word) :
+    let e := { s with call := c }
+    DepositNotCap e → depositSlot (Evm.caller e) ≠ totalSlot →
+    AddFits (totalOf e) amount → (totalOf e).add amount ≤ capOf e →
+    AddFits (depositOf e (Evm.caller e)) amount →
+    Step s (afterDeposit e (Evm.caller e) amount) :=
+  Step.deposit s { s with call := c } amount rfl
 
 /-- The states reached from `start` by successful steps. -/
 inductive Reachable (start : Evm.State) : Evm.State → Prop
   | start : Reachable start start
   | step {s s' : Evm.State} : Reachable start s → Step s s' → Reachable start s'
 
-/-- Each step is a run of the contract's method from its state. -/
+/-- Each step runs a method body from an entry state with the preceding state's storage. -/
 theorem Step.runs {p : SourceSemantics.Program} (ext : Sol.Main.program.Extends p) {s s' : Evm.State}
-    (step : Step s s') : ∃ amount,
-      Returns p (Deposit.body p) [] [uintValue amount] s .unit s' ∨
-      Returns p (Withdraw.body p) [] [uintValue amount] s .unit s' := by
+    (step : Step s s') : ∃ (e : Evm.State) (amount : Word), e.storage = s.storage ∧
+      (Returns p (Deposit.body p) [] [uintValue amount] e .unit s' ∨
+       Returns p (Withdraw.body p) [] [uintValue amount] e .unit s') := by
   cases step with
-  | deposit amount apart fits capped room =>
-    exact ⟨amount, .inl (deposit_returns ext amount s apart fits capped room)⟩
-  | withdraw amount apart covered fits =>
-    exact ⟨amount, .inr (withdraw_returns ext amount s apart covered fits)⟩
+  | deposit e amount same _ apart fits capped room =>
+    exact ⟨e, amount, same, .inl (deposit_returns ext amount e apart fits capped room)⟩
+  | withdraw e amount same _ apart covered fits =>
+    exact ⟨e, amount, same, .inr (withdraw_returns ext amount e apart covered fits)⟩
 
 /-- The cap and the total are different fields. -/
 theorem cap_ne_total : capSlot ≠ totalSlot := by decide
-
-/-- A deposit's slot is not the cap's, unless two Keccak hashes collide. -/
-abbrev DepositNotCap (s : Evm.State) : Prop := depositSlot (Evm.caller s) ≠ capSlot
 
 /-- `a - b` is at most `a` when it does not underflow. -/
 theorem sub_le_self (a b : Word) (fits : SubFits a b) : a.sub b ≤ a := by
@@ -73,15 +82,22 @@ theorem withdraw_keeps (s : Evm.State) (amount : Word) (apart : DepositNotCap s)
     storage_hashMemory]
   exact Fin.le_trans (sub_le_self _ _ fits) inv
 
-/-- The invariant: from a capped state, successful deposits and withdrawals keep the vault
-capped, as long as no deposit's slot is the cap's. -/
-theorem capped_reachable {start s : Evm.State} (init : Capped start) (reach : Reachable start s)
-    (apart : ∀ t, Reachable start t → DepositNotCap t) : Capped s := by
+/-- The cap bound depends only on storage. -/
+theorem Capped.of_storage_eq {s e : Evm.State} (same : e.storage = s.storage) (inv : Capped s) :
+    Capped e := by
+  unfold Capped totalOf capOf
+  rw [same]
+  exact inv
+
+/-- A vault that starts capped stays capped through successful steps by any caller. -/
+theorem capped_reachable {start s : Evm.State} (init : Capped start) (reach : Reachable start s) :
+    Capped s := by
   induction reach with
   | start => exact init
-  | step before step inv =>
+  | step _ step inv =>
     cases step with
-    | deposit amount _ _ capped _ => exact deposit_keeps _ amount (apart _ before) capped
-    | withdraw amount _ _ fits => exact withdraw_keeps _ amount (apart _ before) inv fits
+    | deposit e amount _ notCap _ _ capped _ => exact deposit_keeps e amount notCap capped
+    | withdraw e amount same notCap _ _ fits =>
+      exact withdraw_keeps e amount notCap (Capped.of_storage_eq same inv) fits
 
 end Vault
