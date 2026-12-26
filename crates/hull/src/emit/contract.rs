@@ -28,10 +28,6 @@ impl<'db> Emitter<'db> {
         });
 
         let storage_fields = self.contract_storage_fields(contract.def);
-        let storage_hash_helper = storage_fields
-            .values()
-            .any(|field| field.kind == StorageFieldKind::Mapping)
-            .then_some(STORAGE_HASH2_HELPER.to_owned());
 
         let deployment_roots =
             deployment_main.map_or_else(BTreeSet::new, |(name, _)| BTreeSet::from([name.clone()]));
@@ -40,39 +36,27 @@ impl<'db> Emitter<'db> {
         let deployment_names = deployment_closure(self.db, functions, &deployment_roots);
         let runtime_names = deployment_closure(self.db, functions, &runtime_roots);
 
-        let mut mapping_value_helper_used = false;
+        // Helpers follow the calls in the lowered code: a mapping index needs the hash helper
+        // whether or not the contract declares a mapping field.
+        let mut helpers = StorageHelpersUsed::default();
         let mut deployment_functions = functions
             .iter()
             .filter(|function| deployment_names.contains(function.name.as_str()))
             .cloned()
-            .map(|function| {
-                self.lower_storage_fields_in_function(
-                    function,
-                    &storage_fields,
-                    storage_hash_helper.as_deref(),
-                    &mut mapping_value_helper_used,
-                )
-            })
+            .map(|function| self.lower_storage_in_function(function, &storage_fields, &mut helpers))
             .collect::<Vec<_>>();
         let mut runtime_functions = functions
             .iter()
             .filter(|function| runtime_names.contains(function.name.as_str()))
             .cloned()
-            .map(|function| {
-                self.lower_storage_fields_in_function(
-                    function,
-                    &storage_fields,
-                    storage_hash_helper.as_deref(),
-                    &mut mapping_value_helper_used,
-                )
-            })
+            .map(|function| self.lower_storage_in_function(function, &storage_fields, &mut helpers))
             .collect::<Vec<_>>();
-        if let Some(helper) = storage_hash_helper.as_deref() {
-            let helper_function = self.storage_hash2_function(contract.span, helper);
+        if helpers.hash2 {
+            let helper_function = self.storage_hash2_function(contract.span, STORAGE_HASH2_HELPER);
             deployment_functions.push(helper_function.clone());
             runtime_functions.push(helper_function);
         }
-        if mapping_value_helper_used {
+        if helpers.mapping_value {
             let helper_function =
                 self.storage_mapping_value_function(contract.span, STORAGE_MAPPING_VALUE_HELPER);
             deployment_functions.push(helper_function.clone());
