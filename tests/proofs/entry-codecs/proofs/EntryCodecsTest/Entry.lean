@@ -18,6 +18,8 @@ solcore_prepare_entry Sol.Main.main.Mixed.contract as MixedEntry
 
 solcore_entry_frame flag_returns using flag_law
 solcore_entry WordsEntry["flag"] using flag_returns as flag_entry
+solcore_entry_frame flag_true_returns using flag_true_law
+solcore_entry WordsEntry["flag"] using flag_true_returns as flag_true_entry
 solcore_entry_frame b4_returns using b4_law
 solcore_entry WordsEntry["b4"] using b4_returns as b4_entry
 solcore_entry_frame b32_returns using b32_law
@@ -77,6 +79,52 @@ example : ∀ (w : Word) (s : Evm.State),
     EntryOutputs Sol.Main.program (WordsEntry.Runtime.body Sol.Main.program) [] [] s
       (Evm.wordBytes (bytes4Wire w)) (wordEncoded (entryMemory s) (bytes4Wire w)) :=
   b4_entry
+
+/-- The first four bytes of the padded word give the `bytes4` argument. -/
+example (s : Evm.State) (fits : s.call.calldata.length < Core.wordModulus)
+    (header : s.call.calldata.take 4 = WordsEntry.Methods.b4.wire) (zero : Evm.callvalue s = Word.zero)
+    (full : 36 ≤ s.call.calldata.length) (clean0 : Bytes4Padded (wordAt s 4)) :
+    EntryOutputs Sol.Main.program (WordsEntry.Runtime.body Sol.Main.program) [] [] s
+      (Evm.wordBytes (bytes4Wire ((wordAt s 4).shiftRight (Word.ofNatModulo 224))))
+      (wordEncoded (entryMemory s) (bytes4Wire ((wordAt s 4).shiftRight (Word.ofNatModulo 224)))) :=
+  b4_entry.reads (s := s) (fits := fits) (header := header) (zero := zero) (full := full) (clean0 := clean0)
+
+/-- A `bool` argument is whether its word is not zero. -/
+example (s : Evm.State) (fits : s.call.calldata.length < Core.wordModulus)
+    (header : s.call.calldata.take 4 = WordsEntry.Methods.flag.wire) (zero : Evm.callvalue s = Word.zero)
+    (full : 36 ≤ s.call.calldata.length) (clean0 : BoolClean (wordAt s 4)) :
+    EntryOutputs Sol.Main.program (WordsEntry.Runtime.body Sol.Main.program) [] [] s
+      (Evm.wordBytes (flagWord (decide (wordAt s 4 ≠ Word.zero))))
+      (wordEncoded (entryMemory s) (flagWord (decide (wordAt s 4 ≠ Word.zero)))) :=
+  flag_entry.reads s fits header zero full clean0
+
+/-- Six arguments: each checked word has its premise `clean<k>`, and the `uint256` has none. -/
+example (s : Evm.State) (fits : s.call.calldata.length < Core.wordModulus)
+    (header : s.call.calldata.take 4 = MixedEntry.Methods.six.wire) (zero : Evm.callvalue s = Word.zero)
+    (full : 196 ≤ s.call.calldata.length) (clean0 : BoolClean (wordAt s 4))
+    (clean1 : U8Clean (wordAt s 36)) (clean2 : AddressClean (wordAt s 68))
+    (clean3 : Bytes4Padded (wordAt s 100)) (clean4 : I64Clean (wordAt s 132)) :
+    EntryOutputs Sol.Main.program (MixedEntry.Runtime.body Sol.Main.program) [] [] s
+      (Evm.wordBytes ((Word.ofNatModulo 7).signExtend (wordAt s 132)))
+      (wordEncoded (entryMemory s) ((Word.ofNatModulo 7).signExtend (wordAt s 132))) :=
+  six_entry.reads (s := s) (fits := fits) (header := header) (zero := zero) (full := full)
+    (clean0 := clean0) (clean1 := clean1) (clean2 := clean2) (clean3 := clean3) (clean4 := clean4)
+
+/-- A method theorem at a constant argument gives the theorem at exact calldata. -/
+example : ∀ (s : Evm.State),
+    s.call.calldata = callBytes WordsEntry.Methods.flag.word [flagWord true] → Evm.callvalue s = Word.zero →
+    EntryOutputs Sol.Main.program (WordsEntry.Runtime.body Sol.Main.program) [] [] s
+      (Evm.wordBytes (flagWord true)) (wordEncoded (entryMemory s) (flagWord true)) :=
+  flag_true_entry
+
+-- `reads` puts the words read for a method theorem's argument variables. A theorem at a constant
+-- has none, and a tuple parameter is not a row of separate words: neither gets `reads`.
+run_cmd
+  let env ← Lean.getEnv
+  for name in [``flag_entry, ``six_entry] do
+    unless env.contains (name ++ `reads) do throwError "{name}.reads is missing"
+  for name in [``flag_true_entry, ``pair_entry] do
+    if env.contains (name ++ `reads) then throwError "{name}.reads was not expected"
 
 example : ∀ (a : Bool) (b c d e f : Word) (s : Evm.State),
     s.call.calldata = callBytes MixedEntry.Methods.six.word [flagWord a, b, c, bytes4Wire d, e, f] →

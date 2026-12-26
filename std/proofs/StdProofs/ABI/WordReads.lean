@@ -159,19 +159,17 @@ private theorem shiftRight_val (w : Word) (k : Nat) (small : k < 256) :
   rw [ofNatModulo_val small, Nat.shiftRight_eq_div_pow]
   exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self _ _) w.isLt)
 
+theorem BoolClean.flag (b : Bool) : BoolClean (flagWord b) := by cases b <;> decide
+
 /-- `flagWord b` is a clean `bool` word, and reads as `b`. -/
 theorem BoolDecode.read_flag {s : Evm.State} {ptr off : Word} {i : Nat} {b : Bool}
     (pos : ptr.val + off.val = i) (word : wordAt s i = flagWord b) :
     BoolDecode.read s ptr off = (.ok (.bool b), s) := by
-  have clean : BoolClean (flagWord b) := by cases b <;> decide
-  rw [BoolDecode.read_word pos word clean]
-  cases b <;> rfl
+  rw [BoolDecode.read_word pos word (BoolClean.flag b), toBool_flag]
 
-/-- A `bytes4` value's word, `w` below `2^32`, is sent shifted up by 224 bits: a clean head word
-that reads as `w`. -/
-theorem Bytes4Decode.read_bytes4 {s : Evm.State} {ptr off : Word} {i : Nat} {w : Word}
-    (pos : ptr.val + off.val = i) (word : wordAt s i = bytes4Wire w) (clean : Bytes4Clean w) :
-    Bytes4Decode.read s ptr off = (.ok (bytes4Value w), s) := by
+/-- A `bytes4` value below `2^32` gives a padded head word that reads as the value. -/
+theorem Bytes4Clean.wire {w : Word} (clean : Bytes4Clean w) :
+    Bytes4Padded (bytes4Wire w) ∧ (bytes4Wire w).shiftRight (Word.ofNatModulo 224) = w := by
   have small : w.val < 2 ^ 32 := by
     have h := congrArg Fin.val clean
     rw [shiftRight_val w 32 (by decide)] at h
@@ -192,7 +190,14 @@ theorem Bytes4Decode.read_bytes4 {s : Evm.State} {ptr off : Word} {i : Nat} {w :
     rw [shiftRight_val _ 224 (by decide), wire]
     simp only [Nat.reducePow]
     omega
-  rw [Bytes4Decode.read_word pos word padded, back]
+  exact ⟨padded, back⟩
+
+/-- A `bytes4` value's word, `w` below `2^32`, is sent shifted up by 224 bits: a clean head word
+that reads as `w`. -/
+theorem Bytes4Decode.read_bytes4 {s : Evm.State} {ptr off : Word} {i : Nat} {w : Word}
+    (pos : ptr.val + off.val = i) (word : wordAt s i = bytes4Wire w) (clean : Bytes4Clean w) :
+    Bytes4Decode.read s ptr off = (.ok (bytes4Value w), s) := by
+  rw [Bytes4Decode.read_word pos word (Bytes4Clean.wire clean).1, (Bytes4Clean.wire clean).2]
   rfl
 
 /-! `uint256`'s and `address`'s decode nodes in the reads form. -/

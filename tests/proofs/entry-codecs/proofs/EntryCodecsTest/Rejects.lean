@@ -1,17 +1,19 @@
 import EntryCodecsTest.Entry
 
-/-! The malformed words of the methods' arguments, on the rows of separate one-word arguments: a
-transaction whose calldata holds a method's selector and its whole head, at zero value (no method
-here is payable), with the checked arguments before `i` clean and the word of argument `i` one
-std's decoder does not take, reverts with that decoder's error. A `bool` above 1 gives `dirtyBool`,
-a `bytes4` with bits below its four bytes `dirtyBytes4`, a width's word out of range
-`dirtyInteger`, and an `address` above 160 bits `dirtyAddressSelector`. -/
+/-! Short calldata and malformed argument words on rows of separate one-word arguments. At zero
+value, a call with the method's selector and an incomplete head reverts with `truncatedSelector`.
+With the whole head, the first word std's decoder rejects decides the error.
+A `bool` above 1 gives `dirtyBool`, a `bytes4` with bits below its four bytes `dirtyBytes4`, a
+width's word out of range `dirtyInteger`, and an `address` above 160 bits `dirtyAddressSelector`. -/
 
 open Solcore Solcore.Prove
 
 namespace EntryCodecsTest
 open StdLaws StdLaws.Entry SourceSemantics Dynamic Eval
 open Core (Word)
+
+solcore_entry_rejects WordsEntry["b32"] short as b32_rejects_short
+solcore_entry_rejects MixedEntry["six"] short as six_rejects_short
 
 solcore_entry_rejects WordsEntry["flag"] at 0 as flag_rejects
 solcore_entry_rejects WordsEntry["b4"] at 0 as b4_rejects
@@ -54,8 +56,19 @@ solcore_entry_rejects WordsEntry["i256"] at 0 as i256_rejects
 #guard_msgs in
 solcore_entry_rejects MixedEntry["pair"] at 0 as pair_rejects
 
-/-! Some of the statements above, at their full types: any calldata past the head is allowed, and
-every word after argument `i` is free. -/
+/-- error: pair takes a tuple or a dynamic value: `solcore_entry_rejects` takes rows of one-word arguments -/
+#guard_msgs in
+solcore_entry_rejects MixedEntry["pair"] short as pair_rejects_short
+
+/-! Some of the statements above at their full types. The short case takes no word checks.
+With the whole head, every word after the rejected argument is free. -/
+
+example : ∀ (s : Evm.State), s.call.calldata.length < Core.wordModulus →
+    s.call.calldata.take 4 = MixedEntry.Methods.six.wire → Evm.callvalue s = Word.zero →
+    s.call.calldata.length < 196 →
+    EntryRevertsExact Sol.Main.program (MixedEntry.Runtime.body Sol.Main.program) [] [] s
+      (errorBytes truncatedSelector) :=
+  six_rejects_short
 
 example : ∀ (s : Evm.State), s.call.calldata.length < Core.wordModulus →
     s.call.calldata.take 4 = WordsEntry.Methods.b4.wire → Evm.callvalue s = Word.zero →

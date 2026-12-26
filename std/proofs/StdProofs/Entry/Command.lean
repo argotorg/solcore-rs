@@ -9,6 +9,14 @@ The method's cell-prefix equation, registered by `solcore_entry_frame spec using
 callback's final state. The row's ABI codec is its own, `C.Methods.m.Codec`, which
 `solcore_prepare_entry` builds from the row's dictionary (`Entry/Codec`).
 
+On a row of separate one-word arguments or no arguments, `name.reads` lifts the same result
+through `Codec.reads`. It takes the length bound `fits`, the selector `header` and zero value on
+a non-payable row. A row with arguments also takes `full` for the whole head and the checks on
+the argument words. On a row without arguments `header` gives the whole head. The method's
+premises and result take their argument values from calldata. Bytes past the head are free.
+The method's theorem states each argument as a variable of its own. At another argument
+`solcore_entry` gives no `name.reads`.
+
 A row with a bytes-like argument (`Entry/Codec`'s dynamic rows) takes canonical calldata,
 `canonicalCall sel a`, and its method runs at the state decoding leaves: each pointer the method
 takes is the one decoding gives, and its premise that memory holds the bytes there
@@ -371,7 +379,55 @@ private inductive MethodOutcome where
   | returns (value final : Expr)
   | reverts (data : Expr)
 
-private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
+private theorem fullAtEntry {s : Evm.State} {n : Nat} (fits : s.call.calldata.length < Core.wordModulus)
+    (full : n ≤ s.call.calldata.length) : n ≤ (Evm.calldatasize (entryMemory s)).val := by
+  change n ≤ s.call.calldata.length % Core.wordModulus
+  rwa [Nat.mod_eq_of_lt fits]
+
+private theorem fullOfHeader {s : Evm.State} {row : Arm} (valid : row.Valid)
+    (header : s.call.calldata.take 4 = row.wire) : 4 ≤ s.call.calldata.length := by
+  have bound := List.length_take_le' 4 s.call.calldata
+  rwa [header, valid.width] at bound
+
+/-- The lift at the values of `Codec.reads`. Its binders after the two proxies, the state and
+the length bound are the word checks. Abstracting the method's remaining binders before replacing
+its arguments puts the read values in the premises as well as the conclusion. -/
+private def readEntry (arm : Name) (reads s route target proof : Expr) (guards values params : Array Expr) :
+    TermElabM (Expr × Expr) := do
+  forallTelescope (← inferType reads) fun ys result => do
+    let_expr Composes _ _ _ _ _ flat st _ := result | throwError "expected a row composition"
+    let some vs ← getListLit? flat | throwError "expected the row's argument values"
+    let checks := ys.extract 4 ys.size
+    let values := values.map (·.consumeMData)
+    let mut inputs ← guards.mapM fun h => do
+      return ((← h.fvarId!.getDecl).userName, (← inferType h).replaceFVar s st)
+    unless vs.isEmpty do
+      let cd ← mkAppM ``Evm.Call.calldata #[← mkAppM ``Evm.State.call #[st]]
+      let len ← mkAppM ``List.length #[cd]
+      inputs := inputs.push (`full, ← mkAppM ``LE.le #[mkNatLit (4 + 32 * vs.size), len])
+    withLocalDeclsDND inputs fun hs => do
+      let full ← if vs.isEmpty then mkAppM ``fullOfHeader #[Lean.mkConst (arm ++ `valid), hs[1]!]
+        else pure hs.back!
+      let bound ← mkAppM ``fullAtEntry #[hs[0]!, full]
+      let proxies := ys.extract 0 2
+      let start := mkApp (Lean.mkConst ``entryMemory) st
+      let composed ← mkLambdaFVars proxies (mkAppN reads (proxies ++ #[start, bound] ++ checks))
+      let binders := #[st] ++ hs ++ checks
+      let keys := #[s, route] ++ guards ++ values
+      -- Each one-word value applies its constructor to the decoded word or flag.
+      let args := #[st, composed] ++ hs.extract 0 guards.size ++ vs.map (·.appArg!')
+      let rest := params.filter fun x => x != s && !values.contains x
+      let type := (← mkForallFVars rest target).replaceFVars keys args
+      let pr := (← mkLambdaFVars rest proof).replaceFVars keys args
+      return (← mkForallFVars binders type, ← mkLambdaFVars binders pr)
+
+private structure Lifted where
+  type : Expr
+  proof : Expr
+  reads : Option (Expr × Expr) := none
+  deriving Inhabited
+
+private def liftMethod (pkg row spec : Ident) (withReads := false) : TermElabM Lifted := do
   let certName ← realizeGlobalConstNoOverloadWithInfo (mkIdentFrom pkg (pkg.getId ++ `certificate))
   let ns := certName.getPrefix
   let arm := ns ++ `Methods ++ row.getId
@@ -508,11 +564,21 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
             dynSpaceProof := some (← elabTermEnsuringType (← `($(lemma `entry_space) ($free $fpArgs*)
               (by first | simp only [freePtr_sstore, freePtr_hashMemory, freePtr_grow, $memory:ident] | rfl
                   : freePtr $postS = freePtr $callS) $roomH)) (mkApp2 (Lean.mkConst ``OutputSpace) size (entered post)))
-      let pre ← exprToSyntax (← if dyn.isSome then pure (mkAppN method known) else atGuard method xs s i)
+      -- `subst_vars` in a frame proof reverts every hypothesis that mentions the argument.
+      -- The common lift keeps the wire equation and its checks out of that context.
+      -- `name.reads` puts the read values for the method's arguments: each is a parameter of
+      -- its own. A method theorem at another argument gives no `name.reads`.
+      let variables := values.map (·.consumeMData)
+      let distinct := variables.all (·.isFVar) && (variables.toList.eraseDups).length == variables.size
+      let readRow := withReads && distinct && (← getEnv).contains (dispatch ++ `reads)
+      let wireChecks := hs.extract (if nonpayable then 2 else 1) endClean
+      let wireOnly := if readRow then (#[hs[0]!] ++ wireChecks).map (·.fvarId!) else #[]
+      let pre ← exprToSyntax (← if dyn.isSome then pure (mkAppN method known)
+        else withErasedFVars wireOnly (atGuard method xs s i))
       let state ← exprToSyntax s
       let start ← exprToSyntax i
       let wire ← exprToSyntax hs[0]!
-      let checks ← (hs.extract (if nonpayable then 2 else 1) endClean).mapM exprToSyntax
+      let checks ← wireChecks.mapM exprToSyntax
       let wargs ← values.mapM exprToSyntax
       let value ← if nonpayable then pure #[← exprToSyntax hs[1]!] else pure #[]
       let program ← exprToSyntax p
@@ -531,7 +597,7 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
       let selected := fieldId arm `selected
       let next := fieldId arm `from_doExec
       let eqn ← if let some d := dyn then frameAt frameFn xs (vs.map entered) d.call known
-        else frameAt frameFn xs vs i
+        else withErasedFVars wireOnly (frameAt frameFn xs vs i)
       let frameTerm ← exprToSyntax eqn
       let emptyCells := Load.listExpr (Lean.mkConst ``Cell) #[]
       let_expr CallOutcome _ _ _ _ afterState := ← inferType (mkApp eqn emptyCells)
@@ -561,47 +627,70 @@ private def liftMethod (pkg row spec : Ident) : TermElabM (Expr × Expr) := do
       else `(Composes.selectedRevert (t := $after) (bs := $bytes) $routeId ($resolve _ (.refl _)) $pre $kept)
       let close ← if success then `(tacticSeq| apply Outputs.atEntry $catalog (Certificate.frame $cert (.refl _) $catalog) rfl; apply Runs.outputs)
         else `(tacticSeq| apply Certificate.revertsExact $cert (.refl _) $catalog (t := $after))
-      let pr ← if dyn.isSome then elabTermEnsuringType (← `(by
-        have $kept:ident := $frameTerm
-        have composed (a b : Value) :=
-          (let $routeId:ident := $dWire (p := $program) (by solcore_extension) $cb a b $start $selector $dynArgs*; $composed)
-        focus $close:tacticSeq
-        apply ($selected (.refl _) $state $(dynArgs[dynArgs.size - 3]!)
-          (($(mkCIdent `Solcore.Prove.StdLaws.canonicalWire_header) $wire).trans (by decide +kernel))).2
-        apply $next (.refl _) $start $value*
-        exact framedDispatch ($dResolve _ (by solcore_extension)) (fun a b => (composed a b).framed) _ _)) target
-      else
-        -- `staticWire_fits` takes up to three words; more fit by their count.
-        let fits ← if args.size ≤ 3 then `(staticWire_fits $wire (by simp only [List.length_cons, List.length_nil]; decide))
-          else `(by rw [$wire:term, callBytes_length]; simp only [List.length_cons, List.length_nil]; decide)
-        elabTermEnsuringType (← `(by
+      -- A premise proved at the guard need not hold in the transaction's initial memory.
+      -- A dynamic row also replaces the pointers and premises supplied by decoding.
+      let replaced := (dyn.map fun d => d.ptrs.map (·.1) ++ d.holds.map (·.1)).getD #[] ++ proved.map (·.1) ++ extra
+      let parameters (pr : Expr) : TermElabM (Array Expr) := xs.filterM fun x => return !replaced.contains x &&
+        (!(← isProp (← inferType x)) || pr.containsFVar x.fvarId!)
+      let finish (pr : Expr) : TermElabM Lifted := do
+        synthesizeSyntheticMVarsNoPostponing
+        let pr ← instantiateMVars pr
+        let params := (← parameters pr) ++ hs
+        return { type := ← instantiateMVars (← mkForallFVars params target), proof := ← mkLambdaFVars params pr }
+      if dyn.isSome then
+        return ← finish (← elabTermEnsuringType (← `(by
           have $kept:ident := $frameTerm
           have composed (a b : Value) :=
-            (let $routeId:ident := $dWire (p := $program) (by solcore_extension) $cb a b $start $selector $wargs* $wire $checks*; $composed)
+            (let $routeId:ident := $dWire (p := $program) (by solcore_extension) $cb a b $start $selector $dynArgs*; $composed)
           focus $close:tacticSeq
-          apply ($selected (.refl _) $state $fits
-            ((staticWire_header $wire).trans (by decide +kernel))).2
+          apply ($selected (.refl _) $state $(dynArgs[dynArgs.size - 3]!)
+            (($(mkCIdent `Solcore.Prove.StdLaws.canonicalWire_header) $wire).trans (by decide +kernel))).2
+          apply $next (.refl _) $start $value*
+          exact framedDispatch ($dResolve _ (by solcore_extension)) (fun a b => (composed a b).framed) _ _)) target)
+      -- The static lift uses only the two selection premises and the composition at both proxies.
+      let via (fits header route : Term) : TermElabM Expr := do
+        elabTermEnsuringType (← `(by
+          have $kept:ident := $frameTerm
+          have composed (a b : Value) := (let $routeId:ident := $route a b; $composed)
+          focus $close:tacticSeq
+          apply ($selected (.refl _) $state $fits $header).2
           apply $next (.refl _) $start $value*
           exact framedDispatch ($dResolve _ (by solcore_extension)) (fun a b => (composed a b).framed) _ _)) target
-      synthesizeSyntheticMVarsNoPostponing
-      -- A method premise `atGuard` proved at the entry state, unused by the proof, is no premise of
-      -- the entry theorem. The transaction's initial memory need not satisfy it.
-      let pr ← instantiateMVars pr
-      -- A dynamic row's pointers and the premises replaced at the decoded state are no binders.
-      let replaced := (dyn.map fun d => d.ptrs.map (·.1) ++ d.holds.map (·.1)).getD #[] ++ proved.map (·.1) ++ extra
-      let kept ← xs.filterM fun x => return !replaced.contains x &&
-        (!(← isProp (← inferType x)) || pr.containsFVar x.fvarId!)
-      return (← instantiateMVars (← mkForallFVars (kept ++ hs) target), ← mkLambdaFVars (kept ++ hs) pr)
+      let fits ← if args.size ≤ 3 then `(staticWire_fits $wire (by simp only [List.length_cons, List.length_nil]; decide))
+        else `(by rw [$wire:term, callBytes_length]; simp only [List.length_cons, List.length_nil]; decide)
+      let header ← `((staticWire_header $wire).trans (by decide +kernel))
+      let route ← `(fun (a b : Value) =>
+        $dWire (p := $program) (by solcore_extension) $cb a b $start $selector $wargs* $wire $checks*)
+      unless readRow do
+        return ← finish (← via fits header route)
+      let len ← mkAppM ``List.length #[cd]
+      let fitTy ← mkAppM ``LT.lt #[len, Lean.mkConst ``Core.wordModulus]
+      let headerTy ← mkEq (← mkAppM ``List.take #[mkNatLit 4, cd]) (Lean.mkConst (arm ++ `wire))
+      let wireRoute ← elabTermAndSynthesize route none
+      let wireArgs := #[← elabTermAndSynthesize fits (some fitTy), ← elabTermAndSynthesize header (some headerTy), wireRoute]
+      let reads ← elabTermAndSynthesize (← `($(fieldId dispatch `reads) (p := $program) (by solcore_extension) $cb)) none
+      withLocalDeclsDND #[(`fits, fitTy), (`header, headerTy), (`route, ← inferType wireRoute)] fun rs => do
+        let pr ← withErasedFVars wireOnly do
+          let pr ← via (← exprToSyntax rs[0]!) (← exprToSyntax rs[1]!) (← exprToSyntax rs[2]!)
+          synthesizeSyntheticMVarsNoPostponing
+          instantiateMVars pr
+        let exactCall ← finish (pr.replaceFVars rs wireArgs)
+        let guards := rs.extract 0 2 ++ (if nonpayable then #[hs[1]!] else #[])
+        let params := (← parameters pr) ++ hs.extract endClean hs.size
+        let readCall ← readEntry arm reads s rs[2]! (← instantiateMVars target) pr guards values params
+        return { exactCall with reads := some readCall }
 
 elab "solcore_entry " cert:ident "[" row:str "]" " using " spec:ident " as " result:ident : command => do
   liftTermElabM <| withoutErrToSorry do
-    let (type, proof) ← liftMethod cert (mkIdentFrom row (Name.mkSimple row.getString)) spec
-    Load.addFact ((← getCurrNamespace) ++ result.getId) type proof
+    let lift ← liftMethod cert (mkIdentFrom row (Name.mkSimple row.getString)) spec (withReads := true)
+    let name := (← getCurrNamespace) ++ result.getId
+    Load.addFact name lift.type lift.proof
+    if let some (type, proof) := lift.reads then Load.addFact (name ++ `reads) type proof
 
 /-- Close an entry goal by `solcore_entry`'s lift of `spec` through the row, or apply it and leave
 the premises it does not discharge. -/
 elab "solcore_entry_apply " cert:ident "[" row:str "]" " using " spec:ident : tactic => withMainContext do
-  let (type, proof) ← liftMethod cert (mkIdentFrom row (Name.mkSimple row.getString)) spec
+  let ⟨type, proof, _⟩ ← liftMethod cert (mkIdentFrom row (Name.mkSimple row.getString)) spec
   let goal ← getMainGoal
   if ← isDefEq type (← goal.getType) then goal.assign proof; replaceMainGoal []
   else

@@ -48,6 +48,14 @@ theorem flag_law (b : Bool) (h : Heap) :
 theorem flag_returns (b : Bool) (s : Evm.State) : Returns p (RunFlag.body p) [] [.bool b] s (.bool b) s := by
   solcore_project RunFlag [flag_law ext]
 
+/-- `flag` at the constant `true`: a method theorem whose argument is not a variable. -/
+theorem flag_true_law (h : Heap) :
+    CallOutcome (applyFunction p RunFlag.instantiation [] [.bool true]) h (.ok (.bool true)) h.evm :=
+  flag_law ext true h
+
+theorem flag_true_returns (s : Evm.State) : Returns p (RunFlag.body p) [] [.bool true] s (.bool true) s :=
+  flag_returns ext true s
+
 theorem b4_law (w : Word) (h : Heap) :
     CallOutcome (applyFunction p RunB4.instantiation [] [bytes4Value w]) h (.ok (bytes4Value w)) h.evm := by
   solcore_run RunB4
