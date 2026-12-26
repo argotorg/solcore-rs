@@ -1,0 +1,87 @@
+name: Proofs
+
+# std's proofs and the proof projects are checked from clean copies with the compiler of the
+# same commit, and the evaluator is compared with its record. The Lean library is built from
+# scratch first, so a run takes hours on a hosted runner. Every push to `main` starts it,
+# because the check reads sources across the repository. A pull request starts it when it
+# changes the Lean library, std, a proof project, an example or the check itself. Manual
+# runs start it too.
+on:
+  pull_request:
+    paths:
+      - "lean/**"
+      - "std/**"
+      - "tests/proofs/**"
+      - "examples/**"
+      - "scripts/check-proofs.sh"
+      - "scripts/check-runtime-entries.lean"
+      - "scripts/std-coverage.*"
+      - ".github/workflows/proofs.yml"
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  RUST_VERSION: "1.97.0"
+
+jobs:
+  proofs:
+    name: std proofs and evaluator
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+
+      - name: Free disk space for the build
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+
+      - name: Install Lean
+        uses: leanprover/lean-action@24581d74d674803a25a81b10b059c5c0cdd344c6 # v1
+        with:
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          use-github-cache: "false"
+          use-mathlib-cache: "false"
+          lake-package-directory: lean
+
+      - name: Build the compiler
+        run: cargo build --locked -p solcore-driver
+
+      - name: Build the Lean library
+        working-directory: lean
+        run: lake build
+
+      - name: Check std's proofs and the proof projects
+        run: scripts/check-proofs.sh --clean target/debug/solcore
+
+      - name: Compare the evaluator with its record
+        if: ${{ !cancelled() }}
+        working-directory: lean
+        run: bash scripts/check-evaluator.sh
+
+      - name: Report the disk in use
+        if: always()
+        run: df -h /
