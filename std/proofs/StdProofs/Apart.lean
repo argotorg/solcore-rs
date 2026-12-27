@@ -28,8 +28,8 @@ namespace Solcore.Prove.Tactic
 open Lean Meta Elab Command
 open StdLaws SourceSemantics Dynamic Eval
 
-solcore_parameter_form uintTy => uintValue
-solcore_parameter_form addressTy => addressValue
+solcore_parameter_form uintTy => uintValue with uint_constructed
+solcore_parameter_form addressTy => addressValue with address_constructed
 
 /-- Define a contract's premise `Name entries`, that its mapping entries lie past its fields and
 do not collide, and record it for `solcore_outcomes`. -/

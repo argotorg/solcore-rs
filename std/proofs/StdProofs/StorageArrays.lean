@@ -311,8 +311,9 @@ address check of the element's word. -/
 end
 
 /-! `RValueIdxAccess` at a mapping, `m[key]` read: `readStorage` at the key's hash slot, after
-`hash2` wrote the slot and the key at 0 and 32. At keys `address`, `uint256` and `word`, and
-values `word`, `uint256` and `bool`, each by `solcore_mapping … reading`. -/
+`hash2` wrote the slot and the key at 0 and 32. At keys `address`, `uint256` and `word` and
+values `word`, `uint256` and `bool`, each by `solcore_mapping … reading`. At `uint256 => address`
+the index gives a storage reference, read by `readStorage`'s law at `address`. -/
 local notation "storeWord" => implEvidence Sol.Std.std.«impl#CanStore<storage(word),word>».signature [] []
 local notation "storeUint" => implEvidence Sol.Std.std.«impl#CanStore<storage(uint256),uint256>».signature [] []
 local notation "storeBool" => implEvidence Sol.Std.std.«impl#CanStore<storage(bool),bool>».signature [] []
@@ -326,6 +327,7 @@ solcore_mapping uintTy uintTy using RepUint.member RepUint.encode as MapUintUint
   reading storeUint uintValue
 solcore_mapping uintTy boolTy using RepUint.member RepUint.encode as MapUintBool
   reading storeBool (fun w => Value.bool (decide (w ≠ Word.zero)))
+solcore_mapping uintTy addressTy using RepUint.member RepUint.encode as MapUintAddress
 solcore_mapping wordTy wordTy using RepWord.member RepWord.encode as MapWordWord
   reading storeWord Value.word
 solcore_mapping wordTy uintTy using RepWord.member RepWord.encode as MapWordUint
