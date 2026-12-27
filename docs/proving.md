@@ -279,6 +279,24 @@ In `tests/proofs/outcomes`, `solcore_outcomes` also derives the outcomes of the 
 `transferFrom` from laws for `caller`, `myrevert` and `myrequire`. The run finds 14 paths.
 The example's `Main/Transfer.lean` states the results by hand.
 
+`assuming [premises]`, written before `at`, `with` and `using`, adds premises on the state the
+method starts in. Each is a function of that state, `fun s => …`, and can name the method's
+parameters. Every statement the command proves takes each premise, `premise1`, `premise2`, …,
+before its path's conditions. The run uses a premise as it uses a path's condition, so a premise
+can decide a split in advance, and a law that needs an instance finds it among the premises.
+A method that passes a string message to `require` or `revertWithError` needs one. std writes
+the message at the free memory pointer, on the path that passes too, and its laws take
+`FreeMemory s n` (`StdProofs/Messages.lean`): the pointer is at least 96 and `n` more bytes fit
+below `2^256`. A message of 1 to 32 bytes takes 64 of them. `OutcomesTest/Guarded.lean` of
+`tests/proofs/outcomes` derives a method that checks its argument with
+`require(amount != 0, "zero amount")`:
+`solcore_outcomes Sol.Main.guarded.Guarded.contract["add"] as Add assuming [fun s => FreeMemory s 64]`
+adds the revert with the message's bytes and the returning path, whose final state holds the
+message in memory. Without the premise the command stops at the message, and its report lists
+`an instance of FreeMemory h.evm ?n` and `64 ≤ ?n`. A law written by hand states the premise as
+an instance, `[FreeMemory h.evm 64]`, and section 9 says how an entry theorem gets it at the
+state a call enters with.
+
 ### When the run stops
 
 If `solcore_prepare` fails, nothing was run yet. It reads the body's static checks, and a failure

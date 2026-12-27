@@ -391,11 +391,76 @@ def Where.text (what : String) : Where → String
 private def placed (make : String → Where) (place : String) : Where :=
   if place.isEmpty then .unknown else make place
 
+/-- Reduce projections of constructors in a need, leaving the rest as the law states it.
+In particular, a callee's heap can have many cells, all discarded by `Heap.evm`. -/
+private def reduceProjections (e : Expr) : MetaM Expr :=
+  Meta.transform e (skipConstInApp := true) (post := fun t => do
+    if let .proj _ i s := t then
+      return .done ((← projectCore? s.consumeMData i).getD t)
+    let .const f _ := t.getAppFn | return .done t
+    let some info ← getProjectionFnInfo? f | return .done t
+    let args := t.getAppArgs
+    let some s := args[info.numParams]? | return .done t
+    let some field ← projectCore? s.consumeMData info.i | return .done t
+    return .done (mkAppN field (args.extract (info.numParams + 1))))
+
+/-- What a closed `Nat` term evaluates to. -/
+private inductive ClosedNat where
+  | small (n : Nat)
+  | large
+  | unknown
+
+/-- Evaluate the closed `Nat` term `e` within `budget` heartbeats. The caller's state is kept:
+an evaluation can log (an exponent past its threshold does). -/
+private def closedNat (e : Expr) (budget : Nat := 200000) : MetaM ClosedNat :=
+  mapCoreM (fun x => withReader (fun c : Lean.Core.Context =>
+    { c with maxHeartbeats := budget }) x) do
+  withCurrHeartbeats do
+  tryCatchRuntimeEx
+    (do
+      let some n := (← withoutModifyingState (whnfD e)).rawNatLit? | return .unknown
+      return if n < 65536 then .small n else .large)
+    fun ex => do
+      if ex.isInterrupt then throw ex
+      return .unknown
+
+/-- A term as the report on a call shows it, equal to `e` up to unfolding: projections of
+constructors reduced; a `Nat` numeral as its literal, so that a byte the loader wrote (a numeral
+of a `Nat` numeral) prints as `122` and not as `OfNat.ofNat 122`; and a closed `Nat` term that
+evaluates to a number below 65536 as that number (`0 + 32 * (1 + slots bs)` at a literal `bs`
+reads `64`). At most 16 evaluations are tried, each within its own small budget. -/
+private def displayForm (e : Expr) : MetaM Expr := do
+  let e ← reduceProjections e
+  let e := e.replace fun t =>
+    if t.isAppOfArity ``OfNat.ofNat 3 && (t.getArg! 0).isConstOf ``Nat && (t.getArg! 1).isRawNatLit
+    then some (t.getArg! 1) else none
+  let tries ← IO.mkRef 0
+  Meta.transform e (pre := fun t => do
+    if !t.isApp || t.hasFVar || t.hasMVar || t.hasLooseBVars then return .continue
+    let isNat ← try pure ((← inferType t).isConstOf ``Nat) catch _ => pure false
+    unless isNat do return .continue
+    if (← tries.get) ≥ 16 then return .continue
+    tries.modify (· + 1)
+    match ← closedNat t with
+    | .small n => return .done (mkRawNatLit n)
+    | .large => return .done t
+    | .unknown => return .continue)
+
+/-- The hypotheses and program extensions the run can use for a law's premise. -/
+private def premiseProof? (t : Expr) : MetaM (Option Expr) := do
+  let_expr Program.Extends base p := t | return (← findLocalDeclWithType? t).map mkFVar
+  observing? (extensionProof base p)
+
+/-- What a matching law still needs, in binder order. -/
+structure LawNeeds where
+  name : Name
+  needs : Array MessageData
+  missingInstance : Bool
+
 /-- The laws tagged `@[solcore_law]` (erased ones left out) whose left side unifies with `outcome`
-at reducible transparency, as the run's `simp` matches them, at most eight. With each, what it
-needs that the report did not find among the hypotheses: its premises, and the arguments the
-call does not determine. -/
-def lawPremises (outcome : Expr) : MetaM (Array (Name × Array MessageData)) := do
+at reducible transparency, as the run's `simp` matches them, at most eight. Try the instances
+in order before printing any needs, since each can determine arguments of the next. -/
+def lawPremises (outcome : Expr) : MetaM (Array LawNeeds) := do
   let some ext ← getSimpExtension? `solcore_law | return #[]
   let theorems ← ext.getTheorems
   let matched ← theorems.post.getMatch outcome
@@ -405,22 +470,36 @@ def lawPremises (outcome : Expr) : MetaM (Array (Name × Array MessageData)) := 
     if laws.size ≥ 8 then break
     if theorems.erased.contains thm.origin then continue
     let .decl name .. := thm.origin | continue
-    let needs? ← withNewMCtxDepth do
+    let law? ← withNewMCtxDepth do
       let (args, binders, conclusion) ← forallMetaTelescopeReducing (← inferType (← thm.getValue))
       let some (_, lhs, _) := (← whnfR conclusion).eq? | return none
       unless ← withReducible (isDefEq lhs outcome) do return none
-      let mut needs := #[]
       for a in args, bi in binders do
         if ← a.mvarId!.isAssigned then continue
-        if bi.isInstImplicit then continue
         let t ← instantiateMVars (← inferType a)
-        if ← isProp t then
-          if (← findLocalDeclWithType? t).isSome then continue
-          needs := needs.push (MessageData.ofFormat (← ppExpr t))
+        if bi.isInstImplicit then
+          let .some inst ← trySynthInstance t | continue
+          discard <| withReducibleAndInstances (isDefEq a inst)
+        else if ← isProp t then
+          if let some proof ← premiseProof? t then a.mvarId!.assign proof
+      -- An undetermined argument can already be visible in a later need.
+      let mut shown : Array Expr := #[]
+      let mut needs := #[]
+      let mut missingInstance := false
+      for (a, bi) in (args.zip binders).reverse do
+        if ← a.mvarId!.isAssigned then continue
+        let t ← displayForm (← instantiateMVars (← inferType a))
+        if bi.isInstImplicit then
+          missingInstance := true
+          needs := needs.push m!"an instance of {(← ppExpr t).nest 4}"
+        else if ← isProp t then
+          needs := needs.push (MessageData.ofFormat ((← ppExpr t).nest 4))
         else
+          if shown.any (a.occurs ·) then continue
           needs := needs.push m!"an argument the call does not determine, of type {← ppExpr t}"
-      return some needs
-    if let some needs := needs? then laws := laws.push (name, needs)
+        shown := shown.push t
+      return some (LawNeeds.mk name needs.reverse missingInstance)
+    if let some law := law? then laws := laws.push law
   return laws
 
 private def lines (es : Array Expr) : MessageData :=
@@ -579,7 +658,7 @@ private def callText (action outcome : Expr) (x? : Option Name) (forOutcomes : B
       m!"\n`solcore_law_command` registers `{c}` as the command toward {whose} law; \
         std/proofs/README.md says what std's commands prove and what each needs first."
     | none => .nil
-  let call := m!"The run applied no law to this call:{indentExpr action}"
+  let call := m!"The run applied no law to this call:{indentExpr (← displayForm action)}"
   let laws ← lawPremises outcome
   if laws.isEmpty then
     let advice := if forOutcomes then
@@ -595,12 +674,19 @@ private def callText (action outcome : Expr) (x? : Option Name) (forOutcomes : B
         m!"give the call a law, as a fact or tagged `@[solcore_law]`.{prepare}"
     return m!"{call}\nThe report found no law tagged `@[solcore_law]` whose left side matches \
       it. To go on, {advice}{hint}"
-  let listed := MessageData.joinSep (laws.toList.map fun (n, needs) =>
+  let listed := MessageData.joinSep (laws.toList.map fun ⟨n, needs, _⟩ =>
     if needs.isEmpty then
       m!"  {n}: the report found nothing of it left to show, and the run did not apply it"
     else m!"  {n}:\n{MessageData.joinSep (needs.toList.map fun p => m!"    {p}") "\n"}") "\n"
-  let advice := if forOutcomes then "pass what the law needs with `using [...]`."
-    else "pass what the case you prove needs as facts, in this form."
+  let advice := if forOutcomes then
+      "pass what the law needs. A proved fact goes in `using [...]`. A premise on the state the \
+        body starts in, which this report writes `h.evm`, goes in `assuming [fun s => ...]`, and \
+        so does an instance."
+    else
+      let instanceNote := if laws.any (·.missingInstance) then
+          " An instance comes from a hypothesis of the theorem, written in `[...]`."
+        else ""
+      "pass what the case you prove needs as facts, in this form." ++ instanceNote
   return m!"{call}\nThese laws tagged `@[solcore_law]` have a left side that matches it, and the \
     run applies one only when it shows what the law needs. Under each, what the report did not \
     find among the hypotheses:\n{listed}\nTo go on, {advice}{hint}"

@@ -21,6 +21,10 @@ definitions it is passed to are unfolded on both sides), or a read of a mapping'
 write at another key of the same mapping (`mapSlot b k₂ = mapSlot b k₁` or `≠`). The failing
 side comes first; `c1 … ck` are the conditions of a path in the order the run meets them.
 
+`assuming [t₁, …]` adds each premise `tᵢ : Evm.State → Prop` at the body's initial state to every
+path's law and result, after `apart` and before `c1 … ck`. A premise may name the parameters,
+and the run uses it as a path condition, including as an instance a law needs.
+
 A read past a write needs the two slots apart. With a contract's premise (`apartPremises`,
 std's `solcore_apart`), a fact that a mapping's entry is apart from another slot, which no
 hypothesis gives, comes from the premise: a path that needs one has the premise
@@ -234,6 +238,8 @@ structure Setup where
 structure Path where
   /-- The term the last condition was taken from. -/
   site : Option Expr := none
+  /-- The premises common to all paths, kept apart from the numbered conditions of splits. -/
+  assumed : Array Expr := #[]
   conds : Array Expr := #[]
   unfolds : Array Name := #[]
   uses : Array Use := #[]
@@ -243,7 +249,7 @@ premise, a slot fact with a hashed side comes from a hypothesis or the premise, 
 and `decide` compares only slots with no hash in them; with none, the run's discharger takes it. -/
 def simpPath (s : Setup) (path : Path) (e : Expr) : TacticM (Simp.Result × Array Use) := do
   let mut extra : SimpTheorems := {}
-  for c in path.conds do
+  for c in path.assumed ++ path.conds do
     extra ← extra.add (.fvar c.fvarId!) #[] c
     extra ← addFoldedFact extra (.fvar c.fvarId!) #[] c false s.ctx.indexConfig
   for n in path.unfolds do extra ← extra.addDeclToUnfold n
@@ -513,7 +519,7 @@ def leafTerms (sep? : Option Sep) (tgt : Target) (path : Path) (e prf : Expr) : 
     let proof ← match sep?, apart? with
       | some sep, some apart => tradeStandIns sep apart entries pairs path.uses prf
       | _, _ => pure prf
-    let premises := apart?.toArray ++ path.conds
+    let premises := apart?.toArray ++ path.assumed ++ path.conds
     let paramTypes ← tgt.params.mapM fun x => inferType x
     let fType ← mkArrow (mkConst ``Evm.State) (← paramTypes.foldrM (fun t acc => mkArrow t acc) (mkConst ``Evm.State))
     withLocalDeclD `s (mkConst ``Evm.State) fun s => withLocalDeclD `F fType fun F => do
@@ -671,9 +677,19 @@ def contractOf? (A : Name) : MetaM (Option Name) := do
   let some (_, lhs, _) := info.type.eq? | return none
   return lhs.getAppArgs[0]?.bind (·.constName?)
 
+/-- A premise in `assuming`, with the parameters in scope but before the caller's heap. -/
+private def elabAssumed (g : Term) : TermElabM Expr := Term.withoutErrToSorry do
+  let stateProp ← mkArrow (mkConst ``Evm.State) (mkSort Level.zero)
+  let fn ← Term.elabTermEnsuringType g (some stateProp)
+  Term.synthesizeSyntheticMVarsNoPostponing
+  let fn ← instantiateMVars fn
+  if fn.hasMVar then
+    throwErrorAt g "solcore_outcomes: the premise has an unassigned part{indentExpr fn}"
+  return fn
+
 /-- Run the function prepared as `alias` path by path and add each path's declarations. -/
-def outcomes (alias : Ident) (premise? : Option Name) (facts : Array (TSyntax ``Parser.Tactic.simpLemma))
-    (print : Bool) : TermElabM Unit := do
+def outcomes (alias : Ident) (premise? : Option Name) (assumed : Array Term)
+    (facts : Array (TSyntax ``Parser.Tactic.simpLemma)) (print : Bool) : TermElabM Unit := do
   let A := (← realizeGlobalConstNoOverloadWithInfo (mkIdentFrom alias (alias.getId ++ `body))).getPrefix
   let some entry := (prepared.getState (← getEnv)).find? A | throwErrorAt alias "no prepared body {A}"
   unless entry.function do
@@ -686,7 +702,12 @@ def outcomes (alias : Ident) (premise? : Option Name) (facts : Array (TSyntax ``
   withLocalDecl `p .implicit (mkConst ``SourceSemantics.Program) fun p => do
   withLocalDeclD `ext (mkApp2 (mkConst ``Program.Extends) (mkConst entry.base) p) fun ext => do
   withLocalDeclsDND (params.map fun (n, _, d) => (n, d)) fun xs => do
+  let predicates ← assumed.mapM elabAssumed
   withLocalDeclD `h (mkConst ``Heap) fun h => do
+  let initial := mkApp (mkConst ``Heap.evm) h
+  let assumedDecls := predicates.mapIdx fun i fn =>
+    (Name.mkSimple s!"premise{i + 1}", (mkApp fn initial).headBeta)
+  withLocalDeclsDND assumedDecls fun premises => do
   let args := listExpr (mkConst ``Value) ((xs.zip params).toList.map fun (x, (_, form, _)) => mkApp form x)
   let call := mkAppN (mkConst ``applyFunction) #[p, mkConst (A ++ `instantiation), dict, args]
   let withSep (k : Option Sep → TermElabM Unit) : TermElabM Unit := do
@@ -735,7 +756,7 @@ def outcomes (alias : Ident) (premise? : Option Name) (facts : Array (TSyntax ``
                        vars := #[h.fvarId!] ++ xs.map (·.fvarId!), steps }
     let tgt : Target := { alias := alias.getId.toString, p, ext, params := xs, h, call,
                           body := mkApp (mkConst (A ++ `body)) p, dict, args, ctx }
-    explore s tgt leaves 64 false {} (← instantiateMVars entered.eNew)
+    explore s tgt leaves 64 false { assumed := premises } (← instantiateMVars entered.eNew)
       (← instantiateMVars (← mkEqTrans opened.eqProof entered.eqProof))
     replaceMainGoal []
   -- Each path's declarations, numbered in run order.
@@ -783,20 +804,22 @@ def outcomes (alias : Ident) (premise? : Option Name) (facts : Array (TSyntax ``
     logInfo (MessageData.joinSep (summary :: added.toList.map fun n => MessageData.signature n) "\n")
 
 /-- Add a final state, law and result for each path the run finds of a function prepared as `A`
-(`solcore_outcomes A`), or prepare it first (`solcore_outcomes C["m"] as A [in base] [at types]
-[with dictionary]`). `apart Premise` names the contract's premise; `using [facts]` adds facts to
-the run. -/
+(`solcore_outcomes A`), or prepare it first (`solcore_outcomes C["m"] as A [in base] [apart Premise]
+[assuming [t₁, …]] [at types] [with dictionary] [using [facts]]`). `apart` names the contract's premise
+and `using` adds facts to the run. Each `assuming` term has type `Evm.State → Prop` and may name the
+parameters. Every law and result takes it at the initial state, and the run uses it as a path
+condition, including as an instance a law needs. -/
 syntax (name := outcomesCmd) "solcore_outcomes " ident ("[" str "]")? (" as " ident)?
-  (" in " ident)? (&" apart " ident)? (" at " term)? (" with " term)?
+  (" in " ident)? (&" apart " ident)? (&" assuming " "[" term,* "]")? (" at " term)? (" with " term)?
   (" using " "[" Parser.Tactic.simpLemma,* "]")? : command
 /-- `solcore_outcomes`, printing the number of paths and steps and each path's declarations. -/
 syntax (name := outcomesPrintCmd) "solcore_outcomes? " ident ("[" str "]")? (" as " ident)?
-  (" in " ident)? (&" apart " ident)? (" at " term)? (" with " term)?
+  (" in " ident)? (&" apart " ident)? (&" assuming " "[" term,* "]")? (" at " term)? (" with " term)?
   (" using " "[" Parser.Tactic.simpLemma,* "]")? : command
 
 open Command in
 def outcomesCommand (print : Bool) (spec : Syntax) (id : Ident) (m : Option StrLit)
-    (label prog premise : Option Ident) (tys ev : Option Term)
+    (label prog premise : Option Ident) (assumed : Array Term) (tys ev : Option Term)
     (facts : Array (TSyntax ``Parser.Tactic.simpLemma)) : CommandElabM Unit := do
   let alias ← match label with
     | some label =>
@@ -816,14 +839,18 @@ def outcomesCommand (print : Bool) (spec : Syntax) (id : Ident) (m : Option StrL
           | none => contractOf? A
         let premises := apartPremises.getState (← getEnv)
         pure (contract.bind premises.find?)
-    outcomes alias premise? facts print
+    outcomes alias premise? assumed facts print
 
 elab_rules : command
   | `(solcore_outcomes $id:ident $[[$m:str]]? $[as $label:ident]? $[in $prog:ident]?
-      $[apart $premise:ident]? $[at $tys:term]? $[with $ev:term]? $[using [$facts,*]]?) => do
-    outcomesCommand false (← getRef) id m label prog premise tys ev (facts.map (·.getElems) |>.getD #[])
+      $[apart $premise:ident]? $[assuming [$assumed,*]]? $[at $tys:term]? $[with $ev:term]?
+      $[using [$facts,*]]?) => do
+    outcomesCommand false (← getRef) id m label prog premise (assumed.map (·.getElems) |>.getD #[])
+      tys ev (facts.map (·.getElems) |>.getD #[])
   | `(solcore_outcomes? $id:ident $[[$m:str]]? $[as $label:ident]? $[in $prog:ident]?
-      $[apart $premise:ident]? $[at $tys:term]? $[with $ev:term]? $[using [$facts,*]]?) => do
-    outcomesCommand true (← getRef) id m label prog premise tys ev (facts.map (·.getElems) |>.getD #[])
+      $[apart $premise:ident]? $[assuming [$assumed,*]]? $[at $tys:term]? $[with $ev:term]?
+      $[using [$facts,*]]?) => do
+    outcomesCommand true (← getRef) id m label prog premise (assumed.map (·.getElems) |>.getD #[])
+      tys ev (facts.map (·.getElems) |>.getD #[])
 
 end Solcore.Prove.Tactic

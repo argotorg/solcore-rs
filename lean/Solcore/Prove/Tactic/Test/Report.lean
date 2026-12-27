@@ -384,6 +384,9 @@ example (x y : Word) (h : Heap) :
 
 end
 
+class MemorySize (s : Evm.State) (n : outParam Nat) : Prop where
+  size : s.memorySize = n
+
 section
 variable {p : Program} (ext : Sol.TestRun.program.Extends p)
 include ext
@@ -400,6 +403,38 @@ example (x : Word) (h : Heap) :
     CallOutcome (applyFunction p Runs.Inner.instantiation [] [.word x]) h (.ok (.word Word.zero))
       h.evm := by
   solcore_run Runs.Inner
+
+/-! The instance sought for `inner` shows the undetermined argument. With the instance,
+only the inequality at the size it gives is left. -/
+
+@[solcore_law] theorem inner_of_size (x : Word) (h : Heap) {n : Nat} [MemorySize h.evm n]
+    (_room : 1 ≤ n) :
+    CallOutcome (applyFunction p Runs.Inner.instantiation [] [.word x]) h
+      (.ok (.word (Evm.eq x x h.evm))) h.evm :=
+  Runs.inner_law ext x h
+
+/--
+Solcore.Prove.Tactic.Test.Report.inner_of_size:
+    an instance of MemorySize h.evm ?n
+    1 ≤ ?n
+To go on, pass what the case you prove needs as facts, in this form. An instance comes from a hypothesis of the theorem, written in `[...]`.
+-/
+#guard_msgs (info, drop error, substring := true) in
+example (x : Word) (h : Heap) :
+    CallOutcome (applyFunction p Runs.Middle.instantiation [] [.word x]) h
+      (.ok (.word (Evm.eq x x h.evm))) h.evm := by
+  solcore_run Runs.Middle
+
+/--
+Solcore.Prove.Tactic.Test.Report.inner_of_size:
+    1 ≤ 0
+To go on, pass what the case you prove needs as facts, in this form.
+-/
+#guard_msgs (info, drop error, substring := true) in
+example (x : Word) (h : Heap) [MemorySize h.evm 0] :
+    CallOutcome (applyFunction p Runs.Middle.instantiation [] [.word x]) h
+      (.ok (.word (Evm.eq x x h.evm))) h.evm := by
+  solcore_run Runs.Middle
 
 end
 
