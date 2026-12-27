@@ -1,5 +1,6 @@
 import StdProofs.Strings
 import StdProofs.ABI.MemoryGuard
+import StdProofs.ABI.Compose
 import StdProofs.MessageReverts
 
 /-! `Error` messages from strings in a run. `Str<Error>.fromString` writes its message at the free
@@ -23,6 +24,13 @@ bytes above it fit below `2^256`. Each message of at most 32 bytes takes 64 of t
 class FreeMemory (s : Evm.State) (n : outParam Nat) : Prop where
   above : 96 ≤ (freePtr s).val
   fits : (freePtr s).val + n < Core.wordModulus
+
+/-- Room for a method's messages at every permitted entry pointer. -/
+theorem entry_free (s : Evm.State) {n : Nat} (room : entryPtrMax + n < Core.wordModulus) :
+    FreeMemory (entryMemory s) n := by
+  constructor <;> rw [entryMemory_freePtr]
+  · exact entryPtr_above s
+  · exact Nat.lt_of_le_of_lt (Nat.add_le_add_right (entryPtr_upper s) n) room
 
 /-- `s`'s free pointer is `c` bytes above `t`'s. A run finds `t` and `c` by instance search. -/
 class Allocated (s : Evm.State) (t : outParam Evm.State) (c : outParam Nat) : Prop where
@@ -48,6 +56,19 @@ private theorem word_room (w f : Word) (c n k : Nat) (ptr : w = Word.ofNatModulo
   have exact : (Word.ofNatModulo (f.val + c)).val = f.val + c := Nat.mod_eq_of_lt (by omega)
   rw [exact]
   omega
+
+/-- The output fits in the space left after the method's allocations. -/
+theorem OutputSpace.of_allocated {s t : Evm.State} {c n size : Nat}
+    [at_ : Allocated s t c] [free : FreeMemory t n] (room : c + size ≤ n) : OutputSpace size s :=
+  have fit := word_room _ _ c n _ at_.ptr free.above free.fits room
+  ⟨fit.1, Nat.le_of_lt fit.2⟩
+
+/-- At entry the guard supplies room for both the messages and the output. -/
+theorem OutputSpace.of_entry_allocated {s post : Evm.State} {c size : Nat}
+    [at_ : Allocated post (entryMemory s) c] (room : entryPtrMax + c + size < Core.wordModulus) :
+    OutputSpace size post := by
+  rw [Nat.add_assoc] at room
+  exact OutputSpace.of_allocated (at_ := at_) (free := entry_free s room) (Nat.le_refl _)
 
 private theorem word_low (f : Word) (c n : Nat) (above : 96 ≤ f.val) (fits : f.val + n < Core.wordModulus)
     (room : c ≤ n) : 64 ≤ (Word.ofNatModulo (f.val + c)).val := by

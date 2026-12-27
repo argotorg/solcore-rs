@@ -508,6 +508,15 @@ free memory pointer. For a final state you defined, state it and tag it:
 Without such a lemma, `solcore_entry` says so and the entry theorem takes the room as a premise
 `outputSpace`.
 
+A method that writes a string message moves the free memory pointer, and its theorem takes
+`FreeMemory s n` (section 6). `solcore_entry` proves that premise at `entryMemory s` from
+`entryPtrMax`, and from the same bound the room for a `()` or one-word result behind the
+messages, so the entry theorem states neither. `OutcomesTest/Guarded.lean` of
+`tests/proofs/outcomes` lifts both paths of its `add`:
+`solcore_entry GuardedEntry["add"] using Add.returns as add_entry` takes `amount ≠ Word.zero`, the
+addition's bound, `wire` and `zero`, and the revert's entry theorem takes `amount = Word.zero`,
+`wire` and `zero`.
+
 `solcore_prepare_entry` builds each row's ABI codec, `VaultEntry.Methods.m.Codec`, from the row's
 dictionary. Its static arguments may be of the one-word types `bool`, `uint8` to `uint256`, `int8`
 to `int256`, `address`, `bytes4` and `bytes32`, or one tuple parameter of them; for a row it does
@@ -535,6 +544,7 @@ returns a tuple reaches dispatch through the compiler's adapter, which wraps it 
 `solcore_dispatch_adapter` lifts the method's theorem to the adapter. A lemma tagged
 `solcore_entry_premise` can prove a method's memory premise at `entryMemory s` using
 `entryMemory_freePtr` and the bounds on `entryPtr s`. The entry theorem then omits that premise.
+When `solcore_entry` cannot show a premise there, its error prints the premise.
 
 ## 10. Loops
 

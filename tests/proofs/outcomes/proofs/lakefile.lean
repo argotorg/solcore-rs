@@ -28,7 +28,7 @@ lean_lib Sol where
 /-- The outcomes `solcore_outcomes` finds for the tutorial's Vault, with the tutorial's results
 proved from them (one under the contract's premise), the slot facts `solcore_apart` gives for
 the ERC20 example, the outcomes of two contracts that index other mappings, and those of a
-method whose string message needs a premise on free memory. -/
+method whose string message needs a premise on free memory, with its entry theorems. -/
 @[default_target]
 lean_lib OutcomesTest where
   globs := #[.submodules `OutcomesTest]
