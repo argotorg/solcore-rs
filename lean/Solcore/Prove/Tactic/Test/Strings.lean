@@ -70,6 +70,13 @@ example (s : Evm.State) :
 
 private abbrev literal : Evm.Bytes := [0x41, 0, 0xc3, 0xa9]
 
+-- A literal's bytes reach a run as numerals: `loadedTerm` does not open them.
+open Lean in
+run_meta do
+  let bytes := toExpr ([0x41, 0, 0xc3, 0xa9] : List UInt8)
+  unless (← loadedTerm bytes) == bytes do
+    throwError "loadedTerm changed a list of byte numerals"
+
 -- The run takes the allocator's step from a local hypothesis.
 theorem literalPointer_returns (s t : Evm.State) (ptr : Word)
     (alloc : Evm.StringMemory.allocWord literal s = .next (some ptr) t) :
