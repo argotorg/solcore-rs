@@ -465,6 +465,9 @@ example (amount : Word) (s : Evm.State) :
   simp only [totalOf, storage_unitEncoded, afterDeposit, storage_same, storage_entryMemory]
 ```
 
+Rewrite with these lemmas before a closing `rfl`: a bare `rfl` between the storage of two such
+states can make Lean's kernel use all the memory it is given.
+
 The output's encoding needs room in memory, so the entry needs to know the method leaves the
 free memory pointer. For a final state you defined, state it and tag it:
 
