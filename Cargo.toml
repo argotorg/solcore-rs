@@ -64,3 +64,10 @@ opt-level = 2
 lto = false
 codegen-units = 16
 strip = true
+
+# `cargo test` spends most of its time running the tests, not building them.
+# Light optimization makes the run several times shorter. Debug assertions and
+# overflow checks stay on. For a debugger session, set
+# `CARGO_PROFILE_TEST_OPT_LEVEL=0`.
+[profile.test]
+opt-level = 1
