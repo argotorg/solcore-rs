@@ -20,6 +20,7 @@ import Solcore.Prove.Tactic.RuntimeEvery
 import Solcore.Prove.Tactic.Frame
 import Solcore.Prove.Tactic.Values
 import Solcore.Prove.Tactic.StringAllocation
+import Solcore.Prove.Tactic.Keccak
 import Solcore.Prove.Tactic.Report
 
 /-! The evaluator tactics: proving what a loaded body does, by running it.
@@ -49,4 +50,6 @@ entry (`EntryReturns`, `EntryRevertsExact`). The files, in the order a proof mee
 - `RuntimeEvery`: `Returns.atRuntime` and the other lifts to how a contract's runtime entry ends.
 - `Frame`: `solcore_method_frame` and `solcore_function_frame`, the frame `Every` takes.
 - `Values`: `solcore_data`, `implEvidence`, `nominalWord`, `storageRef`: values and evidence from ids.
-- `StringAllocation`: the memory a string allocation leaves. -/
+- `StringAllocation`: the memory a string allocation leaves.
+- `Keccak`: `Keccak.hashBytes`, Keccak-256 as the kernel evaluates it fast, equal to
+  `Evm.hashBytes`: a closed hash by `rw [Keccak.hashBytes_eq]` and `decide +kernel`. -/
