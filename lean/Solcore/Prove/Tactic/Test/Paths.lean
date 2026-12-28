@@ -94,6 +94,16 @@ The report reached its heartbeat limit (`solcore.runReport.maxHeartbeats`).
 set_option solcore.runReport.maxHeartbeats 0 in
 solcore_outcomes Clear
 
+-- An assembly block is not run: the report names the tactic that runs one.
+/--
+error: solcore_outcomes: the run stops at a term with no condition to split on
+A run does not go through an assembly block. To go on, state the law of the function that holds the block and prove it with `solcore_opcode`, which runs its assembly blocks with `n` steps of Yul fuel and takes facts as a run does (docs/proving.md, section 12):
+  solcore_opcode Sstore fuel n [facts]
+Set `solcore.outcomes.stopTerm` to `true` to see the whole term.
+-/
+#guard_msgs in
+solcore_outcomes Sstore
+
 -- `isSame` calls `differ`, whose law is in `Pure.lean`.
 /--
 error: solcore_outcomes: the run stops at a term with no condition to split on

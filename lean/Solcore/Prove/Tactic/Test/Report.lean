@@ -193,6 +193,24 @@ example (start count : Word) (h : Heap) :
       h.evm := by
   solcore_run Clear
 
+/-! An assembly block: a run does not go through one, and `solcore_opcode` does. -/
+
+/--
+info: solcore_run Sstore stopped at an assembly block; the report did not find where in the body it is.
+A run does not go through an assembly block. To go on, state the law of the function that holds the block and prove it with `solcore_opcode`, which runs its assembly blocks with `n` steps of Yul fuel and takes facts as a run does (docs/proving.md, section 12):
+  solcore_opcode Sstore fuel n [facts]
+-/
+#guard_msgs (info, drop error) in
+example (k v : Word) (h : Heap) :
+    CallOutcome (applyFunction p Sstore.instantiation [] [.word k, .word v]) h (.ok .unit)
+      (Evm.sstore k v h.evm) := by
+  solcore_run Sstore
+
+example (k v : Word) (h : Heap) :
+    CallOutcome (applyFunction p Sstore.instantiation [] [.word k, .word v]) h (.ok .unit)
+      (Evm.sstore k v h.evm) := by
+  solcore_opcode (maxSteps := 100000) Sstore fuel 0
+
 /-! The end of the run: another outcome than the statement's. -/
 
 /--
