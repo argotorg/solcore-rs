@@ -70,6 +70,7 @@ theorem abc_bytes (s : Evm.State) (room : (freePtr s).val + 96 < wordModulus) :
 theorem abc_keccak :
     Evm.hashBytes [0x61, 0x62, 0x63] =
       Word.ofNatModulo 0x4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45 := by
+  rw [Tactic.Keccak.hashBytes_eq]
   decide +kernel
 
 section
@@ -107,7 +108,9 @@ theorem erc7201Example_returns (s : Evm.State) :
   apply returns_of_outcome
   intro h start
   subst s
-  have slot : erc7201Slot [101, 120, 97, 109, 112, 108, 101, 46, 109, 97, 105, 110] = Word.ofNatModulo 0x183a6125c38840424c4a85fa12bab2ab606c4b6d0e7cc73c0c06ba5300eab500 := by decide +kernel
+  have slot : erc7201Slot [101, 120, 97, 109, 112, 108, 101, 46, 109, 97, 105, 110] = Word.ofNatModulo 0x183a6125c38840424c4a85fa12bab2ab606c4b6d0e7cc73c0c06ba5300eab500 := by
+    simp only [erc7201Slot, Tactic.Keccak.hashBytes_eq]
+    decide +kernel
   solcore_run Erc7201Example [bytes32_constructed, slot]
 
 theorem erc7201Ownable_returns (s : Evm.State) :
@@ -116,7 +119,9 @@ theorem erc7201Ownable_returns (s : Evm.State) :
   apply returns_of_outcome
   intro h start
   subst s
-  have slot : erc7201Slot [111, 112, 101, 110, 122, 101, 112, 112, 101, 108, 105, 110, 46, 115, 116, 111, 114, 97, 103, 101, 46, 79, 119, 110, 97, 98, 108, 101] = Word.ofNatModulo 0x9016d09d72d40fdae2fd8ceac6b6234c7706214fd39c1cd1e609a0528c199300 := by decide +kernel
+  have slot : erc7201Slot [111, 112, 101, 110, 122, 101, 112, 112, 101, 108, 105, 110, 46, 115, 116, 111, 114, 97, 103, 101, 46, 79, 119, 110, 97, 98, 108, 101] = Word.ofNatModulo 0x9016d09d72d40fdae2fd8ceac6b6234c7706214fd39c1cd1e609a0528c199300 := by
+    simp only [erc7201Slot, Tactic.Keccak.hashBytes_eq]
+    decide +kernel
   solcore_run Erc7201Ownable [bytes32_constructed, slot]
 
 theorem erc7201Empty_returns (s : Evm.State) :
@@ -125,7 +130,9 @@ theorem erc7201Empty_returns (s : Evm.State) :
   apply returns_of_outcome
   intro h start
   subst s
-  have slot : erc7201Slot [] = Word.ofNatModulo 0x4318a0031e4d2f411be9017543511db04d79cf580aaff6bae7539a4a49eacc00 := by decide +kernel
+  have slot : erc7201Slot [] = Word.ofNatModulo 0x4318a0031e4d2f411be9017543511db04d79cf580aaff6bae7539a4a49eacc00 := by
+    simp only [erc7201Slot, Tactic.Keccak.hashBytes_eq]
+    decide +kernel
   solcore_run Erc7201Empty [bytes32_constructed, slot]
 
 theorem keccak_returns (s : Evm.State) (room : (freePtr s).val + 96 < wordModulus) :

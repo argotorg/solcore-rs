@@ -29,7 +29,9 @@ example : ChangeOwner.bytes ++ [40] ++ TupleArrayArgs.bytes ++ [41] =
 
 theorem tupleArray_hash :
     Evm.hashBytes (ChangeOwner.bytes ++ [40] ++ TupleArrayArgs.bytes ++ [41]) =
-      Word.ofNatModulo 0xf7447c3cb1bd4f492bf0b4455b488bf71a508603d7d14330482f4ac7aba62892 := by decide +kernel
+      Word.ofNatModulo 0xf7447c3cb1bd4f492bf0b4455b488bf71a508603d7d14330482f4ac7aba62892 := by
+  rw [Tactic.Keccak.hashBytes_eq]
+  decide +kernel
 
 theorem tupleArray_word : methodSelector ChangeOwner.bytes TupleArrayArgs.bytes = Word.ofNatModulo 0xf7447c3c := by
   rw [methodSelector, tupleArray_hash]
@@ -45,7 +47,9 @@ solcore_selector ChangeOwner SumArrayArgs as SumArraySelector in Sol.Main.progra
 
 theorem sumArray_hash :
     Evm.hashBytes (ChangeOwner.bytes ++ [40] ++ SumArrayArgs.bytes ++ [41]) =
-      Word.ofNatModulo 0x02f5f77de59f5df65bb593cd1277a8ebc76a6d7d3e3da44563f8d11d2018dfe7 := by decide +kernel
+      Word.ofNatModulo 0x02f5f77de59f5df65bb593cd1277a8ebc76a6d7d3e3da44563f8d11d2018dfe7 := by
+  rw [Tactic.Keccak.hashBytes_eq]
+  decide +kernel
 
 theorem sumArray_word : methodSelector ChangeOwner.bytes SumArrayArgs.bytes = Word.ofNatModulo 0x02f5f77d := by
   rw [methodSelector, sumArray_hash]
@@ -59,7 +63,9 @@ solcore_selector ChangeOwner NestedHeadArgs as NestedHeadSelector in Sol.Main.pr
 
 theorem nestedHead_hash :
     Evm.hashBytes (ChangeOwner.bytes ++ [40] ++ NestedHeadArgs.bytes ++ [41]) =
-      Word.ofNatModulo 0x14d45a45caeb5f1442b297373f52a8653acf360a66155d82a69e929d7441fb02 := by decide +kernel
+      Word.ofNatModulo 0x14d45a45caeb5f1442b297373f52a8653acf360a66155d82a69e929d7441fb02 := by
+  rw [Tactic.Keccak.hashBytes_eq]
+  decide +kernel
 
 theorem nestedHead_word : methodSelector ChangeOwner.bytes NestedHeadArgs.bytes = Word.ofNatModulo 0x14d45a45 := by
   rw [methodSelector, nestedHead_hash]
