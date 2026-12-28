@@ -137,6 +137,35 @@ error: could not prove a method premise at entry. Write a lemma tagged `@[solcor
 #guard_msgs (whitespace := lax) in
 solcore_entry GuardedEntry["add"] using add_zero_empty as add_zero_empty_entry
 
+section
+
+-- The guard's `entry_free` proves the field. To prove `MessageRoom` the search has to use the
+-- tagged lemma, whose bound reaches the recursion limit with an equation in the context.
+private structure MessageRoom (s : Evm.State) : Prop where
+  free : FreeMemory s 64
+
+private theorem entry_message_room (s : Evm.State)
+    (room : decide (entryPtrMax + 64 < Core.wordModulus) = true) : MessageRoom (entryMemory s) :=
+  ⟨entry_free s (of_decide_eq_true room)⟩
+
+attribute [local solcore_entry_premise] entry_message_room
+
+private theorem add_zero_room {p : Program} (ext : Sol.Main.program.Extends p) (amount : Word)
+    (s : Evm.State) (room : MessageRoom s) (zero : amount = Word.zero) :
+    Reverts p (Add.body p) [] [uintValue amount] s zeroAmount :=
+  Add.reverts_2 ext amount s room.free zero
+
+solcore_entry_frame add_zero_room using Add.reverts_2_law
+
+/--
+error: could not prove a method premise at entry. Write a lemma tagged `@[solcore_entry_premise]` that proves
+  MessageRoom (entryMemory s)
+-/
+#guard_msgs (whitespace := lax) in
+solcore_entry GuardedEntry["add"] using add_zero_room as add_zero_room_entry
+
+end
+
 -- A final state the command cannot open keeps the result's room as a premise, and the command
 -- says how to drop it.
 noncomputable def addFinal (s : Evm.State) (amount : Word) : Evm.State := Add.final s amount

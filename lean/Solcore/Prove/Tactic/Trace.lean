@@ -347,8 +347,10 @@ private def trace (more : Array (TSyntax ``Parser.Tactic.simpLemma)) : TacticM U
     lemmas := lemmas.push (← rule.simpArg term)
   evalTactic (← `(tactic| apply callOutcome_of_append))
   evalTactic (← `(tactic| rw [invokeBody_of_facts $(← term covers) $(← term rootsFact) $(← term params)]))
-  evalTactic (← `(tactic| simp (disch := first | assumption | solcore_extension | decide)
-    [solcore_eval, solcore_law, $lemmas,*, $more,*] <;> try rfl))
+  focus do
+    evalTactic (← `(tactic| simp (disch := first | assumption | solcore_extension | decide)
+      [solcore_eval, solcore_law, $lemmas,*, $more,*]))
+    closeRunEquations
 
 elab_rules : tactic
   | `(tactic| solcore_trace $[[$extra,*]]?) => do

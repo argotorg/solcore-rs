@@ -89,6 +89,30 @@ example (x : Word) (all : ∀ w : Word, Clean w) : decide (Clean x) = true := by
 example (x : Word) (zero : x = Word.zero) : decide (Clean x) = true := by
   solcore_step Inner in p [clean_of_zero]
 
+/-! A step that cannot decide a goal leaves it open, whether the goal is a conjunction of
+conditions or a single equation between shifts. -/
+
+example (x y : Word) (cx : Clean x) (cy : Clean y) :
+    decide (Clean x) = true ∧ decide (Clean y) = true := by
+  solcore_step Inner in p
+  exact ⟨cx, cy⟩
+
+example (x y : Word) (cx : Clean x) (cy : Clean y) :
+    decide (x.shiftRight (Word.ofNatModulo 160) = Word.zero) = true ∧
+      decide (y.shiftRight (Word.ofNatModulo 160) = Word.zero) = true := by
+  solcore_step Inner in p
+  exact ⟨cx, cy⟩
+
+example (x y : Word) (cx : Clean x) (cy : Clean y) :
+    decide (x.shiftRight (Word.ofNatModulo 160) = y.shiftRight (Word.ofNatModulo 160)) = true := by
+  solcore_step Inner in p
+  exact Eq.trans cx (Eq.symm cy)
+
+-- After `simp` removes `decide`, unfolding `Evm.shr` closes the equation.
+example (x distance : Word) (s : Evm.State) :
+    decide (Evm.shr distance x s = x.shiftRight distance) = true := by
+  solcore_step Inner in p
+
 theorem readTag_law (w : Word) (h : Heap) :
     CallOutcome (applyFunction p ReadTag.instantiation []
       [.constructed ⟨⟨Sol.TestRun.run.tag.id, 0⟩, [], [.word], TypeSystem.Ty.nominal Sol.TestRun.run.tag.id []⟩

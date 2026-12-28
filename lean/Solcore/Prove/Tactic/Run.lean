@@ -300,6 +300,25 @@ elab_rules : tactic
       goal.assign (← mkExpectedTypeHint (← result.getProof) (← instantiateMVars (← goal.getType)))
       replaceMainGoal []
 
+/-- Close by reflexivity the equations a run leaves, as `rfl` does on an equation: by `Eq.refl`,
+which may assign a goal that the equation names (a `?_` of an earlier `refine`), then by
+`Lean.MVarId.applyRfl`. Goals of other shapes are left: on `R a b` of any relation `rfl` compares
+`a` with `b` before it looks at `R`, for instance `A` with `B` in `A ∧ B`. An equation is left
+open too if comparing its sides reaches the recursion limit. -/
+def closeRunEquations : TacticM Unit := do
+  for goal in ← getGoals do
+    if ← goal.isAssigned then continue
+    let checkpoint ← saveState
+    tryCatchRuntimeEx
+      (goal.withContext do
+        unless (← whnfR (← instantiateMVars (← goal.getType))).isEq do return
+        try withAssignableSyntheticOpaque goal.refl
+        catch _ => goal.applyRfl)
+      fun e => do
+        if e.isInterrupt || (e.isRuntime && !e.isMaxRecDepth) then throw e
+        checkpoint.restore
+  pruneSolvedGoals
+
 /-- The run's one `simp` call: the registered equations and laws, the body's rules and `more`,
 the rules' side conditions discharged by a hypothesis, the extension proof, the loaded chain,
 `decide`, or a run of the callee a premise names (`solcore_premise`, with `more`). The laws and
@@ -314,7 +333,7 @@ private def runSimp (cfg : TSyntax ``Parser.Tactic.optConfig) (extension : Term)
     let { ctx, simprocs, dischargeWrapper, .. } ← respelledContext stx (more.map (·.raw))
     _ ← dischargeWrapper.with fun discharge? =>
       simpLocation ctx simprocs discharge? (.targets #[] true)
-  evalTactic (← `(tactic| all_goals try rfl))
+  closeRunEquations
 
 /-- Open the requested body once and run its nodes with the registered callee laws. A prepared
 body named among the facts runs inline. -/
