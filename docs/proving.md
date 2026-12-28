@@ -287,15 +287,18 @@ can decide a split in advance, and a law that needs an instance finds it among t
 A method that passes a string message to `require` or `revertWithError` needs one. std writes
 the message at the free memory pointer, on the path that passes too, and its laws take
 `FreeMemory s n` (`StdProofs/Messages.lean`): the pointer is at least 96 and `n` more bytes fit
-below `2^256`. A message of 1 to 32 bytes takes 64 of them. `OutcomesTest/Guarded.lean` of
+below `2^256`. A message of 1 to 32 bytes takes 64 of them, and `n` must hold every message one
+path reaches: 128 for a method with two such `require`s. A larger `n` than the messages take is
+accepted. `OutcomesTest/Guarded.lean` of
 `tests/proofs/outcomes` derives a method that checks its argument with
 `require(amount != 0, "zero amount")`:
 `solcore_outcomes Sol.Main.guarded.Guarded.contract["add"] as Add assuming [fun s => FreeMemory s 64]`
 adds the revert with the message's bytes and the returning path, whose final state holds the
 message in memory. Without the premise the command stops at the message, and its report lists
-`an instance of FreeMemory h.evm ?n` and `64 ≤ ?n`. A law written by hand states the premise as
-an instance, `[FreeMemory h.evm 64]`, and section 9 says how an entry theorem gets it at the
-state a call enters with.
+`an instance of FreeMemory h.evm ?n` and `64 ≤ ?n`. With too little room it stops at the message
+that does not fit, and the report shows the bound as `128 ≤ 64`. A law written by hand states the
+premise as an instance, `[FreeMemory h.evm 64]`, and section 9 says how an entry theorem gets it
+at the state a call enters with.
 
 ### When the run stops
 

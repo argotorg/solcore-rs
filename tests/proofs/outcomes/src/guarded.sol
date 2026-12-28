@@ -21,4 +21,11 @@ contract Guarded {
     function close() public {
         revertWithError("closed");
     }
+
+    function addChecked(amount: uint256, limit: uint256) public returns (uint256) {
+        require(amount != 0, "zero amount");
+        require(amount <= limit, "above the limit");
+        total = total + amount;
+        return total;
+    }
 }

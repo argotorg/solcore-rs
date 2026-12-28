@@ -187,4 +187,68 @@ example : ∀ (s : Evm.State),
     EntryRevertsExact Sol.Main.program (GuardedEntry.Runtime.body Sol.Main.program) [] [] s closed :=
   close_entry
 
+-- A method that passes two messages needs the room of both. With the room of one the run stops
+-- at the second message, and the report shows the bound.
+solcore_prepare Sol.Main.guarded.Guarded.contract["addChecked"] as TwoMessages
+
+/--
+Solcore.Prove.StdLaws.errorFromString_free:
+    128 ≤ 64
+-/
+#guard_msgs (whitespace := lax, substring := true) in
+solcore_outcomes TwoMessages assuming [fun s => FreeMemory s 64]
+
+solcore_outcomes Sol.Main.guarded.Guarded.contract["addChecked"] as Checked
+  assuming [fun s => FreeMemory s 128]
+
+/-- "above the limit". -/
+def aboveLimit : Evm.Bytes :=
+  [97, 98, 111, 118, 101, 32, 116, 104, 101, 32, 108, 105, 109, 105, 116]
+
+example {p : Program} (ext : Sol.Main.program.Extends p) (amount limit : Word) (s : Evm.State)
+    (free : FreeMemory s 128) (nonzero : amount ≠ Word.zero) (above : ¬amount ≤ limit) :
+    Reverts p (Checked.body p) [] [uintValue amount, uintValue limit] s aboveLimit :=
+  Checked.reverts_1 ext amount limit s free nonzero above
+
+solcore_entry_frame Checked.returns using Checked.returns_law
+solcore_entry_frame Checked.reverts_1 using Checked.reverts_1_law
+solcore_entry GuardedEntry["addChecked"] using Checked.returns as addChecked_entry
+solcore_entry GuardedEntry["addChecked"] using Checked.reverts_1 as addChecked_above_entry
+
+example : ∀ (amount limit : Word) (s : Evm.State),
+    amount ≠ Word.zero →
+    amount ≤ limit →
+    s.storage totalSlot ≤ (s.storage totalSlot).add amount →
+    s.call.calldata = callBytes GuardedEntry.Methods.addChecked.word [amount, limit] →
+    Evm.callvalue s = Word.zero →
+    EntryOutputs Sol.Main.program (GuardedEntry.Runtime.body Sol.Main.program) [] [] s
+      (Evm.wordBytes (((entryMemory s).storage totalSlot).add amount))
+      (wordEncoded (Checked.final (entryMemory s) amount limit)
+        (((entryMemory s).storage totalSlot).add amount)) :=
+  addChecked_entry
+
+example : ∀ (amount limit : Word) (s : Evm.State),
+    amount ≠ Word.zero →
+    ¬amount ≤ limit →
+    s.call.calldata = callBytes GuardedEntry.Methods.addChecked.word [amount, limit] →
+    Evm.callvalue s = Word.zero →
+    EntryRevertsExact Sol.Main.program (GuardedEntry.Runtime.body Sol.Main.program) [] [] s
+      aboveLimit :=
+  addChecked_above_entry
+
+-- More room than the messages take is accepted, and the entry theorem states none.
+solcore_outcomes Sol.Main.guarded.Guarded.contract["addChecked"] as Roomy
+  assuming [fun s => FreeMemory s 4096]
+solcore_entry_frame Roomy.reverts_1 using Roomy.reverts_1_law
+solcore_entry GuardedEntry["addChecked"] using Roomy.reverts_1 as roomy_above_entry
+
+example : ∀ (amount limit : Word) (s : Evm.State),
+    amount ≠ Word.zero →
+    ¬amount ≤ limit →
+    s.call.calldata = callBytes GuardedEntry.Methods.addChecked.word [amount, limit] →
+    Evm.callvalue s = Word.zero →
+    EntryRevertsExact Sol.Main.program (GuardedEntry.Runtime.body Sol.Main.program) [] [] s
+      aboveLimit :=
+  roomy_above_entry
+
 end Guarded
