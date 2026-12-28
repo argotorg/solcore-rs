@@ -267,11 +267,31 @@ def check_proving_modules(payload, targets, env):
 def check_proof_output(output):
     for module in re.findall(r"\bBuilt[ \t]+([\w.]+)", output):
         if module.partition(".")[0] in {"Solcore", "SolcoreSource", "StdProofs", "SolStd"}:
-            raise ReleaseError(f"The template rebuilt {module} from the archive")
+            raise ReleaseError(f"The proof project rebuilt {module} from the archive")
+
+
+LITERAL_CONTRACT = """\
+pragma solcore;
+
+import * from std;
+import * from std.dispatch;
+
+contract Counter {
+    count: uint256;
+
+    function read() public returns (uint256) {
+        return count;
+    }
+
+    function bump() public {
+        count = count + 1;
+    }
+}
+"""
 
 
 def check_proof_project(payload, suffix, env):
-    """Prove the template with the compiler and dependencies in the payload."""
+    """Prove the template and a contract whose literal needs std's program."""
     compiler = payload / ("solcore" + suffix)
     # The release output directory can itself be inside the checkout.
     with tempfile.TemporaryDirectory(prefix="solcore-project-") as tmp:
@@ -282,6 +302,14 @@ def check_proof_project(payload, suffix, env):
         check_proof_output(output)
         for path in ("proofs/.solcore/Sol/Main.lean", "proofs/.solcore/StdProofs/.solcore/SolStd/Std.lean"):
             require((project / path).is_file(), f"solcore prove on the template did not write {path}")
+
+        (project / "src/main.sol").write_text(LITERAL_CONTRACT, encoding="utf-8")
+        (project / "proofs/Main.lean").write_text("import StdProofs\nimport Sol.Main\n", encoding="utf-8")
+        require(not (payload / "std/proofs/.solcore").exists(),
+                "The payload contains std/proofs/.solcore. The built std loader must not find its document "
+                "where it was built.")
+        output = run(compiler, "prove", cwd=project, env=env, capture_log=True)
+        check_proof_output(output)
 
 
 def clean_proof_outputs(root, payload):
@@ -338,7 +366,7 @@ def remove_proof_paths(payload):
 
 
 def check_proof_paths(payload):
-    # Lean stores the path of std's SAIL document in its compiled loader.
+    # The compiled loader keeps the directory of std's SAIL document for diagnostics.
     loader = payload / "std/proofs/.lake/build/lib/lean/SolStd/Std.olean"
     # A JSON file escapes the separators of a Windows path.
     paths = {spelling for path in payload_paths(payload)
@@ -406,10 +434,10 @@ def build_native(root, output, metadata, epoch, env, e2e):
     # Each check starts from the build files that ship; a Lake run leaves its configuration in the payload.
     check_proving_modules(payload, targets, smoke_env)
     clean_proof_outputs(root, payload)
-    # Prove the template against the same build files that ship in the archive.
+    # Prove both programs against the same build files that ship in the archive.
     check_proof_project(payload, suffix, smoke_env)
     clean_proof_outputs(root, payload)
-    # Stop if proving the template wrote the payload path back into either build.
+    # Stop if proving the project wrote the payload path back into either build.
     check_proof_paths(payload)
     info = dict(metadata, target=target, rustc=rust_info, e2e=e2e, **proofs, **proof_counts(payload))
     write_json(payload / "release.json", info)

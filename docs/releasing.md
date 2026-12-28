@@ -133,9 +133,11 @@ protocol tests, and documentation checks. It builds native release executables
 with `--locked` and runs `solcore prove` in the archive's std. In the archive's
 `lean/` it builds every library module under `Solcore.Abi`, `Solcore.Evm` and
 `Solcore.Prove` that is not a test. Outside the checkout it runs `solcore new` and
-`solcore prove`. Packaging fails if Lake would rebuild one of those modules from the
-files that ship, or if the project rebuilds the Lean library or std's proofs. Allow
-about 40 extra minutes for the native build and about 800 MiB more per archive.
+`solcore prove` on the template. It then checks that `std/proofs/.solcore` is absent
+from the payload and runs `solcore prove` in the same project on a contract with a
+`uint256` literal. Packaging fails if Lake would rebuild one of those modules from
+the files that ship, or if either run rebuilds the Lean library or std's proofs.
+Allow about 40 extra minutes for the native build and about 800 MiB more per archive.
 
 The command also installs locked npm dependencies, tests and
 builds both WASM workers, runs browser execution tests, validates a Cloudflare
@@ -155,9 +157,12 @@ Each native archive includes `solcore`, `solcore-fmt`, the compatibility command
 Keep `std/` and `lean/` next to the executable, including `std/proofs/.lake/build`
 and `lean/.lake/build`: they hold std's proofs and the library modules the command
 builds, with their imports. The archive omits Lake's setup files. The build traces
-contain no log and name sources under `/solcore`. One built file,
-`std/proofs/.lake/build/lib/lean/SolStd/Std.olean`, holds the path of the
-directory where the archive was built. The file `release.json` records the source `commit`,
+contain no log and name sources under `/solcore`. The built std loader,
+`std/proofs/.lake/build/lib/lean/SolStd/Std.olean`, keeps the text of std's SAIL
+document, which a project's loader needs to evaluate a literal. It also holds the
+path of the directory where the archive was built: a message looks there for a
+source file to give a line number, and gives none when the file is missing.
+The file `release.json` records the source `commit`,
 `lean_toolchain`, `built_lean_modules` and `built_std_proof_files` (including std's
 loader). Packaging checks both toolchain files against the Lean version Lake reports.
 Unix hosts produce `.tar.gz`; Windows produces `.zip`. The host triple is in
