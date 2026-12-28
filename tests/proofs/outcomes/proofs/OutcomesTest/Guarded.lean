@@ -149,4 +149,42 @@ example : ∀ (amount : Word) (s : Evm.State),
       (unitEncoded (addFinal (entryMemory s) amount)) :=
   add_folded_entry
 
+-- A method with a message and a one-word result: the entry theorem takes no room for the result
+-- either.
+solcore_outcomes Sol.Main.guarded.Guarded.contract["addThenTotal"] as AddTotal
+  assuming [fun s => FreeMemory s 64]
+solcore_entry_frame AddTotal.returns using AddTotal.returns_law
+solcore_entry GuardedEntry["addThenTotal"] using AddTotal.returns as addThenTotal_entry
+
+example : ∀ (amount : Word) (s : Evm.State),
+    amount ≠ Word.zero →
+    s.storage totalSlot ≤ (s.storage totalSlot).add amount →
+    s.call.calldata = callBytes GuardedEntry.Methods.addThenTotal.word [amount] →
+    Evm.callvalue s = Word.zero →
+    EntryOutputs Sol.Main.program (GuardedEntry.Runtime.body Sol.Main.program) [] [] s
+      (Evm.wordBytes (((entryMemory s).storage totalSlot).add amount))
+      (wordEncoded (AddTotal.final (entryMemory s) amount)
+        (((entryMemory s).storage totalSlot).add amount)) :=
+  addThenTotal_entry
+
+-- `revertWithError` at a string message takes the same premise, and its entry theorem takes none.
+solcore_outcomes Sol.Main.guarded.Guarded.contract["close"] as Close
+  assuming [fun s => FreeMemory s 64]
+
+/-- "closed". -/
+def closed : Evm.Bytes := [99, 108, 111, 115, 101, 100]
+
+example {p : Program} (ext : Sol.Main.program.Extends p) (s : Evm.State) (free : FreeMemory s 64) :
+    Reverts p (Close.body p) [] [] s closed :=
+  Close.reverts_1 ext s free
+
+solcore_entry_frame Close.reverts_1 using Close.reverts_1_law
+solcore_entry GuardedEntry["close"] using Close.reverts_1 as close_entry
+
+example : ∀ (s : Evm.State),
+    s.call.calldata = callBytes GuardedEntry.Methods.close.word [] →
+    Evm.callvalue s = Word.zero →
+    EntryRevertsExact Sol.Main.program (GuardedEntry.Runtime.body Sol.Main.program) [] [] s closed :=
+  close_entry
+
 end Guarded
