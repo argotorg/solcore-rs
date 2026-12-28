@@ -713,6 +713,7 @@ def outcomes (alias : Ident) (premise? : Option Name) (facts : Array (TSyntax ``
     if let (some n, some fn) := (final?, leaf.finalFn?) then
       let type ← inferType fn
       addDecl (.defnDecl { name := n, levelParams := [], type, value := fn, hints := .abbrev, safety := .safe })
+      enableRealizationsForConst n
       addDocStringCore n s!"The state a returning path of `{A.getString!}` ends in, as its run computes it from `s`."
       added := added.push n
     let law := A ++ base.appendAfter "_law"
