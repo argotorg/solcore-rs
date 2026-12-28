@@ -226,9 +226,9 @@ on withdrawal.
 
 ### Deriving the outcomes
 
-`solcore_outcomes` derives such laws for a method of the size of the tutorial Vault's. It runs
-the method on symbolic arguments, splits where the run meets a condition, and adds a final state,
-law and result for each path the run finds. Each is one conditional theorem for one path: nothing
+`solcore_outcomes` derives such laws for a method. It runs the method on symbolic arguments,
+splits where the run meets a condition, and adds a final state, law and result for each path
+the run finds. Each is one conditional theorem for one path: nothing
 proves that the paths' conditions cover every input, and a parameter's form (below) decides which
 arguments the statements speak about. `Vault/Outcomes.lean` derives the withdrawal's outcomes
 from the body `Vault/Methods.lean` prepares:
@@ -255,18 +255,21 @@ same conditions is proved by applying the derived one, as `Vault/Outcomes.lean` 
 a stronger premise that implies that one.
 
 It splits on `require`, comparisons and checked arithmetic, as in the Vault's methods, and on a
-`bool` parameter. It refuses a run that stops anywhere else (a loop, a call with no law, a
+`bool` parameter. At a read after a write to the same mapping, it can also split on whether the
+two slots are equal. It refuses a run that stops anywhere else (a loop, a call with no law, a
 `match` over another value) with the term it stopped at. The search allows 64 steps on one path
 and `solcore.outcomes.maxSteps` steps over all paths (128 unless set). The command checks
 `maxHeartbeats` during the search and while building the declarations. Each bound fails with a
 message. Heartbeats count allocations, so these bounds do not limit elapsed time.
-A method of the size of the ERC20 example's `transferFrom` is not derived; its
-theorems are written by hand, as that example's `Main/Transfer.lean` does.
 A parameter of a type other than `word`, `bool`, `uint256` and `address` needs a form
 (`solcore_parameter_form T => f`). The commands are in `Tactic/Paths.lean`,
 `Tactic/Apart.lean` and std's `StdProofs/Apart.lean`; `tests/proofs/outcomes` derives all three
 methods' outcomes and proves from them five of the tutorial's six results as written, and
 `withdraw_returns` under `Apart`.
+
+In `tests/proofs/outcomes`, `solcore_outcomes` also derives the outcomes of the ERC20 example's
+`transferFrom` from laws for `caller`, `myrevert` and `myrequire`. The run finds 14 paths.
+The example's `Main/Transfer.lean` states the results by hand.
 
 ### When the run stops
 

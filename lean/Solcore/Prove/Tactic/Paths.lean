@@ -37,9 +37,12 @@ path's declarations.
 The search allows 64 steps on one path and `solcore.outcomes.maxSteps` steps over all paths
 (128 unless set). The command checks `maxHeartbeats` during the search and while building the
 declarations. Each bound fails with a message that names it. Heartbeats count allocations, so
-these bounds do not limit elapsed time. The tutorial Vault's methods are derived. The ERC20
-example's `transferFrom` is not, and its results are written by hand. No worked example reaches
-the split at a read after a write.
+these bounds do not limit elapsed time.
+
+The tutorial Vault's methods are derived. In `tests/proofs/outcomes`, `solcore_outcomes` also
+derives the outcomes of the ERC20 example's `transferFrom` from laws for `caller`, `myrevert`
+and `myrequire`. When the run reads `balances[dst]` after writing `balances[src]`, it splits
+on whether the slots are equal. The example's `Main/Transfer.lean` states the results by hand.
 -/
 
 namespace Solcore.Prove.Tactic
