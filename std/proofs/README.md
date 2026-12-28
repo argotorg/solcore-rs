@@ -48,7 +48,8 @@ passes a string message to `require` or `revertWithError`, use
 `Allocated` the room for a unit or one-word result behind the messages, so an entry theorem
 states neither. `MessageReverts` holds the reverts of `revertWithError` and
 `require(false, _)` at a string message, and of
-`revertWithError` at `Error.Empty`. `Signatures` holds
+`revertWithError` at `Error.Empty`. `messageBytes "text"` is a message's bytes, for a statement
+that gives the message as text. `Signatures` holds
 method spellings and selectors. A selector's arguments are spelled through `MethodFields`:
 `solcore_fields_leaf`, `solcore_fields_pair` and `solcore_fields_tuple` build the arguments'
 package for `solcore_selector`.

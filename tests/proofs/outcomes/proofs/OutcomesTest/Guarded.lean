@@ -95,6 +95,30 @@ example : ∀ (amount : Word) (s : Evm.State),
     EntryRevertsExact Sol.Main.program (GuardedEntry.Runtime.body Sol.Main.program) [] [] s zeroAmount :=
   add_zero_entry
 
+-- A statement can give the message as text: `messageBytes` is its bytes, and the derived
+-- theorems prove it. Another text is not accepted.
+example : messageBytes "zero amount" = zeroAmount := rfl
+
+example {p : Program} (ext : Sol.Main.program.Extends p) (amount : Word) (s : Evm.State)
+    (free : FreeMemory s 64) (zero : amount = Word.zero) :
+    Reverts p (Add.body p) [] [uintValue amount] s (messageBytes "zero amount") :=
+  Add.reverts_2 ext amount s free zero
+
+example : ∀ (amount : Word) (s : Evm.State),
+    amount = Word.zero →
+    s.call.calldata = callBytes GuardedEntry.Methods.add.word [amount] →
+    Evm.callvalue s = Word.zero →
+    EntryRevertsExact Sol.Main.program (GuardedEntry.Runtime.body Sol.Main.program) [] [] s
+      (messageBytes "zero amount") :=
+  add_zero_entry
+
+/-- error: Type mismatch -/
+#guard_msgs (substring := true) in
+example {p : Program} (ext : Sol.Main.program.Extends p) (amount : Word) (s : Evm.State)
+    (free : FreeMemory s 64) (zero : amount = Word.zero) :
+    Reverts p (Add.body p) [] [uintValue amount] s (messageBytes "zero amounts") :=
+  Add.reverts_2 ext amount s free zero
+
 -- The command names a premise it cannot show at the entry state. Memory is not empty there:
 -- the guard has written the free pointer.
 def EmptyMemory (s : Evm.State) : Prop := s.memorySize = 0

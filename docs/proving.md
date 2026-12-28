@@ -294,11 +294,13 @@ accepted. `OutcomesTest/Guarded.lean` of
 `require(amount != 0, "zero amount")`:
 `solcore_outcomes Sol.Main.guarded.Guarded.contract["add"] as Add assuming [fun s => FreeMemory s 64]`
 adds the revert with the message's bytes and the returning path, whose final state holds the
-message in memory. Without the premise the command stops at the message, and its report lists
-`an instance of FreeMemory h.evm ?n` and `64 ≤ ?n`. With too little room it stops at the message
-that does not fit, and the report shows the bound as `128 ≤ 64`. A law written by hand states the
-premise as an instance, `[FreeMemory h.evm 64]`, and section 9 says how an entry theorem gets it
-at the state a call enters with.
+message in memory. The statements list the message's bytes. `messageBytes "zero amount"`
+(`StdProofs/MessageReverts.lean`) is that list, so a theorem of your own can give the message as
+text and take the derived one as its proof. Without the premise the command stops at the
+message, and its report lists `an instance of FreeMemory h.evm ?n` and `64 ≤ ?n`. With too little
+room it stops at the message that does not fit, and the report shows the bound as `128 ≤ 64`. A
+law written by hand states the premise as an instance, `[FreeMemory h.evm 64]`, and section 9 says
+how an entry theorem gets it at the state a call enters with.
 
 ### When the run stops
 
