@@ -67,7 +67,9 @@ elab_rules : command
       let n := (Evm.hashBytes s.toUTF8.data.toList).val
       elabCommand (← `(abbrev $(field label (c.getId ++ `tag)) : Word := Word.ofNatModulo $(Syntax.mkNumLit (toString n))))
       elabCommand (← `(theorem $(field label (c.getId ++ `tag_hash)) :
-          $(field label (c.getId ++ `tag)) = Evm.hashBytes $(← bytesLit s) := by decide +kernel))
+          $(field label (c.getId ++ `tag)) = Evm.hashBytes $(← bytesLit s) := by
+        rw [$(mkCIdent ``Tactic.Keccak.hashBytes_eq):term]
+        decide +kernel))
     let tags : Array Term := arms.map fun (c, _, _, _) => (field label (c.getId ++ `tag) : Term)
     -- The leaves' bytes, which the run needs to spell each compared string.
     let leafNames : Array Ident := (Array.range arms.size).map fun i => mkIdent (.mkSimple s!"leaf{i}")

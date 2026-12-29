@@ -171,7 +171,9 @@ solcore_selector SigBool FieldsAddressBool as BoolSelector at
 
 theorem boolSelector_hash :
     Evm.hashBytes (SigBool.bytes ++ [40] ++ FieldsAddressBool.bytes ++ [41]) =
-      Word.ofNatModulo 0x56cbc2ce17d83f5c0a0249aaf27711dee5795785126138b1443722e8020e457f := by decide +kernel
+      Word.ofNatModulo 0x56cbc2ce17d83f5c0a0249aaf27711dee5795785126138b1443722e8020e457f := by
+  rw [Tactic.Keccak.hashBytes_eq]
+  decide +kernel
 
 theorem boolSelector_word : methodSelector SigBool.bytes FieldsAddressBool.bytes = Word.ofNatModulo 0x56cbc2ce := by
   rw [methodSelector, boolSelector_hash]

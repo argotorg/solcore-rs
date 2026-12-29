@@ -269,17 +269,21 @@ theorem descriptors_spelled {p : Program} (ext : Sol.Main.program.Extends p) (s 
 
 /-- `o((()))`'s selector. -/
 theorem descriptor_word : methodSelector SigO.bytes FieldsOne.bytes = Word.ofNatModulo 0xf6666a62 := by
+  rw [methodSelector, Tactic.Keccak.hashBytes_eq]
   decide +kernel
 /-- `o(uint256)`'s selector. -/
 theorem scalar_word : methodSelector SigO.bytes FieldsUint.bytes = Word.ofNatModulo 0xae04cf7d := by
+  rw [methodSelector, Tactic.Keccak.hashBytes_eq]
   decide +kernel
 /-- `keccak256("o((()))")`. -/
 theorem sigD_hash : Evm.hashBytes SigD.bytes =
     Word.ofNatModulo 0xf6666a629504361a53dff2947d3fe57941ab6216d0045a7600cc39e16322a2eb := by
+  rw [Tactic.Keccak.hashBytes_eq]
   decide +kernel
 /-- `keccak256("")`: `One`'s own spelling is its representation's, the unit's, which is empty. -/
 theorem sigOne_hash : Evm.hashBytes SigOne.bytes =
     Word.ofNatModulo 0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470 := by
+  rw [Tactic.Keccak.hashBytes_eq]
   decide +kernel
 
 /-- The e2e test's five words. -/

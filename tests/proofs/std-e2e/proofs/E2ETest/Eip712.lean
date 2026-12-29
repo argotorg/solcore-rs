@@ -3,7 +3,8 @@ import Sol.Main
 
 /-! `tests/e2e/eip712`, the module `eip712` of `Sol.Main`, proved with std's laws. Its four methods
 hash and sign the EIP-712 specification's `Mail` example; for the first three, `*_value` says the
-word is the one the e2e test expects (by `decide +kernel` on the hashes):
+word is the one the e2e test expects (by `decide +kernel` on the hashes, which the kernel evaluates
+through `Tactic.Keccak.hashBytes_eq`):
 
 * `domainSeparator`: std's `domainSeparator` of "Ether Mail", "1", chain 1 and the verifying
   contract (`eip712DomainSeparator_fits`);
@@ -63,22 +64,32 @@ abbrev sigS : Word := Word.ofNatModulo 0x07299936d304c153f6443dfa05f40ff007d7291
 
 theorem mailName_hash : mailName =
     Evm.hashBytes [69, 116, 104, 101, 114, 32, 77, 97, 105, 108] := by
+  rw [Tactic.Keccak.hashBytes_eq]
   decide +kernel
-theorem mailVersion_hash : mailVersion = Evm.hashBytes [49] := by decide +kernel
+theorem mailVersion_hash : mailVersion = Evm.hashBytes [49] := by
+  rw [Tactic.Keccak.hashBytes_eq]
+  decide +kernel
 theorem personTypeHash_hash : personTypeHash =
     Evm.hashBytes [80, 101, 114, 115, 111, 110, 40, 115, 116, 114, 105, 110, 103, 32, 110, 97, 109, 101, 44, 97,
       100, 100, 114, 101, 115, 115, 32, 119, 97, 108, 108, 101, 116, 41] := by
+  rw [Tactic.Keccak.hashBytes_eq]
   decide +kernel
 theorem mailTypeHash_hash : mailTypeHash =
     Evm.hashBytes [77, 97, 105, 108, 40, 80, 101, 114, 115, 111, 110, 32, 102, 114, 111, 109, 44, 80, 101, 114,
       115, 111, 110, 32, 116, 111, 44, 115, 116, 114, 105, 110, 103, 32, 99, 111, 110, 116, 101, 110,
       116, 115, 41, 80, 101, 114, 115, 111, 110, 40, 115, 116, 114, 105, 110, 103, 32, 110, 97, 109,
       101, 44, 97, 100, 100, 114, 101, 115, 115, 32, 119, 97, 108, 108, 101, 116, 41] := by
+  rw [Tactic.Keccak.hashBytes_eq]
   decide +kernel
-theorem cowName_hash : cowName = Evm.hashBytes [67, 111, 119] := by decide +kernel
-theorem bobName_hash : bobName = Evm.hashBytes [66, 111, 98] := by decide +kernel
+theorem cowName_hash : cowName = Evm.hashBytes [67, 111, 119] := by
+  rw [Tactic.Keccak.hashBytes_eq]
+  decide +kernel
+theorem bobName_hash : bobName = Evm.hashBytes [66, 111, 98] := by
+  rw [Tactic.Keccak.hashBytes_eq]
+  decide +kernel
 theorem helloHash_hash : helloHash =
     Evm.hashBytes [72, 101, 108, 108, 111, 44, 32, 66, 111, 98, 33] := by
+  rw [Tactic.Keccak.hashBytes_eq]
   decide +kernel
 
 /-! ## The hashes -/
@@ -99,14 +110,18 @@ def mailDigestWord : Word := eip712DigestOf mailSeparatorWord mailStructWord
 
 theorem mailSeparator_value :
     mailSeparatorWord = Word.ofNatModulo 0xf2cee375fa42b42143804025fc449deafd50cc031ca257e0b194a650a912090f := by
+  rw [mailSeparatorWord, domainSeparator, Tactic.Keccak.hashBytes_eq]
   decide +kernel
 
 theorem mailStruct_value :
     mailStructWord = Word.ofNatModulo 0xc52c0ee5d84264471806290a3f2c4cecfc5490626bf912d01f240d7a274b371e := by
+  simp only [mailStructWord, mailHash, personHash, Tactic.Keccak.hashBytes_eq]
   decide +kernel
 
 theorem mailDigest_value :
     mailDigestWord = Word.ofNatModulo 0xbe609aee343fb3c4b28e1df9e632fca64fcfaede20f02e86244efddf30957bd2 := by
+  simp only [mailDigestWord, eip712DigestOf, mailSeparatorWord, domainSeparator, mailStructWord, mailHash,
+    personHash, Tactic.Keccak.hashBytes_eq]
   decide +kernel
 
 /-! ## The states -/

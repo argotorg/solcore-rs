@@ -228,7 +228,9 @@ private def selector (base label go : Ident) (m : Load.ContractMethod) : Command
   let digest := (Evm.hashBytes m.signature.toUTF8.data.toList).val
   let hashBytes := field label `signature_hash
   elabCommand (← `(theorem $hashBytes : Evm.hashBytes ($signature).toUTF8.data.toList =
-      Word.ofNatModulo $(Syntax.mkNumLit (toString digest)) := by decide +kernel))
+      Word.ofNatModulo $(Syntax.mkNumLit (toString digest)) := by
+    rw [$(mkCIdent ``Tactic.Keccak.hashBytes_eq):term]
+    decide +kernel))
   elabCommand (← `(theorem $hash : methodSelector $nameBytes $argsBytes = $word := by
     rw [methodSelector, $(field label `signature_eq):term, $hashBytes:term]
     decide +kernel))
