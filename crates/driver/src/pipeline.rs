@@ -26,10 +26,15 @@ pub(crate) fn run_compiler() {
         .next()
         .unwrap_or_else(|| OsString::from("solcore-driver"));
     let program = program.to_string_lossy();
-    let raw_args = raw_args.collect::<Vec<_>>();
-    let is_prove = raw_args.first().is_some_and(|arg| arg == "prove");
-    let (args, proof_build) = match parse_args(raw_args) {
+    let (args, proof_build) = match parse_args(raw_args.collect()) {
         Ok(ParsedArgs::Run(args)) => (*args, None),
+        Ok(ParsedArgs::Project(command, path)) => {
+            if let Err(message) = crate::project::create(command, &path) {
+                eprintln!("{message}");
+                std::process::exit(1);
+            }
+            return;
+        }
         Ok(ParsedArgs::Prove(options)) => match ProofBuild::configure(options) {
             Ok(ProveTarget::Program(args, proof_build)) => (*args, Some(proof_build)),
             Ok(ProveTarget::Std(std_root, proof_build)) => match proof_build.run_std(&std_root) {
@@ -52,6 +57,10 @@ pub(crate) fn run_compiler() {
             print!("{}", help_text(program.as_ref()));
             return;
         }
+        Ok(ParsedArgs::ProjectHelp(command)) => {
+            print!("{}", command.help(&program));
+            return;
+        }
         Ok(ParsedArgs::ProveHelp) => {
             print!("{}", prove_help_text(program.as_ref()));
             return;
@@ -62,13 +71,7 @@ pub(crate) fn run_compiler() {
         }
         Err(message) => {
             eprintln!("{message}");
-            if is_prove {
-                eprintln!(
-                    "usage: {program} prove [OPTIONS]\ntry `{program} prove --help` for more information"
-                );
-            } else {
-                eprintln!("{}", usage_text(program.as_ref()));
-            }
+            eprintln!("{}", usage_text(&program, env::args_os().nth(1).as_deref()));
             std::process::exit(2);
         }
     };

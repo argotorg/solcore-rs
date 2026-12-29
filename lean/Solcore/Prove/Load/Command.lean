@@ -265,9 +265,9 @@ structure Loaded where
   ids : Array (Name × Name)
   /-- Source root or document directory for diagnostics. -/
   documentDir : Option System.FilePath := none
-  /-- The document it was read from, which a later document's labels read again for its bodies
-  (`programOf`). -/
-  documentPath : Option System.FilePath := none
+  /-- The checked SAIL text from which `programOf` recovers the bodies for a later document's
+  labels. The prelude has its own document. -/
+  documentText : Option String := none
 
 initialize libraries : SimplePersistentEnvExtension Loaded (Array Loaded) ←
   registerSimplePersistentEnvExtension {
@@ -515,34 +515,33 @@ def addFragment (namespaceName : Name) (fragment : Fragment) (base : Option Load
     under
     ids }
 
-/-- Common entry point for program producers. The optional catalog is carried only for
+/-- Common entry point for program producers. The optional catalog and text are carried only for
 subsequent SAIL reads. Diagnostic roots and origins do not enter the proof-facing nodes. -/
 def publish (id : Ident) (fragment : Fragment) (base : Option Loaded)
     (directory : Option System.FilePath := none) (sailCatalog : Option Catalog := none)
-    (documentPath : Option System.FilePath := none) :
+    (documentText : Option String := none) :
     CommandElabM Unit := do
   let namespaceName := (← getCurrNamespace) ++ id.getId
   let entry ← liftTermElabM (addFragment namespaceName fragment base)
-  modifyEnv (libraries.addEntry · { entry with documentDir := directory, sailCatalog, documentPath })
+  modifyEnv (libraries.addEntry · { entry with documentDir := directory, sailCatalog, documentText })
 
 def register (id : Ident) (library : Library) (base : Option Loaded)
-    (documentDir : Option System.FilePath := none) (documentPath : Option System.FilePath := none) :
+    (documentDir : Option System.FilePath := none) (documentText : Option String := none) :
     CommandElabM Unit :=
-  publish id (.ofLibrary library) base documentDir (some library.catalog) documentPath
+  publish id (.ofLibrary library) base documentDir (some library.catalog) documentText
 
 /-- The checked document and the imported library it extends. -/
 structure Document where
   library : Library
   base : Loaded
   directory : Option System.FilePath
-  path : Option System.FilePath := none
+  text : String
 
 def Document.register (doc : Document) (id : Ident) : CommandElabM Unit :=
-  Load.register id doc.library (some doc.base) doc.directory doc.path
+  Load.register id doc.library (some doc.base) doc.directory (some doc.text)
 
-/-- The executable program of a loaded library, for its labels to run on: the registry keeps no
-bodies, so each library under it, the lowest first, and then itself, is read again from its
-document, and checked to be the reading registered. -/
+/-- The executable program on which a later document's labels run. Start with `readPrelude`
+and read the libraries above it from their registered text, checking each hash and name. -/
 def programOf (base : Loaded) : CommandElabM SourceSemantics.Program := do
   let state := libraries.getState (← getEnv)
   let mut program : SourceSemantics.Program := ⟨⟨[], [], [], [], [], []⟩, [], []⟩
@@ -557,15 +556,14 @@ def programOf (base : Loaded) : CommandElabM SourceSemantics.Program := do
       | .error (.bad message) | .error (.form message) =>
           throwError "library {entry.library.name}, read again for a label: {message}"
     let library ← if entry.library.name == preludeName then read readPrelude else
-      let some path := entry.documentPath
-        | throwError "library {entry.library.name} has no document to read again for a label"
-      let text ← IO.FS.readFile path
+      let some text := entry.documentText
+        | throwError "library {entry.library.name} has no document text for a label"
       let json ← match Json.parse text with
         | .ok json => pure json
-        | .error error => throwError "{path}: {error}"
+        | .error error => throwError "library {entry.library.name}'s document: {error}"
       let digest := Digest.document json
       unless digest == entry.library.hash do
-        throwError "library {entry.library.name}'s document {path} has digest {digest}; \
+        throwError "library {entry.library.name}'s document has digest {digest}; \
           it was loaded at {entry.library.hash}"
       read (readLibraryWithLabels program lower json)
     unless library.hash == entry.library.hash &&
@@ -634,7 +632,7 @@ def readDocument (path hash : TSyntax `str) : CommandElabM Document := do
   let first ← ofD (readLibrary (some lower) json)
   let library ← if first.labelRequests.isEmpty then pure first else
     ofD (resolveLabels (← programOf base) (some lower) json first)
-  return ⟨library, base, (directory / path.getString).parent, some (directory / path.getString)⟩
+  return ⟨library, base, (directory / path.getString).parent, text⟩
 
 def load (id : Ident) (path hash : TSyntax `str) : CommandElabM Unit := do
   (← readDocument path hash).register id

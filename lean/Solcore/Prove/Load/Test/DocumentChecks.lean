@@ -177,30 +177,43 @@ solcore_load Edited from "fixtures/edited/edited.sail.json"
 solcore_load Primitive from "fixtures/edited/primitive.sail.json"
   hash "aed986d831f166597485fd2717a1b89f44825d7429fec697b38c22403d8ab5b4"
 
-/-! A library read again from its document, for a label, is the one loaded: here its document
-was replaced after its loading by one whose header states the same hash. -/
+/-! A later document's labels get the loaded program from the registered text, even when
+the document's directory does not exist. -/
 
-open Lean Elab Command in
-elab "load_then_replace " id:ident " from " path:str " hash " hash:str " by " other:str : command => do
-  let doc ← Load.readDocument path hash
-  let directory := (System.FilePath.mk (← getFileName)).parent.getD "."
-  { doc with path := some (directory / other.getString) }.register id
+open Lean Elab Command
 
-load_then_replace Honest from "fixtures/edited/honest.sail.json"
+local elab "check_label_program " id:ident " from " path:str &" hash " hash:str
+    changed:(&" with_other_text")? : command =>
+  withoutModifyingEnv do
+    let doc ← Load.readDocument path hash
+    let missing : System.FilePath := documentPath% "fixtures/edited/missing"
+    if ← missing.pathExists then throwError "expected {missing} to be absent"
+    let doc := { doc with directory := some missing }
+    if changed.isSome then
+      let text ← IO.FS.readFile (documentPath% "fixtures/edited/reread.sail.json")
+      { doc with text }.register id
+    else
+      doc.register id
+    let name := (← getCurrNamespace) ++ id.getId
+    let some entry := (Load.libraries.getState (← getEnv)).find? (·.namespaceName == name)
+      | throwError "{name} is not loaded"
+    let program ← Load.programOf entry
+    let .ok prelude := readPrelude | throwError "could not read the prelude"
+    let expected := prelude.ownProgram.extend doc.library.ownProgram
+    unless program.functions.map (·.body.owner) == expected.functions.map (·.body.owner) &&
+        program.methods.map (·.id) == expected.methods.map (·.id) do
+      throwError "the program of {name} differs in its functions or methods"
+
+check_label_program Honest from "fixtures/edited/honest.sail.json"
   hash "a79ff8988635c646953e1be58b10a49b3fd56582b1cf7acda714d2cc75f2c016"
-  by "fixtures/edited/reread.sail.json"
 
-open Lean Elab Command in
-run_cmd do
-  let some honest := (Load.libraries.getState (← getEnv)).find? (·.namespaceName == (← getCurrNamespace) ++ `Honest)
-    | throwError "Honest is not loaded"
-  let refused ← try discard <| Load.programOf honest; pure none
-    catch error => pure (some (← error.toMessageData.toString))
-  let expected := "fixtures/edited/reread.sail.json has digest \
-    fffef518c410604828318f87b10b1e733565768652c91155cddd1dafe4126e09; it was loaded at \
-    a79ff8988635c646953e1be58b10a49b3fd56582b1cf7acda714d2cc75f2c016"
-  unless refused.any (fun message => (message.splitOn expected).length == 2 &&
-      message.startsWith "library main's document ") do
-    throwError "the replaced document is read again: {refused}"
+/-! The other text states the same hash in its header, but its digest differs. -/
+
+/--
+error: library main's document has digest fffef518c410604828318f87b10b1e733565768652c91155cddd1dafe4126e09; it was loaded at a79ff8988635c646953e1be58b10a49b3fd56582b1cf7acda714d2cc75f2c016
+-/
+#guard_msgs in
+check_label_program Changed from "fixtures/edited/honest.sail.json"
+  hash "a79ff8988635c646953e1be58b10a49b3fd56582b1cf7acda714d2cc75f2c016" with_other_text
 
 end Solcore.Prove.Load.Test.DocumentChecks

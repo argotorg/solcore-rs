@@ -16,9 +16,13 @@ the page and can be distributed as a standalone static site.
 
 ## Installation
 
-Release archives include the compiler, formatter and matching language server;
-Rust is not required to use them. If an archive is not yet available for your
-platform, [build from source](#build-and-test).
+Native archives include the Rust compiler, formatter, language server, std and
+the Lean library in `lean/`. The library modules needed for proofs and std's proofs
+are already built. You can use the archive without installing Rust. If your
+platform has no archive, [build from source](#build-and-test).
+
+`solcore prove` needs Lean and Lake at the pinned version. Install elan to have
+it select the toolchain from your project's `proofs/lean-toolchain`.
 
 ### macOS and Linux
 
@@ -68,7 +72,7 @@ platform, [build from source](#build-and-test).
    solcore-fmt --version
    ```
 
-   Keep `std/` beside the executables. To make the settings persist, add the
+   Keep `std/` and `lean/` beside the executables. To make the settings persist, add the
    `SOLCORE_PATH` and `PATH` exports to `~/.zshrc` or `~/.bashrc`, replacing
    `$release` with the actual extracted directory name. Restart your terminal
    and editor after changing these settings.
@@ -166,11 +170,21 @@ cargo run -p solcore-driver -- tests/e2e/00answer/main.sol --emit-evm --optimize
 
 ## Prove a contract
 
-Start with the [proof project template](examples/template/). `solcore prove` generates SAIL
-documents and Lean loaders, copies std's laws, then builds and checks the project's proofs
-with [the Lean library](lean/). The [tutorial](docs/proving.md) proves what a small
-contract's methods do, an invariant over two of them, and a transaction through the
-contract's dispatcher. Build the Lean library from `lean/` using its [build instructions](lean/README.md#build-and-test).
+Create a [proof project](examples/template/) and check the example contract.
+
+```sh
+solcore new my-project
+cd my-project
+solcore prove
+```
+
+With the pinned toolchain installed, the first check usually takes well under
+a minute with a native release archive. In a source checkout, allow about
+twenty minutes for the first build of the Lean library and std's proofs.
+
+Use `solcore init` in an existing directory. The [tutorial](docs/proving.md)
+shows how to prove what a contract's methods do, an invariant over two of them,
+and a transaction through the dispatcher.
 
 ## Formatting Solcore
 

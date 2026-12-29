@@ -54,9 +54,8 @@ impl Generated {
     }
 }
 
-/// Lake's and the driver's output in `<std_root>/proofs` and in the copy: the build, the
-/// generated loader and the Lake manifest. The copy leaves out the source's and never touches
-/// its own (its loader is written after the copy).
+/// The source copy skips Lake's output and the generated loader. The driver writes
+/// the project's loader and copies a missing build separately.
 const STD_PROOFS_OUTPUT: [&str; 3] = [".lake", ".solcore", "lake-manifest.json"];
 
 /// What `solcore prove` compiles before it writes the proofs' generated files.
@@ -145,6 +144,18 @@ impl ProofBuild {
         eprintln!("solcore prove: {written} files written");
 
         check_toolchain(&copy, &self.dir)?;
+        let build = source.join(".lake/build");
+        match seed_std_build(&build, &copy) {
+            Ok(true) => eprintln!(
+                "solcore prove: copied std's built proofs from `{}`",
+                build.display()
+            ),
+            Ok(false) => {}
+            Err(err) => eprintln!(
+                "solcore prove: could not copy std's built proofs from `{}`: {err}. Lake can build them from source.",
+                build.display()
+            ),
+        }
         self.check(Generated::Project, std_root)
     }
 
@@ -403,7 +414,12 @@ impl ProofBuild {
 
     fn lake_error(&self, err: io::Error) -> String {
         if err.kind() == io::ErrorKind::NotFound {
-            "could not find `lake` on PATH".to_owned()
+            let pin = fs::read_to_string(self.dir.join("lean-toolchain"))
+                .map(|s| format!("`{}` from `lean-toolchain`", s.trim()))
+                .unwrap_or_else(|_| "the Lean toolchain".to_owned());
+            format!(
+                "could not find `lake` on PATH\nInstall elan. It installs {pin}, including Lake."
+            )
         } else {
             format!("failed to run `lake` in `{}`: {err}", self.dir.display())
         }
@@ -626,6 +642,39 @@ fn check_toolchain(copy: &Path, proof_dir: &Path) -> Result<(), String> {
 fn copy_std_proofs(source: &Path, copy: &Path) -> io::Result<usize> {
     ensure_generated_dir(copy)?;
     copy_dir(source, copy, true)
+}
+
+/// Lake checks the cache against its traces and rebuilds mismatches, so the driver
+/// needs no version check.
+fn seed_std_build(source: &Path, copy: &Path) -> io::Result<bool> {
+    const STAGING: &str = ".solcore-build";
+    let lake = copy.join(".lake");
+    let staging = lake.join(STAGING);
+    let build = lake.join("build");
+    if !staging.try_exists()? && (build.try_exists()? || !source.try_exists()?) {
+        return Ok(false);
+    }
+    ensure_generated_dir(&lake)?;
+
+    // Serialize cleanup and copying on a file in the project, never in std.
+    let lock = fs::File::open(copy.join("lean-toolchain"))?;
+    lock.lock()?;
+    if staging.try_exists()? {
+        fs::remove_dir_all(&staging)?;
+    }
+    if build.try_exists()? || !source.try_exists()? {
+        return Ok(false);
+    }
+
+    let temp = tempfile::Builder::new()
+        .prefix(STAGING)
+        .rand_bytes(0)
+        .tempdir_in(&lake)?;
+    copy_dir(source, temp.path(), false)?;
+    // Lake may have created an empty build during the copy. Use tempfile's
+    // no-replace rename and keep the TempDir alive for cleanup on failure.
+    tempfile::TempPath::try_from_path(temp.path())?.persist_noclobber(build)?;
+    Ok(true)
 }
 
 fn copy_dir(source: &Path, target: &Path, top: bool) -> io::Result<usize> {
@@ -1123,6 +1172,28 @@ mod tests {
         ] {
             assert!(error.contains(&part), "{error}");
         }
+    }
+
+    #[test]
+    fn std_build_copy_keeps_an_empty_build_and_clears_interrupted_copies() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("std/proofs/.lake/build");
+        let copy = dir.path().join("StdProofs");
+        let lake = copy.join(".lake");
+        let staging = lake.join(".solcore-build");
+        fs::create_dir_all(&staging).unwrap();
+        fs::write(copy.join("lean-toolchain"), "toolchain").unwrap();
+        fs::write(staging.join("partial"), "partial").unwrap();
+        assert!(!seed_std_build(&source, &copy).unwrap());
+        assert!(!staging.exists());
+        assert!(!source.exists());
+
+        fs::create_dir_all(&source).unwrap();
+        fs::write(source.join("trace"), "std").unwrap();
+        let build = lake.join("build");
+        fs::create_dir(&build).unwrap();
+        assert!(!seed_std_build(&source, &copy).unwrap());
+        assert!(fs::read_dir(build).unwrap().next().is_none());
     }
 
     #[test]
