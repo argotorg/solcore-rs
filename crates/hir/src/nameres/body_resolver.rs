@@ -137,6 +137,9 @@ impl<'db, 'a> BodyResolver<'db, 'a> {
             for pat in &arm.pats {
                 resolver.pat(body, *pat, &mut first_bindings);
             }
+            if let Some(guard) = arm.guard {
+                resolver.expr(body, guard);
+            }
             for stmt in &arm.body {
                 resolver.stmt(body, *stmt);
             }

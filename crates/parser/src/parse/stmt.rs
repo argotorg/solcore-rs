@@ -232,10 +232,16 @@ where
             .delimited_by(just(Token::LBrace), just(Token::RBrace))
             .boxed();
 
+        let guard = when_kw_parser()
+            .then(parsed_expr_parser().delimited_by(just(Token::LParen), just(Token::RParen)))
+            .map(|(kw, expr)| ParsedGuard { kw, expr })
+            .boxed();
+
         let case_arm = just(Token::Case)
             .ignore_then(parsed_pat_parser())
+            .then(guard.clone().or_not())
             .then(arm_body.clone())
-            .map_with(|(pat, body), e| (e.span(), pat, body))
+            .map_with(|((pat, guard), body), e| (e.span(), pat, guard, body))
             .boxed();
 
         // As for a `case` arm, the span of the arm covers the keyword and the
@@ -243,6 +249,16 @@ where
         // the keyword.
         let default_arm = just(Token::Default)
             .map_with(|_, e| e.span())
+            .then(guard.or_not())
+            .validate(|(span, guard), _, emitter| {
+                if let Some(guard) = guard {
+                    emitter.emit(Rich::custom(
+                        guard.kw,
+                        "a `default` arm cannot have a guard; use `case _ when (...)` instead",
+                    ));
+                }
+                span
+            })
             .then(arm_body)
             .map_with(|(keyword, body), e| (e.span(), keyword, body))
             .boxed();
@@ -299,7 +315,7 @@ where
                 let arity = scrutinees.len();
                 let mut arms =
                     Vec::with_capacity(case_arms.len() + usize::from(default_arm.is_some()));
-                for (span, pat, body) in case_arms {
+                for (span, pat, guard, body) in case_arms {
                     let pats = if arity > 1 {
                         match pat {
                             ParsedPat {
@@ -320,7 +336,12 @@ where
                             ),
                         ));
                     }
-                    arms.push(ParsedMatchArm { span, pats, body });
+                    arms.push(ParsedMatchArm {
+                        span,
+                        pats,
+                        guard,
+                        body,
+                    });
                 }
 
                 if let Some((span, keyword, body)) = default_arm {
@@ -330,7 +351,12 @@ where
                             kind: ParsedPatKind::Wildcard,
                         })
                         .collect();
-                    arms.push(ParsedMatchArm { span, pats, body });
+                    arms.push(ParsedMatchArm {
+                        span,
+                        pats,
+                        guard: None,
+                        body,
+                    });
                 }
 
                 ParsedStmt {

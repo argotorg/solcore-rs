@@ -1,0 +1,28 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/match_guard_coverage/main.sol
+---
+error[SC0302]: non-exhaustive pattern match
+  --> /main/main.sol:12:12
+   |
+11 | function onlyGuarded(x: Option) returns (uint256) {
+12 |     match (x) {
+   |            ^ non-exhaustive match
+13 |         case Option.Some(v) when (v > 0) {
+   |
+   = note: missing case: Option.Some(_)
+   = note: help: add a clause that covers the missing case
+---
+
+warning[SC0303]: unreachable match arm
+  --> /main/main.sol:43:9
+   |
+42 |           }
+43 | /         case Option.Some(w) {
+44 | |             return w;
+45 | |         }
+   | |_________^ this arm is unreachable
+46 |           case Option.None {
+   |
+   = note: this arm is covered by previous match arms

@@ -116,6 +116,7 @@ impl<'db> Driver<'db> {
                     Some(MonoArm {
                         span,
                         pats: vec![pat],
+                        guard: None,
                         body: vec![MonoStmt {
                             span,
                             kind: MonoStmtKind::Return(Some(expr)),
@@ -159,6 +160,7 @@ impl<'db> Driver<'db> {
                     Some(MonoArm {
                         span,
                         pats: vec![pat],
+                        guard: None,
                         body: vec![MonoStmt {
                             span,
                             kind: MonoStmtKind::Return(Some(expr)),

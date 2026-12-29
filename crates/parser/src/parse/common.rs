@@ -110,6 +110,7 @@ contextual_keyword_parser!(interface_kw_parser, "interface");
 contextual_keyword_parser!(satisfies_kw_parser, "satisfies");
 contextual_keyword_parser!(mapping_kw_parser, "mapping");
 contextual_keyword_parser!(while_kw_parser, "while");
+contextual_keyword_parser!(when_kw_parser, "when");
 contextual_keyword_parser!(unchecked_kw_parser, "unchecked");
 contextual_keyword_parser!(new_kw_parser, "new");
 

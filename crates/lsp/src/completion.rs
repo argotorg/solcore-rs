@@ -34,6 +34,7 @@ const KEYWORDS: &[&str] = &[
     "else",
     "for",
     "while",
+    "when",
     "switch",
     "type",
     "case",

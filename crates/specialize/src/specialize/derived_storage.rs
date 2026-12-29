@@ -440,6 +440,7 @@ impl<'db> Driver<'db> {
                     arms: vec![MonoArm {
                         span,
                         pats: vec![slot_pat],
+                        guard: None,
                         body: vec![MonoStmt {
                             span,
                             kind: MonoStmtKind::Return(Some(result)),
