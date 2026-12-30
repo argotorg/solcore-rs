@@ -43,9 +43,16 @@ def wordLiteral? (ctor : Name) (v : Expr) : MetaM (Option Expr) := do
   let some n ← getNatValue? magnitude | return none
   return some (mkApp (mkConst ctor) (mkApp (mkConst ``Core.Word.ofNatModulo) (mkNatLit n)))
 
-/-- One step of `loadedTerm`: an expression it keeps, or its head in constructor form. -/
+/-- A byte written as a numeral, `(n : UInt8)`. -/
+def isByteNumeral (e : Expr) : Bool :=
+  e.isAppOfArity ``OfNat.ofNat 3 && (e.getArg! 0).isConstOf ``UInt8 && (e.getArg! 1).isRawNatLit
+
+/-- One step of `loadedTerm`: an expression it keeps, or its head in constructor form. A byte
+numeral is kept: its constructor form carries a proof of the bound, and a run's `simp` folds
+that form to a numeral of a numeral, which prints as `OfNat.ofNat 122`. -/
 def loadedStep (e : Expr) : MetaM TransformStep := do
-  if e.isLit || e.isFVar || keepsIdentity e || (← isType e) || (← isProof e) then return .done e
+  if e.isLit || e.isFVar || keepsIdentity e || isByteNumeral e || (← isType e) || (← isProof e) then
+    return .done e
   let v ← whnfHeadPred e (fun x => return !keepsIdentity x)
   if v.isLit || v.isFVar || keepsIdentity v then return .done v
   -- Assembly literals at the public word type, whatever the loader's `Fin` modulus spelling.
