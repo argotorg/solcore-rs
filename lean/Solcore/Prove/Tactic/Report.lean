@@ -345,17 +345,22 @@ structure RunText where
   alias : String
   config : String
   facts : Array String
+  factNames : Array Name
   program : Option String
 
 def RunText.ofSyntax (stx : Syntax) : RunText :=
   let text (s : Syntax) := (s.unsetTrailing.reprint.getD "").trimAscii.copy
-  let factsOf (s : Syntax) := if s.getNumArgs == 0 then #[] else s[1]!.getSepArgs.map text
-  if stx.getKind == ``solcoreStep then
-    { tactic := "solcore_step", alias := text stx[1]!, config := "", facts := factsOf stx[4]!,
+  let step := stx.getKind == ``solcoreStep
+  let list := if step then stx[4]! else stx[3]!
+  let args := if list.getNumArgs == 0 then #[] else list[1]!.getSepArgs
+  let facts := args.map text
+  let factNames := args.map fun arg => (Parser.Term.dropParens arg[2]!).getId
+  if step then
+    { tactic := "solcore_step", alias := text stx[1]!, config := "", facts, factNames,
       program := some (text stx[3]!) }
   else
     { tactic := "solcore_run", alias := text stx[2]!, config := text stx[1]!,
-      facts := factsOf stx[3]!, program := none }
+      facts, factNames, program := none }
 
 /-- The run with the fact `c` added. -/
 def RunText.withFact (r : RunText) (c : String) : String :=
@@ -501,7 +506,31 @@ private def freshName (lctx : LocalContext) (facts : Array String) : String := I
     unless (lctx.findFromUserName? c.toName).isSome || words.contains c do return c
   return "c_case"
 
-/-- What to write for a condition the run did not decide. -/
+/-- What to write when a hypothesis of the goal states the condition or its negation, up to
+reducible unfolding: to pass it, or, for one the run has among its facts, to state it in the
+form shown. -/
+private def conditionFact? (r : RunText) (before : Std.HashSet FVarId) (prop : Expr) :
+    MetaM (Option MessageData) := withNewMCtxDepth do
+  let prop := (← instantiateMVars prop).consumeMData
+  let neg := mkNot prop
+  let lctx ← getLCtx
+  let mut found : Option MessageData := none
+  for d in lctx do
+    Lean.Core.checkMaxHeartbeats "run report"
+    if d.isImplementationDetail || !before.contains d.fvarId || d.userName.hasMacroScopes then continue
+    let type := (← instantiateMVars d.type).consumeMData
+    unless type == prop || type == neg do
+      unless ← withReducible (isDefEq type prop <||> isDefEq type neg) do continue
+    let name := d.userName
+    unless (lctx.findFromUserName? name).map (·.fvarId) == some d.fvarId do continue
+    unless r.factNames.contains name do
+      found := some m!"To go on, pass the hypothesis `{name}` as a fact."
+      continue
+    return some m!"The run has `{name}` among its facts but does not decide this condition. \
+      To go on, state `{name}` in the form shown."
+  return found
+
+/-- What to write for a condition no hypothesis states. -/
 private def caseSplit (r : RunText) (before : Std.HashSet FVarId) (prop : Expr) :
     MetaM MessageData := do
   let pass := "To go on, pass it or its negation as a fact"
@@ -580,6 +609,8 @@ private def reportParts (r : RunText) (before : Std.HashSet FVarId) (statedFalse
       | .conditional =>
         ("the conditional expression", s!"{decided} its condition with the facts it had:")
       | _ => ("a condition", s!"{decided} this condition with the facts it had:")
+    if let some fact ← conditionFact? r before prop then
+      return m!"{header (w.text what)}\n{why}{indentExpr prop}\n{fact}"
     if let some note ← readNote prop then
       return m!"{header (w.text what)}{note}\nThe condition that waits on the read:\
         {indentExpr prop}"

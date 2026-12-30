@@ -82,6 +82,9 @@ theorem caller_clean (s : Evm.State) : AddressClean (Evm.caller s) := by
     exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) (Nat.mod_lt _ (by decide))
   exact (addressClean_iff _).mpr bound
 
+/-- A run uses this rule to decide the check in `address(0)`. -/
+@[solcore_eval] theorem addressClean_zero : AddressClean Word.zero = True := eq_true (by decide)
+
 section
 variable {p : Program} (ext : Sol.Std.program.Extends p)
 include ext

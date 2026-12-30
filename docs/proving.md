@@ -182,7 +182,8 @@ law, which `solcore_run` finds by itself. What it cannot know, you pass as facts
   `totalOf h.evm`, so the proof unfolds the premises first (`simp only [...] at ...`).
 - **The branch a law takes.** A checked operation's law returns `checkedResult fits v` (the value,
   or a `Panic(0x11)` revert), and `require`'s returns `guardedResult cond v selector`. Pass those
-  definitions and the premise that decides them (`fits`, `capped`).
+  definitions and the premise that decides them (`fits`, `capped`). `address(w)` and the read of
+  an `address` field check their word the same way, on `AddressClean w`.
 - **Your definitions** in the statement (`afterDeposit`, `totalOf`, ...), so both sides meet.
 - **Slot facts**: storage reads past a write need the two slots apart. `depositSlot who` is a
   Keccak hash, which the model does not compute, so `apart` is a premise; it holds unless the hash
@@ -260,8 +261,9 @@ same conditions is proved by applying the derived one, as `Vault/Outcomes.lean` 
 `Apart [(depositsSlot, Evm.caller s)]` where it takes `depositSlot (Evm.caller s) ≠ totalSlot`,
 a stronger premise that implies that one.
 
-It splits on `require`, comparisons and checked arithmetic, as in the Vault's methods, and on a
-`bool` parameter. At a read after a write to the same mapping, it can also split on whether the
+It splits on `require`, comparisons and checked arithmetic, as in the Vault's methods, on a
+`bool` parameter, and on whether the word read from an `address` field is a clean address
+(`AddressClean`). At a read after a write to the same mapping, it can also split on whether the
 two slots are equal. It refuses a run that stops anywhere else (a loop, a call with no law, a
 `match` over another value) with the term it stopped at. The search allows 64 steps on one path
 and `solcore.outcomes.maxSteps` steps over all paths (128 unless set). The command checks
@@ -295,7 +297,7 @@ on, in the run's own form. When the goal does not show the place or the cause, t
 
 | It stopped at | Write |
 | --- | --- |
-| A condition the run did not decide: an `if`, a `match` case, a loop's round, a law's result | The condition or its negation as a fact; `by_cases` gives both |
+| A condition the run did not decide: an `if`, a `match` case, a loop's round, a law's result | The hypothesis the report names, as a fact, in the form shown if the report asks for that. Otherwise the condition or its negation; `by_cases` gives both |
 | A call no law gives | A law of the callee (next section), passed as a fact or tagged `@[solcore_law]`, or what the matching laws it lists need |
 | A callee passed as a value | Its run as a premise, or `solcore_obtain_call` (section 12) |
 | A scrutinee not in constructor form | The part its cases test in constructor form, or `cases` before the run |

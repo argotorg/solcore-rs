@@ -34,6 +34,32 @@ example (n lo hi : Int) (h : Heap) :
   solcore_run Checked
 
 /--
+info: solcore_run Checked stopped at the `if` (std.sol, source statement 1 of checked).
+The run did not decide its condition with the facts it had:
+  n < lo
+To go on, pass the hypothesis `lower` as a fact.
+-/
+#guard_msgs (info, drop error) in
+example (n lo hi : Int) (h : Heap) (lower : ¬ n < lo) :
+    CallOutcome (applyFunction p Checked.instantiation [] [.integer n, .integer lo, .integer hi]) h
+      (.ok (.word (Word.ofIntModulo n))) h.evm := by
+  solcore_run Checked
+
+/-! The fact states the unfolded equation of a folded condition. -/
+
+/--
+info: solcore_step Checked stopped at a condition; the report did not find where in the body it is.
+The run did not decide this condition with the facts it had:
+  Runs.Clean x
+The run has `clean` among its facts but does not decide this condition. To go on, state `clean` in the form shown.
+-/
+#guard_msgs (info, drop error) in
+example (x : Word) (h : Heap) (a b : EvalM Value)
+    (clean : x.shiftRight (Word.ofNatModulo 160) = Word.zero) :
+    EvalM.outcome (if Runs.Clean x then a else b) h = none ∧ True := by
+  solcore_step Checked in p [clean]
+
+/--
 info: solcore_run Nonzero stopped at the `match`; the report did not find its place, and the earliest part of the body the goal names is (std.sol, source statement 1 of nonzero).
 The run did not decide which case it takes, which depends on:
   w = Word.zero
