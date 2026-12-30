@@ -27,6 +27,11 @@ structure HoldsString (mem : Nat → Evm.Byte) (ptr : Word) (bs : Evm.Bytes) : P
 def messageState (ptr : Word) (bs : Evm.Bytes) (s : Evm.State) : Evm.State :=
   { s with memorySize := Evm.expandedSize s.memorySize (ptr.val + 32 + bs.length) }
 
+/-- The bytes of a message given as text, as `require(cond, "text")` and `revertWithError("text")`
+revert with them: `messageBytes "no"` is `[110, 111]` by `rfl`. A statement can give a message
+this way where a derived one lists its bytes. -/
+def messageBytes (text : String) : Evm.Bytes := text.toUTF8.data.toList
+
 /-- `Error.Empty`, with its types as a body builds them. -/
 noncomputable abbrev errorEmpty : Value :=
   .constructed ⟨⟨Sol.Std.std.Error.id, 1⟩, [], [], .constructor (.declaration Sol.Std.std.Error.id)⟩ []

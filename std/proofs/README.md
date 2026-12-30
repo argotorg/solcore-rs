@@ -43,9 +43,13 @@ The arithmetic family is `Pure`, `Scalar`, `Comparison`, `Panic`, `Arithmetic` a
 such a message folded in a run, from a method's premise `FreeMemory s n`. For a method that
 passes a string message to `require` or `revertWithError`, use
 `solcore_outcomes … assuming [fun s => FreeMemory s n]`. Each message of 1 to 32 bytes takes
-64 of the `n` bytes. `MessageReverts` holds the reverts of `revertWithError` and
+64 of the `n` bytes. `Allocated` tracks how far the messages advance the free pointer.
+`solcore_entry` proves `FreeMemory` at `entryMemory s` from the bound `entryPtrMax`, and with
+`Allocated` the room for a unit or one-word result behind the messages, so an entry theorem
+states neither. `MessageReverts` holds the reverts of `revertWithError` and
 `require(false, _)` at a string message, and of
-`revertWithError` at `Error.Empty`. `Signatures` holds
+`revertWithError` at `Error.Empty`. `messageBytes "text"` is a message's bytes, for a statement
+that gives the message as text. `Signatures` holds
 method spellings and selectors. A selector's arguments are spelled through `MethodFields`:
 `solcore_fields_leaf`, `solcore_fields_pair` and `solcore_fields_tuple` build the arguments'
 package for `solcore_selector`.

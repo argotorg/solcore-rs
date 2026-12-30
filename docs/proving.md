@@ -293,15 +293,20 @@ can decide a split in advance, and a law that needs an instance finds it among t
 A method that passes a string message to `require` or `revertWithError` needs one. std writes
 the message at the free memory pointer, on the path that passes too, and its laws take
 `FreeMemory s n` (`StdProofs/Messages.lean`): the pointer is at least 96 and `n` more bytes fit
-below `2^256`. A message of 1 to 32 bytes takes 64 of them. `OutcomesTest/Guarded.lean` of
+below `2^256`. A message of 1 to 32 bytes takes 64 of them, and `n` must hold every message one
+path reaches: 128 for a method with two such `require`s. A larger `n` than the messages take is
+accepted. `OutcomesTest/Guarded.lean` of
 `tests/proofs/outcomes` derives a method that checks its argument with
 `require(amount != 0, "zero amount")`:
 `solcore_outcomes Sol.Main.guarded.Guarded.contract["add"] as Add assuming [fun s => FreeMemory s 64]`
 adds the revert with the message's bytes and the returning path, whose final state holds the
-message in memory. Without the premise the command stops at the message, and its report lists
-`an instance of FreeMemory h.evm ?n` and `64 ≤ ?n`. A law written by hand states the premise as
-an instance, `[FreeMemory h.evm 64]`, and section 9 says how an entry theorem gets it at the
-state a call enters with.
+message in memory. The statements list the message's bytes. `messageBytes "zero amount"`
+(`StdProofs/MessageReverts.lean`) is that list, so a theorem of your own can give the message as
+text and take the derived one as its proof. Without the premise the command stops at the
+message, and its report lists `an instance of FreeMemory h.evm ?n` and `64 ≤ ?n`. With too little
+room it stops at the message that does not fit, and the report shows the bound as `128 ≤ 64`. A
+law written by hand states the premise as an instance, `[FreeMemory h.evm 64]`, and section 9 says
+how an entry theorem gets it at the state a call enters with.
 
 ### When the run stops
 
@@ -532,6 +537,15 @@ free memory pointer. For a final state you defined, state it and tag it:
 Without such a lemma, `solcore_entry` says so and the entry theorem takes the room as a premise
 `outputSpace`.
 
+A method that writes a string message moves the free memory pointer, and its theorem takes
+`FreeMemory s n` (section 6). `solcore_entry` proves that premise at `entryMemory s` from
+`entryPtrMax`, and from the same bound the room for a `()` or one-word result behind the
+messages, so the entry theorem states neither. `OutcomesTest/Guarded.lean` of
+`tests/proofs/outcomes` lifts both paths of its `add`:
+`solcore_entry GuardedEntry["add"] using Add.returns as add_entry` takes `amount ≠ Word.zero`, the
+addition's bound, `wire` and `zero`, and the revert's entry theorem takes `amount = Word.zero`,
+`wire` and `zero`.
+
 `solcore_prepare_entry` builds each row's ABI codec, `VaultEntry.Methods.m.Codec`, from the row's
 dictionary. Its static arguments may be of the one-word types `bool`, `uint8` to `uint256`, `int8`
 to `int256`, `address`, `bytes4` and `bytes32`, or one tuple parameter of them; for a row it does
@@ -559,6 +573,7 @@ returns a tuple reaches dispatch through the compiler's adapter, which wraps it 
 `solcore_dispatch_adapter` lifts the method's theorem to the adapter. A lemma tagged
 `solcore_entry_premise` can prove a method's memory premise at `entryMemory s` using
 `entryMemory_freePtr` and the bounds on `entryPtr s`. The entry theorem then omits that premise.
+When `solcore_entry` cannot show a premise there, its error prints the premise.
 
 ## 10. Loops
 
