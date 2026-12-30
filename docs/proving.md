@@ -588,7 +588,11 @@ example (amount : Word) (s : Evm.State) :
 ```
 
 Rewrite with these lemmas before a closing `rfl`: a bare `rfl` between the storage of two such
-states can make Lean's kernel use all the memory it is given.
+states can make Lean's kernel use all the memory it is given. The same can happen at any step Lean
+accepts by unfolding definitions (`rfl`, `change`, `show`, an `exact` whose term has another form
+of the goal) when the step holds a term that reads memory, such as `freePtr s`. `generalize` does
+not prevent it: the finished proof holds the term again. Prove the step for a variable (a lemma, or
+a `have` with a parameter) and apply it to the term, or rewrite with an equation.
 
 The output's encoding needs room in memory, so the entry needs to know the method leaves the
 free memory pointer. For a final state you defined, state it and tag it:
