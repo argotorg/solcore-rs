@@ -2,7 +2,9 @@ import Vault.Methods
 
 /-! A vault that starts capped stays capped through successful deposits and withdrawals.
 Each call may come from any caller and starts with the storage the previous call left.
-On each call the caller's deposit slot must differ from the total and cap slots. -/
+On each call the caller's deposit slot must differ from the total and cap slots.
+The constructor's body, derived by `solcore_outcomes`, leaves a capped vault on storage whose
+total is zero. -/
 
 open Solcore Solcore.Prove
 
@@ -99,5 +101,22 @@ theorem capped_reachable {start s : Evm.State} (init : Capped start) (reach : Re
     | deposit e amount _ notCap _ _ capped _ => exact deposit_keeps e amount notCap capped
     | withdraw e amount same notCap _ _ fits =>
       exact withdraw_keeps e amount notCap (Capped.of_storage_eq same inv) fits
+
+/-! `capped_reachable` starts from a capped vault, and the constructor makes one. -/
+
+solcore_outcomes Sol.Main.main.Vault.constructor.definition as Construct
+
+/-- The constructor's body writes the cap and nothing else, so on storage whose total is zero it
+leaves the vault capped. -/
+theorem constructed_capped (s : Evm.State) (fresh : totalOf s = Word.zero) :
+    Capped (Construct.final s) := by
+  unfold Capped Construct.final totalOf capOf at *
+  rw [storage_same, storage_other _ _ _ _ (Ne.symm cap_ne_total), fresh]
+  decide
+
+/-- Every state reached from the one the constructor's body leaves is capped. -/
+theorem capped_after_constructor {s s' : Evm.State} (fresh : totalOf s = Word.zero)
+    (reach : Reachable (Construct.final s) s') : Capped s' :=
+  capped_reachable (constructed_capped s fresh) reach
 
 end Vault

@@ -641,7 +641,8 @@ check_tutorial() (
         status=$?; [[ $status == 1 ]] || exit "$status"
     fi
     local -a theorems=(deposit_returns deposit_overflow deposit_past_cap withdraw_returns withdraw_low
-        totalDeposits_returns capped_reachable Step.runs deposit_entry withdraw_low_entry totalDeposits_entry)
+        totalDeposits_returns capped_reachable Step.runs Construct.returns constructed_capped
+        capped_after_constructor deposit_entry withdraw_low_entry totalDeposits_entry)
     {
         echo 'import Vault'
         printf '#print axioms Vault.%s\n' "${theorems[@]}"

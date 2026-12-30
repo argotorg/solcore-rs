@@ -264,9 +264,10 @@ a stronger premise that implies that one.
 It splits on `require`, comparisons and checked arithmetic, as in the Vault's methods, on a
 `bool` parameter, and on whether the word read from an `address` field is a clean address
 (`AddressClean`). At a read after a write to the same mapping, it can also split on whether the
-two slots are equal. It refuses a run that stops anywhere else (a loop, a call with no law, a
-`match` over another value) and says which piece the run waits on and what to write to go on, in
-the words of a run's report (below). `set_option solcore.outcomes.stopTerm true` adds the whole
+two slots are equal. It refuses a run that stops anywhere else (a loop, an assembly block, a call
+with no law, a `match` over another value) and says which piece the run waits on and what to
+write to go on, in the words of a run's report (below).
+`set_option solcore.outcomes.stopTerm true` adds the whole
 term it stopped at. `using [facts]` at the end of the command passes facts to the run, as the
 list after `solcore_run`'s alias does. The search allows 64 steps on one path
 and `solcore.outcomes.maxSteps` steps over all paths (128 unless set). The command checks
@@ -331,6 +332,7 @@ on, in the run's own form. When the goal does not show the place or the cause, t
 | A callee passed as a value | Its run as a premise, or `solcore_obtain_call` (section 12) |
 | A scrutinee not in constructor form | The part its cases test in constructor form, or `cases` before the run |
 | A loop | The loop's law, then `rw` by it (section 10) |
+| An assembly block | The law of the function that holds the block, proved by `solcore_opcode` (section 12) |
 | A storage read past a write | The two slots apart, in the direction the read meets them, or equal |
 | The end, with part of the statement or `False` left | The definitions your statement uses, or a corrected statement |
 
@@ -457,6 +459,33 @@ theorem capped_reachable {start s : Evm.State} (init : Capped start) (reach : Re
     | withdraw e amount same notCap _ _ fits =>
       exact withdraw_keeps e amount notCap (Capped.of_storage_eq same inv) fits
 ```
+
+`capped_reachable` starts from a capped vault, and the constructor makes one. A constructor is
+loaded as a function of its own, `Sol.Main.main.Vault.constructor.definition`, and
+`solcore_outcomes` derives its body's paths as it does a method's. `Construct.returns` says the
+body returns from every state `s` into `Construct.final s`, and `constructed_capped` reads the
+bound there.
+
+```lean
+solcore_outcomes Sol.Main.main.Vault.constructor.definition as Construct
+
+/-- The constructor's body writes the cap and nothing else, so on storage whose total is zero it
+leaves the vault capped. -/
+theorem constructed_capped (s : Evm.State) (fresh : totalOf s = Word.zero) :
+    Capped (Construct.final s) := by
+  unfold Capped Construct.final totalOf capOf at *
+  rw [storage_same, storage_other _ _ _ _ (Ne.symm cap_ne_total), fresh]
+  decide
+```
+
+These theorems are about the constructor's body, as a method's are about its body, and `fresh` is
+a premise. The creation code around the body is generated assembly: it rejects value sent with
+the deployment unless the constructor is `payable`, decodes the constructor's arguments from the
+end of the code, calls the body and returns the contract's code. No command derives its
+outcomes. So nothing here proves that a deployment starts the body on empty storage, or that it
+installs the code the entry theorems of the next section are about. A constructor with an
+argument and a `require` derives the same way, as `OutcomesTest/Seeded.lean` of
+`tests/proofs/outcomes` does.
 
 ## 9. An entry theorem
 
@@ -687,8 +716,15 @@ The header of [Tactic.lean](../lean/Solcore/Prove/Tactic.lean) lists the files i
 | `solcore_field` | std's `StdProofs/Field.lean` |
 | `solcore_prepare_entry`, `solcore_entry_frame`, `solcore_entry` | std's `StdProofs/Entry/Prepare.lean`, `StdProofs/Entry/Codec.lean` and `StdProofs/Entry/Command.lean`, over [Project/Entry](../lean/Solcore/Prove/Project/Entry/) |
 
-Two more tactics appear in std's proofs. `solcore_opcode A fuel n` proves the law of a wrapper
-around an EVM opcode by running its assembly with `n` steps of Yul fuel (`Tactic/Opcode.lean`).
+Two more tactics appear in std's proofs. `solcore_opcode A fuel n [facts]` proves a law of a
+function that holds assembly, prepared as `A` by `solcore_prepare`, such as a wrapper around an
+EVM opcode, where `solcore_run` and `solcore_outcomes` stop at the block
+(`Tactic/Opcode.lean`). It is a `solcore_run` with the facts
+that run the function's assembly blocks at the Yul fuel `n`, so it takes facts as a run does: a
+callee's law, or an opcode's transition where the run leaves one symbolic. A call of a Yul
+function and a taken round of a Yul loop each take one unit of fuel, and opcodes take none: a
+block without either runs at 0. std's `StdProofs/Opcodes` proves the wrappers of `std.opcodes`
+this way.
 `solcore_obtain_call w preserving prior as ⟨r, k, eqn, post⟩` uses a witness `w` (a `CallFrom`)
 for a call the caller has reached, such as a callee passed as a value (`Tactic/Callback.lean`).
 `prior` says the caller's cells extend the witness's. It gives the call's result `r`, the heap `k`

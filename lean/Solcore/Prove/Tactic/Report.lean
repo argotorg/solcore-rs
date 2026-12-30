@@ -691,6 +691,19 @@ private def callText (action outcome : Expr) (x? : Option Name) (forOutcomes : B
     run applies one only when it shows what the law needs. Under each, what the report did not \
     find among the hypotheses:\n{listed}\nTo go on, {advice}{hint}"
 
+/-- Whether `e` runs an assembly block: `(evalStatementForm frame (.assembly _ _)).outcome h`. -/
+private def runsAssembly (e : Expr) : Bool :=
+  e.isAppOfArity ``EvalM.outcome 3 &&
+    e.appFn!.appArg!.isAppOfArity ``evalStatementForm 2 &&
+    e.appFn!.appArg!.appArg!.isAppOf ``StatementForm.assembly
+
+/-- What to write for an assembly block in the body prepared as `alias`. -/
+private def assemblyText (alias : String) : MessageData :=
+  m!"A run does not go through an assembly block. To go on, state the law of the function that \
+    holds the block and prove it with `solcore_opcode`, which runs its assembly blocks with `n` \
+    steps of Yul fuel and takes facts as a run does (docs/proving.md, section 12):\n  \
+    solcore_opcode {alias} fuel n [facts]"
+
 /-- The loop's source node, when found, and the report with its `solcore_loop` line. -/
 private def loopText (alias : String) (action : Expr) :
     MetaM (Option (Name × Nat × String) × MessageData) := do
@@ -830,6 +843,8 @@ private def reportParts (r : RunText) (before : Std.HashSet FVarId) (statedFalse
       | none => guessWhere
     return m!"{header (w.text "the loop")}\n{text}"
   | .other term _ =>
+    if runsAssembly term then
+      return m!"{header ((← guessWhere).text "an assembly block")}\n{assemblyText r.alias}"
     let note := (← readNote term).getD .nil
     return m!"{header ((← guessWhere).text "a term it does not reduce")}\nThe term is\
       {indentExpr term}{note}"
@@ -881,7 +896,9 @@ def reportOutcome (alias : String) (e : Expr) : MetaM (Except String MessageData
         return .ok m!"The run does not reduce a `match`: {which} not in constructor form:\n\
           {lines values}\nTo go on, pass a fact that puts it in constructor form with \
           `using [...]`."
-      | .other term _ => return .ok m!"The run does not reduce this term:{indentExpr term}"
+      | .other term _ =>
+        if runsAssembly term then return .ok (assemblyText alias)
+        return .ok m!"The run does not reduce this term:{indentExpr term}"
   catch _ => return .error "The report could not read the term."
 
 /-! ## The linter -/
