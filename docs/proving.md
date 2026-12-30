@@ -637,12 +637,14 @@ the method's theorem and its premises decide the outcome.
 A `()` result gives no bytes (`[]`, as in `deposit_entry`). A result of one of these types gives the
 word std's encoder stores: `flagWord b`, `bytes4Wire w`, `w.bitAnd uNMax` for `uintN`, the
 sign-extended word for `intN`, which equals `w` under the clean premise only by a rewrite.
-Any other result
-std's encode nodes take (one-word types, `memory<string>`, `memory<bytes>`, pairs and tuples of them)
-is encoded at the codec's `Codec.Output`: the entry theorem's bytes and final state are
-`Codec.Output.bytes x s` and `Codec.Output.final x s` at the method's result `x`, and it takes the
-room the encoding needs, `Codec.Output.Space x s`, as the premise `outputSpace`. A method that
-returns a tuple reaches dispatch through the compiler's adapter, which wraps it in a `TupleValue`;
+Several one-word results or a static tuple give the words' bytes one after another. The command
+proves room as for one word, or takes `OutputSpace (32 + 32 * n) s` as `outputSpace` for `n` words.
+The final state is `Codec.Output.final x s` at the method's result `x` and post-state `s`.
+`Codec.Output.storage_final` rewrites its storage to `s.storage`. A dynamic result such as
+`memory<string>`, `memory<bytes>` or a tuple containing either gives `Codec.Output.bytes x s`
+and the same form of final state, with `Codec.Output.Space x s` as `outputSpace`.
+Dispatch calls a method returning several values, `returns (a, b)`, directly. The compiler's adapter
+wraps a single tuple result, `returns ((a, b))`, in a `TupleValue` or unwraps a tuple parameter.
 `solcore_dispatch_adapter` lifts the method's theorem to the adapter. A lemma tagged
 `solcore_entry_premise` can prove a method's memory premise at `entryMemory s` using
 `entryMemory_freePtr` and the bounds on `entryPtr s`. The entry theorem then omits that premise.

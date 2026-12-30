@@ -1,9 +1,10 @@
 import StdProofs
 import Sol.Main
 
-/-! What each method of the contracts in `src/main.sol` does: it returns its argument (`mixed` its
-second, `six` its fifth, `pair` its tuple's second), as a law over any heap and as a result by
-`solcore_project`. -/
+/-! The methods of `src/main.sol` as laws over any heap and as results by `solcore_project`.
+The one-word methods return an argument (`mixed` its second, `six` its fifth, `pair` its tuple's
+second). `Results` returns several words, including the old and new values of a field. Dispatch
+calls an adapter for `pair`'s tuple parameter and for `wrapped`'s single tuple result. -/
 
 open Solcore Solcore.Prove
 
@@ -31,6 +32,13 @@ solcore_prepare Sol.Main.main.Mixed.contract["six"] as RunSix
 solcore_prepare Sol.Main.main.Mixed.contract["pair"] as RunPair
 -- `pair` takes a tuple: dispatch calls the compiler's adapter, which takes it in a `TupleValue`.
 solcore_dispatch_adapter Sol.Main.main.Mixed.contract "pair" using RunPair as PairAdapter
+
+solcore_field Sol.Main.main.Results.contract["saved"] as Saved, savedSlot
+solcore_prepare Sol.Main.main.Results.contract["two"] as RunTwo
+solcore_prepare Sol.Main.main.Results.contract["triple"] as RunTriple
+solcore_prepare Sol.Main.main.Results.contract["exchange"] as RunExchange
+solcore_prepare Sol.Main.main.Results.contract["wrapped"] as RunWrapped
+solcore_dispatch_adapter Sol.Main.main.Results.contract "wrapped" using RunWrapped as WrappedAdapter
 
 /-- `(bool, uint8)`, `pair`'s parameter, and its value in a `TupleValue`. -/
 noncomputable abbrev flagU8Ty : TypeSystem.Ty := .product boolTy U8Decode.type
@@ -181,6 +189,50 @@ theorem pairAdapter_returns (a : Bool) (w : Word) (s : Evm.State) :
     Returns p (PairAdapter.body p) PairAdapter.evidence [flagU8Value a w] s
       (u8Value w) s :=
   PairAdapter.returns ext _ s _ s fun cells => pair_call ext a w ⟨cells, s⟩
+
+theorem two_law (x y : Word) (h : Heap) :
+    CallOutcome (applyFunction p RunTwo.instantiation [] [uintValue x, uintValue y]) h
+      (.ok (.product (uintValue x) (uintValue y))) h.evm := by
+  solcore_run RunTwo
+
+theorem two_returns (x y : Word) (s : Evm.State) :
+    Returns p (RunTwo.body p) [] [uintValue x, uintValue y] s (.product (uintValue x) (uintValue y)) s := by
+  solcore_project RunTwo [two_law ext]
+
+theorem triple_law (a : Word) (b : Bool) (c : Word) (h : Heap) :
+    CallOutcome (applyFunction p RunTriple.instantiation [] [addressValue a, .bool b, u8Value c]) h
+      (.ok (.product (addressValue a) (.product (.bool b) (u8Value c)))) h.evm := by
+  solcore_run RunTriple
+
+theorem triple_returns (a : Word) (b : Bool) (c : Word) (s : Evm.State) :
+    Returns p (RunTriple.body p) [] [addressValue a, .bool b, u8Value c] s
+      (.product (addressValue a) (.product (.bool b) (u8Value c))) s := by
+  solcore_project RunTriple [triple_law ext]
+
+theorem exchange_law (x : Word) (h : Heap) :
+    CallOutcome (applyFunction p RunExchange.instantiation [] [uintValue x]) h
+      (.ok (.product (uintValue (h.evm.storage savedSlot)) (uintValue x))) (Evm.sstore savedSlot x h.evm) := by
+  solcore_run RunExchange
+
+theorem exchange_returns (x : Word) (s : Evm.State) :
+    Returns p (RunExchange.body p) [] [uintValue x] s
+      (.product (uintValue (s.storage savedSlot)) (uintValue x)) (Evm.sstore savedSlot x s) := by
+  solcore_project RunExchange [exchange_law ext]
+
+theorem wrapped_call (x y : Word) (h : Heap) :
+    CallOutcome (invokeBody p (RunWrapped.body p) [] [uintValue x, uintValue y]) h
+      (.ok (.product (uintValue y) (uintValue x))) h.evm := by
+  solcore_run RunWrapped
+
+theorem wrappedAdapter_law (x y : Word) (h : Heap) :
+    CallOutcome (applyFunction p WrappedAdapter.instantiation WrappedAdapter.evidence
+      [uintValue x, uintValue y]) h (.ok (uintPairValue y x)) h.evm :=
+  WrappedAdapter.call ext _ _ h (.ok (.product (uintValue y) (uintValue x))) _
+    fun cells => wrapped_call ext x y ⟨cells, h.evm⟩
+
+theorem wrappedAdapter_returns (x y : Word) (s : Evm.State) :
+    Returns p (WrappedAdapter.body p) WrappedAdapter.evidence [uintValue x, uintValue y] s (uintPairValue y x) s :=
+  WrappedAdapter.returns ext _ _ s _ s fun cells => wrapped_call ext x y ⟨cells, s⟩
 
 end
 
