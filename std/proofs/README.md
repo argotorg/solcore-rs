@@ -40,8 +40,11 @@ The arithmetic family is `Pure`, `Scalar`, `Comparison`, `Panic`, `Arithmetic` a
 `hash1`, `erc7201` at a string, `bnotWord`, `BitNot` at `word` and `uint256`, and `%` at `word`.
 
 `Strings` holds std's string literals, `revertLit` and `Error` from a string. `Messages` keeps
-such a message folded in a run, from a method's premise `FreeMemory s n`. `MessageReverts`
-holds the reverts of `revertWithError` and `require(false, _)` at a string message, and of
+such a message folded in a run, from a method's premise `FreeMemory s n`. For a method that
+passes a string message to `require` or `revertWithError`, use
+`solcore_outcomes … assuming [fun s => FreeMemory s n]`. Each message of 1 to 32 bytes takes
+64 of the `n` bytes. `MessageReverts` holds the reverts of `revertWithError` and
+`require(false, _)` at a string message, and of
 `revertWithError` at `Error.Empty`. `Signatures` holds
 method spellings and selectors. A selector's arguments are spelled through `MethodFields`:
 `solcore_fields_leaf`, `solcore_fields_pair` and `solcore_fields_tuple` build the arguments'

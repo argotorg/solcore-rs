@@ -39,7 +39,7 @@ structure PreparedAt where
   extension : Term
 
 /-- Compose the loader's checked prefix certificates, including intermediate libraries. -/
-private def extensionProof (base p : Expr) : TacticM Expr := do
+def extensionProof (base p : Expr) : MetaM Expr := do
   if ← isDefEq base p then return mkApp (mkConst ``Program.Extends.refl) p
   if let some d ← findLocalDeclWithType? (mkApp2 (mkConst ``Program.Extends) base p) then return mkFVar d
   let libs := Load.libraries.getState (← getEnv)

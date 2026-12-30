@@ -4,7 +4,8 @@ import Solcore.Prove.Tactic.Test.Fixture
 a `bool` parameter (`check`'s false path states `check_false` of `Fixture.lean`, and `both`'s
 paths the values `both_law` of `Pure.lean` gives); the stops at a loop, at a call without a law
 and at a `match` over a value not in constructor form; the bound on steps; parameter forms; and
-`EntriesApart` and `solcore_apart` on a hash the test leaves abstract. -/
+`EntriesApart` and `solcore_apart` on a hash the test leaves abstract. A premise in `assuming` decides
+`both`'s split or supplies the instance the law of `put` needs. -/
 
 namespace Solcore.Prove.Tactic.Test.Paths
 open Fixture Frontend SourceInference SourceSemantics Dynamic Eval
@@ -44,6 +45,31 @@ end
 #guard_msgs (substring := true) in
 set_option solcore.outcomes.maxSteps 2 in
 solcore_outcomes Both
+
+-- A premise must give a proposition at the initial state, with no holes.
+solcore_prepare Sol.TestStd.std.both.definition as BothTrue
+
+/-- error: Type mismatch -/
+#guard_msgs (substring := true) in
+solcore_outcomes BothTrue assuming [True]
+
+-- The heap the run will introduce is out of scope here.
+/-- error: Unknown identifier `h` -/
+#guard_msgs (substring := true) in
+solcore_outcomes BothTrue assuming [fun _ => (Heap.evm h).memorySize = 0]
+
+/-- error: solcore_outcomes: the premise has an unassigned part -/
+#guard_msgs (substring := true) in
+solcore_outcomes BothTrue assuming [fun _ => _]
+
+-- The premise names the first parameter and leaves just one of the two paths.
+/-- info: 1 paths in -/
+#guard_msgs (substring := true) in
+solcore_outcomes? BothTrue assuming [fun _ => x = true]
+
+example {p : Program} (ext : Sol.TestStd.program.Extends p) (x y : Bool) (s : Evm.State)
+    (first : x = true) : Returns p (BothTrue.body p) [] [.bool x, .bool y] s (.bool y) s :=
+  BothTrue.returns ext x y s first
 
 -- A loop is not split: the run stops at it.
 /--
@@ -116,6 +142,38 @@ theorem slot_constructed (w : Word) :
 
 solcore_parameter_form slotTy => slotForm with slot_constructed
 solcore_outcomes Flip using [slot_constructed]
+
+-- `putAt` calls `put`, whose law here takes an instance on the state it starts in.
+class Ready (s : Evm.State) : Prop where
+  empty : s.memorySize = 0
+
+@[solcore_law] theorem putSlot_ready {p : Program} (ext : Sol.TestStd.program.Extends p)
+    (k v : Word) (h : Heap) [Ready h.evm] :
+    CallOutcome (invokeBody p (PutSlot.body p) [] [slotValue k, .word v]) h (.ok .unit)
+      (Evm.sstore k v h.evm) := by
+  solcore_run PutSlot [nominalWord]
+
+/--
+Solcore.Prove.Tactic.Test.Paths.putSlot_ready:
+    an instance of Ready h.evm
+-/
+#guard_msgs (substring := true) in
+solcore_outcomes PutAt
+
+/--
+To go on, pass what the law needs. A proved fact goes in `using [...]`. A premise on the state the body starts in, which this report writes `h.evm`, goes in `assuming [fun s => ...]`, and so does an instance.
+Set `solcore.outcomes.stopTerm` to `true` to see the whole term.
+-/
+#guard_msgs (substring := true) in
+solcore_outcomes PutAt
+
+solcore_outcomes Sol.TestStd.std.putAt.definition as Write assuming [fun s => Ready s]
+  at [slotTy] with evidenceDictionary [implEvidence Sol.TestStd.std.«impl#Put<slot>».signature [] []]
+
+example {p : Program} (ext : Sol.TestStd.program.Extends p) (k v : Word) (s : Evm.State)
+    (ready : Ready s) :
+    Returns p (Write.body p) Write.evidence [slotForm k, .word v] s .unit (Evm.sstore k v s) :=
+  Write.returns ext k v s ready
 
 /-! `EntriesApart` on an abstract hash. -/
 

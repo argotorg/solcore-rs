@@ -5,8 +5,10 @@ pragma solcore;
 // - minierc20.sol: examples/erc20/src/main.sol (the ERC20 example).
 // registry.sol indexes a mapping from `uint256` to `address` and adds a literal to a field;
 // delegation.sol indexes a mapping std's proofs have no laws for.
+// guarded.sol checks an argument with a string message.
 
 import vault;
 import minierc20;
 import registry;
 import delegation;
+import guarded;
