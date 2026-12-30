@@ -40,6 +40,14 @@ example (y : Bool) (s : Evm.State) :
 
 end
 
+/-- A derived final state opens by name in the file that derives it, as a definition written by
+hand does: `rw` and `simp only` find its equation. -/
+example (c : Bool) (msg : Word) (s : Evm.State) : Check.final s c msg = s := by
+  rw [Check.final]
+
+example (x y : Bool) (s : Evm.State) : Both.final_2 s x y = s := by
+  simp only [Both.final_2]
+
 -- The bound on steps over all paths: `both` takes more than two.
 /-- error: solcore_outcomes: more than 2 steps over all paths -/
 #guard_msgs (substring := true) in

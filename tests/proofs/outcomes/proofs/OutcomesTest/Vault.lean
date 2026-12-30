@@ -105,4 +105,17 @@ example (s : Evm.State) (apart : Apart [(depositsSlot, Evm.caller s)]) :
   unfold depositSlot
   solcore_apart
 
+/-! A derived final state opens by name here, where it is derived: `rw` and `simp only` find its
+equation, as they do for `afterDeposit`. -/
+
+example (amount : Word) (s : Evm.State) :
+    Deposit.final s amount = afterDeposit s (Evm.caller s) amount := by
+  rw [Deposit.final]
+  rfl
+
+example (amount : Word) (s : Evm.State) :
+    (Withdraw.final s amount).storage totalSlot = (totalOf s).sub amount := by
+  simp only [Withdraw.final]
+  exact storage_same ..
+
 end Vault
