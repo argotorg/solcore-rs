@@ -18,9 +18,10 @@ import StdProofs.Opcodes.Memory
 (`HoldsWords`), which the array laws of `MemoryArrays` state their results in. Each law is one
 `solcore_run` of the prepared body over the opcode laws of `Opcodes/Memory` and `UnitDispatch`.
 
-An allocation returns the free pointer and moves it up by the size; when the end wraps it panics
-with `0x41`. `zeroize_memory` copies from past the end of calldata, which reads zeros while the
-calldata is shorter than `2^256` bytes (the model's calldata is a list without that bound).-/
+An allocation returns the old free pointer and stores its sum with the size at 64 before any
+zeroing. When the end wraps it panics with `0x41`. `zeroize_memory` copies from past the end of
+calldata, which reads zeros while the calldata is shorter than `2^256` bytes (the model's calldata
+is a list without that bound).-/
 
 namespace Solcore.Prove.StdLaws
 open Tactic Frontend SourceInference SourceSemantics Dynamic Eval

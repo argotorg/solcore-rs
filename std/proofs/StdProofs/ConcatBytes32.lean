@@ -91,7 +91,7 @@ def concatWordsState (a b : Word) (s : Evm.State) : Evm.State :=
 
 /-- The state `concat(a, y)` leaves for a `bytes32` `a` and the `memory<bytes>` `y` at `o`, whose
 length word is `L`: `64 + L` bytes allocated at the free pointer, the length `32 + L`, then `a`, then
-`y`'s bytes copied. -/
+`L` bytes copied from `o + 32` as they stand after those writes. -/
 def concatWordBytesState (a o : Word) (s : Evm.State) : Evm.State :=
   let L := Evm.readWord s.memory o.val
   copyState (grow (storeAt (storeAt (allocState true ((Word.ofNatModulo 64).add L) (grow s (o.val + 32)))
@@ -110,7 +110,7 @@ theorem concatWords_bytesAt (a b : Word) (s : Evm.State) :
     rw [readBytes_split _ _ 32 32, Evm.readBytes_writeWord_disjoint _ _ _ _ _ (by omega), readBytes_writeWord,
       show (freePtr s).val + 32 + 32 = (freePtr s).val + 64 by omega, readBytes_writeWord]
 
-/-- `concat` of two `bytes32` moves the free pointer by 96. -/
+/-- `concat` of two `bytes32` adds 96 to the free pointer in word arithmetic. -/
 theorem concatWords_freePtr (a b : Word) (s : Evm.State) (low : 96 ≤ (freePtr s).val) :
     freePtr (concatWordsState a b s) = (freePtr s).add (Word.ofNatModulo 96) := by
   simp only [freePtr, concatWordsState, storeAt, allocState, ite_true, grow]
@@ -138,7 +138,7 @@ theorem concatWordBytes_bytesAt (a o : Word) (s : Evm.State) (bs : Evm.Bytes) (h
       Evm.readBytes_writeWord_disjoint _ _ _ _ _ (by omega), Evm.readBytes_writeWord_disjoint _ _ _ _ _ (by omega),
       holds.bytes]
 
-/-- `concat(a, y)` moves the free pointer by `64 + len(y)`. -/
+/-- `concat(a, y)` adds `64 + len(y)` to the free pointer in word arithmetic. -/
 theorem concatWordBytes_freePtr (a o : Word) (s : Evm.State) (low : 96 ≤ (freePtr s).val) :
     freePtr (concatWordBytesState a o s) =
       (freePtr s).add ((Word.ofNatModulo 64).add (Evm.readWord s.memory o.val)) := by

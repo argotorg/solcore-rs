@@ -145,7 +145,8 @@ def encodeElementsFit (run : ElementRun) (fits : ElementFits) (all : List Word) 
       let r := run x elements ((Word.ofNatModulo i).mul stride) tail (elementRead src i s)
       encodeElementsFit run fits all src elements stride xs (i + 1) r.1 r.2
 
-/-- Before the loop: the length read, the offset `tail - base` at the head, the length at `tail`. -/
+/-- Before the loop the encoder reads the length, writes `tail - base` at the head, then writes
+the length at `tail`. -/
 def encodeArrayHead (src base off tail : Word) (n : Nat) (s : Evm.State) : Evm.State :=
   storeAt (storeAt (grow s (src.val + 32)) (base.add off).val (tail.sub base)) tail.val (Word.ofNatModulo n)
 
@@ -256,8 +257,8 @@ theorem decodeArrayState_holds (ptr off : Word) (s : Evm.State) (ok : DecodeArra
     (by simp [memoryWords, len, calldataWords, calldataWordsAt])
   simpa [decodeArrayState] using this
 
-/-- The ABI encoding of an array of one-word elements at `tail`: its length word, then each
-element's wire word; the head holds the offset. -/
+/-- The offset write at the head precedes the array writes at `tail`. The array holds its length
+word followed by each element's wire word. -/
 theorem encodeArray_words (wire : Word → Word) (xs : List Word) (src base off tail : Word) (s : Evm.State)
     (holds : HoldsWords s.memory src xs)
     (head : (base.add off).val + 32 ≤ wordModulus)
@@ -524,8 +525,8 @@ variable {p : Program} (ext : Sol.Std.program.Extends p)
 include ext
 
 /-- From cells holding the source array `src` with `xs`, its length, the elements' start `el`, the
-stride `32`, the tail `t₀` and `i = 0`, the loop encodes each element and leaves the tail after
-them and `i = len`. -/
+stride `32`, the tail `t₀` and `i = 0`, the loop encodes each element and leaves the tail at `t₀`
+and `i = len`. -/
 theorem UintArrayEncLoop.law (cells : List Cell) (s : Evm.State) (l₀ l₁ l₂ l₃ l₄ l₅ l₆ l₇ l₈ l₉ : Nat)
     (src el t₀ : Word) (xs : List Word)
     (atX : cells[l₀]? = some ⟨arrTy, some (memArray uintTy src), none⟩)

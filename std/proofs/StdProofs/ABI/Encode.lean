@@ -3,7 +3,8 @@ import StdProofs.UnitDispatch
 import Solcore.Prove.Project.Entry.Prepare
 
 /-! One-word ABI values encoded into memory: each one-word type's `encodeInto`, and `abi_encode` of
-`bool`, `uint256` and `address` (a fresh `memory<bytes>` holding the word).
+`bool`, `uint256` and `address` (on success it writes the word, then the length, then the new free
+pointer).
 
 `solcore_abi_word_encoder L for impl at (x : T) giving v storing w named law, invalid` prepares
 `impl`'s `encodeInto` as `L`, with its evidence `L.member`, and states two laws: `law`, that it writes

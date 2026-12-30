@@ -29,8 +29,8 @@ open Project.Entry (field)
 /-- The length a slot holding `v` gives a short `bytes` or `string`: half its low byte. -/
 def shortLength (v : Word) : Word := (v.udiv (Word.ofNatModulo 2)).bitAnd (Word.ofNatModulo 127)
 
-/-- Where `loadBytesFromStorage` ends the short value of a slot holding `v` it copies to `ptr`:
-after the length word, and after one data word unless the value is empty. -/
+/-- The end word `loadBytesFromStorage` returns for a short value `v`: `ptr` plus 32 for the
+length and another 32 unless the value is empty, in word arithmetic. -/
 def shortEnd (ptr v : Word) : Word :=
   (ptr.add (Word.ofNatModulo 32)).add (if shortLength v = Word.zero then Word.zero else Word.ofNatModulo 32)
 
@@ -41,7 +41,7 @@ def shortLoaded (ptr v : Word) (s : Evm.State) : Evm.State :=
     (v.bitAnd (Word.ofNatModulo 255).bitNot)
 
 /-- The state after `CanStore.load` at a `storage(string)` or `storage(bytes)` slot `k` holding a
-short value: the value copied to the free pointer, and the free pointer moved past it. -/
+short value: the length and data words written at the old free pointer, then `shortEnd` at 64. -/
 def shortLoadState (k : Word) (s : Evm.State) : Evm.State :=
   storeAt (shortLoaded (freePtr s) (s.storage k) (grow s 96)) 64 (shortEnd (freePtr s) (s.storage k))
 
@@ -228,7 +228,7 @@ elab_rules : command
         solcore_run $(field storedMemory `Load):ident [storage_constructed $T]))
     elabCommand (← `(
       /-- `arr[i]` read at a `uint256` index: `Panic(0x32)` unless `i` is below the length, else the
-      element's short value loaded to the free pointer. -/
+      reference at the old free pointer with the writes of `shortLoadState` for the element. -/
       @[solcore_law] theorem $(law array `Rvalue) {p : Program} (ext : Sol.Std.program.Extends p) (k i : Word) (h : Heap)
           (short : (h.evm.storage ((arrayData k).add i)).bitAnd (Word.ofNatModulo 1) = Word.zero)
           (fits : (freePtr h.evm).val + 64 ≤ wordModulus) :
@@ -242,8 +242,8 @@ elab_rules : command
           (by simp only [freePtr_hashWordMemory]; exact fits)
         solcore_index_run $(field array `Rvalue):ident [freePtr_hashWordMemory] at i < h.evm.storage k))
     elabCommand (← `(
-      /-- `readStorage` at `memory(t)`, StorageGeneric's handle: the short value loaded to the free
-      pointer. -/
+      /-- `readStorage` at `memory(t)`, StorageGeneric's handle: the reference at the old free
+      pointer with the writes of `shortLoadState`. -/
       @[solcore_law] theorem $(law memory `Read) {p : Program} (ext : Sol.Std.program.Extends p) (k : Word) (h : Heap)
           (short : (h.evm.storage k).bitAnd (Word.ofNatModulo 1) = Word.zero)
           (fits : (freePtr h.evm).val + 64 ≤ wordModulus) :
@@ -251,8 +251,8 @@ elab_rules : command
             (.ok $(← value (← `(freePtr h.evm)))) (shortLoadState k h.evm) := by
         solcore_run $(field memory `Read):ident))
     elabCommand (← `(
-      /-- `push`: `Panic(0x41)` at the largest length, else the length grows and the short value
-      memory holds at `src` goes to the new last element. -/
+      /-- `push`: `Panic(0x41)` at the largest length, else it stores the length plus one, then the
+      short value memory holds at `src` in the new element's slot. -/
       @[solcore_law] theorem $(law array `Push) {p : Program} (ext : Sol.Std.program.Extends p) (k src : Word) (h : Heap)
           (short : ¬ (Word.ofNatModulo 31 < Evm.readWord h.evm.memory src.val))
           (above : 32 ≤ src.val) (fits : src.val + 64 ≤ wordModulus) :

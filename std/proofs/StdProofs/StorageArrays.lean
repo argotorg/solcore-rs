@@ -47,15 +47,15 @@ def panicUnless (ok : Bool) (code : Word) (v : Value) : Except Stop Value :=
 def panicStateUnless (ok : Bool) (code : Word) (s t : Evm.State) : Evm.State :=
   if ok then t else panicState code s
 
-/-- `setLength(storage(k), n)` at an element of one slot: the slots between the old and the new
-length are zeroed (after `hash1(k)` wrote its word at 0), and `n` is the new length at `k`. -/
+/-- `setLength(storage(k), n)` at an element of one slot: `hash1(k)` writes its word at 0, the slots
+between the old and new lengths are zeroed, then `n` is stored at `k`. -/
 def resizeState (k n : Word) (s : Evm.State) : Evm.State :=
   let old := s.storage k
   Evm.sstore k n (if n < old then clearFrom ((arrayData k).add n) (old.sub n).val Word.zero (hashWordMemory k s)
     else clearFrom ((arrayData k).add old) (n.sub old).val Word.zero (hashWordMemory k s))
 
-/-- `push(storage(k), v)` at an element of one slot that writes the word `w`: the length grows by
-one, and `w` goes to the new last element. -/
+/-- `push(storage(k), v)` at an element of one slot that writes the word `w`: it stores the length
+plus one, then `w` at the new element's slot. -/
 def pushState (k w : Word) (s : Evm.State) : Evm.State :=
   let n := s.storage k
   Evm.sstore ((arrayData k).add n) w (hashWordMemory k (resizeState k (n.add (Word.ofNatModulo 1)) s))
@@ -170,7 +170,7 @@ elab_rules : command
 - `N.Load.law`, when std has `StorageCopy<t>` (not at `bool`): loading a `storage<array<T>>` field
   gives its reference;
 - with `push (x : X) => (v, w)`, `N.Push.law`: `push` of the value `v` is `Panic(0x41)` at the
-  largest length, else the length grows by one and the word `w` goes to the new element
+  largest length, else it stores the length plus one, then `w` at the new element's slot
   (`pushState`);
 - with `reads w => r`, `N.Rvalue.law`: `arr[i]` at a `uint256` index is `Panic(0x32)` unless `i` is
   below the length, else the value `r` of the element's word `w`; and `N.Read.law`:

@@ -298,8 +298,8 @@ theorem memMcopy_copies (d o n : Word) (h : Heap) (fits : max d.val o.val + n.va
   by_cases ok : Evm.readWord h.evm.memory v.val ≥ last <;>
     solcore_run MemTruncateBytes [ok, memoryRef_fold, guardedResult, guardedState]
 
-/-- `to_bytes(memory_ref(ptr, len))` allocates `32 + len` bytes, writes the length word and copies
-the area after it. -/
+/-- `to_bytes(memory_ref(ptr, len))` allocates `32 + len` bytes, writes the length word, then
+copies `len` bytes from `ptr` as they stand after those writes. -/
 @[solcore_law] theorem memToBytesRef_law (ptr len : Word) (h : Heap)
     (ok : (freePtr h.evm).val + 32 + len.val < wordModulus) (src : ptr.val + len.val ≤ wordModulus) :
     CallOutcome (applyFunction p MemToBytesRef.instantiation MemToBytesRef.evidence [memoryRef ptr len]) h
@@ -319,7 +319,7 @@ the area after it. -/
   solcore_run MemToBytesRef [fits, allocResult, tgt]
 
 /-- `concat(memory_ref(px, lx), memory_ref(py, ly))` allocates `32 + lx + ly` bytes, writes the
-length word and copies both areas after it. -/
+length word, then copies from `px` and then `py`, each read after the preceding writes. -/
 @[solcore_law] theorem memConcatRef_law (px lx py ly : Word) (h : Heap)
     (ok : (freePtr h.evm).val + 32 + lx.val + ly.val < wordModulus)
     (srcx : px.val + lx.val ≤ wordModulus) (srcy : py.val + ly.val ≤ wordModulus) :

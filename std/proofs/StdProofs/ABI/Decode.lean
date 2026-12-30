@@ -62,7 +62,7 @@ def decodedState (r : Option Value) (s : Evm.State) : Evm.State :=
 revert and the state after decoding at the reader `ptr` and the head offset `off` from `s`, and
 `L.reads`: under `L.fits s ptr off`, the node's `decode` gives `L.read`. A static node (`FlatArgs`)
 reads its shape at `ptr + off` (`staticRead`) and fits when its head lies in calldata
-(`staticFits`); a dynamic node changes the state (a bytes-like value is copied to memory). -/
+(`staticFits`); a dynamic node can change the state (a bytes-like value is copied to memory). -/
 
 /-- A decode node's outcome: the value or the revert, and the state after. -/
 abbrev Decoded := Except Stop Value × Evm.State

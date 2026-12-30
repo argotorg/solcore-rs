@@ -7,7 +7,7 @@ import StdProofs.Opcodes.Memory
 
 `std.raw_call` at its two payload types, `memory_ref` and `memory<bytes>`: a CALL with the
 outside's gas answer at the cursor, the payload in and nothing out, then the return data copied
-into a fresh `memory<bytes>` at the free pointer, by `solcore_run`. The two laws share their
+into a `memory<bytes>` at the old free pointer, by `solcore_run`. The two laws share their
 steps' laws (`raw_call_steps`); `rawCallAlloc_law` is the `allocate_memory` step it takes, kept
 unregistered.
 -/
@@ -47,8 +47,8 @@ def rawCallLength (g target value ptr len : Word) (t : Evm.State) : Word :=
 noncomputable def rawCallResult (g target value ptr len : Word) (t : Evm.State) : Value :=
   .product (.bool (decide ((rawCallReply g target value ptr len t).word ≠ Word.zero))) (memBytes (freePtr t))
 
-/-- The state it leaves: the return data copied to a fresh `memory<bytes>` at the old free pointer,
-its length word first, and the free pointer moved past it. -/
+/-- The state it leaves: the new free pointer stored at 64, then the return data's length at the
+old free pointer, then the data after the length word. -/
 def rawCallState (g target value ptr len : Word) (t : Evm.State) : Evm.State :=
   memoryWritten (storeAt (storeAt (grow (rawCalled g target value ptr len t) 96) 64
       ((freePtr t).add ((w32).add (rawCallLength g target value ptr len t))))

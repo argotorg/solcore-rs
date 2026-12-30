@@ -26,7 +26,7 @@ solcore_prepare Sol.Std.std.«impl#MemorySize<memory(bytes)>».len.definition as
 
 open UnitABI
 
-/-- Write a zero length header at the old free pointer, then advance the pointer by one word. -/
+/-- `abi_encode(())` writes length 0 at `ptr`, the old free pointer, then `ptr.add w32` at 64. -/
 def unitEncoded (s : Evm.State) : Evm.State :=
   let ptr := freePtr s
   storeAt (storeAt (grow s 96) ptr.val Word.zero) 64 (ptr.add w32)

@@ -186,8 +186,8 @@ law, which `solcore_run` finds by itself. What it cannot know, you pass as facts
   an `address` field check their word the same way, on `AddressClean w`.
 - **Your definitions** in the statement (`afterDeposit`, `totalOf`, ...), so both sides meet.
 - **Slot facts**: storage reads past a write need the two slots apart. `depositSlot who` is a
-  Keccak hash, which the model does not compute, so `apart` is a premise; it holds unless the hash
-  collides with slot 1. The run needs it in the direction the read meets it (`distinct`).
+  Keccak hash; that it differs from `totalSlot` (slot 1) is the premise `apart`. The run needs it
+  in the direction the read meets it (`distinct`).
 
 The final state is a definition you write to match the run: the mapping's hash leaves its
 inputs in scratch memory (`hashMemory`), then the two storage writes, in order:
@@ -690,9 +690,9 @@ The checker refuses a theorem that depends on a declaration marked unsafe or par
 kernel. It checks the logical meaning of definitions. It cannot show that compiled code or a
 foreign implementation behaves the same way.
 
-In the tutorial, the checker replays the four `Vault` modules and the generated `Sol.Main` loader.
-The copy of std supplies imports. To replay std's own modules and loader, run `solcore prove`
-in std. The counts say nothing about which contract properties you chose to state.
+In the tutorial, the checker replays `Vault`, the four modules it imports and the generated
+`Sol.Main` loader. The copy of std supplies imports. To replay std's own modules and loader, run
+`solcore prove` in std. The counts say nothing about which contract properties you chose to state.
 Before applying a theorem to a deployed contract, check
 [what lies outside the proof](what-a-proof-establishes.md#outside-the-proof).
 

@@ -165,7 +165,7 @@ def ecrecoverState (digest v r sig : Word) (s : Evm.State) : Evm.State :=
     else ecrecoverAfter digest v r sig s
   else errorState malleableSignature s
 
-/-! What a run reads after `ecrecover` and after `hash1`: both write scratch memory only. -/
+/-! What a run reads after `ecrecover` and after `hash1`: both leave storage unchanged. -/
 
 private theorem storage_advanced (s : Evm.State) : (advanced s).storage = s.storage := rfl
 private theorem storage_memory (s : Evm.State) (m : Nat → Evm.Byte) (n : Nat) :
