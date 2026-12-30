@@ -1,4 +1,5 @@
 import Solcore.Prove.Tactic.Apart
+import Solcore.Prove.Tactic.Report
 
 /-!
 # A function's outcomes, path by path
@@ -28,7 +29,8 @@ discharger takes those facts.
 
 A parameter of type `T` is written `form x` with the form registered for `T`
 (`solcore_parameter_form`, std registers `uint256` and `address`); `word` and `bool` are
-`.word x` and `.bool x`.
+`.word x` and `.bool x`. Every run takes the facts registered by `with fact` for all forms
+before the facts in `using [...]`, so it reads literals in those forms too.
 
 `solcore_outcomes C["m"] as A …` prepares the method first, as `solcore_prepare` does.
 `solcore_outcomes?` also prints the number of paths the run finds, the steps it took and each
@@ -55,18 +57,30 @@ register_option solcore.outcomes.maxSteps : Nat := {
   descr := "the most steps (runs of `simp`) `solcore_outcomes` takes over all paths of a function"
 }
 
-/-- The value a parameter of a type takes in a statement: `form x`. -/
-initialize parameterForms : SimplePersistentEnvExtension (Expr × Name) (Array (Expr × Name)) ←
+register_option solcore.outcomes.stopTerm : Bool := {
+  defValue := false
+  descr := "show the whole term where `solcore_outcomes` stops"
+}
+
+/-- A parameter's form `form x` and the optional fact that puts a constructor value in it. -/
+structure ParameterForm where
+  type : Expr
+  form : Name
+  fact? : Option Name
+
+initialize parameterForms : SimplePersistentEnvExtension ParameterForm (Array ParameterForm) ←
   registerSimplePersistentEnvExtension {
     addEntryFn := Array.push
     addImportedFn := fun modules => modules.foldl (· ++ ·) #[] }
 
-/-- Write a parameter of the type `T` as `form x` in the statements `solcore_outcomes` adds. -/
-syntax "solcore_parameter_form " term " => " ident : command
+/-- Write a parameter of the type `T` as `form x` in the statements `solcore_outcomes` adds.
+The optional `with fact` gives every run a theorem rewriting constructor values to `form x`
+before the facts in `using [...]`. -/
+syntax "solcore_parameter_form " term " => " ident (" with " ident)? : command
 
 open Command in
 elab_rules : command
-  | `(solcore_parameter_form $ty => $form:ident) => liftTermElabM do
+  | `(solcore_parameter_form $ty => $form:ident $[with $fact:ident]?) => liftTermElabM do
     let type ← Term.elabTermEnsuringType ty (mkConst ``TypeSystem.Ty)
     Term.synthesizeSyntheticMVarsNoPostponing
     let type ← instantiateMVars type
@@ -75,7 +89,16 @@ elab_rules : command
     let .forallE _ _ result _ := (← getConstInfo name).type |
       throwErrorAt form "expected a function to `Value`"
     unless result.isConstOf ``Value do throwErrorAt form "expected a function to `Value`"
-    modifyEnv (parameterForms.addEntry · (type, name))
+    let fact? ← fact.mapM fun id => do
+      let expected := m!"expected a theorem whose conclusion is an equation with right side `{form.getId} w`"
+      let n ← realizeGlobalConstNoOverloadWithInfo id
+      let info ← getConstInfo n
+      unless info.isTheorem do throwErrorAt id expected
+      forallTelescope info.type fun _ conclusion => do
+        let some (_, _, rhs) := conclusion.consumeMData.eq? | throwErrorAt id expected
+        unless rhs.consumeMData.isAppOfArity name 1 do throwErrorAt id expected
+        return n
+    modifyEnv (parameterForms.addEntry · ⟨type, name, fact?⟩)
 
 namespace Paths
 
@@ -417,6 +440,7 @@ structure Leaf where
   resultType : Expr
 
 structure Target where
+  alias : String
   p : Expr
   ext : Expr
   params : Array Expr
@@ -552,6 +576,11 @@ def sidesOf (vars : Array FVarId) (p : Expr) : MetaM (Expr × Expr) := do
   if param a && !param b && b.hasFVar then return (neg, ← mkEq b a)
   return (neg, p)
 
+/-- The term at a stop, or the line saying how to see it. -/
+private def stopTerm (e : Expr) (hidden : String := "") : MetaM MessageData := do
+  if solcore.outcomes.stopTerm.get (← getOptions) then return indentExpr e
+  return m!"{hidden}\nSet `solcore.outcomes.stopTerm` to `true` to see the whole term."
+
 /-- Run on from `e` (proved equal to the call's outcome by `prf`), splitting where the run
 stops, and collect each path's declarations in `leaves`. `split` says that the path's last
 condition was just added; it must move the run. An unfolding that does not is passed over.
@@ -570,7 +599,8 @@ def explore (s : Setup) (tgt : Target) (leaves : IO.Ref (Array Leaf)) :
     if split && r.expr == e then
       let c ← inferType path.conds.back!
       let site := (path.site.filter (· != e)).map (m!"\nat{indentExpr ·}") |>.getD m!""
-      throwError "solcore_outcomes: the condition{indentExpr c}{site}\ndoes not move the run past{indentExpr e}"
+      let tail ← stopTerm e " this term."
+      throwError "solcore_outcomes: the condition{indentExpr c}{site}\ndoes not move the run past{tail}"
     let prf ← match r.proof? with
       | some q => mkEqTrans prf q
       | none => pure prf
@@ -580,8 +610,11 @@ def explore (s : Setup) (tgt : Target) (leaves : IO.Ref (Array Leaf)) :
       let leaf ← leafTerms s.sep? tgt path e prf
       leaves.modify (·.push leaf)
       return
-    let some d ← decision? s path.unfolds e |
-      throwError "solcore_outcomes: the run stops at a term with no condition to split on{indentExpr e}"
+    let some d ← decision? s path.unfolds e | do
+      let report ← match ← Report.reportOutcome tgt.alias e with
+        | .ok piece => pure m!"{piece}{← stopTerm e}"
+        | .error reason => pure m!"{reason}{indentExpr e}"
+      throwError "solcore_outcomes: the run stops at a term with no condition to split on\n{report}"
     if let .unfold f := d then
       explore s tgt leaves fuel false { path with unfolds := path.unfolds.push f } e prf
       return
@@ -623,10 +656,10 @@ def parametersOf (A : Name) : MetaM (Array (Name × Expr × Expr)) := do
     let mut found : Option (Expr × Expr) := none
     for (t, form, domain) in known do
       if found.isNone && (← withAtLeastTransparency .default (isDefEq ty t)) then found := some (form, domain)
-    for (t, form) in forms do
-      if found.isNone && (← withAtLeastTransparency .default (isDefEq ty t)) then
-        let .forallE _ domain _ _ := (← getConstInfo form).type | continue
-        found := some (mkConst form, domain)
+    for entry in forms do
+      if found.isNone && (← withAtLeastTransparency .default (isDefEq ty entry.type)) then
+        let .forallE _ domain _ _ := (← getConstInfo entry.form).type | continue
+        found := some (mkConst entry.form, domain)
     let some (form, domain) := found |
       throwError "solcore_outcomes: no form for the parameter {name} of type{indentExpr ty}\nregister one with `solcore_parameter_form`"
     out := out.push (Name.mkSimple name, form, domain)
@@ -676,8 +709,16 @@ def outcomes (alias : Ident) (premise? : Option Name) (facts : Array (TSyntax ``
     let atP ← preparedAt alias p
     let token (n : Name) := argument atP (atP.entry.body ++ n)
     let rules ← atP.entry.rules.mapM (simpRule atP)
-    let mut more := #[]
-    for fact in facts do more := more ++ ((← inlined p fact).getD #[fact])
+    let forms := parameterForms.getState (← getEnv)
+    let registered := (forms.filterMap (·.fact?)).toList.eraseDups.toArray
+    let mut more ← registered.mapM fun n => `(Parser.Tactic.simpLemma| $(mkCIdent n):ident)
+    for fact in facts do
+      -- An explicit use of the same theorem can name it through an open namespace.
+      if let `(Parser.Tactic.simpLemma| $id:ident) := fact then
+        if (← Term.isLocalIdent? id).isNone then
+          let n? ← try some <$> realizeGlobalConstNoOverload id catch _ => pure none
+          if n?.any registered.contains then continue
+      more := more ++ ((← inlined p fact).getD #[fact])
     let disch ← `(Parser.Tactic.tacticSeq|
       first | assumption | exact $(atP.extension):term | solcore_extension | decide | solcore_premise [$more,*])
     let stx ← `(tactic| simp $(withExplicitRfl noConfig):optConfig (disch := $disch)
@@ -692,8 +733,8 @@ def outcomes (alias : Ident) (premise? : Option Name) (facts : Array (TSyntax ``
     let entered ← g.rewrite opened.eNew (← instantiateMVars invoke)
     let s : Setup := { ctx, simprocs, wrapper := dischargeWrapper, sep?,
                        vars := #[h.fvarId!] ++ xs.map (·.fvarId!), steps }
-    let tgt : Target := { p, ext, params := xs, h, call, body := mkApp (mkConst (A ++ `body)) p,
-                          dict, args, ctx }
+    let tgt : Target := { alias := alias.getId.toString, p, ext, params := xs, h, call,
+                          body := mkApp (mkConst (A ++ `body)) p, dict, args, ctx }
     explore s tgt leaves 64 false {} (← instantiateMVars entered.eNew)
       (← instantiateMVars (← mkEqTrans opened.eqProof entered.eqProof))
     replaceMainGoal []

@@ -191,4 +191,8 @@ elab_rules : command
             (hashMemory m key h.evm) := by
           solcore_run $rvalue:ident))
 
+solcore_law_command "solcore_mapping" for Sol.Std
+  "std.impl#LValueIdxAccess<(storage(mapping($0,$1)),$0),storage($1)>.lookup",
+  "std.impl#RValueIdxAccess<(storage(mapping($0,$1)),$0),$1>.lookup"
+
 end Solcore.Prove.StdLaws

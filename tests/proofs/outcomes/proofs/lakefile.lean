@@ -26,8 +26,8 @@ lean_lib Sol where
   needs := #[solcoreDocuments]
 
 /-- The outcomes `solcore_outcomes` finds for the tutorial's Vault, with the tutorial's results
-proved from them (one under the contract's premise), and the slot facts `solcore_apart` gives for
-the ERC20 example. -/
+proved from them (one under the contract's premise), the slot facts `solcore_apart` gives for
+the ERC20 example, and the outcomes of two contracts that index other mappings. -/
 @[default_target]
 lean_lib OutcomesTest where
   globs := #[.submodules `OutcomesTest]

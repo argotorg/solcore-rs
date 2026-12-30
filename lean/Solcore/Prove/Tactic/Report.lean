@@ -27,7 +27,8 @@ it reads. Outside the budget are reading a body's source file to name a place
 shows it, under its printer's own limits; the code a report proposes is printed within the budget.
 
 `solcore_law_command` registers, for a body, the command toward its law; a report on a call to such
-a body names the command.
+a body names the command. `solcore_outcomes` reads the term where its run stopped with the same
+walk, and shares the reports on calls and loops.
 -/
 
 namespace Solcore.Prove.Tactic
@@ -541,6 +542,89 @@ private def caseSplit (r : RunText) (before : Std.HashSet FVarId) (prop : Expr) 
   let c := freshName (← getLCtx) r.facts
   return m!"{pass}, in this form; for both cases:\n  by_cases {c} : {code} <;> {r.withFact c}"
 
+/-- A function like `lidx` returns a method call and takes one dictionary entry. Look up the
+command for that implementation's method, since other implementations can have other laws. -/
+private def forwardedCommand? (x : Name) (action : Expr) : MetaM (Option String) := do
+  unless action.isAppOf ``applyFunction do return none
+  let some entries ← getListLit? (action.getArg! 2).consumeMData | return none
+  let #[entry] := entries | return none
+  let_expr Prod.mk _ _ _ evidence := entry | return none
+  let_expr TraitEvidence.implementation goal implementation _ := evidence | return none
+  let_expr ProgramImplId.declaration id := implementation | return none
+  let some impl := id.constName? | return none
+  let_expr TraitResolution.Predicate.mk _ _ trait _ _ := goal | return none
+  let_expr ProgramTraitId.declaration traitId := trait | return none
+  let nodes ← nodesOf (mkConst (x ++ `source))
+  let #[stmt] := nodes.filter (·.statement) | return none
+  let_expr StatementForm.returnStmt value := stmt.form | return none
+  let_expr Option.some _ call := value | return none
+  let index ← Helpers.occurrenceIndex call
+  let some node := nodes.find? (·.index == index) | return none
+  let_expr ExpressionForm.methodCall tr name _ _ := node.form | return none
+  unless tr == traitId do return none
+  let some method := getStringValue? name | return none
+  return (lawCommands.getState (← getEnv)).find? (impl.getPrefix.str method)
+
+/-- The call alone, the laws that match its outcome and what to supply to the run. -/
+private def callText (action outcome : Expr) (x? : Option Name) (forOutcomes : Bool) :
+    MetaM MessageData := do
+  let direct := x?.bind ((lawCommands.getState (← getEnv)).find? ·)
+  let forwarded ← match x? with
+    | some x => if forOutcomes && direct.isNone then forwardedCommand? x action else pure none
+    | none => pure none
+  let command := direct <|> forwarded
+  let hint := match command with
+    | some c =>
+      let whose := if forwarded.isSome then "the called method's" else "this body's"
+      m!"\n`solcore_law_command` registers `{c}` as the command toward {whose} law; \
+        std/proofs/README.md says what std's commands prove and what each needs first."
+    | none => .nil
+  let call := m!"The run applied no law to this call:{indentExpr action}"
+  let laws ← lawPremises outcome
+  if laws.isEmpty then
+    let advice := if forOutcomes then
+        let other := if command.isSome then ", or run the registered command before it" else ""
+        m!"prove a law tagged `@[solcore_law]` before `solcore_outcomes`{other}."
+      else
+        let prepare := match x? with
+          | some x => m!" Its body is `{x}.definition`: `solcore_prepare {x}.definition as F` \
+              prepares it, with `at [...]` and `with evidenceDictionary [...]` when it takes type \
+              arguments or evidence (`Tactic/Prepare/Command.lean`), and `solcore_run F` proves a \
+              `CallOutcome` law of it when the calls it makes have laws."
+          | none => .nil
+        m!"give the call a law, as a fact or tagged `@[solcore_law]`.{prepare}"
+    return m!"{call}\nThe report found no law tagged `@[solcore_law]` whose left side matches \
+      it. To go on, {advice}{hint}"
+  let listed := MessageData.joinSep (laws.toList.map fun (n, needs) =>
+    if needs.isEmpty then
+      m!"  {n}: the report found nothing of it left to show, and the run did not apply it"
+    else m!"  {n}:\n{MessageData.joinSep (needs.toList.map fun p => m!"    {p}") "\n"}") "\n"
+  let advice := if forOutcomes then "pass what the law needs with `using [...]`."
+    else "pass what the case you prove needs as facts, in this form."
+  return m!"{call}\nThese laws tagged `@[solcore_law]` have a left side that matches it, and the \
+    run applies one only when it shows what the law needs. Under each, what the report did not \
+    find among the hypotheses:\n{listed}\nTo go on, {advice}{hint}"
+
+/-- The loop's source node, when found, and the report with its `solcore_loop` line. -/
+private def loopText (alias : String) (action : Expr) :
+    MetaM (Option (Name × Nat × String) × MessageData) := do
+  let text := "A run does not go through a loop. To go on, prove the loop's law and rewrite by \
+    it (docs/proving.md, section 10)"
+  let unknown : Option (Name × Nat × String) × MessageData := (none, m!"{text}.")
+  let some source := frameSource? (action.getArg! 0) | return unknown
+  let some x ← namedBody? source | return unknown
+  let some condition := (((← occurrences (action.getArg! 1)).filter (·.1 == x)).map (·.2))[0]?
+    | return unknown
+  let nodes ← nodesOf source
+  let some (index, token) ← constructNode? nodes .loop #[condition] | return unknown
+  let n := loopNumber nodes index
+  let number := if n == 0 then "" else s!"{n} "
+  let line := if (← aliasBody? alias) == some x then
+      m!"  solcore_loop {alias} {number}as L"
+    else
+      m!"  solcore_loop F {number}as L  -- F: `{x}` prepared by `solcore_prepare`"
+  return (some (x, index, token), m!"{text}:\n{line}")
+
 /-- The report on the parts of a goal that the run `r` left. `before` holds the variables of the
 goal the run began with; `statedFalse` says whether that goal held `False`. -/
 private def reportParts (r : RunText) (before : Std.HashSet FVarId) (statedFalse : Bool)
@@ -652,50 +736,13 @@ private def reportParts (r : RunText) (before : Std.HashSet FVarId) (statedFalse
     let what := match short with
       | some s => s!"a call to `{s}`"
       | none => "a call"
-    let command := x?.bind ((lawCommands.getState (← getEnv)).find? ·)
-    let hint := match command with
-      | some c => m!"\n`solcore_law_command` registers `{c}` as the command toward this body's \
-          law; std/proofs/README.md says what std's commands prove and what each needs first."
-      | none => .nil
-    let laws ← lawPremises outcome
-    if laws.isEmpty then
-      let prepare := match x? with
-        | some x => m!" Its body is `{x}.definition`: `solcore_prepare {x}.definition as F` \
-            prepares it, with `at [...]` and `with evidenceDictionary [...]` when it takes type \
-            arguments or evidence (`Tactic/Prepare/Command.lean`), and `solcore_run F` proves a \
-            `CallOutcome` law of it when the calls it makes have laws."
-        | none => .nil
-      return m!"{header (w.text what)}\nThe run applied no law to this call:{indentExpr action}\n\
-        The report found no law tagged `@[solcore_law]` whose left side matches it. To go on, \
-        give the call a law, as a fact or tagged `@[solcore_law]`.{prepare}{hint}"
-    let listed := MessageData.joinSep (laws.toList.map fun (n, needs) =>
-      if needs.isEmpty then
-        m!"  {n}: the report found nothing of it left to show, and the run did not apply it"
-      else m!"  {n}:\n{MessageData.joinSep (needs.toList.map fun p => m!"    {p}") "\n"}") "\n"
-    return m!"{header (w.text what)}\nThe run applied no law to this call:{indentExpr action}\n\
-      These laws tagged `@[solcore_law]` have a left side that matches it, and the run applies one \
-      only when it shows what the law needs. Under each, what the report did not find among the \
-      hypotheses:\n{listed}\nTo go on, pass what the case you prove needs as facts, in this \
-      form.{hint}"
+    return m!"{header (w.text what)}\n{← callText action outcome x? false}"
   | .loop action _ =>
-    let loopText (w : Where) : MessageData := m!"{header (w.text "the loop")}\nA run does not go \
-      through a loop. To go on, prove the loop's law and rewrite by it (docs/proving.md, \
-      section 10)"
-    let some source := frameSource? (action.getArg! 0)
-      | return m!"{loopText (← guessWhere)}."
-    let some x ← namedBody? source | return m!"{loopText (← guessWhere)}."
-    let some condition := (((← occurrences (action.getArg! 1)).filter (·.1 == x)).map (·.2))[0]?
-      | return m!"{loopText (← guessWhere)}."
-    let nodes ← nodesOf source
-    let some (index, token) ← constructNode? nodes .loop #[condition]
-      | return m!"{loopText (← guessWhere)}."
-    let n := loopNumber nodes index
-    let number := if n == 0 then "" else s!"{n} "
-    let line := if (← aliasBody? r.alias) == some x then
-        m!"  solcore_loop {r.alias} {number}as L"
-      else
-        m!"  solcore_loop F {number}as L  -- F: `{x}` prepared by `solcore_prepare`"
-    return m!"{loopText (placed .exact (← place x index token))}:\n{line}"
+    let (site?, text) ← loopText r.alias action
+    let w ← match site? with
+      | some (x, index, token) => pure (placed .exact (← place x index token))
+      | none => guessWhere
+    return m!"{header (w.text "the loop")}\n{text}"
   | .other term _ =>
     let note := (← readNote term).getD .nil
     return m!"{header ((← guessWhere).text "a term it does not reduce")}\nThe term is\
@@ -707,20 +754,49 @@ private def limitLine (r : RunText) : MessageData :=
     of work (`solcore.runReport.maxHeartbeats`), and this one needs more, so it says nothing \
     about where or why."
 
+private def withReportBudget {α : Type} (budget : Nat) (limit : α) (read : MetaM α) : MetaM α :=
+  mapCoreM (fun x => withReader (fun c : Lean.Core.Context =>
+    { c with maxHeartbeats := max budget 1 }) x) do
+  withCurrHeartbeats do
+  tryCatchRuntimeEx read fun ex => do
+    unless ex.isMaxHeartbeat do throw ex
+    return limit
+
 /-- The report on the goal `g` that the run `r` left, within `budget` heartbeats; past them, the
 limit line. -/
 def reportGoal (r : RunText) (before : Std.HashSet FVarId) (statedFalse : Bool) (g : MVarId)
     (budget : Nat) : MetaM MessageData :=
-  mapCoreM (fun x => withReader (fun c : Lean.Core.Context =>
-    { c with maxHeartbeats := max budget 1 }) x) do
-  withCurrHeartbeats do
-  tryCatchRuntimeEx
-    (g.withContext do
-      openParts 64 #[] [← g.getType] fun parts => do
-        addMessageContext (← reportParts r before statedFalse parts))
-    fun ex => do
-      unless ex.isMaxHeartbeat do throw ex
-      return limitLine r
+  withReportBudget budget (limitLine r) <| g.withContext do
+    openParts 64 #[] [← g.getType] fun parts => do
+      addMessageContext (← reportParts r before statedFalse parts)
+
+/-- The piece `solcore_outcomes` waits on in `e`, or why the command must show `e` in full. -/
+def reportOutcome (alias : String) (e : Expr) : MetaM (Except String MessageData) := do
+  let budget := solcore.runReport.maxHeartbeats.get (← getOptions) * 1000
+  let limit : Except String MessageData :=
+    .error "The report reached its heartbeat limit (`solcore.runReport.maxHeartbeats`)."
+  if budget == 0 then return limit
+  try
+    withReportBudget budget limit do
+      let walk : Walk := ⟨← IO.mkRef {}, ← IO.mkRef 0⟩
+      let some stop ← waiting walk 256 #[] e |
+        return .error "The report found no piece the run waits on."
+      match stop with
+      | .call action outcome _ =>
+        let x? ← namedBody? (action.getArg! 1)
+        return .ok (← callText action outcome x? true)
+      | .loop action _ => return .ok (← loopText alias action).2
+      | .condition prop _ =>
+        return .ok m!"The run did not decide this condition with the facts it had:\
+          {indentExpr prop}\nTo go on, pass a fact that decides it with `using [...]`."
+      | .scrutinee values _ =>
+        let which := if values.size == 1 then "this part of what it matches on is"
+          else "these parts of what it matches on are"
+        return .ok m!"The run does not reduce a `match`: {which} not in constructor form:\n\
+          {lines values}\nTo go on, pass a fact that puts it in constructor form with \
+          `using [...]`."
+      | .other term _ => return .ok m!"The run does not reduce this term:{indentExpr term}"
+  catch _ => return .error "The report could not read the term."
 
 /-! ## The linter -/
 

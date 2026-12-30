@@ -265,12 +265,18 @@ It splits on `require`, comparisons and checked arithmetic, as in the Vault's me
 `bool` parameter, and on whether the word read from an `address` field is a clean address
 (`AddressClean`). At a read after a write to the same mapping, it can also split on whether the
 two slots are equal. It refuses a run that stops anywhere else (a loop, a call with no law, a
-`match` over another value) with the term it stopped at. The search allows 64 steps on one path
+`match` over another value) and says which piece the run waits on and what to write to go on, in
+the words of a run's report (below). `set_option solcore.outcomes.stopTerm true` adds the whole
+term it stopped at. `using [facts]` at the end of the command passes facts to the run, as the
+list after `solcore_run`'s alias does. The search allows 64 steps on one path
 and `solcore.outcomes.maxSteps` steps over all paths (128 unless set). The command checks
 `maxHeartbeats` during the search and while building the declarations. Each bound fails with a
 message. Heartbeats count allocations, so these bounds do not limit elapsed time.
 A parameter of a type other than `word`, `bool`, `uint256` and `address` needs a form
-(`solcore_parameter_form T => f`). The commands are in `Tactic/Paths.lean`,
+(`solcore_parameter_form T => f`). A form registered `with` a fact that rewrites a constructor
+value of the type to it, as std's two are, also covers a value the body builds, such as the
+literal in `count + 1`: every run rewrites by those facts, so the literal reaches std's laws in
+the form a parameter has. The commands are in `Tactic/Paths.lean`,
 `Tactic/Apart.lean` and std's `StdProofs/Apart.lean`; `tests/proofs/outcomes` derives all three
 methods' outcomes and proves from them five of the tutorial's six results as written, and
 `withdraw_returns` under `Apart`.
@@ -343,6 +349,22 @@ where each shared piece is: `uintTy` and `addressTy` are open wherever `StdLaws`
 StdTypes` gives `wordTy`, `bytes32Ty`, `stringTy`, `bytesTy` and `storageTy(t)`. `open AtEntry`
 (from `StdProofs/Base/AtEntry`) gives what a lift to every run from std's entry takes
 (`Returns.atEntry`): the admission, `std` and std's fault `catalog`.
+
+A mapping's laws are proved for each pair of key and value types. std's proofs have them from
+`address` to `uint256`, `word`, `bool` and a mapping from `address` to `uint256`, from `uint256`
+to `uint256`, `word`, `bool` and `address`, and from `word` to `uint256`, `word` and `bool`. A
+run that indexes a mapping of another pair stops at the index, and its report names the command
+that proves the laws. Run it in your project before the methods that index the mapping. std's
+own line for `mapping(uint256 => address)`, in `StdProofs/StorageArrays.lean`, is
+
+```lean
+solcore_mapping uintTy addressTy using RepUint.member RepUint.encode as MapUintAddress
+```
+
+The two names after `using` belong to the key's type: `RepAddress`, `RepUint` and `RepWord` are
+those of `address`, `uint256` and `word`. The name after `as` is yours.
+`tests/proofs/outcomes`' `OutcomesTest/Delegation.lean` does this for a mapping from `address`
+to `address`.
 
 [`scripts/std-coverage.txt`](../scripts/std-coverage.txt) lists the bodies of std without a law
 in std's proofs: those a command proves at your types (`command`), those the compiler folds
