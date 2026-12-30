@@ -11,7 +11,8 @@ Use `elan` with the toolchain in [`std/proofs/lean-toolchain`](../std/proofs/lea
 
 1. Start from the project template in section 2 and write the contract in `src/`.
 2. Run `solcore prove` to compile the contract and generate the documents and loaders for the
-   template's Lean project.
+   template's Lean project. [What a proof establishes](what-a-proof-establishes.md)
+   explains how those documents tie a theorem to your source.
 3. For each method, prove a **law** (its outcome from any heap) with `solcore_run`. A loop
    gets a law of its own (`solcore_loop`).
 4. Project each law to a **result** (`Returns` or `Reverts`) with `solcore_project`.
@@ -588,6 +589,8 @@ foreign implementation behaves the same way.
 In the tutorial, the checker replays the four `Vault` modules and the generated `Sol.Main` loader.
 The copy of std supplies imports. To replay std's own modules and loader, run `solcore prove`
 in std. The counts say nothing about which contract properties you chose to state.
+Before applying a theorem to a deployed contract, check
+[what lies outside the proof](what-a-proof-establishes.md#outside-the-proof).
 
 In this repository, `scripts/check-proofs.sh <solcore>` rebuilds std's
 proofs and the tutorial, among other projects, from clean copies.

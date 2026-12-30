@@ -182,9 +182,10 @@ With the pinned toolchain installed, the first check usually takes well under
 a minute with a native release archive. In a source checkout, allow about
 twenty minutes for the first build of the Lean library and std's proofs.
 
-Use `solcore init` in an existing directory. The [tutorial](docs/proving.md)
-shows how to prove what a contract's methods do, an invariant over two of them,
-and a transaction through the dispatcher.
+Use `solcore init` in an existing directory. Read the [tutorial](docs/proving.md)
+for proofs of a contract's methods, an invariant over two of them and a call
+through the dispatcher, and [What a proof establishes](docs/what-a-proof-establishes.md)
+for the scope of those results.
 
 ## Formatting Solcore
 
