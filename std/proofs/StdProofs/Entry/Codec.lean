@@ -28,6 +28,9 @@ Then the row's codec `L.Methods.m.Codec` is `do_exec` at those nodes (`solcore_a
 - `Codec.Arguments.wire`: calldata of the selector and the argument words decodes to the values
   (each checked word clean);
 - `Codec.Forward.call`: the prelude's `invoke` passes them to the global callback;
+- `Codec.reads` on a row of separate one-word arguments or no arguments. Given the whole head
+  and each checked word clean, `do_exec` `Composes` at the values read from calldata, starting
+  at byte 4. `Codec.wire` specializes it to the selector and the argument words;
 - `Codec.wire`: `do_exec` `Composes` (`ABI/Compose`): it decodes, calls the callback and encodes its
   result: `()` and the one-word types by the word encoders of `ABI/Compose` and `ABI/ComposeWords`,
   and any other result std's encode nodes take (one-word types, `memory<string>`, `memory<bytes>`,
@@ -45,8 +48,9 @@ A row whose arguments hold `memory<string>` or `memory<bytes>` (over `uint256` w
 run from the state decoding leaves; `Codec.holds<k>` says memory there holds the `k`-th bytes at the
 pointer its value names, and `Codec.freePtr` where the free pointer is.
 
-`solcore_entry` lifts a method's theorem through `Codec.wire`. A row the walk does not take gets no
-codec; `codecGaps` records the implementation it stopped at, and `solcore_entry` reports it. -/
+`solcore_entry` lifts a method's theorem through `Codec.wire` and, on the rows that have it,
+`Codec.reads`. A row the walk does not take gets no codec. `codecGaps` records the implementation
+it stops at, and `solcore_entry` reports it. -/
 
 namespace Solcore.Prove.StdLaws.Entry
 open Lean Meta Elab Command
@@ -531,7 +535,7 @@ private partial def shapeOf (label : Ident) : Dec → Ident
 
 /-- The value a decoder made of pairs gives on the words `ws` from `i`, and the proof of
 `shape.read h.evm o = some value` from the facts `rs` (one per word, at its offset). -/
-private partial def readOf (label : Ident) (ws rs : Array Ident) :
+private partial def readOf (label : Ident) (ws rs : Array Term) :
     Dec → Nat → CommandElabM (Term × Term × Nat)
   | .leaf _ .uint, i => return (← `(uintValue $(ws[i]!)), rs[i]!, i + 1)
   | .leaf _ .address, i => return (← `(addressValue $(ws[i]!)), rs[i]!, i + 1)
@@ -587,7 +591,7 @@ private def wireOf (k : Leaf) (w : Ident) : CommandElabM Term := do
   | none => `($w)
 
 /-- The value a one-word argument decodes to, over its binder `w`. -/
-private def valueOf (k : Leaf) (w : Ident) : CommandElabM Term := do
+private def valueOf (k : Leaf) (w : Term) : CommandElabM Term := do
   match k with
   | .address => `(addressValue $w)
   | .uint => `(uintValue $w)
@@ -595,36 +599,42 @@ private def valueOf (k : Leaf) (w : Ident) : CommandElabM Term := do
     let some r := k.read? | throwError "a word the codec does not read"
     `($(mkIdent r.value) $w)
 
-/-- The facts `x_i : wordAt h.evm o = wire_i` for each word of a `wire` equation
-`h.evm.call.calldata = callBytes sel wires`. -/
-private def wireFacts (wires : Array Term) : CommandElabM (Array (TSyntax `tactic)) := do
+/-- The facts `x_i : wordAt s o = wire_i` for each word of a `wire` equation. -/
+private def wireFacts (s : Term) (wires : Array Term) : CommandElabM (Array (TSyntax `tactic)) := do
   let mut tactics := #[]
   for i in [:wires.size] do
     let o := Syntax.mkNumLit (toString (4 + 32 * i))
     let x := mkIdent (Name.mkSimple s!"x{i}")
-    tactics := tactics.push (← `(tactic| have $x : wordAt h.evm $o = $(wires[i]!) :=
-      argumentWord h.evm sel [$(wires.extract 0 i),*] $(wires[i]!) [$(wires.extract (i + 1) wires.size),*] wire
+    tactics := tactics.push (← `(tactic| have $x : wordAt $s $o = $(wires[i]!) :=
+      argumentWord $s sel [$(wires.extract 0 i),*] $(wires[i]!) [$(wires.extract (i + 1) wires.size),*] wire
         (by change $o < Core.wordModulus; decide)))
   return tactics
 
-/-- A reads decoder made of pairs over the words from `i` (offset `4 + 32 i`): its value on the binders
-`ws`, the proof of its read at `h.evm` from the facts `x_i` and the clean premises `cs`, and the proof
-that it fits from `bound` (`4 + 32 n ≤ calldatasize`). -/
-private partial def readsOf (ws cs : Array Ident) (leaves : Array Leaf) :
+/-- The read of word `i`, with its check when it has one. -/
+private def readAt (node : Ident) (i : Nat) (clean : Option Ident) : CommandElabM Term := do
+  let o := Syntax.mkNumLit (toString (4 + 32 * i))
+  match clean with
+  | some c => `($(field node `read_clean) (i := $o) (by decide) $c)
+  | none => `($(field node `read_raw) (i := $o) (by decide))
+
+/-- A reads decoder made of pairs over the words from `i`. Each leaf gives the value of its word
+from calldata (`head`) or from the wire equation's facts `x_i`. The full head proves the fit. -/
+private partial def readsOf (ws : Array Term) (cs : Array Ident) (leaves : Array Leaf) (head : Bool) :
     Dec → Nat → CommandElabM (Term × Term × Term × Nat)
   | .leaf n _, i => do
     let some r := leaves[i]!.read? | throwError "a word the codec does not read"
     let o := Syntax.mkNumLit (toString (4 + 32 * i))
     let x := mkIdent (Name.mkSimple s!"x{i}")
     let node := mkIdent n
-    let clean := if r.clean.isSome then #[cs[i]!] else #[]
-    return (← valueOf leaves[i]! ws[i]!,
-      ← `($(field node r.readLemma) (i := $o) (by decide) $x $(terms clean)*),
+    let proof ← if head then readAt node i (r.check.map fun _ => cs[i]!) else do
+      let clean := if r.clean.isSome then #[cs[i]!] else #[]
+      `($(field node r.readLemma) (i := $o) (by decide) $x $(terms clean)*)
+    return (← valueOf leaves[i]! ws[i]!, proof,
       ← `($(field node `fits_at) (i := $o) (by decide) (by omega)), i + 1)
   | .pair a b _, i => do
     let .leaf an _ := a | throwError "a pair head among one-word arguments"
-    let (x, ra, fa, j) ← readsOf ws cs leaves a i
-    let (y, rb, fb, k) ← readsOf ws cs leaves b j
+    let (x, ra, fa, j) ← readsOf ws cs leaves head a i
+    let (y, rb, fb, k) ← readsOf ws cs leaves head b j
     return (← `(Value.product $x $y), ← `(pairRead_ok_ok $ra $rb),
       ← `(pairFits_of_state $fa (fun _ _ e => $(field (mkIdent an) `ok_state) e) $fb), k)
   | _, _ => throwError "expected a decoder made of pairs of words"
@@ -639,16 +649,58 @@ private partial def dirtyOf (ks : Array (Option Ident)) (leaves : Array Leaf) (j
   | .pair a b _, i => do
     let .leaf an _ := a | throwError "a pair head among one-word arguments"
     if i == j then return ← `(pairRead_error $(← dirtyOf ks leaves j a i))
-    let o := Syntax.mkNumLit (toString (4 + 32 * i))
-    let left ← match ks[i]! with
-      | some k => `($(field (mkIdent an) `read_clean) (i := $o) (by decide) $k)
-      | none => `($(field (mkIdent an) `read_raw) (i := $o) (by decide))
+    let left ← readAt (mkIdent an) i ks[i]!
     `(pairRead_ok_error $left $(← dirtyOf ks leaves j b (i + 1)))
   | _, _ => throwError "expected a decoder made of pairs of words"
 
 /-- The `List.length` lemmas a `callBytes sel ws` length needs. -/
 private def lengthLemmas (n : Nat) : CommandElabM (TSyntax `tactic) :=
   if n == 0 then `(tactic| simp only [List.length_nil]) else `(tactic| simp only [List.length_cons, List.length_nil])
+
+/-- The value a one-word binder takes from calldata. -/
+private def headValue (k : Leaf) (s : Term) (i : Nat) : CommandElabM Term := do
+  let w ← `(wordAt $s $(Syntax.mkNumLit (toString (4 + 32 * i))))
+  let some r := k.read? | throwError "a word the codec does not read"
+  if r.flag then `(decide ($w ≠ Word.zero))
+  else if r.wire == some ``bytes4Wire then `(($w).shiftRight (Word.ofNatModulo 224))
+  else pure w
+
+theorem readCleanAddress {s : Evm.State} {i : Nat} (clean : AddressClean (wordAt s i)) :
+    FlatArgs.address.read s i = some (addressValue (wordAt s i)) := by
+  rw [FlatArgs.read_address, ite_eq_left ((addressClean_iff _).mp clean)]
+
+/-- The argument of `invoke`, with the last two values paired first. -/
+private def pack (values : Array Term) : CommandElabM Term :=
+  match values.toList.reverse with
+  | [] => `(Value.unit)
+  | last :: rest => rest.foldlM (fun acc x => `(Value.product $x $acc)) last
+
+/-- The head theorem at `callBytes sel ws`. Each read gives its binder, and the checks on the
+wire follow from those on the binders. -/
+private def fromWire (s app : Term) (wires : Array Term) (ws cs : Array Ident) (leaves : Array Leaf) :
+    CommandElabM (TSyntax `tactic) := do
+  let size := Syntax.mkNumLit (toString (4 + 32 * ws.size))
+  let mut facts ← wireFacts s wires
+  let mut rules := #[]
+  let mut checks := #[]
+  for i in [:ws.size] do
+    let x := mkIdent (Name.mkSimple s!"x{i}")
+    rules := rules.push (← `(Parser.Tactic.simpLemma| $x:ident))
+    let some r := leaves[i]!.read? | throwError "a word the codec does not read"
+    if r.flag then
+      rules := rules.push (← `(Parser.Tactic.simpLemma| toBool_flag $(ws[i]!)))
+      checks := checks.push (← `(BoolClean.flag $(ws[i]!)))
+    else if r.wire == some ``bytes4Wire then
+      rules := rules.push (← `(Parser.Tactic.simpLemma| (Bytes4Clean.wire $(cs[i]!)).2))
+      checks := checks.push (← `((Bytes4Clean.wire $(cs[i]!)).1))
+    else if r.check.isSome then
+      checks := checks.push (← `($(cs[i]!)))
+  facts := facts.push (← `(tactic| have bound : $size ≤ (Evm.calldatasize $s).val := by
+    rw [calldataSize_wire wire]; $(← lengthLemmas ws.size):tactic; decide))
+  facts := facts.push (← `(tactic| have headLaw := $app bound))
+  unless rules.isEmpty do
+    facts := facts.push (← `(tactic| simp only [$rules,*] at headLaw))
+  seqTac (facts.push (← `(tactic| exact headLaw $checks*)))
 
 /-- A dynamic row's arguments as `ABI/Canonical`'s `Arg`, over the binders the codec names. -/
 private inductive DynArg where
@@ -867,6 +919,19 @@ def entryCodec (method : Ident) : CommandElabM Unit := do
   -- The arguments' decoder, `abi_decode` at offset 4 and its law on words, and the callback's values.
   let dyn ← IO.mkRef (none : Option (Ident × DynArg × Array Ident × Array Ident × Array (Ident × Ident)))
   let sId := mkIdent `s
+  let full := mkIdent `full
+  let size := Syntax.mkNumLit (toString (4 + 32 * ws.size))
+  -- A tuple among several parameters contributes more words than parameters.
+  let separate := !plan.dynamic && !(plan.dec matches .tupleValue ..) && plan.arity == ws.size
+  let indices := (List.range ws.size).toArray
+  let checks := plan.words.map fun k => k.read?.bind (·.check)
+  let ks := indices.map fun i => mkIdent (Name.mkSimple s!"clean{i}")
+  let headChecks ← indices.filterMapM fun i => do
+    let some (check, _) := checks[i]! | return none
+    let o := Syntax.mkNumLit (toString (4 + 32 * i))
+    return some (← `(bracketedBinder| ($(ks[i]!) : $(mkIdent check) (wordAt $sId $o))))
+  let headArgs := indices.filterMap fun i => checks[i]!.map fun _ => ks[i]!
+  let raw ← indices.mapM fun i => headValue plan.words[i]! sId i
   let (decoder, flat) ← if plan.dynamic then do
       let wsR ← IO.mkRef #[]
       let bsR ← IO.mkRef #[]
@@ -903,8 +968,8 @@ def entryCodec (method : Ident) : CommandElabM Unit := do
           | _ => field decoder `Content
         let A := field C `Arguments
         elabCommand (← `(solcore_abi_arguments $decoder as $A))
-        let facts ← wireFacts wires
-        let (v, read, fits, _) ← readsOf ws cs plan.words content 0
+        let facts ← wireFacts (← `(h.evm)) wires
+        let (v, read, fits, _) ← readsOf (terms ws) cs plan.words false content 0
         let value ← `(tupleValue $(field inner `type) $v)
         let n := Syntax.mkNumLit (toString (4 + 32 * ws.size))
         elabCommand (← `(theorem $(field A `wire) {p : Program} (ext : Sol.Std.program.Extends p) (args rdr : Value)
@@ -935,7 +1000,7 @@ def entryCodec (method : Ident) : CommandElabM Unit := do
         at [calldataBytesTy, calldataReaderTy, $(field args `type), $(field args `type)]
         with evidenceDictionary [getReaderMember, $(field decoder `member)]))
       let (facts, rs) ← wordFacts ws cs plan.words
-      let (v, read, _) ← readOf (field C `Decode.Content) ws rs content 0
+      let (v, read, _) ← readOf (field C `Decode.Content) (terms ws) (terms rs) content 0
       let value ← `(tupleValue $(field a `type) $v)
       elabCommand (← `(theorem $(field A `wire) {p : Program} (ext : Sol.Std.program.Extends p) (args rdr : Value)
           (h : Heap) (sel : Word) $wBinders* (wire : h.evm.call.calldata = callBytes sel [$(terms ws),*]) $cleans* :
@@ -955,39 +1020,43 @@ def entryCodec (method : Ident) : CommandElabM Unit := do
         solcore_run $A:ident [calldataAt]))
       pure (decoder, #[value])
     | dec => do
-      if plan.reads then
-        -- Over the reads form: the decoder's read and fit, from the words' facts.
-        let dec := dec.reads
-        let decoder ← emitDec cache (field C `Decode) dec
-        let A := field C `Arguments
-        elabCommand (← `(solcore_abi_arguments $decoder as $A))
-        let facts ← wireFacts wires
-        let (v, read, fits, _) ← readsOf ws cs plan.words dec 0
-        let n := Syntax.mkNumLit (toString (4 + 32 * ws.size))
-        elabCommand (← `(theorem $(field A `wire) {p : Program} (ext : Sol.Std.program.Extends p) (args rdr : Value)
-            (h : Heap) (sel : Word) $wBinders* (wire : h.evm.call.calldata = callBytes sel [$wires,*]) $cleans* :
-            CallOutcome (applyFunction p $(field A `instantiation) $(field A `evidence)
-              [calldataAt (Word.ofNatModulo 4), args, rdr]) h (.ok $v) h.evm := by
-          $(← seqTac facts):tactic
-          have bound : $n ≤ (Evm.calldatasize h.evm).val := by
-            rw [calldataSize_wire wire]; $(← lengthLemmas ws.size):tactic; decide
-          have read : $(field decoder `read) h.evm (Word.ofNatModulo 4) Word.zero = (.ok $v, h.evm) := $read
-          have fits : $(field decoder `fits) h.evm (Word.ofNatModulo 4) Word.zero := $fits
-          simpa only [read] using $(field A `reads) ext args rdr h fits))
-        let some params := dec.params plan.arity | throwError "expected {plan.arity} parameters"
-        let mut values := #[]
-        let mut i := 0
-        for _ in params do
-          values := values.push (← valueOf plan.words[i]! ws[i]!)
-          i := i + 1
-        pure (decoder, values)
-      else
+      let dec := if plan.reads then dec.reads else dec
       let decoder ← emitDec cache (field C `Decode) dec
       if plan.arity == 0 then pure (decoder, #[]) else
       let A := field C `Arguments
       elabCommand (← `(solcore_abi_arguments $decoder as $A))
+      if separate then
+        let (v, proof) ← if plan.reads then do
+            let (v, read, fits, _) ← readsOf raw ks plan.words true dec 0
+            pure (v, ← `(tactic| (
+              have read : $(field decoder `read) $sId (Word.ofNatModulo 4) Word.zero = (.ok $v, $sId) := $read
+              have fits : $(field decoder `fits) $sId (Word.ofNatModulo 4) Word.zero := $fits
+              simpa only [read] using $(field A `reads) ext args rdr ⟨cells, $sId⟩ fits)))
+          else do
+            let rs ← indices.mapM fun i => do
+              let o := Syntax.mkNumLit (toString (4 + 32 * i))
+              if plan.words[i]! == .address then `(readCleanAddress $(ks[i]!)) else `(FlatArgs.read_uint $sId $o)
+            let (v, read, _) ← readOf (field C `Decode) raw rs dec 0
+            pure (v, ← `(tactic| (
+              have val : ($(field decoder `shape)).read $sId 4 = some $v := $read
+              simpa only [val, decodedResult, decodedState, Option.isSome, ite_true]
+                using $(field A `law) ext args rdr ⟨cells, $sId⟩ $full)))
+        elabCommand (← `(theorem $(field A `head) {p : Program} (ext : Sol.Std.program.Extends p) (args rdr : Value)
+            ($sId : Evm.State) (cells : List Cell) ($full : $size ≤ (Evm.calldatasize $sId).val) $headChecks* :
+            CallOutcome (applyFunction p $(field A `instantiation) $(field A `evidence)
+              [calldataAt (Word.ofNatModulo 4), args, rdr]) ⟨cells, $sId⟩ (.ok $v) $sId := by
+          $proof:tactic))
+        let values ← indices.mapM fun i => valueOf plan.words[i]! (terms ws)[i]!
+        let app ← `($(field A `head) ext args rdr h.evm h.cells)
+        elabCommand (← `(theorem $(field A `wire) {p : Program} (ext : Sol.Std.program.Extends p) (args rdr : Value)
+            (h : Heap) (sel : Word) $wBinders* (wire : h.evm.call.calldata = callBytes sel [$wires,*]) $cleans* :
+            CallOutcome (applyFunction p $(field A `instantiation) $(field A `evidence)
+              [calldataAt (Word.ofNatModulo 4), args, rdr]) h (.ok $(← pack values)) h.evm := by
+          $(← fromWire (← `(h.evm)) app wires ws cs plan.words):tactic))
+        pure (decoder, values)
+      else
       let (facts, rs) ← wordFacts ws cs plan.words
-      let (v, read, _) ← readOf (field C `Decode) ws rs dec 0
+      let (v, read, _) ← readOf (field C `Decode) (terms ws) (terms rs) dec 0
       elabCommand (← `(theorem $(field A `wire) {p : Program} (ext : Sol.Std.program.Extends p) (args rdr : Value)
           (h : Heap) (sel : Word) $wBinders* (wire : h.evm.call.calldata = callBytes sel [$(terms ws),*]) $cleans* :
           CallOutcome (applyFunction p $(field A `instantiation) $(field A `evidence)
@@ -1002,7 +1071,7 @@ def entryCodec (method : Ident) : CommandElabM Unit := do
       let mut values := #[]
       let mut i := 0
       for d in params do
-        let (x, _, j) ← readOf (field C `Decode) ws ws d i
+        let (x, _, j) ← readOf (field C `Decode) (terms ws) (terms ws) d i
         values := values.push x
         i := j
       pure (decoder, values)
@@ -1019,9 +1088,7 @@ def entryCodec (method : Ident) : CommandElabM Unit := do
     at [$types,*]))
   let xs := (List.range plan.arity).toArray.map fun i => mkIdent (Name.mkSimple s!"v{i}")
   let xBinders ← xs.mapM fun x => `(bracketedBinder| ($x : Value))
-  let packed ← match (terms xs).toList.reverse with
-    | [] => `(Value.unit)
-    | last :: rest => rest.foldlM (fun acc x => `(Value.product $x $acc)) last
+  let packed ← pack (terms xs)
   elabCommand (← `(theorem $(field F `call) {p : Program} (ext : Sol.Std.program.Extends p) (fn : GlobalFunction)
       $xBinders* (s : Evm.State) (post : Except Stop Value → Heap → Prop) {saved : List Cell}
       (cb : CallFrom saved (applyFunction p fn.instantiation fn.evidence [$(terms xs),*]) s post) :
@@ -1048,11 +1115,8 @@ def entryCodec (method : Ident) : CommandElabM Unit := do
     let (dec, wrap) := match plan.dec.reads with
       | .tupleValue _ content => (content, true)
       | dec => (dec, false)
-    let checks := plan.words.map fun k => k.read?.bind (·.check)
-    let ks := (List.range ws.size).toArray.map fun i =>
-      checks[i]!.map fun _ => mkIdent (Name.mkSimple s!"clean{i}")
-    let (_, _, fits, _) ← readsOf ws cs plan.words dec 0
-    let size := Syntax.mkNumLit (toString (4 + 32 * ws.size))
+    let ks := indices.map fun i => checks[i]!.map fun _ => ks[i]!
+    let (_, _, fits, _) ← readsOf (terms ws) cs plan.words false dec 0
     for j in [:ws.size] do
       let some (check, error) := checks[j]! | continue
       let earlier ← (List.range j).toArray.filterMapM fun i => do
@@ -1081,9 +1145,6 @@ def entryCodec (method : Ident) : CommandElabM Unit := do
         simp only [read] at decoded
         solcore_run $C:ident [enough, calldataAt_constructed, guardedResult, guardedState]))
   let holes ← xs.mapM fun _ => `(_)
-  let decoded ← if plan.arity == 0 then pure #[] else
-    pure #[← `(tactic| have decoded (arg r : Value) (cells : List Cell) :=
-      $(field C `Arguments.wire) ext arg r ⟨cells, s⟩ sel $(terms ws)* wire $(terms cleanArgs)*)]
   -- `solcore_entry` passes the program by name, `(p := …)`.
   let pId := mkIdent `p
   if let some (dDec, d, dws, dbs, das) ← dyn.get then
@@ -1159,17 +1220,39 @@ def entryCodec (method : Ident) : CommandElabM Unit := do
         solcore_step $C in $pId
         exact ⟨_,_,⟨rfl,rfl⟩,done _⟩))
   else
-    elabCommand (← `(theorem $(field C `wire) {$pId : Program} (ext : Sol.Std.program.Extends $pId) (fn : GlobalFunction)
-        (args rets : Value) (s : Evm.State) (sel : Word) $wBinders* (wire : s.call.calldata = callBytes sel [$wires,*])
-        $cleans* :
-        Composes $pId ($(field C `body) $pId) $(field C `evidence) [args, rets] fn [$flat,*] s ($encoder $pId) := by
+    let (name, inputs, values, decoded, enough) ← if separate then do
+        let inputs := #[← `(bracketedBinder| ($full : $size ≤ (Evm.calldatasize $sId).val))] ++ headChecks
+        let values ← indices.mapM fun i => valueOf plan.words[i]! raw[i]!
+        -- The run's `simp` set rewrites a flag's `decide (w ≠ Word.zero)`. As a variable the flag
+        -- stays in the form the callback takes.
+        let flags ← indices.filterMapM fun i => do
+          let some r := plan.words[i]!.read? | return none
+          unless r.flag do return none
+          return some (← `(tactic| generalize $(raw[i]!) = $(mkIdent (Name.mkSimple s!"flag{i}")) at *))
+        let decoded ← if plan.arity == 0 then `(tactic| skip) else
+          seqTac (#[← `(tactic| have decoded (arg r : Value) (cells : List Cell) :=
+            $(field C `Arguments.head) ext arg r $sId cells $full $(terms headArgs)*)] ++ flags)
+        let enough ← `(tactic| (
+          have width : (($(field args `width)).add (Word.ofNatModulo 4)).val = $size := by decide
+          change _ ≤ (Evm.calldatasize $sId).val
+          rw [width]
+          exact $full))
+        pure (field C `reads, inputs, values, decoded, enough)
+      else do
+        let inputs := #[← `(bracketedBinder| (sel : Word))] ++ wBinders ++
+          #[← `(bracketedBinder| (wire : ($sId).call.calldata = callBytes sel [$wires,*]))] ++ cleans
+        let decoded ← `(tactic| have decoded (arg r : Value) (cells : List Cell) :=
+          $(field C `Arguments.wire) ext arg r ⟨cells, $sId⟩ sel $(terms ws)* wire $(terms cleanArgs)*)
+        let enough ← `(tactic| (rw [calldataSize_wire wire]; $(← lengthLemmas ws.size):tactic; decide))
+        pure (field C `wire, inputs, flat, decoded, enough)
+    elabCommand (← `(theorem $name {$pId : Program} (ext : Sol.Std.program.Extends $pId) (fn : GlobalFunction)
+        (args rets : Value) ($sId : Evm.State) $inputs* :
+        Composes $pId ($(field C `body) $pId) $(field C `evidence) [args, rets] fn [$values,*] $sId ($encoder $pId) := by
       intro saved post method cells prior
-      $(← seqTac decoded):tactic
-      have forward := $(field F `call) ext fn $holes* s _ method
-      have enough : Evm.calldatasize s ≥ ($(field args `width)).add (Word.ofNatModulo 4) := by
-        rw [calldataSize_wire wire]
-        $(← lengthLemmas ws.size):tactic
-        decide
+      $decoded:tactic
+      have forward := $(field F `call) ext fn $holes* $sId _ method
+      have enough : Evm.calldatasize $sId ≥ ($(field args `width)).add (Word.ofNatModulo 4) := by
+        $enough:tactic
       solcore_run $C:ident [enough, calldataAt_constructed, guardedResult, guardedState]
       solcore_obtain_call forward preserving prior as ⟨result, k, applied, next⟩
       rw [applied]
@@ -1185,6 +1268,13 @@ def entryCodec (method : Ident) : CommandElabM Unit := do
         simp only [finish] at ret
         solcore_step $C in $pId
         exact ⟨_,_,⟨rfl,rfl⟩,done _⟩))
+    if separate then
+      let app ← `($(field C `reads) ext fn args rets s)
+      elabCommand (← `(theorem $(field C `wire) {$pId : Program} (ext : Sol.Std.program.Extends $pId) (fn : GlobalFunction)
+          (args rets : Value) (s : Evm.State) (sel : Word) $wBinders* (wire : s.call.calldata = callBytes sel [$wires,*])
+          $cleans* :
+          Composes $pId ($(field C `body) $pId) $(field C `evidence) [args, rets] fn [$flat,*] s ($encoder $pId) := by
+        $(← fromWire (← `(s)) app wires ws cs plan.words):tactic))
   unless plan.dynamic || plan.dec matches .tupleValue .. do
     codecWords.add (row, plan.words.map fun k =>
       ((k.read?.map (·.type)).getD "()", k.read?.bind (·.check)))

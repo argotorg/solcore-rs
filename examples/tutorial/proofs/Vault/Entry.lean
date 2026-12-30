@@ -45,6 +45,19 @@ example (amount : Word) (s : Evm.State) :
       (totalOf s).add amount := by
   simp only [totalOf, storage_unitEncoded, afterDeposit, storage_same, storage_entryMemory]
 
+/-- Every call that selects `deposit` and holds its argument takes the amount from byte 4.
+The bytes after the argument do not affect the result. -/
+example (s : Evm.State) (fits : s.call.calldata.length < Core.wordModulus)
+    (header : s.call.calldata.take 4 = VaultEntry.Methods.deposit.wire)
+    (zero : Evm.callvalue s = Word.zero) (full : 36 ≤ s.call.calldata.length)
+    (apart : depositSlot (Evm.caller s) ≠ totalSlot)
+    (totalFits : AddFits (totalOf s) (wordAt s 4))
+    (capped : (totalOf s).add (wordAt s 4) ≤ capOf s)
+    (room : AddFits (depositOf s (Evm.caller s)) (wordAt s 4)) :
+    EntryOutputs Sol.Main.program (VaultEntry.Runtime.body Sol.Main.program) [] [] s []
+      (unitEncoded (afterDeposit (entryMemory s) (Evm.caller s) (wordAt s 4))) :=
+  deposit_entry.reads s fits header zero full apart totalFits capped room
+
 /-- The selector is `deposit(uint256)`'s. -/
 example : VaultEntry.Methods.deposit.word = Word.ofNatModulo 0xb6b55f25 := by decide
 

@@ -37,13 +37,30 @@ theorem changeOwner_returns (next : Word) (s : Evm.State) (owner : Evm.caller s 
   rw [← applyFunction_of_instance (ChangeOwner.instance_eq p ext)]
   exact ⟨_,changeOwner_framed ext next _ owner,rfl⟩
 
+theorem getOwner_dirty_framed (h : Heap) (dirty : ¬ AddressClean (h.evm.storage ownerSlot)) :
+    CallOutcome (applyFunction p GetOwner.instantiation [] []) h
+      (.error (.fault (.halted (.revert (errorBytes dirtyAddress))))) (errorState dirtyAddress h.evm) := by
+  solcore_run GetOwner [guardedResult, guardedState, AddressClean, dirty]
+
+theorem getOwner_dirty (s : Evm.State) (dirty : ¬ AddressClean (s.storage ownerSlot)) :
+    Reverts p (GetOwner.body p) [] [] s (errorBytes dirtyAddress) := by
+  solcore_project GetOwner [getOwner_dirty_framed ext]
+
 end
 
 solcore_entry_frame getOwner_returns using getOwner_framed
+solcore_entry_frame getOwner_dirty using getOwner_dirty_framed
 solcore_entry_frame changeOwner_returns using changeOwner_framed
 
 solcore_entry Token["getOwner"] using getOwner_returns as getOwner_entry
+solcore_entry Token["getOwner"] using getOwner_dirty as getOwner_dirty_entry
 solcore_entry Token["changeOwner"] using changeOwner_returns as changeOwner_entry
+
+solcore_entry_rejects Token["changeOwner"] short as changeOwner_rejects_short
+
+/-- error: getOwner takes no argument, so no calldata with its selector is shorter than its head -/
+#guard_msgs in
+solcore_entry_rejects Token["getOwner"] short as getOwner_rejects_short
 
 local notation "AtRuntime" => EntryOutputs Sol.Main.program (Token.Runtime.body Sol.Main.program) [] []
 
@@ -58,6 +75,26 @@ example (next : Word) (s : Evm.State) (owner : Evm.caller s = s.storage ownerSlo
     (zero : Evm.callvalue s = Word.zero) (clean : AddressClean next) :
     AtRuntime s [] (unitEncoded (Evm.sstore ownerSlot next (entryMemory s))) :=
   changeOwner_entry next s owner wire zero clean
+
+example (s : Evm.State) (fits : s.call.calldata.length < Core.wordModulus)
+    (header : s.call.calldata.take 4 = Token.Methods.changeOwner.wire)
+    (zero : Evm.callvalue s = Word.zero) (short : s.call.calldata.length < 36) :
+    EntryRevertsExact Sol.Main.program (Token.Runtime.body Sol.Main.program) [] [] s (errorBytes truncatedSelector) :=
+  changeOwner_rejects_short (s := s) (fits := fits) (header := header) (zero := zero) (short := short)
+
+-- Both methods ignore the bytes past the head.
+example (s : Evm.State) (fits : s.call.calldata.length < Core.wordModulus)
+    (header : s.call.calldata.take 4 = Token.Methods.changeOwner.wire)
+    (zero : Evm.callvalue s = Word.zero) (longer : 36 < s.call.calldata.length)
+    (clean0 : AddressClean (wordAt s 4)) (owner : Evm.caller s = s.storage ownerSlot) :
+    AtRuntime s [] (unitEncoded (Evm.sstore ownerSlot (wordAt s 4) (entryMemory s))) :=
+  changeOwner_entry.reads s fits header zero (Nat.le_of_lt longer) clean0 owner
+
+example (s : Evm.State) (fits : s.call.calldata.length < Core.wordModulus)
+    (header : s.call.calldata.take 4 = Token.Methods.getOwner.wire)
+    (zero : Evm.callvalue s = Word.zero) (dirty : ¬ AddressClean (s.storage ownerSlot)) :
+    EntryRevertsExact Sol.Main.program (Token.Runtime.body Sol.Main.program) [] [] s (errorBytes dirtyAddress) :=
+  getOwner_dirty_entry.reads s fits header zero dirty
 
 -- `solcore_entry_apply` closes the same statements from the method theorems.
 example (s : Evm.State) (clean : AddressClean (s.storage ownerSlot))

@@ -530,6 +530,32 @@ example (amount : Word) (s : Evm.State) (apart : depositSlot (Evm.caller s) ≠ 
 call sends no value because the method is nonpayable. A revert result gives an `EntryRevertsExact`
 theorem the same way.
 
+std's decoder takes more calldata than that: any that starts with the selector and holds the
+argument words, whatever follows them. For a method whose arguments are one word each, or that
+takes none, `solcore_entry` also gives `deposit_entry.reads`: the same statement for every such
+calldata, with the word the decoder reads at byte 4, `wordAt s 4`, as the amount.
+
+```lean
+/-- Every call that selects `deposit` and holds its argument takes the amount from byte 4.
+The bytes after the argument do not affect the result. -/
+example (s : Evm.State) (fits : s.call.calldata.length < Core.wordModulus)
+    (header : s.call.calldata.take 4 = VaultEntry.Methods.deposit.wire)
+    (zero : Evm.callvalue s = Word.zero) (full : 36 ≤ s.call.calldata.length)
+    (apart : depositSlot (Evm.caller s) ≠ totalSlot)
+    (totalFits : AddFits (totalOf s) (wordAt s 4))
+    (capped : (totalOf s).add (wordAt s 4) ≤ capOf s)
+    (room : AddFits (depositOf s (Evm.caller s)) (wordAt s 4)) :
+    EntryOutputs Sol.Main.program (VaultEntry.Runtime.body Sol.Main.program) [] [] s []
+      (unitEncoded (afterDeposit (entryMemory s) (Evm.caller s) (wordAt s 4))) :=
+  deposit_entry.reads s fits header zero full apart totalFits capped room
+```
+
+`fits` bounds the calldata's length, `header` says it starts with the selector, and `full` says
+the argument word is there. A method without arguments takes no `full` because `header` already
+gives the whole head. An argument std checks adds a premise `clean<k>` on its word, for an `address`
+at byte 4 `AddressClean (wordAt s 4)`. `solcore_entry` gives the theorem when the method's theorem
+states each argument as a variable of its own, as `deposit_returns` does.
+
 In `entryMemory s` the runtime has stored `entryPtr s`, the result of `memoryguard(128)`, at byte 64.
 The backend can choose any pointer from 128 through `entryPtrMax` (`128 + 2^32`). It also supplies
 each answer to `msize()` and `gas()`. A theorem over arbitrary `s` holds for every choice that
@@ -587,9 +613,16 @@ decoder checks takes the premise that it is clean (`AddressClean w`, `Bytes4Clea
 tuple parameter), states that the transaction reverts with the error std's decoder gives for the
 argument `i`, `EntryRevertsExact … (errorBytes e)`, when the calldata holds the row's selector and
 its whole head (`4 + 32n` bytes for `n` arguments, or more), the value is zero on a row that is not
-payable, the checked arguments before `i` are clean and the word of `i` is not. A shorter calldata
-or a value reverts with another error. std's source decodes the arguments before it calls the
-method; the theorem states the revert and its bytes.
+payable, the checked arguments before `i` are clean and the word of `i` is not.
+For `n ≥ 1`, `solcore_entry_rejects VaultEntry["m"] short as name` gives
+`EntryRevertsExact … (errorBytes truncatedSelector)` when the calldata starts with the selector
+but is shorter than `4 + 32n` bytes, with the same condition on the value. Sending value to a
+nonpayable method reverts with another error. std's source decodes the arguments before it calls
+the method. The theorem states the revert and its bytes. On such a row the three forms cover
+every calldata of fewer than `2^256` bytes that starts with the selector, under that condition
+on the value: `short` when it is shorter than the head, `at i` when the word of `i` is the first
+that std's decoder rejects, and `name.reads` when every checked word is clean. In the last case
+the method's theorem and its premises decide the outcome.
 A `()` result gives no bytes (`[]`, as in `deposit_entry`). A result of one of these types gives the
 word std's encoder stores: `flagWord b`, `bytes4Wire w`, `w.bitAnd uNMax` for `uintN`, the
 sign-extended word for `intN`, which equals `w` under the clean premise only by a rewrite.

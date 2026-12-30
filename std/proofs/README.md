@@ -99,10 +99,13 @@ A proofs project imports three tools from here:
 - `Entry` gives `solcore_prepare_entry`, and `Entry/Command` gives `solcore_entry` and
   `solcore_entry_apply`. They certify a contract's runtime over the dispatch family, build each
   row's ABI codec from its dictionary (`Entry/Codec`), and lift a method's theorem to it.
+  On a row of separate one-word arguments or no arguments, `solcore_entry` also gives
+  `name.reads` for any calldata with the selector, a full head and clean argument words, when
+  the method's theorem states each argument as a variable of its own.
   `Entry/Observation` holds the certificate's every-run revert. `Entry/Rejects` gives
-  `solcore_entry_rejects`, the revert of an argument word std's decoder rejects, tested in
-  `tests/proofs/entry-codecs` with the codecs of the other one-word types, whose nodes
-  `ABI/WordReads` and `ABI/ComposeWords` hold.
+  `solcore_entry_rejects`, the exact revert when calldata holds the selector but falls short of
+  the head (`short`) or std's decoder rejects an argument word (`at i`). `tests/proofs/entry-codecs`
+  tests both forms on the one-word types of `ABI/WordReads` and `ABI/ComposeWords`.
 - `Apart` gives `solcore_apart`, a contract's premise that its mapping entries do not share
   slots or fall among its fields, which the Lean library's `solcore_outcomes` takes.
 
