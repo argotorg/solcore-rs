@@ -161,43 +161,45 @@ private def dynamicRow? (arm : Name) (xs vs : Array Expr) (s i : Expr) : MetaM (
   let pointers ← ptrs.mapM fun (x, v) => return (x, ← instantiateMVars v)
   return some { arg := coded.appArg!, call, words, bytes, ptrs := pointers, holds }
 
+/-- Keep the assignments of a successful search. A comparison that reaches the recursion
+limit leaves the premise for the next candidate or for the command to report. -/
+private def trySearch (search : TermElabM (Option Expr)) : TermElabM (Option Expr) :=
+  commitWhenSome? <| tryCatchRuntimeEx search fun e => do
+    if e.isInterrupt || (e.isRuntime && !e.isMaxRecDepth) then throw e
+    return none
+
+private def proveBy? (type : Expr) (tac : TSyntax `tactic) : TermElabM (Option Expr) := trySearch do
+  let goal ← mkFreshExprSyntheticOpaqueMVar type
+  let rest ← Elab.Tactic.run goal.mvarId! <| Elab.Tactic.withoutRecover (evalTactic tac)
+  unless rest.isEmpty do return none
+  return some (← instantiateMVars goal)
+
 /-- Prove a method premise at the decoded state from the entry premises, or give none.
 `FreeMemory` at the entry state comes from the guard's bound, tried at reducible transparency so
 that a premise on another state fails at once. -/
 private def provePremise (type : Expr) : TermElabM (Option Expr) := do
   let premises := mkIdent `solcore_entry_premise
-  let goal ← mkFreshExprSyntheticOpaqueMVar type
-  let checkpoint ← saveState
-  try
-    let rest ← Elab.Tactic.run goal.mvarId! <| Elab.Tactic.withoutRecover do
-      evalTactic (← `(tactic| first
-        | with_reducible exact entry_free _ (by decide)
-        | solve_by_elim using $premises:ident
-        | (simp only [entryMemory_freePtr]
-           first
-           | exact entryPtr_above _
-           | exact entryPtr_room _ (n := 32) (by decide))))
-    if rest.isEmpty then return some (← instantiateMVars goal)
-  catch e => if e.isInterrupt then throw e
-  checkpoint.restore
-  return none
+  proveBy? type (← `(tactic| first
+    | with_reducible exact entry_free _ (by decide)
+    | solve_by_elim using $premises:ident
+    | (simp only [entryMemory_freePtr]
+       first
+       | exact entryPtr_above _
+       | exact entryPtr_room _ (n := 32) (by decide))))
 
 /-- `freePtr post = freePtr call` by the free pointer's laws, as `entry_space` takes it. -/
-private def sameFreePtr (post call : Expr) : TermElabM Bool := do
+private def sameFreePtr (post call : Expr) : TermElabM Bool := withoutModifyingState do
   let memory := mkIdent `solcore_entry_memory
-  let goal ← mkFreshExprSyntheticOpaqueMVar (← mkEq (mkApp (Lean.mkConst `Solcore.Prove.StdLaws.freePtr) post)
-    (mkApp (Lean.mkConst `Solcore.Prove.StdLaws.freePtr) call))
-  let checkpoint ← saveState
-  try
-    let rest ← Elab.Tactic.run goal.mvarId! <| Elab.Tactic.withoutRecover do
-      evalTactic (← `(tactic| first
-        | simp only [freePtr_sstore, freePtr_hashMemory, freePtr_grow, $memory:ident]
-        | rfl))
-    checkpoint.restore
-    return rest.isEmpty
-  catch e => if e.isInterrupt then throw e
-  checkpoint.restore
-  return false
+  let type ← mkEq (mkApp (Lean.mkConst `Solcore.Prove.StdLaws.freePtr) post)
+    (mkApp (Lean.mkConst `Solcore.Prove.StdLaws.freePtr) call)
+  let proof ← proveBy? type (← `(tactic| first
+    | simp only [freePtr_sstore, freePtr_hashMemory, freePtr_grow, $memory:ident]
+    | rfl))
+  return proof.isSome
+
+private def missingPremise {α : Type} (type : Expr) : TermElabM α :=
+  throwError "could not prove a method premise at entry. Write a lemma tagged \
+    `@[solcore_entry_premise]` that proves{indentExpr type}"
 
 /-- Instantiate the source theorem at the state immediately after the runtime's guard. -/
 private def atGuard (method : Expr) (xs : Array Expr) (s entered : Expr) : TermElabM Expr := do
@@ -206,9 +208,7 @@ private def atGuard (method : Expr) (xs : Array Expr) (s entered : Expr) : TermE
     let type ← inferType x
     let guarded := type.replaceFVar s entered
     let arg ← if x == s then pure entered else if ← isDefEq type guarded then pure x else do
-      let some pf ← provePremise guarded
-        | throwError "could not prove a method premise at entry. Write a lemma tagged \
-            `@[solcore_entry_premise]` that proves{indentExpr guarded}"
+      let some pf ← provePremise guarded | missingPremise guarded
       pure pf
     proof := mkApp proof arg
   return proof
@@ -254,8 +254,11 @@ private def frameAt (frame : Expr) (binders values : Array Expr) (initial : Expr
         let name := (← x.mvarId!.getDecl).userName
         for h in binders, k in known do
           if ← x.mvarId!.isAssigned then break
-          if (← h.fvarId!.getDecl).userName == name && (← isDefEq ty (← inferType k)) then
-            x.mvarId!.assign k
+          if (← h.fvarId!.getDecl).userName != name then continue
+          let proof ← trySearch do
+            if ← isDefEq ty (← inferType k) then return some k
+            return none
+          if let some pf := proof then x.mvarId!.assign pf
     for x in xs do
       if ← x.mvarId!.isAssigned then continue
       let ty ← instantiateMVars (← inferType x)
@@ -266,22 +269,18 @@ private def frameAt (frame : Expr) (binders values : Array Expr) (initial : Expr
         -- Try the corresponding method premise before comparing unrelated symbolic storage slots.
         let name := (← x.mvarId!.getDecl).userName
         let named ← (binders.zip known).findM? fun (h, _) => do return (← h.fvarId!.getDecl).userName == name
-        let solve ← match named with
+        let prior ← match named with
           | some (_, h) =>
             let known ← exprToSyntax h
             -- The `have` only in the branch that uses it: a proof through it alone keeps the
-            -- method's premise a premise of the entry theorem. `FreeMemory` at the entry state
-            -- comes from the guard's bound, as in `provePremise`.
-            `(by first
-              | (have prior := $known; subst_vars; exact prior)
-              | (subst_vars; first
-                  | with_reducible exact entry_free _ (by decide)
-                  | solve_by_elim using $premises:ident))
-          | none => `(by subst_vars; first
-              | assumption
-              | with_reducible exact entry_free _ (by decide)
-              | solve_by_elim using $premises:ident)
-        let pf ← elabTermAndSynthesize solve (some ty)
+            -- method's premise a premise of the entry theorem.
+            `(tactic| (have prior := $known; subst_vars; exact prior))
+          | none => `(tactic| (subst_vars; assumption))
+        -- `FreeMemory` at the entry state comes from the guard's bound, as in `provePremise`.
+        let candidates := #[prior,
+          ← `(tactic| (subst_vars; with_reducible exact entry_free _ (by decide))),
+          ← `(tactic| (subst_vars; solve_by_elim using $premises:ident))]
+        let some pf ← candidates.findSomeM? (proveBy? ty) | missingPremise ty
         x.mvarId!.assign pf
       else throwError "could not determine the frame parameter of type {ty} from the ABI arguments"
     let call ← instantiateMVars (mkAppN frame xs)
@@ -315,29 +314,20 @@ private def proveRoom (type initial : Expr) : TermElabM (Option Expr) := do
   let memory := mkIdent `solcore_entry_memory
   let premises := mkIdent `solcore_entry_premise
   let start ← exprToSyntax initial
-  let goal ← mkFreshExprSyntheticOpaqueMVar type
-  let checkpoint ← saveState
-  try
-    let rest ← Elab.Tactic.run goal.mvarId! <| Elab.Tactic.withoutRecover do
-      evalTactic (← `(tactic| first
-        | exact OutputSpace.of_guard (initial := $start)
-            (by simp only [freePtr_sstore, freePtr_hashMemory, entryMemory_freePtr, $memory:ident]) (by decide)
-        | with_reducible assumption
-        | solve_by_elim only using $premises:ident))
-    if rest.isEmpty then return some (← instantiateMVars goal)
-  catch e => if e.isInterrupt then throw e
-  checkpoint.restore
-  try
+  let proof ← proveBy? type (← `(tactic| first
+    | exact OutputSpace.of_guard (initial := $start)
+        (by simp only [freePtr_sstore, freePtr_hashMemory, entryMemory_freePtr, $memory:ident]) (by decide)
+    | with_reducible assumption
+    | solve_by_elim only using $premises:ident))
+  if proof.isSome then return proof
+  trySearch do
     let_expr OutputSpace size post := type | return none
-    if let some inst ← entryAllocation? initial post then
-      let width ← exprToSyntax size
-      let alloc ← exprToSyntax inst
-      let proof ← withoutErrToSorry <| elabTermAndSynthesize
-        (← `(OutputSpace.of_entry_allocated (s := $start) (size := $width) (at_ := $alloc) (by decide))) none
-      return some (← mkExpectedTypeHint proof type)
-  catch e => if e.isInterrupt then throw e
-  checkpoint.restore
-  return none
+    let some inst ← entryAllocation? initial post | return none
+    let width ← exprToSyntax size
+    let alloc ← exprToSyntax inst
+    let proof ← withoutErrToSorry <| elabTermAndSynthesize
+      (← `(OutputSpace.of_entry_allocated (s := $start) (size := $width) (at_ := $alloc) (by decide))) none
+    return some (← mkExpectedTypeHint proof type)
 
 private def fieldId (ns : Name) (suffix : Name) := mkCIdent (ns ++ suffix)
 
