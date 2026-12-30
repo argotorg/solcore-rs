@@ -167,8 +167,6 @@ def ecrecoverState (digest v r sig : Word) (s : Evm.State) : Evm.State :=
 
 /-! What a run reads after `ecrecover` and after `hash1`: both write scratch memory only. -/
 
-private theorem storage_grow (s : Evm.State) (n : Nat) : (grow s n).storage = s.storage := rfl
-private theorem storage_storeAt (s : Evm.State) (o : Nat) (v : Word) : (storeAt s o v).storage = s.storage := rfl
 private theorem storage_advanced (s : Evm.State) : (advanced s).storage = s.storage := rfl
 private theorem storage_memory (s : Evm.State) (m : Nat → Evm.Byte) (n : Nat) :
     ({ s with memory := m, memorySize := n } : Evm.State).storage = s.storage := rfl
@@ -177,9 +175,9 @@ private theorem storage_memory (s : Evm.State) (m : Nat → Evm.Byte) (n : Nat) 
 compares their memories, which does not finish. -/
 @[solcore_eval] theorem storage_ecrecoverAfter (digest v r sig : Word) (s : Evm.State) :
     (ecrecoverAfter digest v r sig s).storage = s.storage := by
-  rw [ecrecoverAfter, storage_grow, ecrecoverCalled, Evm.CallArgs.static_storage (ecrecoverCall digest v r sig s)
+  rw [ecrecoverAfter, storage_after_grow, ecrecoverCalled, Evm.CallArgs.static_storage (ecrecoverCall digest v r sig s)
     (advanced (ecrecoverInput digest v r sig s)) rfl, storage_advanced, ecrecoverInput, scratchCleared, storage_memory,
-    ecrecoverWrites, storage_storeAt, storage_storeAt, storage_storeAt, storage_storeAt, storage_grow]
+    ecrecoverWrites, storage_storeAt, storage_storeAt, storage_storeAt, storage_storeAt, storage_after_grow]
 
 /-- Name a `bytes32` a body builds, as `ecrecover`'s law takes it. -/
 theorem bytes32_constructed (w : Word) :

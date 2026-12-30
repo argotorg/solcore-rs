@@ -1,5 +1,6 @@
 import StdProofs.Dispatch
 import StdProofs.MemoryWords
+import StdProofs.Base.Grow
 
 /-! The unit ABI encoder and the RETURN at the end of a successful callback: `abi_encode` at `()`
 writes a zero length at the free pointer (`unitEncoded`), and `dispatch_return` is `do_exec` at
@@ -29,6 +30,11 @@ open UnitABI
 def unitEncoded (s : Evm.State) : Evm.State :=
   let ptr := freePtr s
   storeAt (storeAt (grow s 96) ptr.val Word.zero) 64 (ptr.add w32)
+
+/-- Encoding a unit result leaves storage unchanged. The proof goes write by write: by `rfl` the
+kernel runs out of memory. -/
+theorem storage_unitEncoded (s : Evm.State) : (unitEncoded s).storage = s.storage :=
+  (storage_storeAt _ _ _).trans ((storage_storeAt _ _ _).trans (storage_after_grow s 96))
 
 variable {p : Program} (ext : Sol.Std.program.Extends p)
 include ext

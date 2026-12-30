@@ -27,6 +27,10 @@ def storeAt (s : Evm.State) (o : Nat) (v : Word) : Evm.State :=
 end UnitABI
 open UnitABI
 
+/-- Writing a word to memory leaves storage unchanged. -/
+theorem storage_storeAt (s : Evm.State) (o : Nat) (v : Word) :
+    (storeAt s o v).storage = s.storage := rfl
+
 /-- The frame output, including the zero-length and out-of-range cases of EVM RETURN. -/
 def frameOutput (o n : Word) (s : Evm.State) : Evm.Halt × Evm.State :=
   if n.val = 0 then (.output [], s)

@@ -38,6 +38,13 @@ example (amount : Word) (s : Evm.State) (apart : depositSlot (Evm.caller s) ≠ 
       (unitEncoded (afterDeposit (entryMemory s) (Evm.caller s) amount)) :=
   deposit_entry amount s apart fits capped room wire zero
 
+/-- The total in that final state is the old total plus `amount`: the memory guard and the
+result's encoding leave storage as it is. -/
+example (amount : Word) (s : Evm.State) :
+    totalOf (unitEncoded (afterDeposit (entryMemory s) (Evm.caller s) amount)) =
+      (totalOf s).add amount := by
+  simp only [totalOf, storage_unitEncoded, afterDeposit, storage_same, storage_entryMemory]
+
 /-- The selector is `deposit(uint256)`'s. -/
 example : VaultEntry.Methods.deposit.word = Word.ofNatModulo 0xb6b55f25 := by decide
 

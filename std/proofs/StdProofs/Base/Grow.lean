@@ -1,4 +1,4 @@
-import StdProofs.UnitDispatch
+import StdProofs.MemoryWords
 
 /-! `grow` (memory's active extent after a read) leaves storage as it was. -/
 

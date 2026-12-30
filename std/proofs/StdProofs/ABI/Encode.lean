@@ -32,7 +32,17 @@ def wordBufferAt (ptr : Word) (s : Evm.State) (v : Word) : Evm.State :=
   let payload := ptr.add w32
   storeAt (storeAt (storeAt (grow s 96) (ptr.val + 32) v) ptr.val w32) 64 (payload.add w32)
 
+/-- Writing the payload, length and free pointer leaves storage unchanged. -/
+theorem storage_wordBufferAt (ptr : Word) (s : Evm.State) (v : Word) :
+    (wordBufferAt ptr s v).storage = s.storage :=
+  (storage_storeAt _ _ _).trans ((storage_storeAt _ _ _).trans
+    ((storage_storeAt _ _ _).trans (storage_after_grow s 96)))
+
 def wordEncoded (s : Evm.State) (v : Word) := wordBufferAt (freePtr s) s v
+
+/-- Encoding a one-word result at the free pointer leaves storage unchanged. -/
+theorem storage_wordEncoded (s : Evm.State) (v : Word) : (wordEncoded s v).storage = s.storage :=
+  storage_wordBufferAt (freePtr s) s v
 
 private theorem payload_val {ptr : Word} (fits : ptr.val + 64 ≤ wordModulus) :
     (ptr.add w32).val = ptr.val + 32 := by
