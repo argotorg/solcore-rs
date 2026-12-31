@@ -16,8 +16,8 @@ calldata holding the array (`arr_entry`) and reverts past its end (`arr_entry_bo
 compiler's adapter, which the certificate names; `f`'s adapter returns and reverts as `f` does
 (`solcore_dispatch_adapter`, from `f`'s outcome at every caller's cells), and a call to `f(x, y)`
 returns the encoded sum through the adapter, or reverts with its panic (`f_entry`, `f_entry_reverts`).
-A call to each of the three tuple results returns the buffer `abi_encode` builds at the row's encode
-node (`staticResult_entry`, `twoResults_entry`, `oneResult_entry`). -/
+`staticResult_entry` gives the bytes of 7 and 9 in order. `twoResults_entry` and `oneResult_entry`
+give the buffer `abi_encode` builds for the result with a string. -/
 namespace Solcore.Prove.E2ETest.AbiTupleWire
 open StdLaws SourceSemantics Dynamic Eval UnitABI
 open Core (Word wordModulus)
@@ -560,15 +560,25 @@ solcore_entry Wire["f"] using fAdapter_returns as f_entry
 solcore_entry_frame fAdapter_reverts using fAdapter_call_reverts
 solcore_entry Wire["f"] using fAdapter_reverts as f_entry_reverts
 
-/-! The rows whose results are tuples: their codecs encode them with std's encode nodes and
-`abi_encode` at them (`Codec.Output`), and the entry theorems take the room the encoding needs
-(`outputSpace`). -/
+/-! The guard supplies the room for `staticResult`'s two words. The results with a string take
+the room their encoding needs (`outputSpace`). -/
 solcore_entry_frame staticAdapter_returns using staticAdapter_call
 solcore_entry Wire["staticResult"] using staticAdapter_returns as staticResult_entry
 solcore_entry_frame twoResults_returns using twoResults_frame
 solcore_entry Wire["twoResults"] using twoResults_returns as twoResults_entry
 solcore_entry_frame oneAdapter_returns using oneAdapter_call
 solcore_entry Wire["oneResult"] using oneAdapter_returns as oneResult_entry
+
+example : ∀ (s : Evm.State),
+    s.call.calldata = callBytes Wire.Methods.staticResult.word [] → Evm.callvalue s = Word.zero →
+    EntryOutputs main (Wire.Runtime.body main) [] [] s
+      (Evm.wordBytes (Word.ofNatModulo 7) ++ Evm.wordBytes (Word.ofNatModulo 9))
+      (Wire.Methods.staticResult.Codec.Output.final (Word.ofNatModulo 7, Word.ofNatModulo 9) (entryMemory s)) :=
+  staticResult_entry
+
+example (n ptr : Word) (s : Evm.State) :
+    (Wire.Methods.oneResult.Codec.Output.final (n, ptr) s).storage = s.storage :=
+  Wire.Methods.oneResult.Codec.Output.storage_final (n, ptr) s
 
 /-! The rows with a `memory<string>` argument: the calldata is the canonical encoding of the
 arguments (`canonicalCall`), and each method runs from the state decoding leaves, its string

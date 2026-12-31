@@ -36,7 +36,8 @@ Then the row's codec `L.Methods.m.Codec` is `do_exec` at those nodes (`solcore_a
   and any other result std's encode nodes take (one-word types, `memory<string>`, `memory<bytes>`,
   pairs and `TupleValue`s of them) by the encode nodes `Codec.Encode` (`solcore_abi_encode_pair`,
   `solcore_abi_encode_tuple`, `solcore_abi_encode_tuple_value`) and `abi_encode` at them,
-  `Codec.Output` (`ABI/EncodeAny`);
+  `Codec.Output` (`ABI/EncodeAny`). The latter gives `storage_final` for every result it encodes
+  and `buffer_words` for a static one;
 - `Codec.truncated`; on a row of `uint256` and `address` words, `Codec.dirty` when an argument
   passed as is (not in a `TupleValue`) holds an address; on a row over the reads form,
   `Codec.dirty<i>` for each word `i` std's decoder checks, an address included: with the checked
@@ -87,8 +88,8 @@ private inductive Dec where
   | array (a b : Attr) (elem : Dec)
   deriving Inhabited
 
-/-- A result's `ABIEncode` dictionary that is not one word: an encode node of `ABI/Encoding` (a
-one-word type, `memory<string>` or `memory<bytes>`), a pair, or a `TupleValue`. -/
+/-- The `ABIEncode` dictionary of a result built from `ABI/Encoding`'s leaves (`()`, one-word
+types, `memory<string>` and `memory<bytes>`), pairs and `TupleValue`s. -/
 private inductive Enc where
   | leaf (node : Name)
   | pair (a b : Enc)
@@ -182,7 +183,8 @@ private def memoryLeaves : List (Name × Name) :=
 
 /-- The encode nodes of `ABI/Encoding` a result's leaf takes, with their attribs nodes. -/
 private def encodeNodes : List (Name × Name × Name) :=
-  [(`Sol.Std.std.«impl#ABIEncode<uint256>», ``UintEnc.member, ``UintAttribs.member),
+  [(`Sol.Std.std.«impl#ABIEncode<()>», ``UnitEnc.member, ``UnitAttribs.member),
+   (`Sol.Std.std.«impl#ABIEncode<uint256>», ``UintEnc.member, ``UintAttribs.member),
    (`Sol.Std.std.«impl#ABIEncode<address>», ``AddressEnc.member, ``AddressAttribs.member),
    (`Sol.Std.std.«impl#ABIEncode<bool>», ``BoolEnc.member, ``BoolAttribs.member),
    (`Sol.Std.std.«impl#ABIEncode<memory(string)>», ``MemoryStringEnc.member, ``MemoryStringAttribs.member),

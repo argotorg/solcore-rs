@@ -1,8 +1,8 @@
 pragma solcore;
 
 // The contracts of the entry tests (proofs/EntryCodecsTest): a public method for each one-word
-// type std decodes from calldata, each returning its argument, methods that mix them, and one
-// that takes a tuple of them.
+// type std decodes from calldata, methods that mix them, a tuple parameter, several results,
+// a single tuple result, and several results after a string argument.
 import * from std;
 import * from std.dispatch;
 import * from std.signed;
@@ -43,5 +43,33 @@ contract Mixed {
                 return b;
             }
         }
+    }
+}
+
+contract Results {
+    saved: uint256;
+
+    function two(x: uint256, y: uint256) public returns (uint256, uint256) {
+        return (x, y);
+    }
+
+    function triple(a: address, b: bool, c: uint8) public returns (address, bool, uint8) {
+        return (a, b, c);
+    }
+
+    function exchange(x: uint256) public returns (uint256, uint256) {
+        let old = saved;
+        saved = x;
+        return (old, saved);
+    }
+
+    function wrapped(x: uint256, y: uint256) public returns ((uint256, uint256)) {
+        return (y, x);
+    }
+}
+
+contract Measured {
+    function measure(a: uint256, b: memory<string>) public returns (uint256, uint256) {
+        return (a, uint256(strlen(b)));
     }
 }

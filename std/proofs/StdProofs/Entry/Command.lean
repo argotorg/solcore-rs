@@ -10,6 +10,10 @@ The method's cell-prefix equation, registered by `solcore_entry_frame spec using
 callback's final state. The row's ABI codec is its own, `C.Methods.m.Codec`, which
 `solcore_prepare_entry` builds from the row's dictionary (`Entry/Codec`).
 
+For a static result, the theorem states the bytes of each word in order and proves the room
+for the length and the words when the method's final state allows it. A dynamic result keeps
+the codec's `Output.bytes` and takes `Output.Space` at the result and final state.
+
 On a row of separate one-word arguments or no arguments, `name.reads` lifts the same result
 through `Codec.reads`. It takes the length bound `fits`, the selector `header` and zero value on
 a non-payable row. A row with arguments also takes `full` for the whole head and the checks on
@@ -22,7 +26,8 @@ A row with a bytes-like argument (`Entry/Codec`'s dynamic rows) takes canonical 
 `canonicalCall sel a`, and its method runs at the state decoding leaves: each pointer the method
 takes is the one decoding gives, and its premise that memory holds the bytes there
 (`HoldsBytes`) is the codec's `holds<k>`. The entry theorem takes the bytes, the calldata's size
-(`short`) and the room the decoded values need from the largest entry pointer (`room`). -/
+(`short`) and the room the decoded values and any fixed-size result need from the largest entry
+pointer (`room`). -/
 
 register_label_attr solcore_entry_premise
 register_simp_attr solcore_entry_memory
@@ -323,7 +328,7 @@ private def proveRoom (type initial : Expr) : TermElabM (Option Expr) := do
   let premises := mkIdent `solcore_entry_premise
   let start ← exprToSyntax initial
   let proof ← proveBy? type (← `(tactic| first
-    | exact OutputSpace.of_guard (initial := $start)
+    | exact OutputSpace.of_guard_room (initial := $start)
         (by simp only [freePtr_sstore, freePtr_hashMemory, entryMemory_freePtr, $memory:ident]) (by decide)
     | with_reducible assumption
     | solve_by_elim only using $premises:ident))
@@ -356,9 +361,10 @@ private def encodedOutput (ret : Name) (v post : Expr) : TermElabM (Expr × Expr
   return (mkApp (Lean.mkConst ``Evm.wordBytes) word, mkApp2 (Lean.mkConst ``wordEncoded) post word)
 
 /-- A value of the encode node's type `ty`, a pair of values for a product, with a metavariable at
-each leaf. -/
+each leaf other than `()`. -/
 private partial def nodeValue (ty : Expr) : MetaM Expr := do
   let ty ← whnfD ty
+  if ← isDefEq ty (Lean.mkConst ``Unit) then return Lean.mkConst ``Unit.unit
   match_expr ty with
   | Prod a b => mkAppM ``Prod.mk #[← nodeValue a, ← nodeValue b]
   | _ => mkFreshExprMVar ty
@@ -394,9 +400,21 @@ private partial def statedValue (v x : Expr) : MetaM Expr := do
   | Prod.mk _ _ a b => mkAppM ``Prod.mk #[← statedValue v a, ← statedValue v b]
   | _ => asStated v x
 
-/-- The encode node's value `x` whose source value is the method's result `v`, and the bytes and
-final state that RETURN of `abi_encode(v)` gives after `post` (`ABI/EncodeAny`, at `output`). -/
-private def nodeOutput (output : Name) (v post : Expr) : TermElabM (Expr × Expr × Expr) := do
+/-- Put `x` for the encoder's argument in a stored word. Reduce the wire function and the
+pair projections around it, leaving the method's own terms in `x` as stated. -/
+private def storedWord (arg x w : Expr) : MetaM Expr := do
+  let w := w.consumeMData.headBeta
+  let w := if w.isAppOfArity ``id 2 then w.appArg! else w
+  Meta.transform w (skipConstInApp := true) (post := fun e => do
+    if e == arg then return .done x
+    if e.isAppOfArity ``Prod.fst 3 || e.isAppOfArity ``Prod.snd 3 then
+      let_expr Prod.mk _ _ a b := e.appArg!.consumeMData | return .done e
+      return .done (if e.isAppOf ``Prod.fst then a else b)
+    return .done e)
+
+/-- The encode node's value `x` whose source value is the method's result `v`, the bytes and
+final state that RETURN gives after `post`, and the allocation size when it is fixed. -/
+private def nodeOutput (output : Name) (v post : Expr) : TermElabM (Expr × Expr × Expr × Option Nat) := do
   let x ← nodeValue (Lean.mkConst (output ++ `Val))
   unless ← isDefEq (mkApp (Lean.mkConst (output ++ `value)) x) v do
     throwError "the method's result {v} is not a value the row's encoder takes"
@@ -404,7 +422,18 @@ private def nodeOutput (output : Name) (v post : Expr) : TermElabM (Expr × Expr
   if x.hasExprMVar then throwError "the method's result {v} does not fix the encoder's value {x}"
   let stated ← statedValue v x
   let x ← if ← isDefEq (mkApp (Lean.mkConst (output ++ `value)) stated) v then pure stated else pure x
-  return (x, mkApp2 (Lean.mkConst (output ++ `bytes)) x post, mkApp2 (Lean.mkConst (output ++ `final)) x post)
+  let final := mkApp2 (Lean.mkConst (output ++ `final)) x post
+  unless (← getEnv).contains (output ++ `words) do
+    return (x, mkApp2 (Lean.mkConst (output ++ `bytes)) x post, final, none)
+  let parts ← withLocalDeclD `arg (Lean.mkConst (output ++ `Val)) fun arg => do
+    let ws ← Solcore.Prove.Tactic.Helpers.spine (mkApp (Lean.mkConst (output ++ `words)) arg)
+    ws.mapM fun w => return mkApp (Lean.mkConst ``Evm.wordBytes) (← storedWord arg x w)
+  let mut bytes := Load.listExpr (Lean.mkConst ``UInt8) #[]
+  if let some first := parts[0]? then
+    bytes := first
+    for part in parts.extract 1 parts.size do
+      bytes ← mkAppM ``HAppend.hAppend #[bytes, part]
+  return (x, bytes, final, some (32 + 32 * parts.size))
 
 /-- A method theorem's conclusion: `Returns p body d vs s v t` or `Reverts p body d vs s data`. -/
 private inductive MethodOutcome where
@@ -508,15 +537,29 @@ private def liftMethod (pkg row spec : Ident) (withReads := false) : TermElabM L
     -- premise those change proved there or taken by the entry theorem.
     let enterK := #[s] ++ (dyn.map (·.ptrs.map (·.1))).getD #[]
     let enterV := (dyn.map fun d => #[d.call] ++ d.ptrs.map (·.2)).getD #[i]
+    let entered := fun (e : Expr) => e.replaceFVars enterK enterV
+    -- A fixed output size includes the length word. A dynamic result takes its node's Space.
+    let mut size : Option Nat := if ret == `node then none else some (if ret == `unit then 32 else 64)
+    let mut node := none
+    let (bytes, final) ← match outcome with
+      | .returns value post =>
+        if ret == `node then do
+          let (x, bytes, final, width) ← nodeOutput output (entered value) (entered post)
+          node := some x
+          size := width
+          pure (bytes, final)
+        else encodedOutput ret (entered value) (entered post)
+      | .reverts data => pure (entered data, entered data)
     let mut proved : Array (Expr × Expr) := #[]
     let mut extra : Array Expr := #[]
     if let some d := dyn then
       let modulus := Lean.mkConst ``Core.wordModulus
       inputs := inputs.push (`short, ← mkAppM ``LT.lt #[← mkAppM ``List.length #[cd], modulus])
-      -- Allow room for decoding and a word result even at the largest entry pointer.
+      -- Allow room for decoding and any fixed result even at the largest entry pointer.
       let used ← mkAppM ``HAdd.hAdd #[Lean.mkConst ``entryPtrMax, mkApp (Lean.mkConst `Solcore.Prove.StdLaws.Arg.alloc) d.arg]
-      inputs := inputs.push (`room, ← if ret == `node then mkAppM ``LT.lt #[used, modulus]
-        else mkAppM ``LE.le #[← mkAppM ``HAdd.hAdd #[used, mkNatLit (if ret == `unit then 32 else 64)], modulus])
+      inputs := inputs.push (`room, ← match size with
+        | none => mkAppM ``LT.lt #[used, modulus]
+        | some n => mkAppM ``LE.le #[← mkAppM ``HAdd.hAdd #[used, mkNatLit n], modulus])
       for x in xs do
         let ty ← inferType x
         unless (← isProp ty) && !d.holds.any (·.1 == x) do continue
@@ -527,37 +570,25 @@ private def liftMethod (pkg row spec : Ident) (withReads := false) : TermElabM L
         | none =>
           inputs := inputs.push ((← x.fvarId!.getDecl).userName, entered)
           extra := extra.push x
-    let entered := fun (e : Expr) => e.replaceFVars enterK enterV
     let runtimeArgs : Array Expr := #[p,runtime,dict,empty,s]
-    -- The observed output bytes and, for a return, the entry's final state.
-    let mut node := none
-    let (bytes, final) ← match outcome with
-      | .returns value post =>
-        if ret == `node then do
-          let (x, bytes, final) ← nodeOutput output (entered value) (entered post)
-          node := some x
-          pure (bytes, final)
-        else encodedOutput ret (entered value) (entered post)
-      | .reverts data => pure (entered data, entered data)
     let target : Expr := match outcome with
       | .returns .. => mkAppN (Lean.mkConst ``EntryOutputs) (runtimeArgs ++ #[bytes, final])
       | .reverts .. => mkAppN (Lean.mkConst ``EntryRevertsExact) (runtimeArgs.push bytes)
     let endClean := endChecks
-    -- A dynamic row's word result: its output space follows from `room` when the method leaves the
+    -- A dynamic row's static result: its output space follows from `room` when the method leaves the
     -- free pointer where decoding put it (not when it decodes into memory itself).
-    let mut dynSpace := dyn.isSome && ret != `node
+    let mut dynSpace := dyn.isSome && size.isSome
     if let (some d, .returns _ post) := (dyn, outcome) then
       if dynSpace then dynSpace ← sameFreePtr (entered post) d.call
     let mut room := none
     if let .returns _ post := outcome then
-      let space := match node with
-        | some x => mkApp2 (Lean.mkConst (output ++ `Space)) x (entered post)
-        | none => mkApp2 (Lean.mkConst ``OutputSpace) (toExpr (if ret == `unit then 32 else 64 : Nat)) (entered post)
-      -- An encode node's room depends on the value it encodes: the entry theorem takes it.
-      room ← if node.isSome || dynSpace then pure none else proveRoom space s
+      let space := match size with
+        | some n => mkApp2 (Lean.mkConst ``OutputSpace) (toExpr n) (entered post)
+        | none => mkApp2 (Lean.mkConst (output ++ `Space)) node.get! (entered post)
+      room ← if size.isNone || dynSpace then pure none else proveRoom space s
       if room.isNone && !dynSpace then
         inputs := inputs.push (`outputSpace, space)
-      if room.isNone && node.isNone && !dynSpace then
+      if room.isNone && size.isSome && !dynSpace then
         let state := match (entered post).getAppFn.constName? with
           | some f => m!"({.ofConstName f} s ..)"
           | none => m!"(f s ..)"
@@ -578,7 +609,7 @@ private def liftMethod (pkg row spec : Ident) (withReads := false) : TermElabM L
         let lemma := fun (n : Name) => mkCIdent (`Solcore.Prove.StdLaws ++ n)
         let sS ← exprToSyntax s
         let above ← elabTermEnsuringType (← `($(lemma `entry_above) $sS)) none
-        let roomP ← elabTermEnsuringType (← if ret == `node then `($(lemma `entry_room_lt) $sS $roomH)
+        let roomP ← elabTermEnsuringType (← if size.isNone then `($(lemma `entry_room_lt) $sS $roomH)
           else `($(lemma `entry_room) $sS (by decide) $roomH)) none
         let codecArgs := #[i, word] ++ d.words ++ d.bytes ++ #[hs[0]!, short, above, roomP]
         known ← xs.mapM fun x => do
@@ -595,7 +626,7 @@ private def liftMethod (pkg row spec : Ident) (withReads := false) : TermElabM L
             let fpArgs ← codecArgs.mapM exprToSyntax
             let postS ← exprToSyntax (entered post)
             let callS ← exprToSyntax d.call
-            let size := toExpr (if ret == `unit then 32 else 64 : Nat)
+            let size := toExpr size.get!
             dynSpaceProof := some (← elabTermEnsuringType (← `($(lemma `entry_space) ($free $fpArgs*)
               (by first | simp only [freePtr_sstore, freePtr_hashMemory, freePtr_grow, $memory:ident] | rfl
                   : freePtr $postS = freePtr $callS) $roomH)) (mkApp2 (Lean.mkConst ``OutputSpace) size (entered post)))
@@ -647,7 +678,8 @@ private def liftMethod (pkg row spec : Ident) (withReads := false) : TermElabM L
         let final ← exprToSyntax final
         let buffer ← match node, outcome with
           | some x, .returns _ post =>
-            `($(mkCIdent (output ++ `buffer)) (by solcore_extension) $(← exprToSyntax x) $(← exprToSyntax (entered post)) $space)
+            let buffer := fieldId output (if size.isSome then `buffer_words else `buffer)
+            `($buffer (by solcore_extension) $(← exprToSyntax x) $(← exprToSyntax (entered post)) $space)
           | _, _ =>
             let buffer := mkCIdent (match ret with
               | `unit => ``unitBuffer | `uint => ``uintBuffer | `address => ``addressBuffer | `bool => ``boolBuffer

@@ -1,5 +1,6 @@
 import StdProofs.ABI.Attribs
 import StdProofs.ABI.Readers
+import StdProofs.ConcatBytes32
 import StdProofs.MessageReverts
 import StdProofs.Memory
 import Solcore.Prove.Project.Entry.Prepare
@@ -16,7 +17,10 @@ An encode node `L` names: `L.Val`, the Lean values it encodes; `L.value`, their 
 `L.run x base offset tail s`, the new tail and the state after encoding `x` with its head at
 `base + offset` and its tail from `tail`; `L.fits`, the premise under which every write lands; and,
 from its attribs node, `L.type`, `L.attrs`, `L.width` and `L.static`. `L.law` states `encodeInto`'s
-outcome. The leaves are std's one-word encoders and `()`. A pair writes its head through the element
+outcome. Every node keeps storage (`L.storage`). A static node names the words it writes in order
+(`L.words`) and proves `WritesWords` for them (`L.writes`).
+
+The leaves are std's one-word encoders and `()`. A pair writes its head through the element
 view (`ABIElementEncode<ABIElement<a>, a>`: std's default, the head's own encoder, or at a pair head
 its `ABITuple`), then its right part at the element's head width, threading the tail. An `ABITuple` of static content is its content in
 place; of dynamic content it writes the offset `tail - base` at its head and encodes the content at
@@ -35,12 +39,90 @@ solcore_data tupleValueValue : TypeSystem.Ty → Value → Value := fun t v =>
 
 open Solcore.Prove.Project.Entry (field)
 
+/-- An encode node at one value, and the premise under which its writes land. -/
+abbrev EncodeRun := Word → Word → Word → Evm.State → Word × Evm.State
+abbrev EncodeFits := Word → Word → Word → Evm.State → Prop
+
+/-- With room for the head, a static encoder fits and keeps the tail. A read through the
+head gives the bytes just before it followed by its words. The offset stays representable
+even at the end of the head, where a pair may still encode `()`. -/
+def WritesWords (run : EncodeRun) (fits : EncodeFits) (ws : List Word) : Prop :=
+  ∀ (base off tail : Word) (s : Evm.State),
+    off.val + 32 * ws.length < wordModulus →
+    base.val + off.val + 32 * ws.length ≤ wordModulus →
+    fits base off tail s ∧ (run base off tail s).1 = tail ∧
+      ∀ (start n : Nat), start + n = base.val + off.val →
+        Evm.readBytes (run base off tail s).2.memory start (n + 32 * ws.length) =
+          Evm.readBytes s.memory start n ++ ws.flatMap Evm.wordBytes
+
+theorem WritesWords.word (w : Word) :
+    WritesWords (fun base off tail s => (tail, storeAt s (base.add off).val w))
+      (fun base off _ _ => (base.add off).val + 32 ≤ wordModulus) [w] := by
+  intro base off tail s _ room
+  change base.val + off.val + 32 ≤ wordModulus at room
+  have addr := cursor_add_val base off (by omega)
+  refine ⟨?_, rfl, ?_⟩
+  · change (base.add off).val + 32 ≤ wordModulus
+    rw [addr]
+    exact room
+  · intro start n head
+    change Evm.readBytes (Evm.writeWord s.memory (base.add off).val w) start (n + 32) =
+      Evm.readBytes s.memory start n ++ [w].flatMap Evm.wordBytes
+    rw [addr, ← head, readBytes_split, Evm.readBytes_writeWord_disjoint _ _ _ _ _ (.inl (Nat.le_refl _)),
+      readBytes_writeWord, List.flatMap_cons, List.flatMap_nil, List.append_nil]
+
+/-- The right encoder reads back the left encoder's head as part of its prefix. -/
+theorem WritesWords.pair {a b : EncodeRun} {fa fb : EncodeFits} {xs ys : List Word}
+    (left : WritesWords a fa xs) (right : WritesWords b fb ys) (width : Word)
+    (size : width.val = 32 * xs.length) :
+    WritesWords (fun base off tail s =>
+        let r := a base off tail s
+        b base (off.add width) r.1 r.2)
+      (fun base off tail s => fa base off tail s ∧
+        fb base (off.add width) (a base off tail s).1 (a base off tail s).2) (xs ++ ys) := by
+  intro base off tail s offset room
+  rw [List.length_append, Nat.mul_add] at offset room
+  have step := cursor_add_val off width (by omega)
+  obtain ⟨fitsA, tailA, readA⟩ := left base off tail s (by omega) (by omega)
+  obtain ⟨fitsB, tailB, readB⟩ := right base (off.add width) (a base off tail s).1 (a base off tail s).2
+    (by rw [step]; omega) (by rw [step]; omega)
+  refine ⟨⟨fitsA, fitsB⟩, tailB.trans tailA, ?_⟩
+  intro start n head
+  rw [List.length_append, Nat.mul_add, ← Nat.add_assoc n, List.flatMap_append, ← List.append_assoc,
+    ← readA start n head]
+  exact readB start (n + 32 * xs.length) (by rw [step]; omega)
+
 /-- The fields an encode node takes from its attribs node. -/
 private def nodeAttrs (label attribs : Ident) : CommandElabM Unit := do
   elabCommand (← `(noncomputable abbrev $(field label `type) : TypeSystem.Ty := $(field attribs `type)))
   elabCommand (← `(noncomputable abbrev $(field label `attrs) : TraitEvidence := $(field attribs `member)))
   elabCommand (← `(abbrev $(field label `width) : Word := $(field attribs `width)))
   elabCommand (← `(abbrev $(field label `static) : Bool := $(field attribs `static)))
+
+-- `()` writes nothing and returns the tail.
+run_cmd nodeAttrs (mkIdent `UnitEnc) (mkIdent `UnitAttribs)
+
+namespace UnitEnc
+abbrev Val := Unit
+noncomputable abbrev value (_ : Val) : Value := .unit
+noncomputable abbrev member := UnitEncodeInto.member
+def run (_ : Val) (_base _off tail : Word) (s : Evm.State) : Word × Evm.State := (tail, s)
+def fits (_ : Val) (_ _ _ : Word) (_ : Evm.State) : Prop := True
+def words (_ : Val) : List Word := []
+
+theorem law {p : Program} (ext : Sol.Std.program.Extends p) (x : Val)
+    (base off tail : Word) (h : Heap) (_ : fits x base off tail h.evm) :
+    CallOutcome (invokeBody p (UnitEncodeInto.body p) [] [value x, .word base, .word off, .word tail]) h
+      (.ok (.word (run x base off tail h.evm).1)) (run x base off tail h.evm).2 :=
+  unitEncodeInto_law ext _ _ _ _ h
+
+theorem storage (x : Val) (base off tail : Word) (s : Evm.State) :
+    (run x base off tail s).2.storage = s.storage := Eq.refl s.storage
+
+theorem writes (x : Val) : WritesWords (run x) (fits x) (words x) := by
+  intro base off tail s _ _
+  exact ⟨trivial, rfl, fun start n _ => (List.append_nil (Evm.readBytes s.memory start n)).symm⟩
+end UnitEnc
 
 /-- A one-word leaf over its attribs node: the value type, the source value, the word written, the
 prepared `encodeInto` body, its law and its evidence. -/
@@ -54,6 +136,13 @@ elab "solcore_abi_encode_word " label:ident " from " attribs:ident " by " body:i
     (tail, storeAt s (base.add off).val ($wire x))))
   elabCommand (← `(def $(field label `fits) (_ : $val) (base off _ : Word) (_ : Evm.State) : Prop :=
     (base.add off).val + 32 ≤ wordModulus))
+  elabCommand (← `(theorem $(field label `storage) (x : $val) (base off tail : Word) (s : Evm.State) :
+      ($(field label `run) x base off tail s).2.storage = s.storage :=
+    storage_storeAt s (base.add off).val _))
+  elabCommand (← `(def $(field label `words) (x : $val) : List Word := [$wire x]))
+  elabCommand (← `(theorem $(field label `writes) (x : $val) :
+      WritesWords ($(field label `run) x) ($(field label `fits) x) ($(field label `words) x) :=
+    WritesWords.word _))
   elabCommand (← `(theorem $(field label `law) {p : Program} (ext : Sol.Std.program.Extends p) (x : $val)
       (base off tail : Word) (h : Heap) (fits : $(field label `fits) x base off tail h.evm) :
       CallOutcome (invokeBody p ($(field body `body) p) $(field body `evidence)
@@ -70,6 +159,17 @@ private def staticOf (a : Ident) : CommandElabM Bool := liftTermElabM do
   else if v.isConstOf ``Bool.false then pure false
   else throwError "the staticness of {a} does not reduce: {v}"
 
+/-- An element view, a static tuple or a `TupleValue` runs its inner encoder unchanged. -/
+private def inheritRun (label n : Ident) : CommandElabM Unit := do
+  elabCommand (← `(theorem $(field label `storage) (x : $(field label `Val)) (base off tail : Word)
+      (s : Evm.State) : ($(field label `run) x base off tail s).2.storage = s.storage :=
+    $(field n `storage) x base off tail s))
+  if ← staticOf n then
+    elabCommand (← `(abbrev $(field label `words) := $(field n `words)))
+    elabCommand (← `(theorem $(field label `writes) (x : $(field label `Val)) :
+        WritesWords ($(field label `run) x) ($(field label `fits) x) ($(field label `words) x) :=
+      $(field n `writes) x))
+
 /-- The fields an element encode node `L` (`ABIElementEncode<ABIElement<t>, t>`) shares with the encode
 node `n` it writes: `L.Val`, `L.value`, `L.run` and `L.fits`. Its head width `L.width` is `width`. -/
 private def elementFields (label n : Ident) (width : Term) : CommandElabM Unit := do
@@ -78,6 +178,7 @@ private def elementFields (label n : Ident) (width : Term) : CommandElabM Unit :
   elabCommand (← `(abbrev $(field label `run) := $(field n `run)))
   elabCommand (← `(abbrev $(field label `fits) := $(field n `fits)))
   elabCommand (← `(abbrev $(field label `width) : Word := $width))
+  inheritRun label n
 
 /-- `encodeElement`'s law at the element encode node `L` over `n`: it writes as `n` does. -/
 private def elementLaw (label n : Ident) (proof : TSyntax `tactic) : CommandElabM Unit := do
@@ -124,6 +225,7 @@ elab "solcore_abi_encode_element_pair " a:ident " using " tuple:ident " from " h
   elabCommand (← `(abbrev $(field label `run) := $(field tuple `run)))
   elabCommand (← `(abbrev $(field label `fits) := $(field tuple `fits)))
   elabCommand (← `(abbrev $(field label `width) : Word := $(field head `width)))
+  inheritRun label tuple
   let st ← staticOf a
   let proof ← if st then `(tactic| (
       have inner (cells : List Cell) := $(field a `law) ext x base off tail ⟨cells, h.evm⟩ fits
@@ -172,6 +274,16 @@ elab_rules : command
     $(field e `fits) x.1 base off tail s ∧
       $(field b `fits) x.2 base (off.add $(field e `width)) ($(field e `run) x.1 base off tail s).1
         ($(field e `run) x.1 base off tail s).2))
+  elabCommand (← `(theorem $(field label `storage) (x : $(field label `Val)) (base off tail : Word)
+      (s : Evm.State) : ($(field label `run) x base off tail s).2.storage = s.storage :=
+    ($(field b `storage) x.2 base (off.add $(field e `width)) ($(field e `run) x.1 base off tail s).1
+      ($(field e `run) x.1 base off tail s).2).trans ($(field e `storage) x.1 base off tail s)))
+  if ← staticOf label then
+    elabCommand (← `(def $(field label `words) (x : $(field label `Val)) : List Word :=
+      $(field e `words) x.1 ++ $(field b `words) x.2))
+    elabCommand (← `(theorem $(field label `writes) (x : $(field label `Val)) :
+        WritesWords ($(field label `run) x) ($(field label `fits) x) ($(field label `words) x) :=
+      WritesWords.pair ($(field e `writes) x.1) ($(field b `writes) x.2) $(field e `width) rfl))
   elabCommand (← `(@[solcore_law] theorem $(field label `law) {p : Program} (ext : Sol.Std.program.Extends p)
       (x : $(field label `Val)) (base off tail : Word) (h : Heap) (fits : $(field label `fits) x base off tail h.evm) :
       CallOutcome (invokeBody p ($(field label `body) p) $(field label `evidence)
@@ -204,6 +316,7 @@ elab "solcore_abi_encode_tuple " a:ident " from " attribs:ident " as " label:ide
         Word × Evm.State := $(field a `run) x base off tail s))
     elabCommand (← `(def $(field label `fits) (x : $(field label `Val)) (base off tail : Word) (s : Evm.State) : Prop :=
         $(field a `fits) x base off tail s))
+    inheritRun label a
     elabCommand (← `(@[solcore_law] theorem $(field label `law) {p : Program} (ext : Sol.Std.program.Extends p)
         (x : $(field label `Val)) (base off tail : Word) (h : Heap) (fits : $(field label `fits) x base off tail h.evm) :
         CallOutcome (invokeBody p ($(field label `body) p) $(field label `evidence)
@@ -220,6 +333,11 @@ elab "solcore_abi_encode_tuple " a:ident " from " attribs:ident " as " label:ide
     elabCommand (← `(def $(field label `fits) (x : $(field label `Val)) (base off tail : Word) (s : Evm.State) : Prop :=
         (base.add off).val + 32 ≤ wordModulus ∧
           $(field a `fits) x tail Word.zero (tail.add $(field a `width)) (storeAt s (base.add off).val (tail.sub base))))
+    elabCommand (← `(theorem $(field label `storage) (x : $(field label `Val)) (base off tail : Word)
+        (s : Evm.State) : ($(field label `run) x base off tail s).2.storage = s.storage :=
+      ($(field a `storage) x tail Word.zero (tail.add $(field a `width))
+        (storeAt s (base.add off).val (tail.sub base))).trans
+          (storage_storeAt s (base.add off).val (tail.sub base))))
     elabCommand (← `(@[solcore_law] theorem $(field label `law) {p : Program} (ext : Sol.Std.program.Extends p)
         (x : $(field label `Val)) (base off tail : Word) (h : Heap) (fits : $(field label `fits) x base off tail h.evm) :
         CallOutcome (invokeBody p ($(field label `body) p) $(field label `evidence)
@@ -250,6 +368,7 @@ elab "solcore_abi_encode_tuple_value " a:ident " using " tuple:ident " from " at
     tupleValueValue $(field a `type) ($(field a `value) x)))
   elabCommand (← `(abbrev $(field label `run) := $(field tuple `run)))
   elabCommand (← `(abbrev $(field label `fits) := $(field tuple `fits)))
+  inheritRun label tuple
   let proof ← if st then `(tactic| (
       have inner (cells : List Cell) := $(field a `law) ext x base off tail ⟨cells, h.evm⟩ fits
       have st : $(field a `static) = true := rfl
@@ -293,6 +412,31 @@ def bytesLikeFits (src base off tail : Word) (s : Evm.State) : Prop :=
   src.val + 32 ≤ wordModulus ∧ (base.add off).val + 32 ≤ wordModulus ∧
     max tail.val src.val + total.val ≤ wordModulus ∧
     (tail.add total).val + ((roundUp32 total).sub total).val ≤ wordModulus
+
+/-- A copy changes only memory, including when the range is empty or the step halts. -/
+private theorem storage_copy (s : Evm.State) (off size dst : Nat) (bs : Evm.Bytes) :
+    (nextState (Evm.withMemory off size s fun t =>
+      .next none { t with memory := Evm.writeBytes t.memory dst bs }) s).storage = s.storage := by
+  unfold Evm.withMemory
+  split
+  · exact Eq.refl s.storage
+  · split
+    · exact storage_after_grow s (off + size)
+    · exact Eq.refl s.storage
+
+private theorem storage_mcopy (dst src size : Word) (s : Evm.State) :
+    (nextState (Evm.mcopy dst src size s) s).storage = s.storage :=
+  storage_copy s (max dst.val src.val) size.val dst.val (Evm.readBytes s.memory src.val size.val)
+
+private theorem storage_calldatacopy (dst src size : Word) (s : Evm.State) :
+    (nextState (Evm.calldatacopy dst src size s) s).storage = s.storage :=
+  storage_copy s dst.val size.val dst.val (copySlice s.call.calldata src.val size.val)
+
+theorem storage_bytesLikeRun (src base off tail : Word) (s : Evm.State) :
+    (bytesLikeRun src base off tail s).2.storage = s.storage := by
+  unfold bytesLikeRun
+  dsimp only
+  rw [storage_calldatacopy, storage_mcopy, storage_storeAt, storage_after_grow]
 
 section
 variable {p : Program} (ext : Sol.Std.program.Extends p)
@@ -346,6 +490,9 @@ elab "solcore_abi_encode_bytes_like " label:ident " from " attribs:ident " by " 
   elabCommand (← `(noncomputable abbrev $(field label `member) : TraitEvidence := $(field body `member)))
   elabCommand (← `(abbrev $(field label `run) := bytesLikeRun))
   elabCommand (← `(abbrev $(field label `fits) := bytesLikeFits))
+  elabCommand (← `(theorem $(field label `storage) (x base off tail : Word) (s : Evm.State) :
+      ($(field label `run) x base off tail s).2.storage = s.storage :=
+    storage_bytesLikeRun x base off tail s))
   elabCommand (← `(@[solcore_law] theorem $(field label `law) {p : Program} (ext : Sol.Std.program.Extends p)
       (x : Word) (base off tail : Word) (h : Heap) (fits : $(field label `fits) x base off tail h.evm) :
       CallOutcome (invokeBody p ($(field body `body) p) [] [$(field label `value) x, .word base, .word off, .word tail]) h
