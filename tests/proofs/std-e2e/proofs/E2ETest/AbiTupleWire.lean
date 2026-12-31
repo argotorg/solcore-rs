@@ -611,7 +611,7 @@ solcore_entry Wire["arrayNested"] using arrayNested_returns as arrayNested_entry
 solcore_entry_frame arrayNested_reverts using arrayNested_call_reverts
 solcore_entry Wire["arrayNested"] using arrayNested_reverts as arrayNested_entry_bounds
 
-/-- A transaction calling `flat(a, s)` with no value, its calldata the canonical encoding of `a`
+/-- A call of `flat(a, s)` with no value, its calldata the canonical encoding of `a`
 and the string's bytes `bs`, returns `a + len(bs)` when it fits. -/
 example (a : Word) (bs : Evm.Bytes) (s : Evm.State) (ok : AddFits a (Word.ofNatModulo bs.length))
     (wire : s.call.calldata = canonicalCall Wire.Methods.flat.word
@@ -623,7 +623,7 @@ example (a : Word) (bs : Evm.Bytes) (s : Evm.State) (ok : AddFits a (Word.ofNatM
         ((freePtr (entryMemory s)).val + 32)) (a.add (Word.ofNatModulo bs.length))) :=
   flat_entry a bs s ok wire zero short (by simpa only [Arg.alloc, Nat.zero_add] using room)
 
-/-- A transaction calling `f((x, y))` with no value, when `x + y` fits, returns the encoded sum:
+/-- A call of `f((x, y))` with no value, when `x + y` fits, returns the encoded sum:
 the row's codec decodes the tuple and calls `f`'s adapter, which calls `f`. -/
 example (x y : Word) (s : Evm.State) (ok : AddFits x y)
     (wire : s.call.calldata = callBytes Wire.Methods.f.word [x, y]) (zero : Evm.callvalue s = Word.zero) :
@@ -631,7 +631,7 @@ example (x y : Word) (s : Evm.State) (ok : AddFits x y)
       (wordEncoded (entryMemory s) (x.add y)) :=
   f_entry x y s ok wire zero
 
-/-- ... and when it overflows, the transaction reverts with `f`'s arithmetic panic. -/
+/-- ... and when it overflows, the call reverts with `f`'s arithmetic panic. -/
 example (x y : Word) (s : Evm.State) (over : ¬ AddFits x y)
     (wire : s.call.calldata = callBytes Wire.Methods.f.word [x, y]) (zero : Evm.callvalue s = Word.zero) :
     EntryRevertsExact main (Wire.Runtime.body main) [] [] s (panicBytes arithmeticCode) :=

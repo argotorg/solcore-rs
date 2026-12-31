@@ -1,7 +1,7 @@
 # Proving a contract
 
 This tutorial proves properties of a small contract, from the source to a theorem about a
-transaction. Its example is the project [`examples/tutorial`](../examples/tutorial), which
+call to the contract. Its example is the project [`examples/tutorial`](../examples/tutorial), which
 `scripts/check-proofs.sh` builds, so every Lean excerpt below is checked code.
 
 Use a release archive or build `solcore` and [the Lean library in `lean/`](../lean/).
@@ -17,7 +17,7 @@ Use `elan` with the toolchain in [`std/proofs/lean-toolchain`](../std/proofs/lea
    gets a law of its own (`solcore_loop`).
 4. Project each law to a **result** (`Returns` or `Reverts`) with `solcore_project`.
 5. Prove an invariant by chaining calls through the storage each one leaves.
-6. Lift results to **entry theorems** about a whole transaction with `solcore_entry`.
+6. Lift results to **entry theorems** about a whole call with `solcore_entry`.
 7. Run `solcore prove` again to check the finished proofs (section 11).
 
 Section 12 says where each tactic and command is defined.
@@ -500,8 +500,8 @@ argument and a `require` derives the same way, as `OutcomesTest/Seeded.lean` of
 
 ## 9. An entry theorem
 
-A result is about a method's body. An entry theorem is about a transaction: the calldata, the
-dispatch by selector, the ABI decoding, the method, and the encoded output.
+A result is about a method's body. An entry theorem is about a call to the contract: the calldata,
+the dispatch by selector, the ABI decoding, the method, and the encoded output.
 
 ```lean
 solcore_prepare_entry Sol.Main.main.Vault.contract as VaultEntry
@@ -525,7 +525,7 @@ solcore_entry VaultEntry["totalDeposits"] using totalDeposits_returns as totalDe
 The statement `deposit_entry` gets:
 
 ```lean
-/-- A transaction calling `deposit(amount)` with no value, under `deposit_returns`'s premises,
+/-- A call of `deposit(amount)` with no value, under `deposit_returns`'s premises,
 returns empty output and ends in `afterDeposit` (after the entry's memory guard). -/
 example (amount : Word) (s : Evm.State) (apart : depositSlot (Evm.caller s) ≠ totalSlot)
     (fits : AddFits (totalOf s) amount) (capped : (totalOf s).add amount ≤ capOf s)
@@ -625,7 +625,7 @@ not take, `solcore_entry` names what it stopped at. In `wire` a `bool` binder `b
 decoder checks takes the premise that it is clean (`AddressClean w`, `Bytes4Clean w`, `U8Clean w`,
 `I16Clean w`, …); a `bool` binder takes none.
 `solcore_entry_rejects VaultEntry["m"] at i as name`, on a row of separate one-word arguments (not a
-tuple parameter), states that the transaction reverts with the error std's decoder gives for the
+tuple parameter), states that the call reverts with the error std's decoder gives for the
 argument `i`, `EntryRevertsExact … (errorBytes e)`, when the calldata holds the row's selector and
 its whole head (`4 + 32n` bytes for `n` arguments, or more), the value is zero on a row that is not
 payable, the checked arguments before `i` are clean and the word of `i` is not.

@@ -2,7 +2,7 @@ import EntryCodecsTest.Methods
 import StdProofs.Entry
 
 /-! The entry theorems of the contracts in `src/main.sol` whose methods return one word: a
-transaction calling each method returns the method's result, encoded, given calldata whose words
+call of each method returns the method's result, encoded, given calldata whose words
 std's decoder takes. `Rejects` states what a word it does not take does. `Results` has the
 methods that return several words, `StringArgument` one that also takes a string. -/
 

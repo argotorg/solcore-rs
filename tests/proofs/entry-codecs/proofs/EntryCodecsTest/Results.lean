@@ -2,7 +2,7 @@ import EntryCodecsTest.Methods
 import StdProofs.Entry
 
 /-! The entry theorems of `Results` in `src/main.sol`, whose methods return several words: a
-transaction calling each method returns the bytes of its result words in order, and the guard
+call of each method returns the bytes of its result words in order, and the guard
 supplies the room for each encoding. `wrapped` returns a single tuple, through the compiler's
 adapter. -/
 

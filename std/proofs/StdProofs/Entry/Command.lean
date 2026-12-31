@@ -694,7 +694,7 @@ private def liftMethod (pkg row spec : Ident) (withReads := false) : TermElabM L
       else `(Composes.selectedRevert (t := $after) (bs := $bytes) $routeId ($resolve _ (.refl _)) $pre $kept)
       let close ← if success then `(tacticSeq| apply Outputs.atEntry $catalog (Certificate.frame $cert (.refl _) $catalog) rfl; apply Runs.outputs)
         else `(tacticSeq| apply Certificate.revertsExact $cert (.refl _) $catalog (t := $after))
-      -- A premise proved at the guard need not hold in the transaction's initial memory.
+      -- A premise proved at the guard need not hold in the call's initial memory.
       -- A dynamic row also replaces the pointers and premises supplied by decoding.
       let replaced := (dyn.map fun d => d.ptrs.map (·.1) ++ d.holds.map (·.1)).getD #[] ++ proved.map (·.1) ++ extra
       let parameters (pr : Expr) : TermElabM (Array Expr) := xs.filterM fun x => return !replaced.contains x &&
