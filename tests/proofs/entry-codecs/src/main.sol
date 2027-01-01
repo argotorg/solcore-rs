@@ -2,7 +2,8 @@ pragma solcore;
 
 // The contracts of the entry tests (proofs/EntryCodecsTest): a public method for each one-word
 // type std decodes from calldata, methods that mix them, a tuple parameter, several results,
-// a single tuple result, and several results after a string argument.
+// a single tuple result, several results after a string argument, and dispatch with and without
+// call value and declared fallbacks.
 import * from std;
 import * from std.dispatch;
 import * from std.signed;
@@ -72,4 +73,20 @@ contract Measured {
     function measure(a: uint256, b: memory<string>) public returns (uint256, uint256) {
         return (a, uint256(strlen(b)));
     }
+}
+
+contract Payments {
+    function echo(x: bool) public payable returns (bool) { return x; }
+    function open() public returns (bool) { return true; }
+}
+
+contract GuardedFallback {
+    function fits_() public returns (bool) { return true; }
+    function fits(a: address, b: address) public returns (bool) { return a == b; }
+
+    fallback() {}
+}
+
+contract PayableFallback {
+    fallback() payable {}
 }
