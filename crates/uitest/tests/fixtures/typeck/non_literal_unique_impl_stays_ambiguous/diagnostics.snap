@@ -1,0 +1,18 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/non_literal_unique_impl_stays_ambiguous/main.sol
+---
+error[SC0299]: ambiguous inferred type
+  --> /main/main.sol:22:36
+   |
+21 |   contract C {
+22 |       function main() returns (word) {
+   |  ____________________________________^
+23 | |         return Tag.tag(pick());
+24 | |     }
+   | |_____^ ambiguous inferred type
+25 |   }
+   |
+   = note: <_> function() returns (word) where _: Tag
+   = help: add a type annotation or a matching impl to fix the ambiguous type variable

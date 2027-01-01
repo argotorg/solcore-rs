@@ -432,3 +432,110 @@ fn defaulted_literal_index_solves_obligations_created_before_it() {
         );
     }
 }
+
+/// Infers `f` in `source` over `NUMERIC_STD`; `source` imports std.
+fn infer_tagged_literal(source: &str) -> (TestDb, ModuleKey) {
+    numeric_db(&format!(
+        r#"
+pragma solcore;
+import * from std;
+trait Tag<a> {{ function tag(x: a) returns (word); }}
+trait Other<a> {{ function other(x: a) returns (word); }}
+enum small {{ small(word) }}
+impl Int<small> {{ function fromInteger(x: integer) returns (small) {{ return small(0); }} }}
+{source}
+function f() returns (word) {{
+    let n = 42;
+    return Tag.tag(n);
+}}
+"#
+    ))
+}
+
+/// The type of `n` in `f`, as the word `word` or `uint256`, or the
+/// diagnostics of `f`.
+fn tagged_literal_ty(source: &str) -> Result<&'static str, Vec<TypeckDiagnostic>> {
+    let (db, key) = infer_tagged_literal(source);
+    let (_, result) = infer_module_function_with_solver(&db, module_id_from_key(&db, &key), "f");
+    if !result.diagnostics.is_empty() {
+        return Err(result.diagnostics);
+    }
+    assert_eq!(result.let_tys.len(), 1);
+    let ty = result.let_tys[0].ty;
+    if ty == Ty::word(&db) {
+        Ok("word")
+    } else if ty == canonical_std_adt_ty(&db, "uint256", Vec::new()) {
+        Ok("uint256")
+    } else {
+        panic!("unexpected literal type {}", ty.display(&db))
+    }
+}
+
+const TAG_WORD: &str = "impl Tag<word> { function tag(x: word) returns (word) { return x; } }";
+const TAG_SMALL: &str = "impl Tag<small> { function tag(x: small) returns (word) { return 1; } }";
+
+#[test]
+fn literal_takes_the_type_of_the_only_impl() {
+    assert_eq!(tagged_literal_ty(TAG_WORD).unwrap(), "word");
+}
+
+#[test]
+fn literal_stays_uint256_when_uint256_satisfies_its_constraints() {
+    let uint256 = "impl Tag<uint256> { function tag(x: uint256) returns (word) { return 7; } }";
+    assert_eq!(
+        tagged_literal_ty(&format!("{TAG_WORD}\n{uint256}\n{TAG_SMALL}")).unwrap(),
+        "uint256"
+    );
+}
+
+#[test]
+fn literal_stays_uint256_when_a_generic_impl_covers_uint256() {
+    // Only `word` has an impl of its own, but the default impl covers `uint256`.
+    let default = "default impl<a> Tag<a> { function tag(x: a) returns (word) { return 3; } }";
+    assert_eq!(
+        tagged_literal_ty(&format!("{TAG_WORD}\n{default}")).unwrap(),
+        "uint256"
+    );
+}
+
+#[test]
+fn literal_ignores_impls_for_types_without_int() {
+    let bool_impl = "impl Tag<bool> { function tag(x: bool) returns (word) { return 2; } }";
+    assert_eq!(
+        tagged_literal_ty(&format!("{TAG_WORD}\n{bool_impl}")).unwrap(),
+        "word"
+    );
+}
+
+#[test]
+fn literal_with_several_candidates_stays_uint256_and_lists_them() {
+    let diagnostics = tagged_literal_ty(&format!("{TAG_WORD}\n{TAG_SMALL}")).unwrap_err();
+    assert!(
+        diagnostics.iter().any(|diagnostic| matches!(
+            diagnostic,
+            TypeckDiagnostic::UnsatisfiedConstraint { pred, storage_note: Some(note), .. }
+                if pred == "uint256: Tag"
+                    && note == "the literal could have any of the types `word`, `small`; annotate it"
+        )),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
+fn a_second_constraint_eliminates_a_candidate() {
+    let (db, key) = infer_tagged_literal(&format!(
+        r#"{TAG_WORD}
+{TAG_SMALL}
+impl Other<word> {{ function other(x: word) returns (word) {{ return x; }} }}
+function both<a>(x: a) returns (word) where a: Tag, a: Other {{ return Other.other(x); }}
+function g() returns (word) {{
+    let n = 42;
+    return both(n);
+}}
+"#
+    ));
+    let (_, result) = infer_module_function_with_solver(&db, module_id_from_key(&db, &key), "g");
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    assert_eq!(result.let_tys.len(), 1);
+    assert_eq!(result.let_tys[0].ty, Ty::word(&db));
+}

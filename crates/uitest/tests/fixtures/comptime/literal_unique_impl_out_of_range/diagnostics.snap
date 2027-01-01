@@ -1,0 +1,15 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/comptime/literal_unique_impl_out_of_range/main.sol
+---
+error[SC0409]: integer `300` cannot be converted to `uint8`
+  --> /main/main.sol:19:24
+   |
+18 |     function main() returns (word) {
+19 |         return Tag.tag(300);
+   |                        ^^^ `Int.fromInteger` returns no value for this integer
+20 |     }
+   |
+   = note: an integer literal gets the type `uint8` through `Int.fromInteger`, which is evaluated at compile time
+   = note: for this integer the evaluation ends without a value, as it does in std for an integer outside the range of the type

@@ -424,6 +424,44 @@ pub(super) fn base_trait_env_class_clauses<'db>(
         .collect()
 }
 
+/// The main types of the base clauses of `class` that mention no type
+/// variable, in clause order and without duplicates.
+///
+/// These are the types an impl of `class` names outright. Generic impls,
+/// superclass projections and local givens name no such type.
+pub(crate) fn closed_clause_main_types<'db>(
+    db: &'db dyn Db,
+    env: TraitEnvId<'db>,
+    class: ClassId<'db>,
+) -> Vec<Ty<'db>> {
+    let mut types = Vec::new();
+    for clause in base_trait_env_class_clauses(db, env.base(db), class) {
+        let PredKind::InClass { main, .. } = clause.head.kind(db) else {
+            continue;
+        };
+        let mut vars = FxHashSet::default();
+        collect_ty_vars(db, *main, &mut vars);
+        if vars.is_empty() && !ty_mentions_error(db, *main) && !types.contains(main) {
+            types.push(*main);
+        }
+    }
+    types
+}
+
+fn ty_mentions_error<'db>(db: &'db dyn Db, ty: Ty<'db>) -> bool {
+    match ty.kind(db) {
+        TyKind::Error | TyKind::Unknown => true,
+        TyKind::BoundVar(_) => false,
+        TyKind::Named { args, .. } | TyKind::Tuple(args) => {
+            args.iter().any(|arg| ty_mentions_error(db, *arg))
+        }
+        TyKind::Function { params, ret } => {
+            params.iter().any(|param| ty_mentions_error(db, *param)) || ty_mentions_error(db, *ret)
+        }
+        TyKind::Comptime(inner) => ty_mentions_error(db, *inner),
+    }
+}
+
 fn extend_clause_set<'db>(
     clauses: &mut Vec<ProgramClause<'db>>,
     db: &'db dyn Db,

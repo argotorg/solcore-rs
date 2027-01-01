@@ -51,6 +51,9 @@ pub(super) struct InferCtx<'db> {
     pub(super) phantom_constructor_results:
         FxHashMap<(FuncBody<'db>, Id<Expr<'db>>), (InferTy<'db>, Vec<TyVid<'db>>)>,
     pub(super) reported_ambiguous_constraint: bool,
+    /// Notes for obligations that an integer literal defaulted to `uint256`
+    /// does not satisfy while several other types would: the note lists them.
+    pub(super) literal_candidate_notes: FxHashMap<usize, String>,
     /// Set by coverage analysis when a match has a literal label: a numeric
     /// pattern whose value only the specializer knows.
     pub(super) coverage_saw_label: bool,
@@ -137,6 +140,7 @@ impl<'db> InferCtx<'db> {
             closure_sigs: FxHashMap::default(),
             phantom_constructor_results: FxHashMap::default(),
             reported_ambiguous_constraint: false,
+            literal_candidate_notes: FxHashMap::default(),
             coverage_saw_label: false,
             poisoned_exprs: FxHashSet::default(),
             poisoned_pats: FxHashSet::default(),

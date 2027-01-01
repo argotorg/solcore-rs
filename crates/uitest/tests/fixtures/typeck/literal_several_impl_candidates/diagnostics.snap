@@ -1,0 +1,16 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/literal_several_impl_candidates/main.sol
+---
+error[SC0207]: cannot satisfy trait constraint: uint256: Tag
+  --> /main/main.sol:25:16
+   |
+24 |     function main() returns (word) {
+25 |         return Tag.tag(42);
+   |                ^^^^^^^^^^^ constraint originates here
+26 |     }
+   |
+   = note: no visible impl matches `uint256: Tag`
+   = note: the literal could have any of the types `word`, `uint8`; annotate it
+   = help: add a matching impl or strengthen the surrounding type context

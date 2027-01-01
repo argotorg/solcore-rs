@@ -229,7 +229,8 @@ pub enum TypeckDiagnostic {
         span: LabelSpan,
         /// Predicate snapshot.
         pred: String,
-        /// Why a derived storage impl is unavailable, when applicable.
+        /// Why a derived storage impl is unavailable, or which types an
+        /// integer literal defaulted to `uint256` could have, when applicable.
         storage_note: Option<String>,
     },
     /// `SC0207`: a constraint on a type parameter matched only a default impl.

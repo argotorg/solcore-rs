@@ -132,6 +132,14 @@ pub(super) struct ObligationSolveOutput<'db> {
     pub(super) diagnostics: Vec<TypeckDiagnostic>,
 }
 
+/// Whether an obligation has a solution for a trial type of an integer literal.
+enum LiteralProbe {
+    Holds,
+    Fails,
+    /// The solver ran out of fuel or could not choose between default impls.
+    Undecided,
+}
+
 /// Outcome of one attempt at a pending obligation.
 enum ObligationAttempt<'db> {
     /// Evidence was recorded and the solver substitution (or closure
@@ -295,7 +303,7 @@ impl<'db> InferCtx<'db> {
         let mut unresolved = deferred.keys().copied().collect::<Vec<_>>();
         unresolved.sort_unstable();
 
-        self.default_integer_literals_with_non_int_obligations(&pending, &unresolved);
+        self.default_integer_literals_with_non_int_obligations(trait_env, &pending, &unresolved);
         self.default_integer_literal_patterns();
         self.default_root_integer_literals();
         self.default_open_string_coercions(&pending, &unresolved);
@@ -404,6 +412,7 @@ impl<'db> InferCtx<'db> {
 
     fn default_integer_literals_with_non_int_obligations(
         &mut self,
+        trait_env: TraitEnvId<'db>,
         pending: &[PendingObligation<'db>],
         unresolved: &[usize],
     ) {
@@ -449,9 +458,206 @@ impl<'db> InferCtx<'db> {
                 {
                     continue;
                 }
-                let default = self.default_integer_ty();
+                let default =
+                    self.literal_default_for(trait_env, pending, unresolved, index, obligation);
                 self.unify(obligation.main.clone(), default);
             }
+        }
+    }
+
+    /// The type a constrained integer literal defaults to.
+    ///
+    /// The literal is `uint256` whenever `uint256` satisfies the unresolved
+    /// obligations that mention it, or the solver cannot decide whether it
+    /// does. Otherwise, when an obligation constrains the literal as its main
+    /// type, the literal takes the unique type among the types that impls of
+    /// that class name outright which has `Int` and satisfies all those
+    /// obligations. With none or several such types it stays `uint256`, and
+    /// the failing obligations report the candidates.
+    fn literal_default_for(
+        &mut self,
+        trait_env: TraitEnvId<'db>,
+        pending: &[PendingObligation<'db>],
+        unresolved: &[usize],
+        literal_index: usize,
+        literal: &PendingObligation<'db>,
+    ) -> InferTy<'db> {
+        let uint256 = self.default_integer_ty();
+        if matches!(uint256, InferTy::Error) {
+            return uint256;
+        }
+        let InferTy::Var(var) = self.engine.resolve(literal.main.clone()) else {
+            return uint256;
+        };
+        let root = self.engine.table.find(var);
+
+        let mut constraints = Vec::new();
+        for &index in unresolved {
+            let obligation = &pending[index];
+            if index == literal_index
+                || obligation.class == ClassId::Builtin(BuiltinClassId::Int)
+                || self.obligation_source_poisoned(&obligation.source)
+                || self.pending_obligation_has_error(obligation)
+            {
+                continue;
+            }
+            let vars = self.pending_obligation_infer_vars(obligation);
+            if vars.into_iter().any(|v| self.engine.table.find(v) == root) {
+                constraints.push(index);
+            }
+        }
+
+        let mut failing = Vec::new();
+        for &index in &constraints {
+            match self.literal_probe(trait_env, &pending[index], root, &uint256) {
+                LiteralProbe::Holds => {}
+                LiteralProbe::Fails => failing.push(index),
+                LiteralProbe::Undecided => return uint256,
+            }
+        }
+        if failing.is_empty() {
+            return uint256;
+        }
+
+        let mut classes = Vec::new();
+        for &index in &constraints {
+            let obligation = &pending[index];
+            if let InferTy::Var(main) = self.engine.resolve(obligation.main.clone())
+                && self.engine.table.find(main) == root
+                && !classes.contains(&obligation.class)
+            {
+                classes.push(obligation.class);
+            }
+        }
+        let mut candidates: Vec<Ty<'db>> = Vec::new();
+        for class in classes {
+            for ty in crate::solver::closed_clause_main_types(self.db, trait_env, class) {
+                if !candidates.contains(&ty) {
+                    candidates.push(ty);
+                }
+            }
+        }
+
+        let no_goal_vars = FxHashMap::default();
+        let mut satisfying = Vec::new();
+        for candidate in candidates {
+            let candidate = self.infer_from_solver_ty(candidate, &no_goal_vars);
+            let int = PendingObligation {
+                class: ClassId::Builtin(BuiltinClassId::Int),
+                main: candidate.clone(),
+                args: Vec::new(),
+                source: ObligationSource::Scheme,
+            };
+            if !matches!(
+                self.literal_probe(trait_env, &int, root, &candidate),
+                LiteralProbe::Holds
+            ) {
+                continue;
+            }
+            let mut holds = true;
+            for &index in &constraints {
+                if !matches!(
+                    self.literal_probe(trait_env, &pending[index], root, &candidate),
+                    LiteralProbe::Holds
+                ) {
+                    holds = false;
+                    break;
+                }
+            }
+            if holds {
+                satisfying.push(candidate);
+            }
+        }
+
+        match satisfying.len() {
+            1 => satisfying.pop().unwrap_or(uint256),
+            0 => uint256,
+            _ => {
+                let types = satisfying
+                    .into_iter()
+                    .map(|ty| format!("`{}`", self.display_infer_ty(ty)))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let note = format!("the literal could have any of the types {types}; annotate it");
+                for index in failing {
+                    self.literal_candidate_notes.insert(index, note.clone());
+                }
+                uint256
+            }
+        }
+    }
+
+    /// Whether `obligation` has a solution once the inference variable `root`
+    /// is `ty`. The inference table is not changed.
+    fn literal_probe(
+        &mut self,
+        trait_env: TraitEnvId<'db>,
+        obligation: &PendingObligation<'db>,
+        root: TyVid<'db>,
+        ty: &InferTy<'db>,
+    ) -> LiteralProbe {
+        let goal = PendingObligation {
+            class: obligation.class,
+            main: self.replace_infer_var(obligation.main.clone(), root, ty),
+            args: obligation
+                .args
+                .iter()
+                .cloned()
+                .map(|arg| self.replace_infer_var(arg, root, ty))
+                .collect(),
+            source: ObligationSource::Scheme,
+        };
+        let pred = self.pending_obligation_pred(&goal);
+        if matches!(pred.pred.kind(self.db), PredKind::Error) {
+            return LiteralProbe::Undecided;
+        }
+        let report = solve_report(
+            self.db,
+            trait_env,
+            canonical_goal_with_allowed(self.db, pred.pred, pred.allowed_vars),
+        );
+        if report.exhausted || report.undecided_default.is_some() {
+            LiteralProbe::Undecided
+        } else if matches!(report.solution, Solution::NoSolution) {
+            LiteralProbe::Fails
+        } else {
+            LiteralProbe::Holds
+        }
+    }
+
+    /// `ty` with the inference variable `root` replaced by `with`.
+    fn replace_infer_var(
+        &mut self,
+        ty: InferTy<'db>,
+        root: TyVid<'db>,
+        with: &InferTy<'db>,
+    ) -> InferTy<'db> {
+        match self.engine.resolve(ty) {
+            InferTy::Var(var) if self.engine.table.find(var) == root => with.clone(),
+            InferTy::Named { ctor, args } => InferTy::Named {
+                ctor,
+                args: args
+                    .into_iter()
+                    .map(|arg| self.replace_infer_var(arg, root, with))
+                    .collect(),
+            },
+            InferTy::Function { params, ret } => InferTy::Function {
+                params: params
+                    .into_iter()
+                    .map(|param| self.replace_infer_var(param, root, with))
+                    .collect(),
+                ret: Box::new(self.replace_infer_var(*ret, root, with)),
+            },
+            InferTy::Tuple(elems) => InferTy::Tuple(
+                elems
+                    .into_iter()
+                    .map(|elem| self.replace_infer_var(elem, root, with))
+                    .collect(),
+            ),
+            InferTy::Comptime(inner) => {
+                InferTy::Comptime(Box::new(self.replace_infer_var(*inner, root, with)))
+            }
+            other => other,
         }
     }
 
@@ -720,15 +926,17 @@ impl<'db> InferCtx<'db> {
                             pred: where_pred_text,
                         }
                     } else {
+                        let storage_note = crate::solver::storage_access_note(
+                            self.db,
+                            trait_env,
+                            pred.pred,
+                            &self.type_var_names,
+                        );
                         TypeckDiagnostic::UnsatisfiedConstraint {
                             span,
                             pred: pred_text,
-                            storage_note: crate::solver::storage_access_note(
-                                self.db,
-                                trait_env,
-                                pred.pred,
-                                &self.type_var_names,
-                            ),
+                            storage_note: storage_note
+                                .or_else(|| self.literal_candidate_notes.get(&index).cloned()),
                         }
                     }
                 });
