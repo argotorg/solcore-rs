@@ -106,6 +106,7 @@ import StdProofs.Context
 import StdProofs.EntryFallback
 import StdProofs.EntryWire
 import StdProofs.EntryDispatch
+import StdProofs.Entry.Calls
 import StdProofs.Entry.Prepare
 import StdProofs.Entry
 import StdProofs.Entry.Observation

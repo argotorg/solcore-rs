@@ -1,11 +1,13 @@
 import StdProofs.Entry.Spine
+import StdProofs.Entry.Calls
 
 /-! The certification behind `solcore_prepare_entry C as L` (`Entry/Codec` declares the command):
 `prepareEntry` prepares the runtime of the loaded contract `C` and `RunContract.exec`, walks the
 dispatch rows (`Entry/Spine`), prepares the fallback (`fallback`), and states `L.certificate :
 Certificate`. Each row `m` gets `L.Methods.m.selected`, the runtime's outcome when the header selects
 it; a contract without a fallback also gets the default fallback's reverts, `L.default_zero` and
-`L.default_value`. `codecGaps` records why a row has no generated codec. -/
+`L.default_value`. `L.CallLeaves`, `L.OneCall` and `L.Calls` specialize the relations of `Entry/Calls`
+to this runtime. `codecGaps` records why a row has no generated codec. -/
 
 namespace Solcore.Prove.StdLaws.Entry
 open Lean Meta Elab Command
@@ -80,6 +82,15 @@ def prepareEntry (contract label : Ident) : CommandElabM (Array Ident) := do
   elabCommand (← `(solcore_prepare $(mkCIdent (runtime ++ `definition)) as $root in $base))
   elabCommand (← `(theorem $(field label `runtime_eq) : ($contract).runtime =
     some ($(field root `instantiation)).declaration := rfl))
+  elabCommand (← `(/-- The storage a call to this contract can leave from a given entry state. -/
+    abbrev $(field label `CallLeaves) :=
+      $(mkCIdent ``Solcore.Prove.StdLaws.Entry.CallLeaves) $base ($rootBody $base)))
+  elabCommand (← `(/-- The contract's storage before and after one call. -/
+    abbrev $(field label `OneCall) :=
+      $(mkCIdent ``Solcore.Prove.StdLaws.Entry.OneCall) $base ($rootBody $base)))
+  elabCommand (← `(/-- The contract's storage before and after any number of calls. -/
+    abbrev $(field label `Calls) :=
+      $(mkCIdent ``Solcore.Prove.StdLaws.Entry.Calls) $base ($rootBody $base)))
   let descriptor := field label `descriptor
   let v ← rootArgument ``Sol.Std.dispatch.RunContract.id runtime root
   let #[ms, fb] ← liftTermElabM (payload v ``Sol.Std.dispatch.Contract.id) | throwError "expected Contract(methods, fallback)"

@@ -32,6 +32,9 @@ def entryMemory (s : Evm.State) : Evm.State := UnitABI.storeAt s 64 (entryPtr s)
 theorem storage_entryMemory (s : Evm.State) : (entryMemory s).storage = s.storage :=
   storage_storeAt s 64 (entryPtr s)
 
+/-- Setting the free pointer at entry leaves the caller unchanged. -/
+theorem caller_entryMemory (s : Evm.State) : Evm.caller (entryMemory s) = Evm.caller s := rfl
+
 theorem entryMemory_step (s : Evm.State) :
     Evm.mstore (Word.ofNatModulo 64) (Evm.memoryguard (Word.ofNatModulo 128) s) s = .next none (entryMemory s) := rfl
 

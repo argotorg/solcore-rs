@@ -41,6 +41,7 @@ examples/tutorial/
   proofs/Vault/Invariant.lean
   proofs/Vault/Entry.lean   entry theorems
   proofs/Vault/Outcomes.lean
+  proofs/Vault/Calls.lean   any number of calls
   proofs/.solcore/          written by `solcore prove`
 ```
 
@@ -654,6 +655,101 @@ wraps a single tuple result, `returns ((a, b))`, in a `TupleValue` or unwraps a 
 `entryMemory_freePtr` and the bounds on `entryPtr s`. The entry theorem then omits that premise.
 When `solcore_entry` cannot show a premise there, its error prints the premise.
 
+### Every call, and any number of calls
+
+An entry theorem is about the calls its premises describe. A statement about every call has to
+cover every calldata, value and sender. `solcore_entry_cases` states what is left once the
+library has proved the cases that revert before the method runs:
+
+```lean
+-- One call to the vault, as the cases left to prove: a revert, and each method with its
+-- selector, no value and its argument present.
+solcore_entry_cases VaultEntry as call_cases
+```
+
+For a state `s` and a property `Q` of what the call's caller observes, `call_cases s fits`
+concludes `∃ obs, EntryTerminal … s obs ∧ Q obs`: the call from `s` ends, and `Q` holds of how it
+ends. It takes `reverted`, that `Q` holds of every revert, and one premise for each method, named
+after it. The premise `deposit` takes `header`, `zero` and `full` as `deposit_entry.reads` does,
+and `clean<k>` for each word std checks, and concludes the same. A declared fallback adds
+`fallback`, which takes `miss : Misses VaultEntry.rows s`. The library proves the other cases.
+Each is an exact revert with a name under `call_cases`: value sent to a method that is not payable
+(`call_cases.deposit.paid`), calldata shorter than the head (`call_cases.deposit.short`), a word
+std's decoder rejects (`name.m.at<i>`), and no method selected in a contract without a fallback
+(`call_cases.unmatched`, `call_cases.unmatched_paid`). A method named like a keyword of Lean is
+written `case «open» =>`. A row with a tuple, a string or a bytes argument gets `header` and `zero`
+only, and every calldata with its selector is left to its case.
+
+A method's case needs an entry theorem for each path of the method. `solcore_outcomes` derives
+the paths and `solcore_entry` lifts each one:
+
+```lean
+solcore_entry VaultEntry["deposit"] using Deposit.returns as deposit_call
+solcore_entry VaultEntry["deposit"] using Deposit.reverts_1 as deposit_overflow_call
+solcore_entry VaultEntry["deposit"] using Deposit.reverts_2 as deposit_past_cap_call
+solcore_entry VaultEntry["deposit"] using Deposit.reverts_3 as deposit_entry_overflow_call
+```
+
+The proof applies `call_cases` and takes the cases by name. A method's case splits on the
+condition of each path, in the order of the method's checks. Nothing states that the derived
+paths cover every input: the split shows it.
+
+```lean
+theorem call_keeps_cap (s : Evm.State) (fits : s.call.calldata.length < Core.wordModulus)
+    (apart : Apart [(depositsSlot, Evm.caller s)]) (capped : CappedStorage s.storage) :
+    ∃ obs, EntryTerminal Sol.Main.program (VaultEntry.Runtime.body Sol.Main.program) [] [] s obs ∧
+      CappedStorage (storageAfter s.storage obs) := by
+  apply call_cases s fits
+  case reverted => intro bytes; exact capped
+  case deposit =>
+    intro header zero full
+    by_cases sums : s.storage totalSlot ≤ (s.storage totalSlot).add (wordAt s 4)
+    case neg => exact ⟨_, deposit_overflow_call.reads s fits header zero full sums, capped⟩
+    by_cases within : (s.storage totalSlot).add (wordAt s 4) ≤ s.storage capSlot
+    case neg => exact ⟨_, deposit_past_cap_call.reads s fits header zero full sums within, capped⟩
+    by_cases room : s.storage (mapSlot depositsSlot (Evm.caller s)) ≤
+        (s.storage (mapSlot depositsSlot (Evm.caller s))).add (wordAt s 4)
+    case neg => exact ⟨_, deposit_entry_overflow_call.reads s fits header zero full sums within room, capped⟩
+    refine ⟨_, deposit_call.reads s fits header zero full sums within room, ?_⟩
+    rw [storageAfter_output]
+    unfold CappedStorage
+    rw [storage_unitEncoded, deposit_final_total, deposit_final_cap _ _ (caller_entryMemory s ▸ apart),
+      storage_entryMemory]
+    exact within
+```
+
+`storageAfter before obs` is the storage the call leaves: the final state's after `RETURN` or
+`STOP`, and `before` after a revert. A reverting path keeps `capped` as it is. The returning path
+rewrites the final state's storage, with `storageAfter_output` and then the lemmas above.
+
+`OneCall p body before after`, in std's `StdProofs/Entry/Calls.lean`, says that one call takes the
+contract's storage from `before` to `after`: a call from some state with the storage `before`,
+whatever its sender, value, calldata, block, balances and the replies to the calls it makes.
+`Calls p body start now` is any number of calls, each from the storage the one before left.
+`solcore_prepare_entry` names them at the contract: `VaultEntry.OneCall`, `VaultEntry.Calls`.
+`Calls.preserved` is the induction: a property of the storage holds after any calls if every call
+from a state whose storage has it ends and leaves a storage that has it.
+
+```lean
+/-- Whatever calls are made, and by whom, a capped vault stays capped. The premise on the hash is
+stated once, for every address: the model's caller is always one (`caller_clean`). -/
+theorem capped_after_calls {start now : Word → Word}
+    (apart : ∀ who : Word, AddressClean who → Apart [(depositsSlot, who)])
+    (init : CappedStorage start) (calls : VaultEntry.Calls start now) : CappedStorage now :=
+  calls.preserved init fun s capped fits => call_keeps_cap s fits (apart _ (caller_clean s)) capped
+```
+
+The premise on the hash is stated for addresses, not for every word. A hash that behaves like a
+random function sends some of the `2^256` words into the contract's fields, and almost surely none
+of the `2^160` addresses.
+
+The storage the calls start from is a hypothesis: `capped_after_constructor_calls` takes it from
+the constructor's body, not from a deployment. Balances and transient storage are not carried from
+one call to the next. A run that ends at `INVALID` or `SELFDESTRUCT` counts as a call that can
+leave any storage, so a theorem needs every call to end at `RETURN`, `STOP` or a revert, which the
+entry theorems show. In a contract that calls another, a reply may rewrite its storage (section
+13). [What a proof establishes](what-a-proof-establishes.md) lists these limits.
+
 ## 10. Loops
 
 `solcore_run` stops at a `for` or `while` loop. The loop gets a law of its own, proved by
@@ -765,6 +861,8 @@ The header of [Tactic.lean](../lean/Solcore/Prove/Tactic.lean) lists the files i
 | `solcore_loop`, `solcore_frame_facts`, `solcore_generalize_fresh` | `Tactic/Loop/Command.lean`; the lemmas a loop's law uses (`evalLoop_induction`, `read_set`, …) are in `Tactic/Loop/Laws.lean` |
 | `solcore_field` | std's `StdProofs/Field.lean` |
 | `solcore_prepare_entry`, `solcore_entry_frame`, `solcore_entry` | std's `StdProofs/Entry/Prepare.lean`, `StdProofs/Entry/Codec.lean` and `StdProofs/Entry/Command.lean`, over [Project/Entry](../lean/Solcore/Prove/Project/Entry/) |
+| `solcore_entry_rejects`, `solcore_entry_cases` | std's `StdProofs/Entry/Rejects.lean` and `StdProofs/Entry/Cases.lean` |
+| `OneCall`, `Calls`, `Calls.preserved` | std's `StdProofs/Entry/Calls.lean` |
 
 Two more tactics appear in std's proofs. `solcore_opcode A fuel n [facts]` proves a law of a
 function that holds assembly, prepared as `A` by `solcore_prepare`, such as a wrapper around an

@@ -87,6 +87,16 @@ the cap stays within it through any sequence of steps. Each `Step` is one succes
 or `withdraw` by any caller. It starts with the preceding state's storage and requires the
 caller's deposit slot to differ from the total's and the cap's.
 
+[`capped_after_calls`](../examples/tutorial/proofs/Vault/Calls.lean) says it of calls
+instead of steps: after any number of calls to the contract, a total within the cap is still
+within it. [`OneCall`](../std/proofs/StdProofs/Entry/Calls.lean) is one run of the runtime
+from any state that has the storage the call before it left. The sender, the value, the
+calldata (fewer than `2^256` bytes), the block, the balances, the transient storage and the
+replies to the calls it makes are arbitrary. A call that ends at `RETURN` or `STOP` leaves
+the final state's storage, and a call that reverts leaves the storage it started with. The
+theorem assumes of every address that the Keccak slot of its deposit is none of the
+contract's fields.
+
 When a `CALL` passes the memory range, depth and balance checks,
 [`Evm.Outside`](../lean/Solcore/Evm/State.lean) supplies the reply without running the other
 contract. Both failure and success give bytes. A successful reply can also include logs and
@@ -99,6 +109,21 @@ one premise of `quote_returns` is a successful reply of at least 32 bytes.
   exercise specialization, lowering to Hull and both backends (Yul with solc, and Sonatina).
 - An entry theorem neither covers deployment nor checks the code at an address. The
   [deployment guide](deploying.md) deploys one token on Anvil and calls it.
+- A list of `Calls` carries the contract's storage from one call to the next and nothing
+  else: balances and transient storage are inputs of each call. The constructor's run is not
+  one of the calls, so the storage the list starts from is a hypothesis.
+- `Calls` lists the calls whose writes are kept. When a frame that called the contract
+  reverts, the chain discards the writes of the calls made inside it, and the storage is one
+  from before them. A call that runs out of gas, or that writes inside a static call, also
+  leaves the storage it started with.
+- `OneCall` puts no condition on the storage after a run that ends in another way than
+  `RETURN`, `STOP` or a revert (`INVALID`, `SELFDESTRUCT`, a fault only the source semantics
+  has). A theorem about every call has to show that no run ends so. An entry theorem at the
+  state shows it.
+- A successful reply to an outside call may write any values to the calling contract's
+  storage: the model does not run the reentrant calls those writes stand for. A property
+  that must hold after such a reply is proved only if it holds for every such write, so a
+  contract that calls out can lack a proof of a property it has on chain.
 - An entry theorem takes balances as inputs and omits the initial transfer of call value.
   The [evaluator test](../lean/Tests/Prove/Evaluator.lean) credits it first except on self-calls.
 - The model charges no gas. A call can still run out of gas on chain.
