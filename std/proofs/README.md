@@ -111,6 +111,9 @@ A proofs project imports three tools from here:
   method's case is proved, with its selector, no value on a row that is not payable, a full head
   and clean argument words. A declared fallback adds its case, and the exact reverts of the
   other cases have names under the theorem's.
+  In `Entry/Calls`, `Calls.preserved` carries a storage invariant through any number of calls.
+  `solcore_prepare_entry C as L` gives `L.CallLeaves` for a call from a given state, and
+  `L.OneCall` and `L.Calls` for the storage before and after one call or any number of calls.
 - `Apart` gives `solcore_apart`, a contract's premise that its mapping entries do not share
   slots or fall among its fields, which the Lean library's `solcore_outcomes` takes.
 

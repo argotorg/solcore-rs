@@ -172,6 +172,29 @@ theorem every_payment (s : Evm.State) (fits : s.call.calldata.length < Core.word
     refine ⟨_, open_entry.reads s fits header zero, ?_⟩
     rw [KeepsStorage, storage_wordEncoded, Open.final, storage_entryMemory]
 
+/-- Any number of calls to `Payments` leave its storage unchanged. -/
+theorem payments_keep_storage {start now : Word → Word} (calls : PaymentsEntry.Calls start now) :
+    now = start := by
+  refine Calls.preserved (I := fun storage => storage = start) calls (Eq.refl start) ?_
+  intro s same fits
+  obtain ⟨obs, entry, keeps⟩ := every_payment s fits
+  refine ⟨obs, entry, ?_⟩
+  cases obs with
+  | output _ _ =>
+    rw [KeepsStorage] at keeps
+    rw [storageAfter_output, keeps, same]
+  | revert _ => rw [storageAfter_revert, same]
+  | stop _ => exact False.elim keeps
+
+example : PaymentsEntry.CallLeaves =
+    CallLeaves Sol.Main.program (PaymentsEntry.Runtime.body Sol.Main.program) := rfl
+
+example : PaymentsEntry.OneCall =
+    OneCall Sol.Main.program (PaymentsEntry.Runtime.body Sol.Main.program) := rfl
+
+example : PaymentsEntry.Calls =
+    Calls Sol.Main.program (PaymentsEntry.Runtime.body Sol.Main.program) := rfl
+
 /-- error: MissingEntry is not the label of a prepared entry -/
 #guard_msgs in
 solcore_entry_cases MissingEntry as missing_cases
