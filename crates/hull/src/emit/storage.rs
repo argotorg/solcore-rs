@@ -5,6 +5,22 @@ pub(super) struct StorageField {
     pub(super) kind: StorageFieldKind,
 }
 
+/// The storage helpers that lowered code calls, so that an object defines exactly those.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct StorageHelpersUsed {
+    /// `__solcore_storage_hash2`, the slot of a mapping index.
+    pub(super) hash2: bool,
+    /// `__solcore_storage_mapping_value`, the trap for a whole mapping field read as a value.
+    pub(super) mapping_value: bool,
+}
+
+impl StorageHelpersUsed {
+    fn merge(&mut self, other: Self) {
+        self.hash2 |= other.hash2;
+        self.mapping_value |= other.mapping_value;
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum StorageFieldKind {
     DirectWord,
@@ -64,19 +80,18 @@ impl<'db> Emitter<'db> {
         (hull_ty_word_slots(&ty) == Some(1)).then_some(StorageFieldKind::DirectWord)
     }
 
-    pub(super) fn lower_storage_fields_in_function(
+    /// Lowers the storage in `function`: its reads and writes of the contract's `fields`, and the
+    /// storage index intrinsics, which every mapping index emits whatever the fields are. A
+    /// function outside a contract is lowered with no fields.
+    pub(super) fn lower_storage_in_function(
         &self,
         mut function: Function<'db>,
         fields: &BTreeMap<String, StorageField>,
-        storage_hash_helper: Option<&str>,
-        mapping_value_helper_used: &mut bool,
+        helpers: &mut StorageHelpersUsed,
     ) -> Function<'db> {
-        if fields.is_empty() {
-            return function;
-        }
-        let mut lowerer = StorageLowerer::new(self, fields, storage_hash_helper, &function.args);
+        let mut lowerer = StorageLowerer::new(self, fields, &function.args);
         function.body = lowerer.stmts(function.body);
-        *mapping_value_helper_used |= lowerer.mapping_value_helper_used;
+        helpers.merge(lowerer.helpers);
         function
     }
 
@@ -311,23 +326,20 @@ impl<'db> Emitter<'db> {
 struct StorageLowerer<'a, 'db> {
     emitter: &'a Emitter<'db>,
     fields: &'a BTreeMap<String, StorageField>,
-    storage_hash_helper: Option<&'a str>,
     shadows: ScopeStack<BTreeSet<String>>,
     fresh: usize,
-    mapping_value_helper_used: bool,
+    helpers: StorageHelpersUsed,
 }
 
 impl<'a, 'db> StorageLowerer<'a, 'db> {
     fn new(
         emitter: &'a Emitter<'db>,
         fields: &'a BTreeMap<String, StorageField>,
-        storage_hash_helper: Option<&'a str>,
         args: &[Arg<'db>],
     ) -> Self {
         Self {
             emitter,
             fields,
-            storage_hash_helper,
             shadows: ScopeStack::new_root_with_message(
                 args.iter()
                     .map(|arg| arg.name.as_str().to_owned())
@@ -335,7 +347,7 @@ impl<'a, 'db> StorageLowerer<'a, 'db> {
                 "storage scope stack is never empty",
             ),
             fresh: 0,
-            mapping_value_helper_used: false,
+            helpers: StorageHelpersUsed::default(),
         }
     }
 
@@ -400,7 +412,7 @@ impl<'a, 'db> StorageLowerer<'a, 'db> {
                     // through `CanWrite.write`, which
                     // evaluates the rhs and then hits an `unimplemented()`
                     // runtime trap.
-                    self.mapping_value_helper_used = true;
+                    self.helpers.mapping_value = true;
                     let rhs = self.expr(rhs);
                     let temp = self.fresh_temp(name.as_str());
                     let trap = self.fresh_temp(name.as_str());
@@ -598,7 +610,7 @@ impl<'a, 'db> StorageLowerer<'a, 'db> {
                     // A whole mapping field read as a value goes through
                     // `CanStore.load`, which is an
                     // `unimplemented()` runtime trap returning the base slot.
-                    self.mapping_value_helper_used = true;
+                    self.helpers.mapping_value = true;
                     Expr {
                         span: expr.span,
                         ty: expr.ty,
@@ -754,14 +766,12 @@ impl<'a, 'db> StorageLowerer<'a, 'db> {
     ) -> Expr<'db> {
         let base = self.storage_slot_base_expr(base);
         let index = self.expr(index);
+        self.helpers.hash2 = true;
         Expr {
             span,
             ty,
             kind: ExprKind::Call {
-                callee: self
-                    .storage_hash_helper
-                    .unwrap_or(STORAGE_HASH2_HELPER)
-                    .into(),
+                callee: STORAGE_HASH2_HELPER.into(),
                 args: vec![base, index],
             },
         }

@@ -80,6 +80,18 @@ impl<'db> Emitter<'db> {
         }
 
         let program = if contracts.is_empty() {
+            // A program without contracts has no storage fields, but a mapping index still emits
+            // the storage index intrinsics, which only the storage lowering turns into code.
+            let mut helpers = StorageHelpersUsed::default();
+            let mut functions = functions
+                .into_values()
+                .map(|function| {
+                    self.lower_storage_in_function(function, &BTreeMap::new(), &mut helpers)
+                })
+                .collect::<Vec<_>>();
+            if helpers.hash2 {
+                functions.push(self.storage_hash2_function(span, STORAGE_HASH2_HELPER));
+            }
             Program {
                 span,
                 entry_points: module
@@ -88,7 +100,7 @@ impl<'db> Emitter<'db> {
                     .cloned()
                     .map(Into::into)
                     .collect(),
-                functions: functions.into_values().collect(),
+                functions,
                 objects: Vec::new(),
             }
         } else {

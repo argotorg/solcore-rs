@@ -56,7 +56,7 @@ use layout::{
 };
 use match_compile::{AdtLayout, CtorLayout, constructor_index, encode_constructor, wrap_lit_text};
 use reachability::deployment_closure;
-use storage::StorageFieldKind;
+use storage::StorageHelpersUsed;
 
 const STORAGE_INDEX_READ: &str = "__solcore_storage_index_read";
 const STORAGE_INDEX_SLOT: &str = "__solcore_storage_index_slot";
