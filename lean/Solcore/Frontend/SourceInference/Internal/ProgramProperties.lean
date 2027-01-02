@@ -1520,8 +1520,8 @@ theorem defaultIntegerPatternTargets_requirements
             (defaultIntegerPatternTarget_requirements headResult)
 
 theorem defaultIntegerLiteralTarget_localSchemeAssumptions
-    {state next : State} {origin : IntegerLiteralOrigin}
-    (result : defaultIntegerLiteralTarget state origin = .ok next) :
+    {context : Context} {state next : State} {origin : IntegerLiteralOrigin}
+    (result : defaultIntegerLiteralTarget context state origin = .ok next) :
     next.localSchemeAssumptions = state.localSchemeAssumptions := by
   cases resolved : state.resolve (.variable origin.metavariable) <;>
     simp [defaultIntegerLiteralTarget, resolved] at result
@@ -1531,8 +1531,8 @@ theorem defaultIntegerLiteralTarget_localSchemeAssumptions
   all_goals cases result <;> rfl
 
 theorem defaultIntegerLiteralTargets_localSchemeAssumptions
-    {origins : List IntegerLiteralOrigin} {state next : State}
-    (result : defaultIntegerLiteralTargets origins state = .ok next) :
+    {context : Context} {origins : List IntegerLiteralOrigin} {state next : State}
+    (result : defaultIntegerLiteralTargets context origins state = .ok next) :
     next.localSchemeAssumptions = state.localSchemeAssumptions := by
   induction origins generalizing state with
   | nil =>
@@ -1540,21 +1540,21 @@ theorem defaultIntegerLiteralTargets_localSchemeAssumptions
       cases result
       rfl
   | cons origin rest induction =>
-      cases headResult : defaultIntegerLiteralTarget state origin with
+      cases headResult : defaultIntegerLiteralTarget context state origin with
       | error error =>
           simp [defaultIntegerLiteralTargets, headResult, bind, Except.bind]
             at result
       | ok middle =>
           have tailResult :
-              defaultIntegerLiteralTargets rest middle = .ok next := by
+              defaultIntegerLiteralTargets context rest middle = .ok next := by
             simpa [defaultIntegerLiteralTargets, headResult, bind, Except.bind]
               using result
           exact (induction tailResult).trans
             (defaultIntegerLiteralTarget_localSchemeAssumptions headResult)
 
 theorem defaultIntegerLiteralTarget_integerLiterals
-    {state next : State} {origin : IntegerLiteralOrigin}
-    (result : defaultIntegerLiteralTarget state origin = .ok next) :
+    {context : Context} {state next : State} {origin : IntegerLiteralOrigin}
+    (result : defaultIntegerLiteralTarget context state origin = .ok next) :
     next.integerLiterals = state.integerLiterals := by
   cases resolved : state.resolve (.variable origin.metavariable) <;>
     simp [defaultIntegerLiteralTarget, resolved] at result
@@ -1564,8 +1564,8 @@ theorem defaultIntegerLiteralTarget_integerLiterals
   all_goals cases result <;> rfl
 
 theorem defaultIntegerLiteralTargets_integerLiterals
-    {origins : List IntegerLiteralOrigin} {state next : State}
-    (result : defaultIntegerLiteralTargets origins state = .ok next) :
+    {context : Context} {origins : List IntegerLiteralOrigin} {state next : State}
+    (result : defaultIntegerLiteralTargets context origins state = .ok next) :
     next.integerLiterals = state.integerLiterals := by
   induction origins generalizing state with
   | nil =>
@@ -1573,21 +1573,21 @@ theorem defaultIntegerLiteralTargets_integerLiterals
       cases result
       rfl
   | cons origin rest induction =>
-      cases headResult : defaultIntegerLiteralTarget state origin with
+      cases headResult : defaultIntegerLiteralTarget context state origin with
       | error error =>
           simp [defaultIntegerLiteralTargets, headResult, bind, Except.bind]
             at result
       | ok middle =>
           have tailResult :
-              defaultIntegerLiteralTargets rest middle = .ok next := by
+              defaultIntegerLiteralTargets context rest middle = .ok next := by
             simpa [defaultIntegerLiteralTargets, headResult, bind, Except.bind]
               using result
           exact (induction tailResult).trans
             (defaultIntegerLiteralTarget_integerLiterals headResult)
 
 theorem defaultIntegerLiteralTarget_integerPatterns
-    {state next : State} {origin : IntegerLiteralOrigin}
-    (result : defaultIntegerLiteralTarget state origin = .ok next) :
+    {context : Context} {state next : State} {origin : IntegerLiteralOrigin}
+    (result : defaultIntegerLiteralTarget context state origin = .ok next) :
     next.integerPatterns = state.integerPatterns := by
   cases resolved : state.resolve (.variable origin.metavariable) <;>
     simp [defaultIntegerLiteralTarget, resolved] at result
@@ -1597,8 +1597,8 @@ theorem defaultIntegerLiteralTarget_integerPatterns
   all_goals cases result <;> rfl
 
 theorem defaultIntegerLiteralTargets_integerPatterns
-    {origins : List IntegerLiteralOrigin} {state next : State}
-    (result : defaultIntegerLiteralTargets origins state = .ok next) :
+    {context : Context} {origins : List IntegerLiteralOrigin} {state next : State}
+    (result : defaultIntegerLiteralTargets context origins state = .ok next) :
     next.integerPatterns = state.integerPatterns := by
   induction origins generalizing state with
   | nil =>
@@ -1606,21 +1606,21 @@ theorem defaultIntegerLiteralTargets_integerPatterns
       cases result
       rfl
   | cons origin rest induction =>
-      cases headResult : defaultIntegerLiteralTarget state origin with
+      cases headResult : defaultIntegerLiteralTarget context state origin with
       | error error =>
           simp [defaultIntegerLiteralTargets, headResult, bind, Except.bind]
             at result
       | ok middle =>
           have tailResult :
-              defaultIntegerLiteralTargets rest middle = .ok next := by
+              defaultIntegerLiteralTargets context rest middle = .ok next := by
             simpa [defaultIntegerLiteralTargets, headResult, bind, Except.bind]
               using result
           exact (induction tailResult).trans
             (defaultIntegerLiteralTarget_integerPatterns headResult)
 
 theorem defaultIntegerLiteralTarget_requirements
-    {state next : State} {origin : IntegerLiteralOrigin}
-    (result : defaultIntegerLiteralTarget state origin = .ok next) :
+    {context : Context} {state next : State} {origin : IntegerLiteralOrigin}
+    (result : defaultIntegerLiteralTarget context state origin = .ok next) :
     next.requirements = state.requirements := by
   cases resolved : state.resolve (.variable origin.metavariable) <;>
     simp [defaultIntegerLiteralTarget, resolved] at result
@@ -1630,8 +1630,8 @@ theorem defaultIntegerLiteralTarget_requirements
   all_goals cases result <;> rfl
 
 theorem defaultIntegerLiteralTargets_requirements
-    {origins : List IntegerLiteralOrigin} {state next : State}
-    (result : defaultIntegerLiteralTargets origins state = .ok next) :
+    {context : Context} {origins : List IntegerLiteralOrigin} {state next : State}
+    (result : defaultIntegerLiteralTargets context origins state = .ok next) :
     next.requirements = state.requirements := by
   induction origins generalizing state with
   | nil =>
@@ -1639,13 +1639,13 @@ theorem defaultIntegerLiteralTargets_requirements
       cases result
       rfl
   | cons origin rest induction =>
-      cases headResult : defaultIntegerLiteralTarget state origin with
+      cases headResult : defaultIntegerLiteralTarget context state origin with
       | error error =>
           simp [defaultIntegerLiteralTargets, headResult, bind, Except.bind]
             at result
       | ok middle =>
           have tailResult :
-              defaultIntegerLiteralTargets rest middle = .ok next := by
+              defaultIntegerLiteralTargets context rest middle = .ok next := by
             simpa [defaultIntegerLiteralTargets, headResult, bind, Except.bind]
               using result
           exact (induction tailResult).trans
@@ -1711,10 +1711,10 @@ theorem defaultIntegerPatternTargets_inferenceProperties
 /-- Integer-literal defaulting has the same inference behavior as pattern
 defaulting. -/
 theorem defaultIntegerLiteralTarget_inferenceProperties
-    {state next : State} {origin : IntegerLiteralOrigin}
+    {context : Context} {state next : State} {origin : IntegerLiteralOrigin}
     (ready : state.InferenceReady)
     (originBelow : origin.metavariable.index < state.inference.next)
-    (success : defaultIntegerLiteralTarget state origin = .ok next) :
+    (success : defaultIntegerLiteralTarget context state origin = .ok next) :
     state.InferenceProgress next ∧ next.InferenceReady := by
   cases resolved : state.resolve (.variable origin.metavariable) <;>
     simp [defaultIntegerLiteralTarget, resolved] at success
@@ -1722,10 +1722,13 @@ theorem defaultIntegerLiteralTarget_inferenceProperties
     · have targetBelow : (Ty.variable origin.metavariable).VariablesBelow
           state.inference.next :=
         (Ty.variablesBelow_variable_iff _ _).2 originBelow
-      have wordBelow : (Ty.fixed .uint256).VariablesBelow state.inference.next :=
-        Ty.variablesBelow_constructor _ _
-      exact ⟨unify_inferenceProgress ready.solved targetBelow wordBelow success,
-        unify_preserves_inferenceReady ready targetBelow wordBelow success⟩
+      have defaultBelow : ∀ typeVar : TypeVarId,
+          (literalDefaultTarget context state typeVar (.fixed .uint256)).VariablesBelow
+            state.inference.next := fun typeVar v occurs => by
+        simp [literalDefaultTarget_closed (context := context) (state := state)
+          (typeVar := typeVar) (uint256 := Ty.fixed .uint256) rfl] at occurs
+      exact ⟨unify_inferenceProgress ready.solved (defaultBelow _) targetBelow success,
+        unify_preserves_inferenceReady ready (defaultBelow _) targetBelow success⟩
     · cases success
   all_goals cases success
   all_goals exact ⟨State.InferenceProgress.refl ready.solved, ready⟩
@@ -1733,11 +1736,11 @@ theorem defaultIntegerLiteralTarget_inferenceProperties
 /-- Defaulting a source-ordered list of integer-literal targets composes the
 single-origin inference certificates. -/
 theorem defaultIntegerLiteralTargets_inferenceProperties
-    {origins : List IntegerLiteralOrigin} {state next : State}
+    {context : Context} {origins : List IntegerLiteralOrigin} {state next : State}
     (ready : state.InferenceReady)
     (originsBelow : ∀ origin ∈ origins,
       origin.metavariable.index < state.inference.next)
-    (success : defaultIntegerLiteralTargets origins state = .ok next) :
+    (success : defaultIntegerLiteralTargets context origins state = .ok next) :
     state.InferenceProgress next ∧ next.InferenceReady := by
   induction origins generalizing state with
   | nil =>
@@ -1745,13 +1748,13 @@ theorem defaultIntegerLiteralTargets_inferenceProperties
       cases success
       exact ⟨State.InferenceProgress.refl ready.solved, ready⟩
   | cons origin rest induction =>
-      cases headResult : defaultIntegerLiteralTarget state origin with
+      cases headResult : defaultIntegerLiteralTarget context state origin with
       | error error =>
           simp [defaultIntegerLiteralTargets, headResult, bind, Except.bind]
             at success
       | ok middle =>
           have tailResult :
-              defaultIntegerLiteralTargets rest middle = .ok next := by
+              defaultIntegerLiteralTargets context rest middle = .ok next := by
             simpa [defaultIntegerLiteralTargets, headResult, bind, Except.bind]
               using success
           have headProperties := defaultIntegerLiteralTarget_inferenceProperties
@@ -1809,10 +1812,10 @@ theorem defaultIntegerPatternTargets_preserves_resolve_eq
 /-- Defaulting one integer-literal target preserves every type equality
 already visible through the input inference state. -/
 theorem defaultIntegerLiteralTarget_preserves_resolve_eq
-    {state next : State} {origin : IntegerLiteralOrigin}
+    {context : Context} {state next : State} {origin : IntegerLiteralOrigin}
     {left right : Ty}
     (equal : state.resolve left = state.resolve right)
-    (success : defaultIntegerLiteralTarget state origin = .ok next) :
+    (success : defaultIntegerLiteralTarget context state origin = .ok next) :
     next.resolve left = next.resolve right := by
   cases resolved : state.resolve (.variable origin.metavariable) <;>
     simp [defaultIntegerLiteralTarget, resolved] at success
@@ -1825,10 +1828,10 @@ theorem defaultIntegerLiteralTarget_preserves_resolve_eq
 /-- Literal-target defaulting preserves every previously established resolved
 type equality across the complete target list. -/
 theorem defaultIntegerLiteralTargets_preserves_resolve_eq
-    {origins : List IntegerLiteralOrigin} {state next : State}
+    {context : Context} {origins : List IntegerLiteralOrigin} {state next : State}
     {left right : Ty}
     (equal : state.resolve left = state.resolve right)
-    (success : defaultIntegerLiteralTargets origins state = .ok next) :
+    (success : defaultIntegerLiteralTargets context origins state = .ok next) :
     next.resolve left = next.resolve right := by
   induction origins generalizing state with
   | nil =>
@@ -1836,13 +1839,13 @@ theorem defaultIntegerLiteralTargets_preserves_resolve_eq
       cases success
       exact equal
   | cons origin rest induction =>
-      cases headResult : defaultIntegerLiteralTarget state origin with
+      cases headResult : defaultIntegerLiteralTarget context state origin with
       | error error =>
           simp [defaultIntegerLiteralTargets, headResult, bind, Except.bind]
             at success
       | ok middle =>
           have tailResult :
-              defaultIntegerLiteralTargets rest middle = .ok next := by
+              defaultIntegerLiteralTargets context rest middle = .ok next := by
             simpa [defaultIntegerLiteralTargets, headResult, bind, Except.bind]
               using success
           exact induction
@@ -1893,9 +1896,9 @@ private theorem defaultIntegerPatternTargets_toTypedSource
             (defaultIntegerPatternTarget_toTypedSource headResult)
 
 private theorem defaultIntegerLiteralTarget_toTypedSource
-    {state next : State} {origin : IntegerLiteralOrigin}
+    {context : Context} {state next : State} {origin : IntegerLiteralOrigin}
     {roots : List NodeId}
-    (result : defaultIntegerLiteralTarget state origin = .ok next) :
+    (result : defaultIntegerLiteralTarget context state origin = .ok next) :
     next.toTypedSource roots = state.toTypedSource roots := by
   cases resolved : state.resolve (.variable origin.metavariable) <;>
     simp [defaultIntegerLiteralTarget, resolved] at result
@@ -1905,9 +1908,9 @@ private theorem defaultIntegerLiteralTarget_toTypedSource
   all_goals cases result <;> rfl
 
 private theorem defaultIntegerLiteralTargets_toTypedSource
-    {origins : List IntegerLiteralOrigin} {state next : State}
+    {context : Context} {origins : List IntegerLiteralOrigin} {state next : State}
     {roots : List NodeId}
-    (result : defaultIntegerLiteralTargets origins state = .ok next) :
+    (result : defaultIntegerLiteralTargets context origins state = .ok next) :
     next.toTypedSource roots = state.toTypedSource roots := by
   induction origins generalizing state with
   | nil =>
@@ -1915,13 +1918,13 @@ private theorem defaultIntegerLiteralTargets_toTypedSource
       cases result
       rfl
   | cons origin rest induction =>
-      cases headResult : defaultIntegerLiteralTarget state origin with
+      cases headResult : defaultIntegerLiteralTarget context state origin with
       | error error =>
           simp [defaultIntegerLiteralTargets, headResult, bind, Except.bind]
             at result
       | ok middle =>
           have tailResult :
-              defaultIntegerLiteralTargets rest middle = .ok next := by
+              defaultIntegerLiteralTargets context rest middle = .ok next := by
             simpa [defaultIntegerLiteralTargets, headResult, bind, Except.bind]
               using result
           exact (induction tailResult).trans
@@ -2189,7 +2192,7 @@ theorem defaultTargets_success {context : Context} {state next : State}
     ∃ patternState literalState,
       defaultIntegerPatternTargets (fixWeakArguments context state).integerPatterns
           (fixWeakArguments context state) = .ok patternState ∧
-        defaultIntegerLiteralTargets patternState.integerLiterals patternState =
+        defaultIntegerLiteralTargets context patternState.integerLiterals patternState =
           .ok literalState ∧
         fixWeakArguments context literalState = next := by
   unfold defaultTargets at success
@@ -2199,7 +2202,7 @@ theorem defaultTargets_success {context : Context} {state next : State}
   | error error => simp [patternResult, bind, Except.bind] at success
   | ok patternState =>
       cases literalResult :
-          defaultIntegerLiteralTargets patternState.integerLiterals patternState with
+          defaultIntegerLiteralTargets context patternState.integerLiterals patternState with
       | error error =>
           simp [patternResult, literalResult, bind, Except.bind] at success
       | ok literalState =>

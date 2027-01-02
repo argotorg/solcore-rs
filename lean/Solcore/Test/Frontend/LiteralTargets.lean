@@ -319,12 +319,45 @@ private def testDifferences : IO Unit := do
   expectCompileRefused "R02 a fromInteger that calls main, whose literal calls it again"
     (workspace (tag ++ [fromMain]) "{ let t: Tag = 5; return untag(t); }") literalRunOutOfFuel
 
+/-- `Label.tag` at each type in `types`, returning the value for `word` and 7 for the others. -/
+private def tagged (types : List String) : List String :=
+  "trait Label<a> { function tag(x: a) returns (word); }" :: types.map fun type =>
+    s!"impl Label<{type}> \{ function tag(x: {type}) returns (word) \{ return " ++
+      (if type == "word" then "x" else "7") ++ "; } }"
+
+/-- The checker finds no implementation of `Label` at `uint256`. -/
+private def noTagAtUint256 : ProgramCheckError → Bool
+  | .noSolution _ predicate =>
+      predicate.trait != .builtin .int && predicate.subject == TypeSystem.Ty.fixed .uint256
+  | _ => false
+
+/-- A literal that only a requirement constrains is `uint256` when `uint256` satisfies it, and
+otherwise takes the one type that an implementation names and that has `Int`, as in the Rust
+compiler. U01, U02, U04 and U05 give the Rust compiler's results; it refuses U03 (`SC0207`, with a
+note that lists `word` and `uint8`). -/
+private def testUniqueImplementation : IO Unit := do
+  expectResults "U01 a literal whose only implementation is at word"
+    (workspace (tagged ["word"]) "Label.tag(42)") [42, 42]
+  expectResults "U02 a literal at uint256, which has an implementation"
+    (workspace (tagged ["word", "uint256", "uint8"]) "Label.tag(42)") [7, 7]
+  expectRefused "U03 a literal with implementations at word and uint8"
+    (workspace (tagged ["word", "uint8"]) "Label.tag(42)") noTagAtUint256
+  expectResults "U04 an implementation at a type without Int"
+    (workspace (tagged ["word", "bool"]) "Label.tag(42)") [42, 42]
+  expectResults "U05 a second requirement rules out uint8"
+    (workspace (tagged ["word", "uint8"] ++ [
+      "trait Other<a> { function other(x: a) returns (word); }",
+      "impl Other<word> { function other(x: word) returns (word) { return x; } }",
+      "function both<a>(x: a) returns (word) where a: Label, a: Other { return Other.other(x); }"])
+      "both(42)") [42, 42]
+
 def run : IO Unit := do
   testChecked
   testDeferredOperators
   testDifferences
+  testUniqueImplementation
   IO.println ("literals at a program's type: results and refusals, the runs while " ++
-    "compiling in functions and methods, the builtin's literal at a type parameter, and the " ++
-    "differences GREEN")
+    "compiling in functions and methods, the builtin's literal at a type parameter, the type of " ++
+    "a unique implementation, and the differences GREEN")
 
 end Tests.LiteralTargets

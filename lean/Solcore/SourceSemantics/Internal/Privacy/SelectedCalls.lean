@@ -2607,13 +2607,15 @@ theorem defaultIntegerPatternTarget_private {protectedVars : List TypeVarId}
     exact .refl _ _
 
 theorem defaultIntegerLiteralTarget_private {protectedVars : List TypeVarId}
-    {before after : State} {origin : IntegerLiteralOrigin}
-    (accepted : Detail.defaultIntegerLiteralTarget before origin = .ok after) :
+    {context : SourceInference.Context} {before after : State} {origin : IntegerLiteralOrigin}
+    (accepted : Detail.defaultIntegerLiteralTarget context before origin = .ok after) :
     SafeTransport protectedVars before after := by
   unfold Detail.defaultIntegerLiteralTarget at accepted
   split at accepted
   · split at accepted
-    · exact unify_constructor_private (by assumption) accepted
+    · exact unify_closed_left_private (fun v occurs => by
+        simp [Detail.literalDefaultTarget_closed (uint256 := Ty.fixed .uint256) rfl] at occurs)
+        accepted
     · cases accepted
   · have same : before = after := Except.ok.inj accepted
     subst after
@@ -2636,8 +2638,9 @@ theorem defaultIntegerPatternTargets_private {protectedVars : List TypeVarId}
       exact (defaultIntegerPatternTarget_private head).trans (ih accepted)
 
 theorem defaultIntegerLiteralTargets_private {protectedVars : List TypeVarId}
-    {before after : State} {origins : List IntegerLiteralOrigin}
-    (accepted : Detail.defaultIntegerLiteralTargets origins before = .ok after) :
+    {context : SourceInference.Context} {before after : State}
+    {origins : List IntegerLiteralOrigin}
+    (accepted : Detail.defaultIntegerLiteralTargets context origins before = .ok after) :
     SafeTransport protectedVars before after := by
   induction origins generalizing before with
   | nil =>
@@ -2645,7 +2648,7 @@ theorem defaultIntegerLiteralTargets_private {protectedVars : List TypeVarId}
     exact .refl _ _
   | cons origin rest ih =>
     unfold Detail.defaultIntegerLiteralTargets at accepted
-    cases head : Detail.defaultIntegerLiteralTarget before origin with
+    cases head : Detail.defaultIntegerLiteralTarget context before origin with
     | error error => simp [head,bind,Except.bind] at accepted
     | ok next =>
       simp only [head,bind,Except.bind] at accepted
