@@ -55,7 +55,10 @@ private partial def noneProof (e : Expr) (i j : Nat) : TermElabM (Nat × Option 
     | none, none => pure none
   return (na + nb, proof)
 
-private def entryRejects (pkg : Ident) (row : StrLit) (index : Option Nat) (name : Ident) : CommandElabM Unit := do
+/-- States as `name` the exact revert of the row `row` of the entry `pkg`: for calldata shorter
+than the head when `index` is `none`, and for a word std's decoder rejects at that argument
+otherwise. -/
+def entryRejects (pkg : Ident) (row : StrLit) (index : Option Nat) (name : Ident) : CommandElabM Unit := do
   let m := row.getString
   let (certName, p) ← liftTermElabM do
     let certName ← realizeGlobalConstNoOverloadWithInfo (mkIdentFrom pkg (pkg.getId ++ `certificate))

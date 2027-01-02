@@ -115,6 +115,7 @@ import StdProofs.Entry.Adapter
 import StdProofs.ABI.WordReads
 import StdProofs.ABI.ComposeWords
 import StdProofs.Entry.Rejects
+import StdProofs.Entry.Cases
 import StdProofs.GeneratedFields
 
 -- Calls, hashes, events and messages

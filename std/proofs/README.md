@@ -106,6 +106,11 @@ A proofs project imports three tools from here:
   `solcore_entry_rejects`, the exact revert when calldata holds the selector but falls short of
   the head (`short`) or std's decoder rejects an argument word (`at i`). `tests/proofs/entry-codecs`
   tests both forms on the one-word types of `ABI/WordReads` and `ABI/ComposeWords`.
+  `Entry/Cases` gives `solcore_entry_cases`, a theorem about one call from any state: the call
+  ends with an observation that has a property `Q` once `Q` holds of every revert and each
+  method's case is proved, with its selector, no value on a row that is not payable, a full head
+  and clean argument words. A declared fallback adds its case, and the exact reverts of the
+  other cases have names under the theorem's.
 - `Apart` gives `solcore_apart`, a contract's premise that its mapping entries do not share
   slots or fall among its fields, which the Lean library's `solcore_outcomes` takes.
 
