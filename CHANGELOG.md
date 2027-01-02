@@ -24,6 +24,10 @@ in [`releases/`](releases/). Numbers name the pull requests.
   built from a `Generic` representation is rejected (#186).
 - Integer literals are accepted in conditional branches of any type with an
   `Int` impl (#184) and as patterns on such a type (#204).
+- An integer literal that only a trait constraint fixes stays `uint256` when
+  `uint256` satisfies the constraint, and otherwise takes the one type with an
+  impl of the trait and of `Int`. With several such types the error lists
+  them.
 - A function value can be chosen by a conditional expression (#205), and a
   variable that holds one can be assigned under a run-time `if`, `match` or
   loop (#190).

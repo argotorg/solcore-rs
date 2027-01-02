@@ -496,23 +496,116 @@ def literalDefaultsToUint256 (state : State) (origin : IntegerLiteralOrigin)
     | none => false) ||
     operatorMentions state typeVar || requirementMentions state typeVar
 
-/-- An open literal defaults to `uint256`, never to `word`; one that nothing
-constrains is rejected as ambiguous. -/
-def defaultIntegerLiteralTarget (state : State)
+/-- The pending requirements other than a literal's own builtin `Int` in which a
+type variable occurs (`requirementMentions`). -/
+def mentioningRequirements (state : State) (typeVar : TypeVarId) : List Requirement :=
+  state.requirements.filter fun requirement =>
+    requirement.predicate.trait != ProgramTraitId.builtin .int &&
+      let predicate := applyPredicate state requirement.predicate
+      (predicate.subject.freeVariables.contains typeVar ||
+        predicate.arguments.any fun argument => argument.freeVariables.contains typeVar)
+
+/-- A type with neither inference variables nor type parameters, as an
+implementation names it outright. -/
+def closedImplementationType : Ty → Bool
+  | .constructor _ => true
+  | .application function argument
+  | .function function argument
+  | .product function argument
+  | .mapping function argument =>
+      closedImplementationType function && closedImplementationType argument
+  | .proxy inner
+  | .comptime inner => closedImplementationType inner
+  | .variable _ | .parameter _ | .error => false
+
+/-- The requirement has no proof once the variable is `target`: its predicate is
+then closed and trait resolution finds no implementation. An open predicate, or
+one that resolution cannot decide, is not known to fail. -/
+def requirementFailsAt (context : Context) (state : State) (typeVar : TypeVarId)
+    (target : Ty) (requirement : Requirement) : Bool :=
+  match unify state (.variable typeVar) target with
+  | .error _ => true
+  | .ok trial =>
+      let predicate := applyPredicate trial requirement.predicate
+      predicate.subject.freeVariables.isEmpty &&
+        predicate.arguments.all (fun argument => argument.freeVariables.isEmpty) &&
+        match solvePredicate context trial requirement.predicate with
+        | .error (.noTraitImplementation _) => true
+        | _ => false
+
+/-- Every requirement has a proof once the variable is `target`. -/
+def requirementsHoldAt (context : Context) (state : State) (typeVar : TypeVarId)
+    (target : Ty) (requirements : List Requirement) : Bool :=
+  match unify state (.variable typeVar) target with
+  | .error _ => false
+  | .ok trial => requirements.all fun requirement =>
+      predicateSolvable context trial requirement.predicate
+
+/-- The closed types that implementations of the requirements' traits name as
+their subject, where a requirement's subject is the variable itself. -/
+def literalCandidates (context : Context) (state : State) (typeVar : TypeVarId)
+    (requirements : List Requirement) : List Ty :=
+  let traits := requirements.filterMap fun requirement =>
+    if (applyPredicate state requirement.predicate).subject = .variable typeVar then
+      some requirement.predicate.trait
+    else none
+  (context.signatures.resolutionRules.filterMap fun rule =>
+    if traits.contains rule.head.trait && closedImplementationType rule.head.subject then
+      some rule.head.subject
+    else none).eraseDups
+
+/-- The type a defaulted literal takes, as in the Rust compiler: `uint256`
+whenever the requirements that mention it do not rule `uint256` out; otherwise
+the only closed type that an implementation of such a requirement's trait names,
+that has `Int` and that satisfies all of them. With none or several the literal
+stays `uint256`, and finalization reports the failing requirement. -/
+def literalDefaultChoice (context : Context) (state : State) (typeVar : TypeVarId)
+    (uint256 : Ty) : Ty :=
+  let requirements := mentioningRequirements state typeVar
+  if requirements.any (requirementFailsAt context state typeVar uint256) then
+    let satisfying := (literalCandidates context state typeVar requirements).filter fun target =>
+      predicateSolvable context state
+          { trait := ProgramTraitId.builtin .int, subject := target, arguments := [] } &&
+        requirementsHoldAt context state typeVar target requirements
+    match satisfying with
+    | [target] => target
+    | _ => uint256
+  else uint256
+
+/-- `literalDefaultChoice`, closed whenever `uint256` is (`literalDefaultTarget_closed`). -/
+def literalDefaultTarget (context : Context) (state : State) (typeVar : TypeVarId)
+    (uint256 : Ty) : Ty :=
+  let target := literalDefaultChoice context state typeVar uint256
+  if target.freeVariables.isEmpty then target else uint256
+
+theorem literalDefaultTarget_closed {context : Context} {state : State}
+    {typeVar : TypeVarId} {uint256 : Ty} (closed : uint256.freeVariables = []) :
+    (literalDefaultTarget context state typeVar uint256).freeVariables = [] := by
+  unfold literalDefaultTarget
+  dsimp only
+  split
+  · simp_all
+  · exact closed
+
+/-- An open literal defaults to `uint256` (`literalDefaultTarget`), never to
+`word` unless a requirement rules `uint256` out; one that nothing constrains is
+rejected as ambiguous. -/
+def defaultIntegerLiteralTarget (context : Context) (state : State)
     (origin : IntegerLiteralOrigin) : Except Error State :=
   match state.resolve (.variable origin.metavariable) with
   | .variable typeVar =>
       if literalDefaultsToUint256 state origin typeVar then
-        unify state (.variable origin.metavariable) (.fixed .uint256)
+        unify state (literalDefaultTarget context state typeVar (.fixed .uint256))
+          (.variable origin.metavariable)
       else throw (.ambiguousIntegerLiteral origin.expression)
   | _ => pure state
 
-def defaultIntegerLiteralTargets :
+def defaultIntegerLiteralTargets (context : Context) :
     List IntegerLiteralOrigin → State → Except Error State
   | [], state => .ok state
   | origin :: rest, state => do
-      let state ← defaultIntegerLiteralTarget state origin
-      defaultIntegerLiteralTargets rest state
+      let state ← defaultIntegerLiteralTarget context state origin
+      defaultIntegerLiteralTargets context rest state
 
 /-- Integer carriers currently supported by both the declarative source
 semantics and runtime materialization. -/
@@ -1255,7 +1348,7 @@ arguments again. The Rust compiler also resolves weak arguments both before (`wa
 def defaultTargets (context : Context) (state : State) : Except Error State := do
   let state := fixWeakArguments context state
   let state ← defaultIntegerPatternTargets state.integerPatterns state
-  let state ← defaultIntegerLiteralTargets state.integerLiterals state
+  let state ← defaultIntegerLiteralTargets context state.integerLiterals state
   pure (fixWeakArguments context state)
 
 def finalizeWith (solveRows : Context → State → TypedSource → Except Error (List SolvedRequirement))
@@ -1403,7 +1496,8 @@ def nonFinalReturnInExpr : Nat → Syntax.Expr → Option Syntax.SourceSpan
       | .literal _ | .identifier _ | .proxy _ _ | .error => none
 end
 
-/-- Default the remaining numeric operands to the source declaration of uint256.
+/-- Default the remaining numeric operands to the source declaration of uint256, or to the type
+`Detail.literalDefaultTarget` gives when a requirement rules uint256 out.
 Weak outputs, including the loaded type of a reference, get their givens first.
 The ordinary finalizer checks and records the evidence after these unifications. -/
 private def sourceOperatorDefaults (context : Context) (initial : State) : Except Error State := do
@@ -1413,7 +1507,8 @@ private def sourceOperatorDefaults (context : Context) (initial : State) : Excep
       if Detail.literalDefaultsToUint256 state origin v then
         let some d := (SourceTypeItem.fixed .uint256).declaration? context.environment
           | throw (.ambiguousIntegerLiteral origin.expression)
-        state ← Detail.unify state (.variable v) (Ty.nominal d.id [])
+        state ← Detail.unify state (.variable v)
+          (Detail.literalDefaultTarget context state v (Ty.nominal d.id []))
   return state
 
 /-- Finish a full-source body from its inferred state, including generated field stores.

@@ -1123,6 +1123,34 @@ fn ambiguous_integer_literal_defaults_to_word(fixture: Fixture<&str>) {
     assert_eq!(result.obligations[0].pred.display(&db), "word: Int");
 }
 
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/inference/integer_literal_takes_type_of_unique_impl", glob: "main.sol")]
+fn integer_literal_takes_type_of_unique_impl(fixture: Fixture<&str>) {
+    let (db, main_key, _) = db_with_std(&companion_source(&fixture, "std.sol"), fixture.content());
+    let (_, result) =
+        infer_module_function_with_solver(&db, module_id_from_key(&db, &main_key), "f");
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+
+    // `uint256: Tag` has no impl, so `42` takes the type of the only impl.
+    let literal = result
+        .obligations
+        .iter()
+        .find(|obligation| matches!(obligation.source, ObligationSource::IntegerLiteral { .. }))
+        .expect("the literal's obligation");
+    assert_eq!(literal.pred.display(&db), "word: Int");
+    assert!(
+        result
+            .obligations
+            .iter()
+            .any(|obligation| obligation.pred.display(&db) == "word: Tag"),
+        "{:?}",
+        result
+            .obligations
+            .iter()
+            .map(|obligation| obligation.pred.display(&db))
+            .collect::<Vec<_>>()
+    );
+}
+
 #[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/inference/end_to_end_body_infers_word_arithmetic", glob: "main.sol")]
 fn end_to_end_body_infers_word_arithmetic(fixture: Fixture<&str>) {
     let db = TestDb::default();

@@ -125,6 +125,7 @@ use display::{display_scheme_source, display_vars};
 use engine::{Answer, TabledEngine};
 #[cfg(test)]
 pub(crate) use engine::{MAX_TABLE_ANSWERS, MAX_TERM_SIZE};
+pub(crate) use env::closed_clause_main_types;
 pub use env::{
     declared_superclass_predicates, direct_superclass_predicates, trait_env_for_module,
     trait_env_from_module_resolution, trait_env_from_module_resolution_and_imports,

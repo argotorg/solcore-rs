@@ -1,0 +1,18 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/literal_generic_impl_names_no_type/main.sol
+---
+error[SC0299]: ambiguous inferred type
+  --> /main/main.sol:18:36
+   |
+17 |   contract C {
+18 |       function main() returns (word) {
+   |  ____________________________________^
+19 | |         return Tag.tag(42);
+20 | |     }
+   | |_____^ ambiguous inferred type
+21 |   }
+   |
+   = note: <_> function() returns (word) where _: Int
+   = help: add a type annotation or a matching impl to fix the ambiguous type variable

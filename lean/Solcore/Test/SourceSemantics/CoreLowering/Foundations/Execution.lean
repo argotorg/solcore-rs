@@ -4514,15 +4514,24 @@ def runDefaulting : IO Unit := do
   rejectedOutOfRange "an open let k = -1" "uint256" (-1) ["function bad() returns (word) { let k = -1; return 0; }"]
   rejectedOutOfRange "2^256 defaulted" "uint256" 115792089237316195423570985008687907853269984665640564039457584007913129639936
     ["function bad() returns (bool) { return 115792089237316195423570985008687907853269984665640564039457584007913129639936 == 0; }"]
-  -- The requirement a literal defaults for must be solved at `uint256`: here no implementation does.
+  -- A literal that a requirement constrains defaults to `uint256` when `uint256` satisfies it, and
+  -- otherwise to the one type with an implementation of the trait and of `Int`, as in the Rust
+  -- compiler: here `word`.
   match checkProgram (workspaceOf ["trait Mark<T> {}", "impl Mark<word> {}",
+      "function keep<T>(value: T) returns (T) where T: Mark { return value; }",
+      "function good() returns (word) { keep(7); return 0; }"]) with
+  | .ok _ => pure ()
+  | .error errors => throw (IO.userError s!"a Mark requirement with only impl Mark<word> gave {reprStr errors}")
+  -- With implementations at two such types, neither `uint256`, the literal stays `uint256` and its
+  -- requirement is unsolved there.
+  match checkProgram (workspaceOf ["trait Mark<T> {}", "impl Mark<word> {}", "impl Mark<uint8> {}",
       "function keep<T>(value: T) returns (T) where T: Mark { return value; }",
       "function bad() returns (word) { keep(7); return 0; }"]) with
   | .error [.noSolution _ predicate] =>
       require (decide (predicate.subject = TypeSystem.Ty.fixed .uint256))
         s!"the unsolved Mark requirement named {reprStr predicate.subject}"
-  | .ok _ => throw (IO.userError "a Mark requirement without impl Mark<uint256> was accepted")
-  | .error errors => throw (IO.userError s!"a Mark requirement without impl Mark<uint256> gave {reprStr errors}")
+  | .ok _ => throw (IO.userError "a Mark requirement with impls at word and uint8 was accepted")
+  | .error errors => throw (IO.userError s!"a Mark requirement with impls at word and uint8 gave {reprStr errors}")
   -- Numeric patterns stay rejected on the other eleven types.
   for name in ["uint8", "uint16", "uint32", "uint64", "uint128", "int8", "int16", "int32", "int64", "int128", "int256"] do
     rejectedByInference s!"a numeric pattern on {name}"
